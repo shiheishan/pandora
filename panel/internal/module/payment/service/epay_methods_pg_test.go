@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -234,6 +235,36 @@ func TestEpayFreeFormMethods(t *testing.T) {
 	orderID, orderNo := e.mkOrder(t, ctx, user)
 	in := e.intentInput(code, orderID, orderNo, user)
 	in.Method = "usdt.polygon"
+	// 发布开关 release.billing.onchain 在没用过链上方式的库里种成关闭：关着时用户端看不到链上方式，也不能用它发起支付（不去碰渠道）
+	listed := func() int {
+		t.Helper()
+		methods, err := e.svc.PaymentMethods(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, m := range methods {
+			if m.Provider == code {
+				n++
+			}
+		}
+		return n
+	}
+	if n := listed(); n != 0 {
+		t.Fatalf("开关关着时不该列出链上方式，列了 %d 个", n)
+	}
+	_, err := e.svc.CreateIntent(ctx, in)
+	wantInvalidField(t, err, "method")
+	if gotType != "" {
+		t.Fatalf("开关关着时不该去渠道建单，却发了 type=%q", gotType)
+	}
+	if err := e.exec(ctx, `UPDATE feature_switches SET enabled = true, reason = NULL WHERE code = ?`, settingssvc.SwitchReleaseOnchain); err != nil {
+		t.Fatal(err)
+	}
+	e.settings.InvalidateSwitches()
+	if n := listed(); n != 2 {
+		t.Fatalf("开关打开后应列出两种链上方式，列了 %d 个", n)
+	}
 	res, err := e.svc.CreateIntent(ctx, in)
 	if err != nil {
 		t.Fatal(err)

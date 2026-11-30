@@ -74,7 +74,11 @@ func (s *Service) BeginIntent(ctx context.Context, in CreateIntentInput) (Intent
 	if err != nil {
 		return IntentDraft{}, err
 	}
-	method, err := resolveMethod(p, in.Method)
+	onChain, err := s.onChainReleased(ctx)
+	if err != nil {
+		return IntentDraft{}, err
+	}
+	method, err := resolveMethod(p, in.Method, onChain)
 	if err != nil {
 		return IntentDraft{}, err
 	}

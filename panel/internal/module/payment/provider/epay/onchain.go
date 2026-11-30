@@ -21,8 +21,9 @@ import (
 // 拿到 trade_id，再读它公开的 /pay/checkout-counter-resp/<trade_id>（无需签名）取地址、数量、链、到期时间。
 // 回调、验签、查单都和别的易支付渠道一样，不变。
 
-// onChainMethod 报告这个支付方式是不是链上 USDT（selector 形如 usdt.polygon）。
-func onChainMethod(method string) bool { return strings.HasPrefix(method, "usdt") }
+// OnChainMethod 报告这个支付方式是不是链上 USDT（selector 形如 usdt.polygon）。
+// payment service 也用它：按发布开关决定卖不卖这类方式。
+func OnChainMethod(method string) bool { return strings.HasPrefix(method, "usdt") }
 
 var checkoutPath = regexp.MustCompile(`^/pay/checkout-counter/([A-Za-z0-9_-]{1,64})$`)
 

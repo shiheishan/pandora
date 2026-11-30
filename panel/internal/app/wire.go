@@ -499,6 +499,8 @@ func buildServices(r *runtime) (*services, error) {
 	settingsSvc.UseSwitchChangeListener(accessSwitchListener{node: nodeSvc})
 	// 门户建单查购买限制（每人未支付订单数、每人订阅数），每次现查 settings
 	orderSvc.UsePurchaseLimits(settingsSvc)
+	// 独立节点、流量加油包的用户端售卖入口看发布开关（release.billing.*，迁移种为关闭）
+	orderSvc.UseSwitches(settingsSvc)
 	// 分销中心：分销商与申请归 reseller；开、续、退款走 order，订阅列表与换链接走 subscription，设置每次现查 settings；
 	// 分销订阅在 App 里的配置名取分销商的品牌名（subscription 的 ResellerBrands 端口）
 	subSvc.UseResellerBrands(resellerSvc)

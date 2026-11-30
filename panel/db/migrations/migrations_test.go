@@ -438,3 +438,122 @@ func TestNodeSpeedLimitMigration(t *testing.T) {
 		t.Fatal("再次 Up 后应有列与约束")
 	}
 }
+
+// 00181 三个售卖入口的发布开关按迁移那一刻库里是否在用来种：空库全关；有数据但不算在用的仍关；在用的种成开。
+// 每一轮退回 180、改数据、再升级，读 feature_switches。
+func TestReleaseBillingSwitchesSeed(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	p, err := provider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 00107、00108、00119 的 Down 在表里有数据时拒绝回退：收尾先删掉这几张表里的行，再整库退到底重建
+	const wipe = `DELETE FROM node_product_prices; DELETE FROM node_products; DELETE FROM node_grants;
+		DELETE FROM plan_boosts; DELETE FROM payment_providers WHERE adapter = 'epay'`
+	t.Cleanup(func() {
+		if _, err := db.ExecContext(ctx, wipe); err != nil {
+			t.Errorf("收尾清数据: %v", err)
+		}
+		if err := downAll(ctx, db); err != nil {
+			t.Errorf("收尾 down all: %v", err)
+			return
+		}
+		if err := Up(ctx, db); err != nil {
+			t.Errorf("收尾 up: %v", err)
+		}
+	})
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(q string, args ...any) string {
+		t.Helper()
+		var v string
+		if err := db.QueryRowContext(ctx, q, args...).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	// reseed 退回 180 再升级，返回三个开关种成了什么
+	reseed := func() map[string]bool {
+		t.Helper()
+		if _, err := p.DownTo(ctx, 180); err != nil {
+			t.Fatalf("down to 180: %v", err)
+		}
+		if err := Up(ctx, db); err != nil {
+			t.Fatalf("up: %v", err)
+		}
+		rows, err := db.QueryContext(ctx, `SELECT code, enabled FROM feature_switches WHERE code LIKE 'release.billing.%'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		got := map[string]bool{}
+		for rows.Next() {
+			var code string
+			var on bool
+			if err := rows.Scan(&code, &on); err != nil {
+				t.Fatal(err)
+			}
+			got[code] = on
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 3 {
+			t.Fatalf("应种三个开关，得到 %v", got)
+		}
+		return got
+	}
+	const node, boost, chain = "release.billing.node_shop", "release.billing.traffic_boost", "release.billing.onchain"
+	want := func(step string, got map[string]bool, wNode, wBoost, wChain bool) {
+		t.Helper()
+		if got[node] != wNode || got[boost] != wBoost || got[chain] != wChain {
+			t.Fatalf("%s：node_shop=%v traffic_boost=%v onchain=%v，期望 %v %v %v",
+				step, got[node], got[boost], got[chain], wNode, wBoost, wChain)
+		}
+	}
+
+	// 先清掉可能残留的相关行，保证从「没用过」起步
+	exec(wipe)
+	want("空库", reseed(), false, false, false)
+
+	// 有数据但不算在用：下架的节点商品、后台赠的授权、买来但已到期或已撤销的授权；
+	// 停用的 usdt 渠道、启用但只收支付宝的渠道、methods 非空时 default_method 里的 usdt 不作数
+	server := id(`INSERT INTO servers (name, status) VALUES ('mig-sw-srv', 'ready') RETURNING id`)
+	nodeID := id(`INSERT INTO nodes (name, display_name, server_id, serving_status, node_type, server_host, server_port, listen_l4,
+		protocol_schema_version, protocol_config) VALUES ('mig-sw-node', '节点', $1, 'active', 'vless', 'node.example.test', 24001, 'tcp', 1, '{}'::jsonb) RETURNING id`, server)
+	product := id(`INSERT INTO node_products (node_id, name, status) VALUES ($1, '下架商品', 'archived') RETURNING id`, nodeID)
+	userA := id(`INSERT INTO users (email) VALUES ('mig-sw-a@example.com') RETURNING id`)
+	userB := id(`INSERT INTO users (email) VALUES ('mig-sw-b@example.com') RETURNING id`)
+	userC := id(`INSERT INTO users (email) VALUES ('mig-sw-c@example.com') RETURNING id`)
+	exec(`INSERT INTO node_grants (node_id, user_id, source, status) VALUES ($1, $2, 'admin', 'active')`, nodeID, userA)
+	exec(`INSERT INTO node_grants (node_id, user_id, source, status, expires_at) VALUES ($1, $2, 'order', 'active', now() - interval '1 day')`, nodeID, userB)
+	exec(`INSERT INTO node_grants (node_id, user_id, source, status, revoked_at) VALUES ($1, $2, 'order', 'revoked', now())`, nodeID, userC)
+	exec(`INSERT INTO payment_providers (code, adapter, display_name, methods, default_method, enabled)
+		VALUES ('mig-sw-off', 'epay', '停用的链上渠道', '["usdt.tron"]'::jsonb, 'usdt.tron', false)`)
+	exec(`INSERT INTO payment_providers (code, adapter, display_name, methods, default_method, enabled)
+		VALUES ('mig-sw-ali', 'epay', '只收支付宝', '["alipay"]'::jsonb, 'usdt.tron', true)`)
+	want("有数据但不算在用", reseed(), false, false, false)
+
+	// 各自只满足一条判定：买来的有效授权、套餐配了加油包档位、启用渠道的 methods 里有 usdt 方式
+	exec(`UPDATE node_grants SET expires_at = now() + interval '10 days' WHERE user_id = $1`, userB)
+	want("买来的有效授权", reseed(), true, false, false)
+	exec(`UPDATE node_grants SET expires_at = now() - interval '1 day' WHERE user_id = $1`, userB)
+	plan := id(`INSERT INTO plans (code, name, kind) VALUES ('mig-sw-plan', '套餐', 'subscription') RETURNING id`)
+	exec(`INSERT INTO plan_boosts (plan_id, traffic_bytes, price) VALUES ($1, 1073741824, 5)`, plan)
+	want("配了加油包档位", reseed(), false, true, false)
+	exec(`UPDATE payment_providers SET methods = '["alipay", "usdt.polygon"]'::jsonb, default_method = 'alipay' WHERE code = 'mig-sw-ali'`)
+	want("启用渠道开了 usdt 方式", reseed(), false, true, true)
+
+	// 上架的节点商品；methods 为空时看 default_method
+	exec(`UPDATE node_products SET status = 'active' WHERE id = $1`, product)
+	exec(`UPDATE payment_providers SET methods = '[]'::jsonb, default_method = 'usdt' WHERE code = 'mig-sw-ali'`)
+	want("都在用", reseed(), true, true, true)
+}

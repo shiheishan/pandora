@@ -115,6 +115,14 @@ const (
 	SwitchNotifyDefenseTelegram = "notify.defense_telegram"
 	// SwitchReleaseInsiderGroup 是内鬼组假订阅的发布开关：迁移种为关闭（暂停），上线验收后在后台打开才生效（00167）。
 	SwitchReleaseInsiderGroup = "release.security.insider_group"
+	// 下面三个是用户端售卖入口的发布开关（00181）：迁移按当时库里是否已经在用来种，在用的种成开，
+	// 新装和没用过的种成关，要卖时在管理后台打开。关着时已经买下的权益与已建的订单、在途支付照常，只是不再卖新的。
+	// SwitchReleaseNodeShop 管用户端买（或续）独立节点：商品列表、报价、建单。
+	SwitchReleaseNodeShop = "release.billing.node_shop"
+	// SwitchReleaseOnchain 管易支付渠道里的链上 USDT 方式（usdt.*）：列支付方式与发起支付。
+	SwitchReleaseOnchain = "release.billing.onchain"
+	// SwitchReleaseTrafficBoost 管用户端买流量加油包：报价与建单。
+	SwitchReleaseTrafficBoost = "release.billing.traffic_boost"
 	// SwitchAdminWrites 关闭时后台进入只读模式。
 	SwitchAdminWrites = "admin.writes"
 	// 下面三个由迁移 00180 按库里是否在用来种：新装和没用过的种为关闭（管理员在后台打开才工作），升级时已经在用的种为开启。
@@ -134,6 +142,9 @@ var SeedSwitches = []string{
 	SwitchGiftCardRedeem,
 	SwitchNotifyDefenseTelegram,
 	SwitchNotifyEmail,
+	SwitchReleaseNodeShop,
+	SwitchReleaseOnchain,
+	SwitchReleaseTrafficBoost,
 	SwitchReleaseInsiderGroup,
 	SwitchSecurityAccessEvidence,
 	SwitchSecurityDeviceProbe,

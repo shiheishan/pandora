@@ -1338,6 +1338,9 @@ const switches: Switch[] = [
   // 00171：种成关（原因与迁移同文）
   { code: 'notify.defense_telegram', enabled: false, reason: '缺省关闭，管理员确认后在后台打开' },
   { code: 'notify.email', enabled: true, reason: null },
+  { code: 'release.billing.node_shop', enabled: false, reason: '还没用过，要卖时在后台打开' },
+  { code: 'release.billing.onchain', enabled: false, reason: '还没用过，要卖时在后台打开' },
+  { code: 'release.billing.traffic_boost', enabled: false, reason: '还没用过，要卖时在后台打开' },
   { code: 'release.security.insider_group', enabled: false, reason: '上线验收后打开' },
   { code: 'admin.writes', enabled: true, reason: null },
   // 00180：新装种成暂停（原因与迁移同文）

@@ -15,6 +15,7 @@ import (
 
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/module/order/model"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -94,6 +95,9 @@ func quoteNodeLines(ctx context.Context, s *Service, userID uuid.UUID, in QuoteI
 	if in.NodeProductID == nil || *in.NodeProductID == uuid.Nil {
 		return nil, errs.Invalid(map[string]string{"node_product_id": "必填"})
 	}
+	if err := s.requireReleased(ctx, settingssvc.SwitchReleaseNodeShop); err != nil {
+		return nil, err
+	}
 	if err := s.requireLiveSubscription(ctx, userID); err != nil {
 		return nil, err
 	}
@@ -154,6 +158,9 @@ func (s *Service) CreateNodeOrder(ctx context.Context, in NodeOrderInput) (Creat
 	}
 	actor := actorFrom(p)
 	if err := rejectNUL("coupon_code", in.CouponCode); err != nil {
+		return Created{}, err
+	}
+	if err := s.requireReleased(ctx, settingssvc.SwitchReleaseNodeShop); err != nil {
 		return Created{}, err
 	}
 	var created Created

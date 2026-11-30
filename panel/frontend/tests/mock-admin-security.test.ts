@@ -216,8 +216,8 @@ describe('mock api · admin security and operations', () => {
   it('orders switches by code and refuses what the database constraints refuse', async () => {
     const raw = await json(await call('GET', '/v1/switches'))
     const list = switchesResponse.parse(raw).switches
-    expect(list).toHaveLength(10)
-    expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'notify.defense_telegram', 'notify.email', 'release.security.insider_group', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch'])
+    expect(list).toHaveLength(13)
+    expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'notify.defense_telegram', 'notify.email', 'release.billing.node_shop', 'release.billing.onchain', 'release.billing.traffic_boost', 'release.security.insider_group', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch'])
     // 00180：会留下用户行踪或出网的三项，新装是暂停的
     expect(list.filter((s) => s.code.startsWith('security.')).every((s) => !s.enabled && s.reason)).toBe(true)
     // 00171：防御告警发 Telegram 种成关

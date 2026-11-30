@@ -804,6 +804,10 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
     note: '新装时这一项是暂停的，要下载再关掉。',
     whenMissing: true,
   },
+  // 三个售卖入口的发布开关（迁移 00181）：升级时库里已经在用的种成不暂停，新装和没用过的种成暂停
+  'release.billing.node_shop': { title: '暂停用户端购买独立节点', desc: '开着时，用户端的独立节点商品列表为空，报价与下单一律拒绝；已买下的节点授权照常可用，到期前不能续费。', note: '新装缺省开着。要卖独立节点时关掉；后台的节点商品照常可以建和改。', whenMissing: true },
+  'release.billing.traffic_boost': { title: '暂停用户端购买流量加油包', desc: '开着时，用户端拿不到加油包报价，也不能下单；已买的加油包流量照常可用。', note: '新装缺省开着。要卖加油包时关掉；套餐里的加油包档位照常可以配。', whenMissing: true },
+  'release.billing.onchain': { title: '暂停链上 USDT 支付方式', desc: '开着时，易支付渠道里以 usdt 开头的支付方式不出现在用户端，也不能用它发起支付；已发起的支付回调照常入账。', note: '新装缺省开着。要收链上 USDT 时关掉；Coinbase 等别的渠道不受它管。', whenMissing: true },
 }
 
 type SwitchKind = 'toggle' | 'missing'

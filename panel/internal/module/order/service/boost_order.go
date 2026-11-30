@@ -13,6 +13,7 @@ import (
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/module/order/model"
 	promosvc "github.com/aegispanel/aegis/internal/module/promo/service"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -137,6 +138,10 @@ func quoteBoostLines(ctx context.Context, s *Service, userID uuid.UUID, in Quote
 	if in.SubscriptionID == nil || *in.SubscriptionID == uuid.Nil {
 		return nil, errs.Invalid(map[string]string{"subscription_id": "必填"})
 	}
+	// 发布开关关着：与这份不卖加油包一样回空切片
+	if on, err := s.released(ctx, settingssvc.SwitchReleaseTrafficBoost); err != nil || !on {
+		return []Quote{}, err
+	}
 	sub, err := s.subs.Get(ctx, *in.SubscriptionID, &userID)
 	if err != nil {
 		return nil, err
@@ -198,6 +203,9 @@ func (s *Service) CreateBoostOrder(ctx context.Context, in BoostOrderInput) (Cre
 	}
 	actor := actorFrom(p)
 	if err := rejectNUL("coupon_code", in.CouponCode); err != nil {
+		return Created{}, err
+	}
+	if err := s.requireReleased(ctx, settingssvc.SwitchReleaseTrafficBoost); err != nil {
 		return Created{}, err
 	}
 

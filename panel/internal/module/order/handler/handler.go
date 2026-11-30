@@ -95,13 +95,15 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/subscriptions/:id/change-plan", k.RequireAuth, checkout, k.Idempotency(ScopePlanChangeCreate), h.createPlanChange)
 	// 一次性套餐叠加：金额走统一报价的 action=stack
 	v1.POST("/me/subscriptions/:id/stack", k.RequireAuth, checkout, k.Idempotency(ScopeStackCreate), h.createStack)
-	// 买（或续）一个独立节点：金额走统一报价的 action=node
+	// 买（或续）一个独立节点：金额走统一报价的 action=node。卖不卖另看发布开关 release.billing.node_shop
+	// （service 里判：报价的 action 在请求体里，路由中间件管不到），关着时建单与报价 503、商品列表为空
 	v1.POST("/me/node-orders", k.RequireAuth, checkout, k.Idempotency(ScopeNodeOrderCreate), h.createNodeOrder)
 	// 独立节点商品列表：只是看，不挂下单开关（迁移前就是这样）
 	v1.GET("/me/node-shop", k.RequireAuth, h.nodeShop)
 	// 买流量重置（xb-order #32）：重置哪一份由路径给出，金额走统一报价的 action=reset
 	v1.POST("/me/subscriptions/:id/traffic-reset", k.RequireAuth, checkout, k.Idempotency(ScopeOrderCreate), h.createResetOrder)
-	// 买流量加油包：加油包加到哪一份由路径给出，买哪一档（字节数）在请求体，金额走统一报价的 action=boost
+	// 买流量加油包：加油包加到哪一份由路径给出，买哪一档（字节数）在请求体，金额走统一报价的 action=boost。
+	// 卖不卖另看发布开关 release.billing.traffic_boost（service 里判），关着时建单 503、报价为空
 	v1.POST("/me/subscriptions/:id/boost", k.RequireAuth, checkout, k.Idempotency(ScopeOrderCreate), h.createBoostOrder)
 	v1.POST("/me/topups", k.RequireAuth, checkout, k.Idempotency(ScopeTopupCreate), h.createTopup)
 	v1.POST("/me/checkout/quote", k.RequireAuth, checkout, h.quote)

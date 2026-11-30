@@ -125,7 +125,7 @@ func (p *Provider) CreatePayment(ctx context.Context, req provider.CreateRequest
 		q.Set(k, v)
 	}
 
-	if onChainMethod(method) {
+	if OnChainMethod(method) {
 		return p.createOnChain(ctx, p.cfg.BaseURL+p.cfg.SubmitPath+"?"+q.Encode())
 	}
 

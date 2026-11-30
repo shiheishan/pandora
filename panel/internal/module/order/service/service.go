@@ -98,7 +98,7 @@ type Subscriptions interface {
 	ResetsUsed(ctx context.Context, subID uuid.UUID) (int, error)
 	// PeriodOrderIDsBySubscriptions 是每份订阅本周期的付费来源订单（按发生先后）：换套餐折算剩余价值的基数
 	PeriodOrderIDsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
-	// ImportedSubscriptions 判断订阅本周期是不是从旧站迁入的：迁入的没有本站付费订单，换套餐按估算折算（见 change_estimate.go）
+	// ImportedSubscriptions 判断订阅本周期是不是从旧系统迁入的：迁入的没有本站付费订单，换套餐按估算折算（见 change_estimate.go）
 	ImportedSubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 	// HeldCountsByUser 是每个用户手里还算一份的订阅数（生效的加能续回的）：下单检查每人订阅数上限
 	HeldCountsByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error)
@@ -162,6 +162,7 @@ type Service struct {
 	audit    auditWriter
 	hook     PaidHook        // UsePaidHook 注入，可为 nil
 	limits   PurchaseLimits  // UsePurchaseLimits 注入；nil 时不限（测试）
+	switches FeatureSwitches // UseSwitches 注入（feature_release.go）；nil 时发布开关按打开（测试）
 	pending  PendingNotifier // UsePendingNotifier 注入（manual_notify.go）
 	now      func() time.Time
 	rt       *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
@@ -255,6 +256,7 @@ func (s *Service) MissingPorts() []string {
 	}{
 		{"PaidHook", s.hook != nil},
 		{"PurchaseLimits", s.limits != nil},
+		{"FeatureSwitches", s.switches != nil},
 		{"PendingNotifier", s.pending != nil},
 		{"WebhookEvents", s.events != nil},
 		{"Realtime", s.rt != nil},

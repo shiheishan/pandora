@@ -12,6 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -35,6 +36,10 @@ func (s *Service) NodeShop(ctx context.Context) ([]NodeShopItem, error) {
 	userID, err := portalUser(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// 发布开关关着：用户端什么都不卖，列表为空
+	if on, err := s.released(ctx, settingssvc.SwitchReleaseNodeShop); err != nil || !on {
+		return []NodeShopItem{}, err
 	}
 	products, err := s.catalog.ListNodeProducts(ctx)
 	if err != nil {
