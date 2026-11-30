@@ -28,14 +28,16 @@ UPDATE tickets
        closed_reason = coalesce(closed_reason, 'agent_closed')
  WHERE status IN ('resolved', 'closed');
 
--- 未解决：其余四种；重开过的单本就没有这四列，这里再保一道
+-- 未解决：其余四种；重开过的单本就没有这四列，这里再保一道。
+-- open 也在条件里（P3.4 审查后补，2026-11-30）：手工改过库、status = open 却带着解决时间的单，原来会撞下面的 tickets_resolved_shape，
+-- 升级停在本迁移。已跑过本迁移的库不重跑，不受影响。
 UPDATE tickets
    SET status        = 'open',
        resolved_at   = NULL,
        closed_at     = NULL,
        closed_reason = NULL,
        closed_note   = NULL
- WHERE status IN ('pending_user', 'pending_agent', 'escalated');
+ WHERE status IN ('open', 'pending_user', 'pending_agent', 'escalated');
 
 ALTER TABLE tickets ADD CONSTRAINT tickets_status_check CHECK (status IN ('open', 'resolved'));
 -- 已解决一定有解决时间、解决（关闭）时间与原因；未解决三者都没有

@@ -13,5 +13,6 @@ ALTER TABLE orders ADD CONSTRAINT orders_extend_days_shape
   CHECK (extend_days >= 0 AND (extend_days = 0 OR kind = 'upgrade')) NOT VALID;
 
 -- +goose Down
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE orders DROP CONSTRAINT orders_extend_days_shape;
 ALTER TABLE orders DROP COLUMN extend_days;

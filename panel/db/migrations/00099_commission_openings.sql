@@ -46,6 +46,7 @@ CREATE TRIGGER commission_openings_append_only
 
 -- +goose Down
 -- 已经记过 commission_opening 交易的库不可逆回滚：账本只追加，重建旧 CHECK 会因存量行失败，需先人工处理（冲回并确认）。
+SET LOCAL lock_timeout = '5s';
 DROP TABLE IF EXISTS commission_openings;
 
 DROP INDEX ledger_transactions_source_once_key;

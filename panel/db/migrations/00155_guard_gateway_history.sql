@@ -6,6 +6,7 @@
 -- sha256 也是对含 source 与 source_id 的规范 JSON 算的。改了它，这一行的证据就解不开，后台列表整页报「历史证据解封失败」；
 -- 改前缀只能在 Go 里用旧 AAD 解开、重算摘要再重新封存。合并前导入的行保留当时的来源前缀，读、溯源都按存的值走。
 -- +goose Up
+SET LOCAL lock_timeout = '5s';
 CREATE TABLE guard_gateway_history (
     source_id text PRIMARY KEY CHECK (source_id ~ '^[a-z0-9_:-]{1,100}$'),
     batch_id uuid NOT NULL,

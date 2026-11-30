@@ -6,6 +6,7 @@
 -- 锁与耗时：prices 换 CHECK 要整表校验一遍，要它的 ACCESS EXCLUSIVE（瞬间，价格表是千行级）。
 -- 预检：SELECT count(*) FROM prices;
 -- 失败回滚：一个事务，任一步失败整笔回滚，库停在上一版。
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE prices DROP CONSTRAINT prices_offer_shape;
 ALTER TABLE prices ADD CONSTRAINT prices_offer_shape CHECK (status = 'archived'
   OR (plan_kind = 'subscription'
@@ -17,6 +18,7 @@ ALTER TABLE node_product_prices ADD CONSTRAINT node_product_prices_tier
 
 -- +goose Down
 -- 回退到四档：在售的 2 年 / 3 年价先归档（价格表只许 active → archived 且 row_version 加一，与 prices_guard 允许的唯一改动同形），再收紧 CHECK。
+SET LOCAL lock_timeout = '5s';
 UPDATE prices SET status = 'archived', row_version = row_version + 1
  WHERE status = 'active' AND billing_interval = 'year' AND interval_count IN (2, 3);
 ALTER TABLE prices DROP CONSTRAINT prices_offer_shape;

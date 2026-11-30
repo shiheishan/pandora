@@ -213,6 +213,94 @@ func TestTicketTwoStatesMigration(t *testing.T) {
 	}
 }
 
+// 00163 删内部备注列之前先删内部备注消息及挂在上面的附件、修订：只删标记会让客服之间的备注变成用户看得见。
+func TestTicketInternalNoteDropMigration(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	transaction, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	source, err := files.ReadFile("00163_ticket_drop_assign_note.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(source), "-- +goose Down")
+	if !ok {
+		t.Fatal("missing down migration")
+	}
+	if _, err := transaction.ExecContext(ctx, down); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+
+	var userID, ticketID string
+	if err := transaction.QueryRowContext(ctx, `INSERT INTO users (email) VALUES ('mig-internal-note@example.test') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := transaction.QueryRowContext(ctx, `INSERT INTO tickets (ticket_no, user_id, subject, category, priority, sla_first_response_due, sla_resolution_due)
+		VALUES ('TK20261130-AAAAAAAA', $1, '内部备注迁移用工单', 'other', 'normal', now() + interval '1 hour', now() + interval '2 hours') RETURNING id`, userID).Scan(&ticketID); err != nil {
+		t.Fatal(err)
+	}
+	msg := func(kind, body string, internal bool) string {
+		t.Helper()
+		var id string
+		if err := transaction.QueryRowContext(ctx, `INSERT INTO ticket_messages (ticket_id, author_kind, author_id, body, internal_note)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id`, ticketID, kind, userID, body, internal).Scan(&id); err != nil {
+			t.Fatalf("造消息 %s: %v", body, err)
+		}
+		return id
+	}
+	public := msg("user", "用户看得见的消息", false)
+	note := msg("agent", "客服之间的备注", true)
+	for _, m := range []string{public, note} {
+		var att string
+		if err := transaction.QueryRowContext(ctx, `INSERT INTO ticket_attachments (ticket_id, message_id, user_id, mime, width, height, byte_size, thumb_width, thumb_height, thumb_size, sha256)
+			VALUES ($1, $2, $3, 'image/png', 1, 1, 1, 1, 1, 1, decode(repeat('ab', 32), 'hex')) RETURNING id`, ticketID, m, userID).Scan(&att); err != nil {
+			t.Fatalf("造附件: %v", err)
+		}
+		if _, err := transaction.ExecContext(ctx, `INSERT INTO ticket_attachment_blobs (attachment_id, data, thumb) VALUES ($1, '\x01', '\x01')`, att); err != nil {
+			t.Fatalf("造附件内容: %v", err)
+		}
+		if _, err := transaction.ExecContext(ctx, `INSERT INTO ticket_message_revisions (message_id, body, version, updated_by) VALUES ($1, '改过的正文', 2, $2)`, m, userID); err != nil {
+			t.Fatalf("造修订: %v", err)
+		}
+	}
+
+	if _, err := transaction.ExecContext(ctx, up); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	for _, c := range []struct {
+		q    string
+		want int
+	}{
+		{`SELECT count(*) FROM ticket_messages WHERE id = $1`, 1},
+		{`SELECT count(*) FROM ticket_attachments WHERE message_id = $1`, 1},
+		{`SELECT count(*) FROM ticket_attachment_blobs b JOIN ticket_attachments a ON a.id = b.attachment_id WHERE a.message_id = $1`, 1},
+		{`SELECT count(*) FROM ticket_message_revisions WHERE message_id = $1`, 1},
+	} {
+		for _, m := range []struct {
+			id   string
+			want int
+		}{{public, c.want}, {note, 0}} {
+			var n int
+			if err := transaction.QueryRowContext(ctx, c.q, m.id).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != m.want {
+				t.Fatalf("%s（消息 %s）：期望 %d，得到 %d", c.q, m.id, m.want, n)
+			}
+		}
+	}
+	var orphans int
+	if err := transaction.QueryRowContext(ctx, `SELECT count(*) FROM ticket_attachment_blobs b WHERE NOT EXISTS (SELECT 1 FROM ticket_attachments a WHERE a.id = b.attachment_id)`).Scan(&orphans); err != nil || orphans != 0 {
+		t.Fatalf("不应留下没有附件的附件内容：%d err=%v", orphans, err)
+	}
+}
+
 func TestDenyMutation(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)

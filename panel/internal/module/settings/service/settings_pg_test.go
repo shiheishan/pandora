@@ -38,8 +38,8 @@ func TestSeedSwitchesMatchMigration(t *testing.T) {
 	}
 	got := make([]string, len(rows))
 	for i, sw := range rows {
-		// release.* 是迁移种成关闭的发布开关，验收后才在后台打开
-		if !sw.Enabled && !strings.HasPrefix(sw.Code, "release.") {
+		// release.* 是迁移种成关闭的发布开关，验收后才在后台打开；防御告警发 Telegram 也种成关（00171）
+		if !sw.Enabled && !strings.HasPrefix(sw.Code, "release.") && sw.Code != SwitchNotifyDefenseTelegram {
 			t.Fatalf("%s not enabled", sw.Code)
 		}
 		got[i] = sw.Code

@@ -7,6 +7,7 @@
 -- 锁与耗时：新建空表，不碰已有表。
 -- 预检：无需。
 -- 失败回滚：整笔回滚，库保持原样。
+SET LOCAL lock_timeout = '5s';
 CREATE TABLE node_defense_own_sources (
   id         uuid PRIMARY KEY,
   prefix     cidr NOT NULL UNIQUE,

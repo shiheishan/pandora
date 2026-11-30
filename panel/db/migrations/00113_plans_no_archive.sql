@@ -15,10 +15,12 @@
 --     current_version_id（catalog 只有发布会写 current_version_id，并同时把状态设成 active），
 --     即 SELECT id FROM plans WHERE status = 'draft' AND current_version_id IS NOT NULL（从没发布过就归档的认不出，它们也没人用过）。
 --     这种库升级前先跑上面的预检，有行就先停，等 C2 的迁移一起处理。
+--   - P3.4 审查后改了 UPDATE（2026-11-30）：同时置 allow_renewal = false。归档的原意是「老用户不能续费」，而 catalog 续费时
+--     已不再看套餐状态，只看这个开关；不关的话原归档套餐变成可续费。已跑过本迁移的库不重跑，那边被改过的行见上面的识别条件。
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '1min';
 
-UPDATE plans SET status = 'draft', allow_new_purchase = false, row_version = row_version + 1, updated_at = now()
+UPDATE plans SET status = 'draft', allow_new_purchase = false, allow_renewal = false, row_version = row_version + 1, updated_at = now()
  WHERE status = 'archived';
 
 ALTER TABLE plans DROP CONSTRAINT plans_status_check;

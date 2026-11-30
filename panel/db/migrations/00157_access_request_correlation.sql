@@ -28,6 +28,7 @@ CREATE INDEX guard_gateway_history_request_idx
   WHERE request_id IS NOT NULL;
 
 -- +goose Down
+SET LOCAL lock_timeout = '5s';
 DROP INDEX IF EXISTS guard_gateway_history_request_idx;
 ALTER TABLE guard_gateway_history DROP COLUMN IF EXISTS request_id;
 DROP INDEX IF EXISTS guard_events_request_idx;

@@ -15,7 +15,7 @@ CREATE TABLE legacy_orders (
   source          text NOT NULL CHECK (source IN ('xboard')),
   source_order_id bigint NOT NULL CHECK (source_order_id > 0),
   trade_no        text NOT NULL CHECK (char_length(trade_no) BETWEEN 1 AND 64),
-  -- 账号被注销清理时历史订单跟着走
+  -- 账务留档：注销、彻底删除都保留（与 orders 同口径）；只有删掉 users 行时级联（P3.4 改注释，2026-11-30）
   user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   -- new 新购、renewal 续费、upgrade 升级、reset_traffic 重置流量
   kind            text NOT NULL CHECK (kind IN ('new', 'renewal', 'upgrade', 'reset_traffic')),

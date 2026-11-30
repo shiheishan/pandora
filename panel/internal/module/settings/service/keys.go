@@ -111,7 +111,7 @@ const (
 	SwitchBillingCheckout  = "billing.checkout"
 	SwitchGiftCardRedeem   = "marketing.giftcard.redeem"
 	SwitchNotifyEmail      = "notify.email"
-	// SwitchNotifyDefenseTelegram 关闭时防御告警只进后台告警中心、不发管理员群组（00171，缺省开）。
+	// SwitchNotifyDefenseTelegram 关闭时防御告警只进后台告警中心、不发管理员群组（00171 种成关，管理员在后台打开）。
 	SwitchNotifyDefenseTelegram = "notify.defense_telegram"
 	// SwitchReleaseInsiderGroup 是内鬼组假订阅的发布开关：迁移种为关闭（暂停），上线验收后在后台打开才生效（00167）。
 	SwitchReleaseInsiderGroup = "release.security.insider_group"

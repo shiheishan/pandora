@@ -6,6 +6,7 @@
 --
 -- 锁与耗时：只建新表与索引，不碰已有表。
 -- 预检：无。失败回滚：整笔回滚，库保持 00123 状态，排查后重试。
+SET LOCAL lock_timeout = '5s';
 CREATE TABLE admin_alerts (
     id        uuid        PRIMARY KEY DEFAULT uuidv7(),
     source    text        NOT NULL CHECK (source IN ('node_defense', 'sub_defense', 'access', 'integrity')),
