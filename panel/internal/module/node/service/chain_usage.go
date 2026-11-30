@@ -14,7 +14,8 @@ import (
 )
 
 // recordChainMemberUsage 在流量入账的事务里记成员小时用量。没有 uid <= 0 的条目（绝大多数上报）直接返回，不读库。
-func (s *Service) recordChainMemberUsage(ctx context.Context, p usagesvc.PreparedTraffic, now time.Time) error {
+// 只认上报的这台服务器自己的链路节点：别的服务器上的链路节点 id 出现在上报里不记。
+func (s *Service) recordChainMemberUsage(ctx context.Context, serverID uuid.UUID, p usagesvc.PreparedTraffic, now time.Time) error {
 	svc := p.ServiceBytes()
 	if len(svc) == 0 {
 		return nil
@@ -23,7 +24,7 @@ func (s *Service) recordChainMemberUsage(ctx context.Context, p usagesvc.Prepare
 	for id := range svc {
 		ids = append(ids, id)
 	}
-	refs, err := s.repo.ChainLinkRefs(ctx, ids)
+	refs, err := s.repo.ChainLinkRefs(ctx, serverID, ids)
 	if err != nil {
 		return err
 	}

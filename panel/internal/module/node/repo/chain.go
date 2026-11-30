@@ -270,13 +270,16 @@ type ChainLinkRef struct {
 	Code       int       `gorm:"column:code"`
 }
 
-// ChainLinkRefs 从这些节点里挑出内部链路节点，连同它们所属的组与成员编号。
-func (r *Repo) ChainLinkRefs(ctx context.Context, nodeIDs []uuid.UUID) ([]ChainLinkRef, error) {
+// ChainLinkRefs 从这些节点里挑出在这台服务器上的内部链路节点，连同它们所属的组与成员编号。
+// 限定服务器：成员用量来自节点上报，一台服务器只能给自己机器上的链路节点记用量，报别人的不认。
+func (r *Repo) ChainLinkRefs(ctx context.Context, serverID uuid.UUID, nodeIDs []uuid.UUID) ([]ChainLinkRef, error) {
 	if len(nodeIDs) == 0 {
 		return nil, nil
 	}
 	var out []ChainLinkRef
-	err := r.d.Conn(ctx).Raw(`SELECT link_node_id, group_id, code FROM chain_members WHERE link_node_id IN ?`, nodeIDs).Scan(&out).Error
+	err := r.d.Conn(ctx).Raw(`SELECT cm.link_node_id, cm.group_id, cm.code
+		FROM chain_members cm JOIN nodes n ON n.id = cm.link_node_id
+		WHERE cm.link_node_id IN ? AND n.server_id = ?`, nodeIDs, serverID).Scan(&out).Error
 	return out, err
 }
 

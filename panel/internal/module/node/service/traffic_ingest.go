@@ -98,7 +98,7 @@ func (s *Service) ingestTrafficTx(ctx context.Context, serverID uuid.UUID, p usa
 		return err
 	}
 
-	if err := s.recordChainMemberUsage(ctx, p, now); err != nil {
+	if err := s.recordChainMemberUsage(ctx, serverID, p, now); err != nil {
 		return err
 	}
 

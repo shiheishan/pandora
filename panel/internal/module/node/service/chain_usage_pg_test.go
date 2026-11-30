@@ -54,6 +54,24 @@ func TestChainMemberUsageFromLinkNodePG(t *testing.T) {
 	if err := e.row(ctx, `SELECT count(*) FROM chain_member_usage_hourly WHERE group_id = ?`, gid).Scan(&other); err != nil || other != 1 {
 		t.Fatalf("不该为别的编号写行：%d %v", other, err)
 	}
+	// 另一台服务器上的链路节点：这台服务器替它报的字节不记进那个成员
+	var otherServer uuid.UUID
+	if err := e.row(ctx, `INSERT INTO servers (name, status) VALUES (?, 'draft') RETURNING id`, poolRandName(t, "srv")).Scan(&otherServer); err != nil {
+		t.Fatal(err)
+	}
+	foreignLink := seedTrafficNode(t, ctx, e, &otherServer, "1.00")
+	foreignLanding := seedTrafficNode(t, ctx, e, &otherServer, "1.00")
+	e.mustExec(t, ctx, `INSERT INTO chain_members (group_id, code, landing_node_id, link_node_id, link_port) VALUES (?, 4, ?, ?, 212)`,
+		gid, foreignLanding, foreignLink)
+	r3 := TrafficReport{ReportID: "cm-3", Entries: []TrafficEntry{
+		{NodeID: foreignLink, UID: -1, Upload: 500, Download: 500},
+	}}
+	if err := e.svc.IngestTraffic(ctx, f.server, r3, f.members); err != nil {
+		t.Fatalf("r3: %v", err)
+	}
+	if err := e.row(ctx, `SELECT count(*) FROM chain_member_usage_hourly WHERE group_id = ? AND member_code = 4`, gid).Scan(&other); err != nil || other != 0 {
+		t.Fatalf("替别的服务器的链路节点报的用量不该记：%d %v", other, err)
+	}
 	// 入口节点的真实用户用量不受影响：n1 只有 100+200
 	var used int64
 	if err := e.row(ctx, `SELECT traffic_used_bytes FROM nodes WHERE id = ?`, f.n1).Scan(&used); err != nil || used != 300 {
