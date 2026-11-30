@@ -149,7 +149,6 @@ rules:
   - DOMAIN-SUFFIX,withpersona.com,Claude
   - DOMAIN-SUFFIX,frompersona.com,Claude
   - DOMAIN,maps.googleapis.com,Claude
-  - GEOSITE,anthropic,Claude
   - DOMAIN-KEYWORD,antigravity,Antigravity
   - DOMAIN,cloudcode-pa.googleapis.com,Antigravity
   - DOMAIN,daily-cloudcode-pa.googleapis.com,Antigravity
@@ -157,7 +156,7 @@ rules:
   - DOMAIN,cloudaicompanion.googleapis.com,Antigravity
   - DOMAIN,daily-cloudcode-pa.sandbox.googleapis.com,Antigravity
   - DOMAIN,autopush-cloudcode-pa.sandbox.googleapis.com,Antigravity
-  - DOMAIN-WILDCARD,*cloudcode*.googleapis.com,Antigravity
+  - DOMAIN-KEYWORD,cloudcode,Antigravity
   - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
   - DOMAIN,openai-api.arkoselabs.com,节点选择

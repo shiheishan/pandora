@@ -29,8 +29,12 @@ func TestAntigravityTextProfiles(t *testing.T) {
 				}
 			}
 			wildcard := "DOMAIN-WILDCARD,*cloudcode*.googleapis.com," + antigravityGroup
-			if strings.Contains(s, wildcard) != (f == FormatClash || f == FormatSurge) {
+			if strings.Contains(s, wildcard) != (f == FormatSurge) {
 				t.Fatalf("%s 的 wildcard 支持范围不符", f)
+			}
+			keyword := "DOMAIN-KEYWORD,cloudcode," + antigravityGroup
+			if strings.Contains(s, keyword) != (f == FormatClash) {
+				t.Fatalf("%s 的 cloudcode 关键词兜底范围不符", f)
 			}
 
 			body, _, count = RenderRequest(Request{Format: f, Nodes: []Node{{Name: "bad", Type: "unsupported"}}, ProxyUUID: fixtureUUID})

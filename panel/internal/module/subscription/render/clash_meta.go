@@ -7,7 +7,7 @@ package render
 //   - dns 里设了 proxy-server-nameserver 时，节点域名只按它与 proxy-server-nameserver-policy 解析，nameserver-policy 对节点域名不生效；
 //   - default-nameserver 只能写 IP，用来解析 DoH 服务器自己的域名；
 //   - unified-delay 去掉握手差异，延迟数字在不同协议之间可比；
-//   - 为避免移动端启动时下载失败，不用外部规则集；geosite 只用用户授权的 anthropic 分类。
+//   - 为避免移动端（如 Nextin 禁用远程 Geo 下载）启动时因缺少离线分类失败，不用外部规则集，也不引用 GEOSITE。
 
 import (
 	"slices"
@@ -86,7 +86,7 @@ func buildClashMetaRules(target, antigravityTarget string) string {
 		head += events
 		ai = strings.Replace(ai, events, "", 1)
 	}
-	claude := claudeTextRules(FormatClash, target) + "\n  - GEOSITE,anthropic," + target
+	claude := claudeTextRules(FormatClash, target)
 	antigravity := antigravityTextRules(FormatClash, antigravityTarget)
 	return head + claude + "\n" + antigravity + "\n" + ai + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
 }

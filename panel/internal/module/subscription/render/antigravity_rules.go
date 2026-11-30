@@ -37,9 +37,13 @@ func antigravityTextRules(f Format, target string) string {
 	for _, rule := range antigravityRuleData {
 		rules = append(rules, prefix+rule+","+target)
 	}
-	// 这条是用户给的新增接口兜底；只在已确认支持 DOMAIN-WILDCARD 的方言输出。
-	if f == FormatClash || f == FormatSurge {
+	// 这条是用户给的新增接口兜底；Surge 保留 DOMAIN-WILDCARD，
+	// Clash Meta（含部分 Mihomo / Clash Verge Rev 内核）不普遍支持 DOMAIN-WILDCARD，改用 DOMAIN-KEYWORD 兜底。
+	switch f {
+	case FormatSurge:
 		rules = append(rules, prefix+"DOMAIN-WILDCARD,*cloudcode*.googleapis.com,"+target)
+	case FormatClash:
+		rules = append(rules, prefix+"DOMAIN-KEYWORD,cloudcode,"+target)
 	}
 	return strings.Join(rules, "\n")
 }
