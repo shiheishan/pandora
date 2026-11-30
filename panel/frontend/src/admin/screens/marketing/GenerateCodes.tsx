@@ -37,7 +37,7 @@ export function useBatchExport(onDone?: () => void) {
 
 /**
  * 按筛选导出掩码报表：GET v1/gift-cards/codes/report，与列表同一份查询串；只读、可重复导出，
- * 不带幂等键。reauth 由 api 层弹框后重放；超过 5 万行的 422 原样 Toast
+ * 不带幂等键；超过 5 万行的 422 原样 Toast
  */
 export function useCodesReport() {
   const api = useApi()

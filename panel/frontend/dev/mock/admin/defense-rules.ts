@@ -5,7 +5,7 @@ import { recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
 // 拦截规则与策略（镜像 node/handler/defense_rules.go + service/defense_rules.go、defense_compile.go）
-// GET rules / POST rules / POST rules/:id/confirm / DELETE rules/:id / PUT policy（写：RequireAuth + RecentReauth + Idempotency）
+// GET rules / POST rules / POST rules/:id/confirm / DELETE rules/:id / PUT policy（写：要登录 + 幂等）
 // ---------------------------------------------------------------------------
 const NOTE_MAX = 200
 const HOUR = 3600

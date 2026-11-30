@@ -7,7 +7,7 @@ import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select,
 import { EmptyArt, PageActions } from '../../kit'
 import { UK, useUserGroups } from '../users/api'
 import { assignableGroups, groupOptionLabel } from '../users/model'
-import { createPoolBody, emptyPoolForm, patchPoolBody, planNamesLabel, POOL_STATUS, poolDeleteBlock, poolFormFrom, poolGroupsChanged, poolGroupsLabel, poolPlanNote, type PoolForm } from './infra'
+import { createPoolBody, emptyPoolForm, patchPoolBody, planNamesLabel, POOL_STATUS, poolDeleteBlock, poolFormFrom, poolGroupsLabel, poolPlanNote, type PoolForm } from './infra'
 import x from './infra.module.css'
 import css from './nodes.module.css'
 import { useFailure, useInvalidateNodes, usePools } from './queries'
@@ -148,8 +148,6 @@ function PoolModal({ pool, onClose }: { pool: Pool | null; onClose: () => void }
   const queryClient = useQueryClient()
   const [form, setForm] = useState<PoolForm>(() => (pool ? poolFormFrom(pool) : emptyPoolForm()))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  // 这次保存会不会动名单：动了就要 reauth，按钮旁先说
-  const groupsTouched = pool ? poolGroupsChanged(pool, form) : form.groupIds.length > 0
 
   const save = useMutation({
     mutationFn: async (body: Record<string, unknown>) => {
@@ -209,7 +207,6 @@ function PoolModal({ pool, onClose }: { pool: Pool | null; onClose: () => void }
           error={errors.allowed_user_group_ids}
           onChange={(ids) => setForm({ ...form, groupIds: ids })}
         />
-        {groupsTouched && <div className={css.faint}>改动仅限用户组需要重新验证身份。</div>}
       </div>
     </Modal>
   )

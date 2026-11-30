@@ -6,7 +6,7 @@ import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
 // 防御中心（镜像 guard/handler/handler.go + service/service.go）
-// GET overview / settings / rules / events；PUT settings、POST rules、DELETE rules/:id 要近期重认证
+// GET overview / settings / rules / events；PUT settings、POST rules、DELETE rules/:id 是写
 // ---------------------------------------------------------------------------
 
 const HOUR = 3_600_000

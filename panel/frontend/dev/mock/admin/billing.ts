@@ -321,7 +321,7 @@ export const billing: MockModule = {
       ctx.send(200, orderHistory(o))
     },
 
-    // 取消：写权限 + 幂等，没挂 reauth（契约）；400 / 409 文案照 billing 域的 Go 原文（中文，R114）
+    // 取消：写权限 + 幂等；400 / 409 文案照 billing 域的 Go 原文（中文，R114）
     'POST /v1/orders/:id/cancel': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -352,7 +352,7 @@ export const billing: MockModule = {
     },
 
     // 人工开单的落点：purchase.Options 的一支（同款可续 → 不同款过期 30 天内恢复并改成 P → 新开 → 不同款生效中换掉），
-    // 只读的 POST：写权限，不挂 reauth，也没有幂等键。形状是 purchase.Placement（选项 + 这份现在的样子 + 落地之后）
+    // 只读的 POST：写权限，没有幂等键。形状是 purchase.Placement（选项 + 这份现在的样子 + 落地之后）
     'POST /v1/orders/manual/preview': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
@@ -391,7 +391,7 @@ export const billing: MockModule = {
       })
     },
 
-    // 人工开单：写权限 → reauth → 幂等（scope 与用户结账共用 order_create），201 为预写响应（R64 / R74）。
+    // 人工开单：写权限 → 幂等（scope 与用户结账共用 order_create），201 为预写响应（R64 / R74）。
     // 落点由 target 定（preview 给出的选项之一）：续费 / 换套餐落在已有订阅上，链接不变；新开另生成一份。
     // 选项多于一个而没带 target 回 422「请选择这单落到哪一份」，target 不在当前选项里回 422「这个用法现在不能用了…」
     'POST /v1/orders/manual': async (ctx) => {
@@ -518,7 +518,7 @@ export const billing: MockModule = {
       })
     },
 
-    // 标记已支付：写权限 → reauth → 幂等；金额从订单读，不收传入（R2 响应 snake_case）
+    // 标记已支付：写权限 → 幂等；金额从订单读，不收传入（R2 响应 snake_case）
     'POST /v1/orders/:id/mark-paid': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -553,7 +553,7 @@ export const billing: MockModule = {
       })
     },
 
-    // 向渠道查单（PAY-009）：写权限 → 幂等，不挂 reauth（与取消同门槛，router_billing.go）。
+    // 向渠道查单（PAY-009）：写权限 → 幂等（与取消同门槛，router_billing.go）。
     // 假渠道的规则是确定的：走过 epay_backup 的单渠道查询失败（503），待支付超过 1 小时的单
     // 像回调丢了、渠道答已付（补记：待支付的结清开通，已取消 / 过期的进挂账），其余答未付；
     // 从没发起过支付回 409。文案与 Go 的 billing/payment_query.go 一致
@@ -612,7 +612,7 @@ export const billing: MockModule = {
       })
     },
 
-    // 转入余额：reauth → 幂等；后端用 json.NewDecoder，不拒绝多余字段
+    // 转入余额：幂等；后端用 json.NewDecoder，不拒绝多余字段
     'POST /v1/late-payments/:id/apply-to-balance': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体无法解析')
@@ -630,7 +630,7 @@ export const billing: MockModule = {
       })
     },
 
-    // 标记渠道已原路退款：reauth → 幂等；不动用户余额
+    // 标记渠道已原路退款：幂等；不动用户余额
     'POST /v1/late-payments/:id/mark-refunded': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体无法解析')
@@ -689,7 +689,7 @@ export const billing: MockModule = {
       ctx.send(200, { ...purchaseLimits })
     },
 
-    // 排序：reauth；全部渠道代码按新顺序
+    // 排序：全部渠道代码按新顺序
     'POST /v1/payment-providers/order': async (ctx) => {
       const body = await ctx.body()
       const codes = Array.isArray(body?.codes) ? (body.codes as string[]) : []
@@ -698,7 +698,7 @@ export const billing: MockModule = {
       ctx.send(200, { ok: true })
     },
 
-    // 启停：reauth，没有幂等；两个布尔漏传按 false
+    // 启停：没有幂等；两个布尔漏传按 false
     'POST /v1/payment-providers/:code/toggle': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -711,7 +711,7 @@ export const billing: MockModule = {
       ctx.send(200, { ok: true })
     },
 
-    // 新建：reauth → 幂等；建出来是「已启用、暂停收新单」，只回凭据是否变更
+    // 新建：幂等；建出来是「已启用、暂停收新单」，只回凭据是否变更
     'POST /v1/payment-providers': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)

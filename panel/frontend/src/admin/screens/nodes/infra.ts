@@ -502,7 +502,7 @@ const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.l
 
 /**
  * POST v1/node-pools：name 必填，code 留空由后端从名字派生；status 被后端忽略，不传。
- * R104：请求里带了 allowed_user_group_ids 就要 reauth，所以只在真的限定了用户组时才带
+ * R104：只在真的限定了用户组时才带 allowed_user_group_ids
  */
 export function createPoolBody(f: PoolForm): Record<string, unknown> {
   return {
@@ -513,7 +513,7 @@ export function createPoolBody(f: PoolForm): Record<string, unknown> {
   }
 }
 
-/** 编辑后这次保存是否会改动「仅限用户组」名单（会就要 reauth，弹窗里提前说） */
+/** 编辑后这次保存是否会改动「仅限用户组」名单 */
 export const poolGroupsChanged = (p: Pick<Pool, 'allowed_user_groups'>, f: Pick<PoolForm, 'groupIds'>) =>
   !sameIds(
     p.allowed_user_groups.map((g) => g.id),
@@ -522,7 +522,7 @@ export const poolGroupsChanged = (p: Pick<Pool, 'allowed_user_groups'>, f: Pick<
 
 /**
  * POST v1/node-pools/{id}：空串 = 不改，所以只带改了且非空的字段（名称与地区都清不空）；code 被后端忽略，不传。
- * R104 名单省略 = 不改、[] = 取消限定，只在名单真的变了才带（带了就要 reauth）。没改动返回 null
+ * R104 名单省略 = 不改、[] = 取消限定，只在名单真的变了才带。没改动返回 null
  */
 export function patchPoolBody(p: Pool, f: PoolForm): Record<string, unknown> | null {
   const body: Record<string, unknown> = {}

@@ -35,7 +35,7 @@ describe('mock api · admin node defense rules and policy', () => {
     expect(o.nodes.every((n) => n.grey_applied === 0 || n.would_grey === 0)).toBe(true)
   })
 
-  it('needs reauth and an idempotency key for writes and rejects bad input like the Go handler', async () => {
+  it('needs an idempotency key for writes and rejects bad input like the Go handler', async () => {
 
     expect((await call('POST', '/v1/node-defense/rules', { prefix: '198.18.0.9', level: 4, ttl_seconds: 600 })).status).toBe(400)
     expect((await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 600, note: '验必填', bogus: 1 }, 'r-1')).status).toBe(400)

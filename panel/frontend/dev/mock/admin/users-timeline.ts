@@ -7,7 +7,7 @@ import type { User } from './users.ts'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const PREFIXES: Record<string, readonly string[]> = {
-  security: ['user.login', 'user.logout', 'user.registered', 'user.reauthenticated', 'user.password', 'user.email', 'session.', 'auth.', 'telegram.', 'login', 'password'],
+  security: ['user.login', 'user.logout', 'user.registered', 'user.password', 'user.email', 'session.', 'auth.', 'telegram.', 'login', 'password'],
   orders: ['order.', 'payment.', 'late_payment.', 'balance.'],
   subscription: ['subscription.', 'traffic.'],
   tickets: ['ticket.'],

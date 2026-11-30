@@ -58,7 +58,6 @@ describe('mock api · admin notifications and hooks', () => {
     expect(saved).toMatchObject({ template: { is_default: false, version: t.version + 1 }, preview_subject: '新主题 85%' })
     expect(templateReset.parse(await json(await call('POST', '/v1/mail/templates/reset', { code: t.code, channel: t.channel }))).template.is_default).toBe(true)
     expect((await call('POST', '/v1/mail/templates/reset', { code: 'admin.broadcast', channel: 'email' })).status).toBe(404)
-    // 保存、恢复默认与 Go 一样要近期重认证（用户 10-21 定）
   })
 
   it('upserts hooks, hands out a generated secret once and rejects private endpoints', async () => {

@@ -303,7 +303,7 @@ export function NodeTraffic({ node, baseRate }: { node: NodeRow; baseRate: numbe
         title="立即重置节点用量？"
         body={
           <div>
-            <p className={css.modalNotice}>重置后该节点当前周期的已用流量将立即清零，超限状态也将解除。操作需要重新验证身份。</p>
+            <p className={css.modalNotice}>重置后该节点当前周期的已用流量将立即清零，超限状态也将解除。</p>
             <Input
               label="原因（可选）"
               maxLength={500}

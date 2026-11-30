@@ -10,7 +10,7 @@ export interface AutoSaveDeps<F extends object, B> {
   build: (form: F, saved: F) => AutoSaveBuild<B>
   /** 发请求；成功时缓存应已刷新（返回的 Promise 等到刷新完），失败抛出 */
   send: (body: B) => Promise<unknown>
-  /** 失败的提示（reauth 取消静默、其余 Toast）；422 带 fields 的由控制器标到字段下，不进这里 */
+  /** 失败的提示（Toast）；422 带 fields 的由控制器标到字段下，不进这里 */
   fail: (error: unknown) => void
 }
 

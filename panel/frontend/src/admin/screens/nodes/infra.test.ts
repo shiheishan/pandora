@@ -409,7 +409,7 @@ describe('pools', () => {
     expect(poolPlanNote({ plan_names: ['月付100G'], active_nodes: 2 })).toBeNull()
   })
 
-  it('R104: sends allowed_user_group_ids only when the list changes (it triggers reauth)', () => {
+  it('R104: sends allowed_user_group_ids only when the list changes', () => {
     const limited = { ...pool, allowed_user_groups: [{ id: 'g1', name: '内测' }] }
     expect(poolFormFrom(limited).groupIds).toEqual(['g1'])
     expect(patchPoolBody(limited, poolFormFrom(limited))).toBeNull()

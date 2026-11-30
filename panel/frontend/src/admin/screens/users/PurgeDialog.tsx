@@ -32,7 +32,6 @@ function Lines({ title, lines, empty }: { title: string; lines: PurgeLine[]; emp
  * 彻底删除：先注销（若还没注销），再物理清掉工单、流量、日志、凭据、通知、防御记录；
  * 订单、账本、佣金、提现、礼品卡兑换、推荐关系、审计保留（去标识）。同邮箱日后再注册会被标出。
  * 打开时先取预览（GET purge-preview），有拦截原因就不能提交；只留一个红按钮确认，不填原因、不抄邮箱（11-10，请求体 {}）；
- * POST purge 要近期重认证（api 层自动弹框）。
  */
 export function PurgeDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
   const api = useApi()

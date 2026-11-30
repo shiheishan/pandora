@@ -7,7 +7,7 @@ import { recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
 // 节点防御（镜像 node/handler/defense.go + service/defense_settings.go）
-// GET overview / GET settings / PUT settings（RequireAuth + RecentReauth + Idempotency("node_defense_settings")）
+// GET overview / GET settings / PUT settings（要登录 + 幂等("node_defense_settings")）
 // ---------------------------------------------------------------------------
 const MODES = ['off', 'monitor', 'enforce'] as const
 type Mode = (typeof MODES)[number]

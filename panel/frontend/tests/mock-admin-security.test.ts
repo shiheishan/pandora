@@ -47,7 +47,7 @@ describe('mock api · admin security and operations', () => {
     expect((await audit(`?q=${target.resource_id}`)).events.map((e) => e.id)).toContain(target.id)
   })
 
-  it('exports CSV after reauth, validates dates and records the export itself', async () => {
+  it('exports CSV, validates dates and records the export itself', async () => {
     expect(await json(await call('GET', '/v1/audit/export?from=2026-13-01'))).toMatchObject({ error: { code: 'validation_failed', fields: { from: '日期格式应为 YYYY-MM-DD' } } })
     expect(await json(await call('GET', '/v1/audit/export?from=2026-09-02&to=2026-09-01'))).toMatchObject({ error: { fields: { to: '结束日期不能早于开始日期' } } })
 
@@ -62,7 +62,7 @@ describe('mock api · admin security and operations', () => {
     expect(lines.slice(1).every((l) => l.split(',')[3]!.startsWith('user.'))).toBe(true)
 
     const latest = (await audit('?action=audit.export')).events[0]!
-    expect(latest).toMatchObject({ actor_email: MOCK_ACCOUNTS.admin.email, auth_context: 'reauth' })
+    expect(latest).toMatchObject({ actor_email: MOCK_ACCOUNTS.admin.email, auth_context: 'session' })
   })
 
   it('merges audit and fetch rows into the access log with Go categories and validation', async () => {
@@ -179,7 +179,7 @@ describe('mock api · admin security and operations', () => {
     expect((await clusters()).some((c) => c.key === low.key)).toBe(false)
   })
 
-  it('disables cluster members after reauth, skips staff and the already disabled, and replays', async () => {
+  it('disables cluster members, skips staff and the already disabled, and replays', async () => {
     const withStaff = (await clusters()).find((c) => c.ip === '198.51.100.24')!
     const big = (await clusters()).find((c) => c.ip === '198.51.100.18')!
     const ids = (c: Cluster) => c.users.map((u) => u.id)

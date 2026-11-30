@@ -265,7 +265,7 @@ describe('mock api · admin users ops', () => {
     expect(await win()).toBe(30)
   })
 
-  it('extends an active subscription only after reauth, replays the stored result and refuses the rest', async () => {
+  it('extends an active subscription, replays the stored result and refuses the rest', async () => {
     type Detail = { subscriptions: Array<{ id: string; status: string; current_period_end: string | null }> }
     const detail = (await (await get(`/v1/users/${SEED_USER}`)).json()) as Detail
     const active = detail.subscriptions.find((s) => s.status === 'active' && s.current_period_end)!

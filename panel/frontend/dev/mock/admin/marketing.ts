@@ -539,7 +539,7 @@ export const marketing: MockModule = {
       const hit = codes.filter((c) => (!status || c.status === status) && (!templateId || c.template_id === templateId) && (!batchId || c.batch_id === batchId))
       ctx.send(200, { codes: hit.slice(offset, offset + limit).map(codeView), total: hit.length })
     },
-    // 按筛选导出掩码报表（对账）：与列表同筛选，reauth，无幂等；只出掩码
+    // 按筛选导出掩码报表（对账）：与列表同筛选，无幂等；只出掩码
     'GET /v1/gift-cards/codes/report': (ctx) => {
       const status = ctx.query.get('status') ?? ''
       if (!['', 'unused', 'used', 'disabled', 'expired'].includes(status)) return ctx.fail(400, 'bad_request', '不支持的卡密状态')

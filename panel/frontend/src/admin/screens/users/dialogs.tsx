@@ -56,7 +56,7 @@ export function ActionModal({
 }
 
 // ---------------------------------------------------------------------------
-// 设新密码：POST v1/users/{id}/reset-password（reauth，无幂等）
+// 设新密码：POST v1/users/{id}/reset-password（无幂等）
 // D-B-2 已决（5.A.2）、R101：管理员直接设新密码，不要原因、不发邮件；新密码不回显
 // ---------------------------------------------------------------------------
 export function ResetPasswordDialog({ user, open, onClose }: { user: UserDetail; open: boolean; onClose: () => void }) {
@@ -113,7 +113,7 @@ export function ResetPasswordDialog({ user, open, onClose }: { user: UserDetail;
 }
 
 // ---------------------------------------------------------------------------
-// 换发订阅链接：POST v1/subscriptions/{id}/rotate（reauth，无幂等；原因选填，11-10 起不再填，请求体 {}）
+// 换发订阅链接：POST v1/subscriptions/{id}/rotate（无幂等；原因选填，11-10 起不再填，请求体 {}）
 // 保留规则 2：后台看不到订阅地址；响应只有 user_email / old_revoked（schema 用 strict 守住）
 // ---------------------------------------------------------------------------
 export function RotateDialog({
@@ -170,7 +170,7 @@ export function RotateDialog({
 }
 
 // ---------------------------------------------------------------------------
-// 终止订阅：POST v1/subscriptions/{id}/terminate（reauth，无幂等；原因选填，11-10 起不再填，请求体 {}）
+// 终止订阅：POST v1/subscriptions/{id}/terminate（无幂等；原因选填，11-10 起不再填，请求体 {}）
 // 立即到期、关闭续费窗口、吊销全部订阅链接并移出节点名单；用户账号、订单与账本都保留，不退款
 // ---------------------------------------------------------------------------
 export function TerminateDialog({
@@ -216,7 +216,7 @@ export function TerminateDialog({
 }
 
 // ---------------------------------------------------------------------------
-// 复制订阅地址：POST v1/subscriptions/{id}/reveal（不要原因、不要 reauth，2026-11-08 用户定；写审计，无幂等）
+// 复制订阅地址：POST v1/subscriptions/{id}/reveal（不要原因，2026-11-08 用户定；写审计，无幂等）
 // 保留规则 2 的唯一例外：地址只写进剪贴板，不进 query 缓存、全局 state 与日志；
 // 浏览器不让写剪贴板时才临时放进本对话框的 state 里让管理员手动复制，关闭即清
 // ---------------------------------------------------------------------------
@@ -273,7 +273,7 @@ export function RevealDialog({
   return (
     <ActionModal open={open} title="复制订阅地址？" busy={busy} confirm="复制" disabled={!subscriptionId} onCancel={close} onConfirm={() => void submit()}>
       <p className={css.dialogText}>
-        点「复制」把这份订阅地址放进剪贴板，不用填原因、不用重新验证。每次复制会写进审计日志（记下谁、哪一份），地址本身不入库、不入日志。
+        点「复制」把这份订阅地址放进剪贴板，不用填原因。每次复制会写进审计日志（记下谁、哪一份），地址本身不入库、不入日志。
         {target ? `订阅：${subLabel(target)}` : ''}
       </p>
     </ActionModal>
@@ -281,7 +281,7 @@ export function RevealDialog({
 }
 
 // ---------------------------------------------------------------------------
-// 人工调账：POST v1/users/{id}/balance（reauth + 幂等 admin_user_balance_adjust）
+// 人工调账：POST v1/users/{id}/balance（幂等 admin_user_balance_adjust）
 // ---------------------------------------------------------------------------
 export function BalanceForm({ user, onClose, onDone }: { user: UserDetail; onClose: () => void; onDone: () => void }) {
   const api = useApi()

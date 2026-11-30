@@ -5,7 +5,7 @@ import { recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
 // 误判回放与豁免（镜像 node/handler/defense_exempt.go + service/defense_exempt.go、defense_replay.go）
-// GET replay / GET exemptions / POST exemptions / DELETE exemptions/:id（写：RequireAuth + Idempotency）
+// GET replay / GET exemptions / POST exemptions / DELETE exemptions/:id（写：要登录 + 幂等）
 // 「自己的机器」标记（service/defense_own.go）：POST own-sources / DELETE own-sources/:id；不是豁免，见 replay()
 // ---------------------------------------------------------------------------
 const MIN_DAYS = 30

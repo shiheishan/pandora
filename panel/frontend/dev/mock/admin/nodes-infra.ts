@@ -435,7 +435,7 @@ export const pools: MockPool[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// R104 名单：带了 allowed_user_group_ids 就要 reauth（字段级，改名改状态照旧不用）；
+// R104 名单：带了 allowed_user_group_ids 才改名单（字段级，改名改状态不带）；
 // 校验格式、重复、上限 100、存在性（跨租户同样按不存在回）；同一份名单重复提交不算变化
 // ---------------------------------------------------------------------------
 const groupRef = (id: string) => ({ id, name: GROUPS.find((g) => g.id === id)?.name ?? id })
@@ -981,7 +981,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const extra = unknownField(body, ['code', 'name', 'region', 'status', 'allowed_user_group_ids'])
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
-      // 省略或 null = 不改名单，[] = 取消限定；带了就要 reauth
+      // 省略或 null = 不改名单，[] = 取消限定
       const hasGroups = body.allowed_user_group_ids !== undefined && body.allowed_user_group_ids !== null
       const status = text(body.status)
       if (status && !['active', 'draining', 'disabled'].includes(status)) return ctx.fail(422, 'validation_failed', '状态只能是 active / draining / disabled')

@@ -39,7 +39,7 @@ export function CasesTab() {
   ]
   return (
     <div className={css.stack}>
-      <Callout>案件从「行为判定」或溯源里的账号画像立案。快照一旦存下就不能改，两份快照可以对比前后差别；停用账号是真停用（会吊销会话），要近期重认证。</Callout>
+      <Callout>案件从「行为判定」或溯源里的账号画像立案。快照一旦存下就不能改，两份快照可以对比前后差别；停用账号是真停用（会吊销会话）。</Callout>
       <FilterTabs<Filter>
         label="按状态筛选"
         value={filter}

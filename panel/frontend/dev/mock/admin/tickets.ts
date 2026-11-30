@@ -525,7 +525,7 @@ export const tickets: MockModule = {
       })
     },
 
-    // 快捷回复（R42）：配置类写操作，不带幂等、不要 reauth
+    // 快捷回复（R42）：配置类写操作，不带幂等
     'GET /v1/ticket-macros': (ctx) => {
       const sorted = [...macros].sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
       ctx.send(200, { macros: sorted.map((m) => ({ id: m.id, title: m.title, body: m.body, sort_order: m.sort_order, updated_at: m.updated_at })) })

@@ -101,7 +101,7 @@ interface AuditRow {
   api_domain: string | null
   outcome: string
   reason: string | null
-  auth_context: 'session' | 'reauth' | null
+  auth_context: 'session' | null
   source_ip: string | null
   user_agent: string | null
   /** 同一来源 IP 的稳定键（Go 是 HMAC，这里直接用 IP 串）；存量行 source_ip 为 null 但 ip_hash 仍在；不出现在任何响应里 */
@@ -203,7 +203,7 @@ const ua = (i: number) => (i % 3 === 0 ? MOBILE_UA : BROWSER)
  *  审计只归本文件所有，调用方单向 import（本文件不 import 调用方，不成环） */
 export function recordAdminAudit(
   ctx: MockContext,
-  ev: { action: string; resource_type: string | null; resource_id: string | null; reason?: string | null; outcome?: string; auth_context?: 'session' | 'reauth' },
+  ev: { action: string; resource_type: string | null; resource_id: string | null; reason?: string | null; outcome?: string; auth_context?: 'session' },
 ): void {
   record({
     actor_kind: 'admin',
@@ -341,7 +341,7 @@ const CLUSTER_SCENES: ReadonlyArray<{ ip: string; members: number[]; lastMin: nu
     }
     const mod = k % 12
     if (mod === 0) {
-      seed({ ...base, ...staffRow, action: 'balance.adjusted', resource_type: 'user', resource_id: t.id, reason: '线路故障补偿', auth_context: 'reauth', at, data: { amount: '20.00', balance_after: `${35 + (k % 5)}.50`, ledger_txn: randomUUID() } })
+      seed({ ...base, ...staffRow, action: 'balance.adjusted', resource_type: 'user', resource_id: t.id, reason: '线路故障补偿', auth_context: 'session', at, data: { amount: '20.00', balance_after: `${35 + (k % 5)}.50`, ledger_txn: randomUUID() } })
     } else if (mod === 1) {
       seed({ ...base, actor_kind: 'system', actor_id: null, actor_email: null, api_domain: null, auth_context: null, source_ip: null, user_agent: null, action: 'order.expired', resource_type: 'order', resource_id: randomUUID(), at })
     } else if (mod === 2) {
@@ -349,7 +349,7 @@ const CLUSTER_SCENES: ReadonlyArray<{ ip: string; members: number[]; lastMin: nu
     } else if (mod === 3) {
       seed({ ...base, ...staffRow, action: 'node.update', resource_type: 'node', resource_id: randomUUID(), auth_context: 'session', at, data: { before_row_version: 3, name: '香港 02 · IPLC', pool_id: randomUUID(), schema_version: 1, country_code: 'HK', protocol_changed: k % 2 === 0, tags: ['IPLC'], traffic_limit_bytes: null, traffic_reset_day: null, rate_schedule_changed: false, traffic_exceeded: false } })
     } else if (mod === 4) {
-      seed({ ...base, ...staffRow, action: 'gift_card.batch_exported', resource_type: 'gift_card_batch', resource_id: randomUUID(), auth_context: 'reauth', at })
+      seed({ ...base, ...staffRow, action: 'gift_card.batch_exported', resource_type: 'gift_card_batch', resource_id: randomUUID(), auth_context: 'session', at })
     } else if (mod === 5) {
       seed({ ...base, actor_kind: 'system', actor_id: null, actor_email: null, api_domain: null, auth_context: null, source_ip: null, user_agent: null, action: 'payment.succeeded', resource_type: 'order', resource_id: randomUUID(), at })
     } else if (mod === 6) {
@@ -370,13 +370,13 @@ const CLUSTER_SCENES: ReadonlyArray<{ ip: string; members: number[]; lastMin: nu
         at,
       })
     } else if (mod === 7) {
-      seed({ ...base, ...staffRow, action: 'payment_provider.toggle', resource_type: 'payment_provider', resource_id: randomUUID(), reason: '渠道维护', auth_context: 'reauth', at, data: { before: { enabled: true, accepting_new: true }, after: { enabled: true, accepting_new: false } } })
+      seed({ ...base, ...staffRow, action: 'payment_provider.toggle', resource_type: 'payment_provider', resource_id: randomUUID(), reason: '渠道维护', auth_context: 'session', at, data: { before: { enabled: true, accepting_new: true }, after: { enabled: true, accepting_new: false } } })
     } else if (mod === 8) {
-      seed({ ...base, ...staffRow, action: 'user.status_change', resource_type: 'user', resource_id: t.id, reason: '多次恶意退单', auth_context: 'reauth', at, data: { before: 'active', status: 'suspended', sessions_revoked: true, source: 'admin' } })
+      seed({ ...base, ...staffRow, action: 'user.status_change', resource_type: 'user', resource_id: t.id, reason: '多次恶意退单', auth_context: 'session', at, data: { before: 'active', status: 'suspended', sessions_revoked: true, source: 'admin' } })
     } else if (mod === 9) {
-      seed({ ...base, ...staffRow, action: 'withdrawal.approve', resource_type: 'withdrawal', resource_id: randomUUID(), auth_context: 'reauth', outcome: k % 7 === 0 ? 'partial' : 'success', at })
+      seed({ ...base, ...staffRow, action: 'withdrawal.approve', resource_type: 'withdrawal', resource_id: randomUUID(), auth_context: 'session', outcome: k % 7 === 0 ? 'partial' : 'success', at })
     } else if (mod === 10) {
-      seed({ ...base, ...staffRow, action: 'subscription.extended', resource_type: 'subscription', resource_id: randomUUID(), reason: '线路故障补偿', auth_context: 'reauth', at, data: { user_id: t.id, days: 7, previous_end: iso(ago - 20 * DAY), period_end: iso(ago - 27 * DAY), rescued: false } })
+      seed({ ...base, ...staffRow, action: 'subscription.extended', resource_type: 'subscription', resource_id: randomUUID(), reason: '线路故障补偿', auth_context: 'session', at, data: { user_id: t.id, days: 7, previous_end: iso(ago - 20 * DAY), period_end: iso(ago - 27 * DAY), rescued: false } })
     } else {
       // 溯源「显示」明文 IP（Go 只这一处记 source_ip_viewed，对象为空）
       seed({ ...base, ...staffRow, action: 'security.source_ip_viewed', resource_type: null, resource_id: null, auth_context: 'session', at })
@@ -402,7 +402,7 @@ const CLUSTER_SCENES: ReadonlyArray<{ ip: string; members: number[]; lastMin: nu
           action: 'plan_version.publish',
           resource_type: 'plan_version',
           resource_id: v.id,
-          auth_context: 'reauth',
+          auth_context: 'session',
           at: v.published_at,
         })
       } else if (v.status === 'draft') {
@@ -412,7 +412,7 @@ const CLUSTER_SCENES: ReadonlyArray<{ ip: string; members: number[]; lastMin: nu
           action: 'plan.usage_update',
           resource_type: 'plan',
           resource_id: p.id,
-          auth_context: 'reauth',
+          auth_context: 'session',
           at: v.created_at,
         })
       }
@@ -1180,7 +1180,7 @@ async function disableAccounts(ctx: MockContext): Promise<MockResult> {
     else if (u.status === 'suspended' || u.status === 'banned') skipped.push({ user_id: id, reason: 'already_disabled' })
     else done.push(u)
   }
-  const actor = { actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, api_domain: 'admin', auth_context: 'reauth' as const, source_ip: ADMIN_IP, user_agent: BROWSER }
+  const actor = { actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, api_domain: 'admin', auth_context: 'session' as const, source_ip: ADMIN_IP, user_agent: BROWSER }
   for (const u of done) {
     u.status = 'suspended'
     record({ ...actor, action: 'user.status_change', resource_type: 'user', resource_id: u.id, resource_label: null, outcome: 'success', reason })
@@ -1362,7 +1362,7 @@ async function setSwitch(ctx: MockContext): Promise<MockResult> {
   if (!enabled && stored === null) return err(409, 'conflict', `开关 ${s.code} 不允许该操作：关闭开关必须填写原因`)
   s.enabled = enabled
   s.reason = stored
-  record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'feature_switch.toggle', resource_type: 'feature_switch', resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: reason || null, auth_context: 'reauth', source_ip: ADMIN_IP, user_agent: BROWSER })
+  record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'feature_switch.toggle', resource_type: 'feature_switch', resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: reason || null, auth_context: 'session', source_ip: ADMIN_IP, user_agent: BROWSER })
   switchListeners.forEach((fn) => fn({ code: s.code, enabled }))
   return { status: 200, body: { ok: true, enabled } }
 }
@@ -1395,7 +1395,7 @@ export const security: MockModule = {
           [r.occurred_at.replace(/\.\d+Z$/, 'Z'), r.actor_kind, csvSafe(s(r.actor_email)), r.action, s(r.resource_type), s(r.resource_id), csvSafe(s(labelOf(r))), s(r.api_domain), r.outcome, csvSafe(s(r.reason)), s(r.source_ip), s(r.auth_context)].map(csvCell).join(','),
         ),
       ]
-      record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'audit.export', resource_type: null, resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: null, auth_context: 'reauth', source_ip: ADMIN_IP, user_agent: BROWSER })
+      record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'audit.export', resource_type: null, resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: null, auth_context: 'session', source_ip: ADMIN_IP, user_agent: BROWSER })
       const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
       ctx.sendRaw(200, { contentType: 'text/csv; charset=utf-8', text: `\ufeff${lines.join('\n')}\n`, headers: { 'Content-Disposition': `attachment; filename="audit-${stamp}.csv"` } })
     },

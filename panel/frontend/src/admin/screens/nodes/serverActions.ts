@@ -13,7 +13,7 @@ export interface InstallSecret {
   expiresAt: string
 }
 
-/** 签发服务器安装令牌；成功交给 onIssued 展示（令牌只此一次可见），失败默认 Toast，reauth 取消静默 */
+/** 签发服务器安装令牌；成功交给 onIssued 展示（令牌只此一次可见），失败默认 Toast */
 export function useIssueServerToken(onIssued: (secret: InstallSecret) => void) {
   const api = useApi()
   const fail = useFailure()
@@ -52,7 +52,7 @@ export function useSetServerStatus(onDone?: (s: Server) => void) {
   })
 }
 
-/** 吊销服务器下的一台机器（只断这一台，别的机器照旧）；要 reauth */
+/** 吊销服务器下的一台机器（只断这一台，别的机器照旧） */
 export function useRevokeInstance(onDone?: () => void) {
   const api = useApi()
   const toast = useToast()
@@ -128,7 +128,7 @@ export function useDeleteServer(onDeleted?: (s: Pick<Server, 'id' | 'name'>) => 
   })
 }
 
-/** 批量在线升级：要 reauth（api 层自动弹框）与幂等键；结果逐台，没发起的原因在 toast 里列出；409 是发布包不能在线升级，文案原样显示 */
+/** 批量在线升级：带幂等键；结果逐台，没发起的原因在 toast 里列出；409 是发布包不能在线升级，文案原样显示 */
 export function useUpgradeServers(onDone?: () => void) {
   const api = useApi()
   const toast = useToast()

@@ -2459,11 +2459,11 @@
 
   // 审计日志
   const AD = [
-    ['09:12:41', 'linzhou@example.test', '管理员', 'user.balance.adjust', 'zhang.wei@example.test', '原因：线路故障补偿', '10.8.0.12', '二次认证', 'ok'],
+    ['09:12:41', 'linzhou@example.test', '管理员', 'user.balance.adjust', 'zhang.wei@example.test', '原因：线路故障补偿', '10.8.0.12', '会话', 'ok'],
     ['09:05:07', '匿名', '', 'user.login', '—', '', '198.51.100.18', '—', 'fail'],
     ['08:47:30', '系统', '', 'order.expired', 'PD2609153312', '', '—', '—', 'ok'],
-    ['08:31:02', 'tang.yiming@example.test', '管理员', 'payment_provider.toggle', 'payment_provider · 3f2a91c4', '原因：渠道维护', '10.8.0.44', '二次认证', 'deny'],
-    ['10-15 22:10:55', 'zhou.min@example.test', '管理员', 'withdrawal.approve', 'withdrawal · 8b1e47d0', '', '10.8.0.31', '二次认证', 'part'],
+    ['08:31:02', 'tang.yiming@example.test', '管理员', 'payment_provider.toggle', 'payment_provider · 3f2a91c4', '原因：渠道维护', '10.8.0.44', '会话', 'deny'],
+    ['10-15 22:10:55', 'zhou.min@example.test', '管理员', 'withdrawal.approve', 'withdrawal · 8b1e47d0', '', '10.8.0.31', '会话', 'part'],
     ['10-15 21:58:12', 'k.liu@example.test', '用户', 'order.create', 'PD2610152158', '', '198.51.100.42', '会话', 'ok'],
   ]
   const ADR = { ok: ['green', '成功'], fail: ['red', '失败'], deny: ['amber', '拒绝'], part: ['blue', '部分成功'] }
@@ -2520,7 +2520,7 @@
     ['暂停新用户注册', 'auth.registration', '注册页不可用，邀请链接同样失效。', '实际能否注册还取决于「通知与插件 › 注册与验证」里的注册模式。', '', 'off'],
     ['暂停下单与支付', 'billing.checkout', '新购、续费、变更套餐、充值与发起支付一律拒绝；已发起支付的回调照常处理。', '', '支付渠道故障，暂停下单', 'on'],
     ['暂停礼品卡兑换', 'marketing.giftcard.redeem', '用户端兑换礼品卡一律拒绝，发现卡码泄露时使用。', '', '', 'off'],
-    ['管理端只读模式', 'admin.writes', '除降级开关、登录与二次认证、修改自己的密码外，后台所有写操作都会被拒绝。', '', '', 'off'],
+    ['管理端只读模式', 'admin.writes', '除降级开关、登录、修改自己的密码外，后台所有写操作都会被拒绝。', '', '', 'off'],
     ['暂停邮件投递', 'notify.email', '邮件留在队列里不发送，恢复后按序投递。', '注册验证码也会滞留：开了注册邮箱验证时，暂停期间新用户注册实际走不通。', '', 'off'],
     ['用户登录', 'auth.login', '核心能力，不能关闭。', '', '', 'core'],
     ['订阅续费', 'subscription.renewal', '核心能力，不能关闭。', '', '', 'core'],

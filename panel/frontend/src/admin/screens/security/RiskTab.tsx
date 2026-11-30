@@ -153,7 +153,7 @@ function MarkConfirmModal({ cluster: c, onClose }: { cluster: Cluster; onClose: 
     onError: (e) => fail(e),
   })
 
-  // 失败时弹窗留着可重试（reauth、断网由外框与 useFailure 接管）
+  // 失败时弹窗留着可重试（断网由外框与 useFailure 接管）
   const confirm = async () => {
     try {
       await mark.mutateAsync()
@@ -239,7 +239,7 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
   )
 }
 
-/** 勾选成员、原因 5–500 字、幂等键；reauth 由外框对话框接管。成功后同时补两个缓存键 */
+/** 勾选成员、原因 5–500 字、幂等键。成功后同时补两个缓存键 */
 function DisableModal({ cluster: c, onClose }: { cluster: Cluster; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()

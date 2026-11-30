@@ -431,7 +431,6 @@ function AddServer({ open, onClose, onCreated }: { open: boolean; onClose: () =>
       <div className={css.stack}>
         <div className={css.faint}>不用填 IP：机器接入后，地区、IP、系统与规格会自动回填。</div>
         <ServerFields form={form} errors={errors} fields={['name', 'capacity', 'notes']} disabled={create.isPending} onChange={setForm} />
-        <div className={css.faint}>签发安装令牌需要重新验证身份。</div>
       </div>
     </Modal>
   )

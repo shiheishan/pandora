@@ -134,7 +134,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
   }
 
   return {
-    // ---- 用户组：无 reauth、无幂等 -----------------------------
+    // ---- 用户组：无幂等 -----------------------------
     'POST /v1/user-groups': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -164,7 +164,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.send(200, { id: g.id })
     },
 
-    // 启停：无 reauth、无幂等；停用只挡新成员
+    // 启停：无幂等；停用只挡新成员
     'POST /v1/user-groups/:id/status': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -213,7 +213,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       })
     },
 
-    // 导出：reauth（R9），无幂等；limit 默认 10000、最大 50000，超出静默截断
+    // 导出：无幂等；limit 默认 10000、最大 50000，超出静默截断
     'GET /v1/users/bulk/export': (ctx) => {
       const f = bulkFilterOf(store, ctx.query.get('filter') ?? '')
       if (!f.ok) return ctx.send(f.res.status, f.res.body)
@@ -240,7 +240,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.sendRaw(200, { contentType: 'text/csv; charset=utf-8', text, headers: { 'Content-Disposition': 'attachment; filename="users.csv"' } })
     },
 
-    // 批量生成：reauth（R9）+ 幂等 user_bulk_generate。是后台任务（identity/service
+    // 批量生成：幂等 user_bulk_generate。是后台任务（identity/service
     // SubmitGeneration）：回 202 与任务；账号在这里一次建好，进度按时间往前走（每 60ms 一个）
     'POST /v1/users/bulk/generate': async (ctx) => {
       const body = await ctx.body()
@@ -359,7 +359,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       })
     },
 
-    // 批量封禁：reauth + 幂等 user_bulk_ban
+    // 批量封禁：幂等 user_bulk_ban
     'POST /v1/users/bulk/ban': async (ctx) => {
       const body = await ctx.body()
       await ctx.idempotent('user_bulk_ban', () => {
@@ -439,7 +439,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.send(200, { devices: rows, mode: device.mode, grace: device.grace, window_minutes: device.window_minutes })
     },
 
-    // 全局模式：reauth（R9），无幂等；grace 只在传了时写
+    // 全局模式：无幂等；grace 只在传了时写
     'POST /v1/settings/device-limit': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -457,7 +457,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.send(200, { ok: true })
     },
 
-    // 手动重置（按份）：reauth + 幂等 traffic_manual_reset；
+    // 手动重置（按份）：幂等 traffic_manual_reset；
     // path 是订阅 id，只清这一份的本期已用，且这一份必须 status=active（试用不行）
     'POST /v1/subscriptions/:id/traffic-reset': async (ctx) => {
       const body = await ctx.body()
@@ -479,7 +479,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       })
     },
 
-    // 加时长：reauth + 幂等 subscription_admin_extend（billing.ExtendSubscriptionAsAdmin）。
+    // 加时长：幂等 subscription_admin_extend（billing.ExtendSubscriptionAsAdmin）。
     // 先解码（多余字段 400），再校验天数与原因（422 带 fields），再找订阅（404）、判状态（409）与到期时间（422 无 fields）
     'POST /v1/subscriptions/:id/extend': async (ctx) => {
       const body = await ctx.body()
@@ -504,7 +504,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         return { status: 200, body: { subscription_id: sub.id, user_email: owner.email, days, previous_end: previous, period_end: end } }
       })
     },
-    // 加流量：reauth + 幂等 subscription_admin_traffic_grant；
+    // 加流量：幂等 subscription_admin_traffic_grant；
     // 送的量订阅套餐加到本周期上限、一次性加到总量上；回执里的 bonus_bytes 是加完后这一份本期送的量合计
     'POST /v1/subscriptions/:id/traffic-pack': async (ctx) => {
       const body = await ctx.body()

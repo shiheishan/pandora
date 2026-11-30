@@ -13,7 +13,7 @@ import css from './Users.module.css'
 // 改上限、重置流量的原因 11-10 起选填且不再在界面上填（后端 ≤500 字，审计照写）；请求体不带 reason / note。
 
 // ---------------------------------------------------------------------------
-// 改流量上限：POST v1/subscriptions/{id}/quota（reauth）
+// 改流量上限：POST v1/subscriptions/{id}/quota
 // ---------------------------------------------------------------------------
 export function QuotaLimitDialog({
   subscription,
@@ -90,7 +90,7 @@ export function QuotaLimitDialog({
 }
 
 // ---------------------------------------------------------------------------
-// 重置流量：POST v1/subscriptions/{id}/traffic-reset（reauth + 幂等 traffic_manual_reset）
+// 重置流量：POST v1/subscriptions/{id}/traffic-reset（幂等 traffic_manual_reset）
 // ---------------------------------------------------------------------------
 export function ResetTrafficDialog({
   user,

@@ -77,7 +77,7 @@ describe('mock api · admin node defense replay and exemptions', () => {
     expect(l.infra.length).toBeGreaterThan(0)
   })
 
-  it('needs reauth and an idempotency key for writes, and rejects unknown fields and bad values like the Go handler', async () => {
+  it('needs an idempotency key for writes, and rejects unknown fields and bad values like the Go handler', async () => {
 
     expect((await call('POST', '/v1/node-defense/exemptions', { prefix: '203.0.113.0/24' })).status).toBe(400)
     expect((await post({ prefix: '203.0.113.0/24', bogus: 1 }, 'e-1')).status).toBe(400)

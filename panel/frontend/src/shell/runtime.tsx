@@ -11,7 +11,7 @@ import { createChallengeController, type ChallengeController } from './challenge
 import { createSessionTracker, type SessionState, type SessionTracker } from './session'
 
 // ---------------------------------------------------------------------------
-// 每个入口一份运行时：两个网关的令牌互不通用，后台还要注入 reauth 对话框，
+// 每个入口一份运行时：两个网关的令牌互不通用，
 // 所以 core 不持有单例，由入口在 main.tsx 里建好传进来。
 // 访问令牌只在内存；刷新页面后由 session.ts 凭 HttpOnly refresh cookie 恢复。
 // 令牌被清空（退出、任一请求 401、其它标签页退出）时一并清掉查询缓存，

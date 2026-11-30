@@ -834,7 +834,7 @@ export const nodes: MockModule = {
       touch(n)
       ctx.send(200, adminNode(n))
     },
-    // 复制节点，照 node/service 的 CopyNode（nodes_copy.go）：幂等、无 reauth；只带协议配置、池、倍率、标签、流量上限与时段倍率，
+    // 复制节点，照 node/service 的 CopyNode（nodes_copy.go）：幂等；只带协议配置、池、倍率、标签、流量上限与时段倍率，
     // 复制出来是草稿（隐藏），留在原服务器与地址，端口从原端口 +1 往上挑这台没人用的（11-28 起）；不带中转、ECH 与本周期用量；名字留空时自动取「原名 副本」「原名 副本 2」……
     'POST /v1/nodes/:id/copy': async (ctx) => {
       const body = await ctx.body()
@@ -879,7 +879,7 @@ export const nodes: MockModule = {
         return { status: 201, body: adminNode(n) }
       })
     },
-    // 绑定 / 解绑服务器，照 node/service 的 BindNode / UnbindNode（nodes_binding.go）：幂等、无 reauth；
+    // 绑定 / 解绑服务器，照 node/service 的 BindNode / UnbindNode（nodes_binding.go）：幂等；
     // 判断顺序同 Go——版本号非法 422、端口范围 422、服务器 id 必填、节点不存在 404、版本冲突 409、
     // 已退役 / 在役 409、端口为空 422、目标就是当前服务器 200、服务器不存在 422、目标已退役 409、端口被占 409
     'POST /v1/nodes/:id/bind': async (ctx) => {
@@ -985,7 +985,7 @@ export const nodes: MockModule = {
       n.name = `${n.name}#deleted-${Date.now()}`
       ctx.send(200, { deleted: true })
     },
-    // R108 / R113：一步上线，照 node/service 的 ActivateNode：幂等 node_activate、无 reauth；
+    // R108 / R113：一步上线，照 node/service 的 ActivateNode：幂等 node_activate；
     // 判断顺序同 Go——版本号非法 422、节点不存在 404、已是 active 回 200 不改动（先于版本号）、版本冲突 409、
     // retired 409、未绑服务器 409、协议就绪、服务器不存在、节点身份、服务器状态；服务器跟着进 ready；warnings 没有提示时不出现
     'POST /v1/nodes/:id/activate': async (ctx) => {

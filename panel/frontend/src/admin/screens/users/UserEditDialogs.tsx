@@ -22,7 +22,7 @@ function resetOnClose(
 }
 
 // ---------------------------------------------------------------------------
-// 改登录邮箱：POST v1/users/{id}/email（reauth）
+// 改登录邮箱：POST v1/users/{id}/email
 // ---------------------------------------------------------------------------
 export function EmailDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
   const api = useApi()
@@ -143,7 +143,7 @@ export function MailDialog({ user, open, onClose }: { user: UserDetail; open: bo
 }
 
 // ---------------------------------------------------------------------------
-// 显示名与备注：POST v1/users/{id}/note（无 reauth）
+// 显示名与备注：POST v1/users/{id}/note
 // ---------------------------------------------------------------------------
 export function NoteDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
   const api = useApi()
@@ -216,7 +216,7 @@ export function NoteDialog({ user, open, onClose, onDone }: { user: UserDetail; 
 }
 
 // ---------------------------------------------------------------------------
-// 改邀请人：POST v1/users/{id}/referrer（reauth）
+// 改邀请人：POST v1/users/{id}/referrer
 // ---------------------------------------------------------------------------
 export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
   const api = useApi()
@@ -286,7 +286,7 @@ export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDeta
 }
 
 // ---------------------------------------------------------------------------
-// 注销账号：POST v1/users/{id}/delete（reauth；请求体 {}）。只留一个红按钮确认，不填原因、不抄邮箱（11-10）
+// 注销账号：POST v1/users/{id}/delete（请求体 {}）。只留一个红按钮确认，不填原因、不抄邮箱（11-10）
 // ---------------------------------------------------------------------------
 /**
  * 替用户关闭两步验证：POST v1/users/{id}/two-factor/reset（无幂等，原因选填、界面不填）。

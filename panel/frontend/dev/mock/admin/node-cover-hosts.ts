@@ -4,7 +4,7 @@ import { recordAdminAudit } from './security.ts'
 // ---------------------------------------------------------------------------
 // 订阅伪装域名（镜像 node/handler/covers.go + service/covers.go + repo/covers.go，迁移 00084）：
 // GET /v1/node-cover-hosts、PUT /v1/node-cover-hosts/:address、DELETE /v1/node-cover-hosts/:address。
-// 写：RequireAuth + RecentReauth，没有幂等中间件（PUT 是改写、DELETE 删两次第二次 404）。
+// 写：要登录，没有幂等中间件（PUT 是改写、DELETE 删两次第二次 404）。
 // 地址收 IPv4 或 IPv6 字面量，伪装域名是小写点分域名，在每个地址族里唯一（可各挂一个 IPv4 与一个 IPv6）；唯一冲突回 409 conflict。
 // ---------------------------------------------------------------------------
 

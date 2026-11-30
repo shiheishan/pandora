@@ -593,7 +593,7 @@ const users_: MockModule = {
     },
 
     // ---- 写 -----------------------------------------------------------------
-    // 启用 / 停用 / 封禁：reauth（R9），无幂等；原因选填 ≤500 字（11-10 起，422 带 fields.reason）
+    // 启用 / 停用 / 封禁：无幂等；原因选填 ≤500 字（11-10 起，422 带 fields.reason）
     'POST /v1/users/:id/status': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -607,7 +607,7 @@ const users_: MockModule = {
       ctx.send(200, { ok: true, status })
     },
 
-    // 设新密码：reauth，无幂等；不回显新密码
+    // 设新密码：无幂等；不回显新密码
     'POST /v1/users/:id/reset-password': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -620,7 +620,7 @@ const users_: MockModule = {
       ctx.send(200, { ok: true, sessions_revoked: true })
     },
 
-    // 换发订阅链接：path 是订阅 id；reauth；R11 不回令牌；原因选填 ≤200 字（11-10 起）
+    // 换发订阅链接：path 是订阅 id；R11 不回令牌；原因选填 ≤200 字（11-10 起）
     'POST /v1/subscriptions/:id/rotate': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -632,7 +632,7 @@ const users_: MockModule = {
       ctx.send(200, { user_email: owner.email, old_revoked: true })
     },
 
-    // 终止订阅：path 是订阅 id；reauth；原因选填 ≤200 字（11-10 起）；立即到期（真后端另关续费窗口、吊销链接）
+    // 终止订阅：path 是订阅 id；原因选填 ≤200 字（11-10 起）；立即到期（真后端另关续费窗口、吊销链接）
     'POST /v1/subscriptions/:id/terminate': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -645,7 +645,7 @@ const users_: MockModule = {
       ctx.send(200, { user_email: owner.email, terminated: true })
     },
 
-    // 复制订阅地址：path 是订阅 id；不要 reauth、原因选填（≤200 字，没填记缺省说明进审计）；回属主邮箱与地址，是唯一回令牌的接口（真后端另带 Cache-Control: no-store）
+    // 复制订阅地址：path 是订阅 id；原因选填（≤200 字，没填记缺省说明进审计）；回属主邮箱与地址，是唯一回令牌的接口（真后端另带 Cache-Control: no-store）
     'POST /v1/subscriptions/:id/reveal': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -658,7 +658,7 @@ const users_: MockModule = {
       ctx.send(200, { user_email: owner.email, url: `https://sub.example.test/s/${sub.token}` })
     },
 
-    // 人工调账：reauth + 幂等 admin_user_balance_adjust
+    // 人工调账：幂等 admin_user_balance_adjust
     'POST /v1/users/:id/balance': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -675,7 +675,7 @@ const users_: MockModule = {
       })
     },
 
-    // 分配用户组：无 reauth、无幂等；空串移出分组；不存在 422 无 fields；
+    // 分配用户组：无幂等；空串移出分组；不存在 422 无 fields；
     // 目标组停用且用户不在其中回 409，已在组内再提交幂等 200
     'POST /v1/users/:id/group': async (ctx) => {
       const body = await ctx.body()

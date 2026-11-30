@@ -83,7 +83,7 @@ describe('mock api · admin billing', () => {
     expect((await get(admin, 'orders/not-a-uuid')).status).toBe(404)
   })
 
-  it('creates manual orders after reauth, replays the 201, and refuses balance and reused receipts', async () => {
+  it('creates manual orders, replays the 201, and refuses balance and reused receipts', async () => {
     const { plan_id, price_id } = await firstPlan()
     // 种子用户已有别的套餐的订阅：落点不止一个，必须带 target（这里选另开一份）
     const body = { user_id: SEED_USER, plan_id, price_id, reason: '对公转账客户先开单', settlement: 'pending', target: { kind: 'new' } }
@@ -345,7 +345,7 @@ describe('mock api · admin billing', () => {
     expect(await refused.json()).toMatchObject({ error: { code: 'conflict', message: '订单已支付，不能取消' } })
   })
 
-  it('queries the channel with a key, no reauth, and reconciles a lost callback (PAY-009)', async () => {
+  it('queries the channel with a key and reconciles a lost callback (PAY-009)', async () => {
     const pending = ordersSchema.parse(await json(await get(admin, 'orders?status=pending_payment&limit=100'))).orders
     const lost = pending.find((o) => o.provider_code === 'epay' && Date.now() - Date.parse(o.created_at) > 3600 * 1000)!
     const fresh = pending.find((o) => o.provider_code === 'epay' && Date.now() - Date.parse(o.created_at) < 3600 * 1000)!

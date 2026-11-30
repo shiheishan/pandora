@@ -251,7 +251,7 @@ function previewColumns(now: Date): TableColumn<{ email: string; plan_name: stri
   ]
 }
 
-/** 导出：GET v1/users/bulk/export（reauth，R9）。没有 cookie，只能 fetch 带 Bearer 取回再存文件 */
+/** 导出：GET v1/users/bulk/export（R9）。没有 cookie，只能 fetch 带 Bearer 取回再存文件 */
 function ExportOpPanel({ filter, total, disabled }: { filter: UserFilterBody; total: number | null; disabled?: boolean }) {
   const api = useApi()
   const toast = useToast()
@@ -286,7 +286,7 @@ function ExportOpPanel({ filter, total, disabled }: { filter: UserFilterBody; to
   )
 }
 
-/** 群发：POST v1/users/bulk/mail（reauth + 幂等 user_bulk_mail），筛选条件放在请求体的 filter 字段 */
+/** 群发：POST v1/users/bulk/mail（幂等 user_bulk_mail），筛选条件放在请求体的 filter 字段 */
 function MailForm({ filter, total, onSent }: { filter: UserFilterBody; total: number | null; onSent: () => void }) {
   const api = useApi()
   const toast = useToast()
@@ -372,7 +372,7 @@ function MailForm({ filter, total, onSent }: { filter: UserFilterBody; total: nu
 }
 
 // ===========================================================================
-// 批量生成：POST v1/users/bulk/generate（reauth + 幂等 user_bulk_generate）
+// 批量生成：POST v1/users/bulk/generate（幂等 user_bulk_generate）
 // ===========================================================================
 const EMPTY_FORM: GenerateForm = { count: '10', prefix: '', domain: '', group: '', reason: '' }
 const FIELD_KEYS: Record<string, keyof GenerateForm> = { count: 'count', email_prefix: 'prefix', email_domain: 'domain', group_id: 'group', reason: 'reason' }

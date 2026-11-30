@@ -8,7 +8,7 @@ import { currentSubscription } from '../users/model'
 
 /**
  * 复制我自己的订阅地址（常用操作右侧）：取当前管理员的用户详情，挑当前订阅，走与用户详情相同的
- * `POST v1/subscriptions/{id}/reveal`（不要原因、不要 reauth，审计照写）。地址只写进剪贴板，不进缓存与 state。
+ * `POST v1/subscriptions/{id}/reveal`（不要原因，审计照写）。地址只写进剪贴板，不进缓存与 state。
  */
 export function CopyMySub() {
   const api = useApi()
