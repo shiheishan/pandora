@@ -49,13 +49,11 @@ func (st *sessionStore) trySecondFactor(ctx context.Context, hash string, ttl ti
 }
 
 // consumeSecondFactor 用掉（删掉）一张凭证；本来就没有回 false。
+// 次数键不删，留它按 TTL 自然过期：并发时别的请求可能已读过凭证、还没计数，删了次数键它们会在新键上从 1 重数，
+// 越过 5 次上限走到校验（审查跑出过 30 个并发错码有 10 次到了校验）。
 func (st *sessionStore) consumeSecondFactor(ctx context.Context, hash string) (bool, error) {
-	// 只看凭证键删没删到（次数键寿命略长于凭证时也不能算「用掉了一张」）
 	n, err := st.rdb.Del(ctx, secondFactorKey(hash)).Result()
 	if err != nil && !errors.Is(err, redis.Nil) {
-		return false, err
-	}
-	if err := st.rdb.Del(ctx, secondFactorTriesKey(hash)).Err(); err != nil && !errors.Is(err, redis.Nil) {
 		return false, err
 	}
 	return n > 0, nil
