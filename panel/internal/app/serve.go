@@ -266,7 +266,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		paymenth.New(svc.payment, svc.limiter),
 		orderh.New(svc.order, svc.limiter),
 		giftcardh.New(svc.giftcard, svc.limiter),
-		securityh.New(svc.security),
+		securityh.New(svc.security, svc.limiter),
 		commissionh.New(svc.commission),
 		contenth.New(svc.content),
 		resellerh.New(svc.reseller, svc.limiter),

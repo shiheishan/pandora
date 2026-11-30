@@ -22,7 +22,7 @@ type InsiderService interface {
 // 内鬼名单只增不删：没有删除与修改接口。读与加都只要登录。
 func (h *Handler) registerInsiders(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/guard/insiders", k.RequireAuth, h.listInsiders)
-	v1.POST("/guard/insiders", k.RequireAuth, h.addInsiders)
+	v1.POST("/guard/insiders", k.RequireAuth, k.Idempotency("guard_insider_add"), h.addInsiders)
 }
 
 type insiderDTO struct {

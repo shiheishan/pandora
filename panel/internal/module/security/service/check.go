@@ -189,14 +189,13 @@ func (s *Service) check(ctx context.Context, scope, ip, userAgent, token string,
 	}
 
 	enforce := snap.mode == ModeEnforce
-	if enforce && scope == ScopeSite && pol.challenge && kind == kindBlock && challengeable(reason) {
+	// 「已通过」只在人机验证配好时才算数：配置被撤掉以后，之前记下的通过不再放行，退回直接拦
+	if enforce && scope == ScopeSite && pol.challenge && kind == kindBlock && challengeable(reason) && s.challengeAvailable(ctx) {
 		if s.isSolved(ctx, ip) {
 			s.count(scope, VerdictPass, "")
 			return DecisionPass
 		}
-		if s.challengeAvailable(ctx) {
-			return s.record(ctx, scope, VerdictChallenged, DecisionChallenge, reason, detail, ip, userAgent, hash)
-		}
+		return s.record(ctx, scope, VerdictChallenged, DecisionChallenge, reason, detail, ip, userAgent, hash)
 	}
 	verdict, decision := VerdictObserve, DecisionPass
 	switch kind {

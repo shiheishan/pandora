@@ -14,6 +14,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/pagination"
+	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
@@ -48,10 +49,13 @@ const (
 )
 
 // Handler 是 security 模块的 HTTP 入口。
-type Handler struct{ svc Service }
+type Handler struct {
+	svc Service
+	lim *ratelimit.Limiter // nil 时不挂限流（单测用）
+}
 
-// New 构造 Handler。
-func New(svc Service) *Handler { return &Handler{svc: svc} }
+// New 构造 Handler；lim 给不要登录的挑战接口限流。
+func New(svc Service, lim *ratelimit.Limiter) *Handler { return &Handler{svc: svc, lim: lim} }
 
 // RegisterAdmin 注册后台路由。读写都只要登录。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
@@ -63,10 +67,10 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/guard/overview", k.RequireAuth, h.overview)
 	v1.GET("/guard/top", k.RequireAuth, h.topHits)
 	v1.GET("/guard/settings", k.RequireAuth, h.getSettings)
-	v1.PUT("/guard/settings", k.RequireAuth, h.putSettings)
+	v1.PUT("/guard/settings", k.RequireAuth, k.Idempotency("guard_settings_save"), h.putSettings)
 	v1.GET("/guard/rules", k.RequireAuth, h.listRules)
-	v1.POST("/guard/rules", k.RequireAuth, h.addRules)
-	v1.DELETE("/guard/rules/:id", k.RequireAuth, h.deleteRule)
+	v1.POST("/guard/rules", k.RequireAuth, k.Idempotency("guard_rule_add"), h.addRules)
+	v1.DELETE("/guard/rules/:id", k.RequireAuth, k.Idempotency("guard_rule_delete"), h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
 	v1.GET("/guard/gateway-history", k.RequireAuth, h.gatewayHistory)
 	v1.GET("/guard/request-lookup", k.RequireAuth, h.requestLookup)
@@ -75,10 +79,10 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerChallenge(v1)
 }
 
-// registerChallenge 挂挑战接口：不要登录、不经防御判定（被要求验证的人正是进不了登录的人）。
+// registerChallenge 挂挑战接口：不要登录、不经防御判定（被要求验证的人正是进不了登录的人），所以各自按来源限流（challenge.go）。
 func (h *Handler) registerChallenge(v1 *gin.RouterGroup) {
-	v1.GET("/guard/challenge", h.challengeConfig)
-	v1.POST("/guard/challenge", h.solveChallenge)
+	v1.GET("/guard/challenge", h.challengeConfigLimit(), h.challengeConfig)
+	v1.POST("/guard/challenge", h.challengeSolveLimit(), h.solveChallenge)
 }
 
 // RegisterPublic 门户的挑战接口。

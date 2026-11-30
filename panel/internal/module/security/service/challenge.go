@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
-	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 )
 
 // 异常来源先过人机验证：网站入口命中「按来源 IP 的每分钟上限」「机房与云厂商」「公开扫描器」时，拦截模式下不直接回「操作太频繁」，
@@ -16,7 +16,6 @@ import (
 const (
 	solvedTTL         = 15 * time.Minute
 	challengeAvailTTL = 30 * time.Second
-	solvePerMinute    = 10
 )
 
 // Challenger 是人机验证的能力；identity service 满足它（经 app 装配）。
@@ -78,15 +77,25 @@ func (s *Service) ChallengeConfig(ctx context.Context) (provider, siteKey string
 	return s.challenger.ChallengeConfig(ctx)
 }
 
-// SolveChallenge 核对令牌，通过就把这个来源 IP 记为已通过 solvedTTL。按来源 IP 每分钟限次，防止拿它当验证码的探测口。
+// SolveChallenge 核对令牌，通过就把这个来源 IP 记为已通过 solvedTTL。限流在 handler（两个引擎的挑战路由都挂），这里不再重复。
+//
+// 放行谁只看请求的来源 IP（引擎只信 nginx 覆写的 X-Real-IP，见 panel-http.md「来源地址」），请求体里没有地址，所以放行不了别人的来源。
+// 人机验证没配好（服务商、site key、secret 不全）时不核对、不放行：Challenger.VerifyChallenge 在没选服务商时直接返回 nil
+// （identity 的 verifyToken 把「没开」当通过），不先看配置的话，任何人交一个随便写的令牌都能把自己记成已通过。
 func (s *Service) SolveChallenge(ctx context.Context, ip, token string) error {
-	if s.challenger == nil || s.redis == nil || ip == "" {
+	if s.challenger == nil || s.redis == nil {
 		return errs.New(errs.Unavailable)
 	}
-	if s.lim != nil {
-		if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_solve_ip", solvePerMinute).StrictMode(), ip); err != nil {
-			return err
-		}
+	// 来源必须是一个地址：它要进 Redis 键，不收别的串（开发环境没有 nginx 时这个头是调用方自己填的）
+	if _, err := netip.ParseAddr(ip); err != nil {
+		return errs.New(errs.Unavailable)
+	}
+	_, _, ok, err := s.challenger.ChallengeConfig(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errs.New(errs.Unavailable)
 	}
 	if err := s.challenger.VerifyChallenge(ctx, token); err != nil {
 		return err

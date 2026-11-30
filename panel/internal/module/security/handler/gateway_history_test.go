@@ -40,7 +40,7 @@ func TestGatewayHistoryHTTP(t *testing.T) {
 		if !logged {
 			auth = func(c *gin.Context) { c.Abort(); c.Status(http.StatusUnauthorized) }
 		}
-		New(f).RegisterAdmin(e.Group("/v1"), route.Kit{RequireAuth: auth, Idempotency: func(string) gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }})
+		New(f, nil).RegisterAdmin(e.Group("/v1"), route.Kit{RequireAuth: auth, Idempotency: func(string) gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }})
 		w := doPool(e, http.MethodGet, "/v1/guard/gateway-history", "")
 		if !logged {
 			if w.Code != 401 || f.called {

@@ -36,7 +36,7 @@ func newDefenseEngine(loggedIn bool) *gin.Engine {
 		Idempotency: func(string) gin.HandlerFunc { return pass },
 		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
-	New(service.New(nil, nil, nil)).registerDefense(e.Group("/v1"), kit)
+	New(service.New(nil, nil, nil), nil).registerDefense(e.Group("/v1"), kit)
 	return e
 }
 
