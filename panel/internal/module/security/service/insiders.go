@@ -150,15 +150,18 @@ func (s *Service) AddInsiders(ctx context.Context, in AddInsidersInput) (AddInsi
 	if len(res.Invalid) > 0 && len(rows) == 0 {
 		return res, errs.Invalid(map[string]string{"entries": "没有一条能识别：邮箱写完整地址，IP 写单个地址"})
 	}
-	added, err := s.repo.InsertInsiders(ctx, rows)
-	if err != nil {
-		return AddInsidersResult{}, err
-	}
-	res.Added = int(added)
-	res.Existing = len(rows) - res.Added
-	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionInsiderAdd, ResourceType: "guard_insider", Data: map[string]any{
-		"added": res.Added, "existing": res.Existing, "invalid": len(res.Invalid), "reason": reason,
-	}}); err != nil {
+	// 登记与审计同一个事务：审计写不进去，登记也不落库
+	if err := s.inTx(ctx, func(ctx context.Context) error {
+		added, err := s.repo.InsertInsiders(ctx, rows)
+		if err != nil {
+			return err
+		}
+		res.Added = int(added)
+		res.Existing = len(rows) - res.Added
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionInsiderAdd, ResourceType: "guard_insider", Data: map[string]any{
+			"added": res.Added, "existing": res.Existing, "invalid": len(res.Invalid), "reason": reason,
+		}})
+	}); err != nil {
 		return AddInsidersResult{}, err
 	}
 	return res, nil

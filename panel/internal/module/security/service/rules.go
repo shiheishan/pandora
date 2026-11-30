@@ -177,20 +177,23 @@ func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResul
 	if len(res.Invalid) > 0 && len(rows) == 0 {
 		return res, errs.Invalid(map[string]string{"values": "没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希"})
 	}
-	added, err := s.repo.InsertRules(ctx, rows)
-	if err != nil {
-		return AddRulesResult{}, err
-	}
-	res.Added = int(added)
-	res.Existing = len(rows) - res.Added
 	values := make([]string, 0, min(len(rows), auditValuesMax))
 	for _, r := range rows[:min(len(rows), auditValuesMax)] {
 		values = append(values, auditValue(r.Kind, r.Value))
 	}
-	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleAdd, ResourceType: "guard_rule", Data: map[string]any{
-		"kind": in.Kind, "action": in.Action, "scope": in.Scope, "added": res.Added, "existing": res.Existing, "invalid": len(res.Invalid),
-		"values": values, "values_total": len(rows), "reason": reason, "expires_minutes": in.ExpiresMinutes,
-	}}); err != nil {
+	// 名单与审计同一个事务：审计写不进去，名单也不落库；快照等提交后再换
+	if err := s.inTx(ctx, func(ctx context.Context) error {
+		added, err := s.repo.InsertRules(ctx, rows)
+		if err != nil {
+			return err
+		}
+		res.Added = int(added)
+		res.Existing = len(rows) - res.Added
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleAdd, ResourceType: "guard_rule", Data: map[string]any{
+			"kind": in.Kind, "action": in.Action, "scope": in.Scope, "added": res.Added, "existing": res.Existing, "invalid": len(res.Invalid),
+			"values": values, "values_total": len(rows), "reason": reason, "expires_minutes": in.ExpiresMinutes,
+		}})
+	}); err != nil {
 		return AddRulesResult{}, err
 	}
 	if err := s.Reload(ctx); err != nil {
@@ -205,16 +208,18 @@ func (s *Service) DeleteRule(ctx context.Context, id uuid.UUID, reason string) e
 	if rerr != nil {
 		return rerr
 	}
-	row, ok, err := s.repo.DeleteRule(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errs.New(errs.NotFound)
-	}
-	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleDelete, ResourceType: "guard_rule", ResourceID: &row.ID, Data: map[string]any{
-		"kind": row.Kind, "action": row.Action, "scope": row.Scope, "value": auditValue(row.Kind, row.Value), "reason": reason, "source": row.Source,
-	}}); err != nil {
+	if err := s.inTx(ctx, func(ctx context.Context) error {
+		row, ok, err := s.repo.DeleteRule(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errs.New(errs.NotFound)
+		}
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleDelete, ResourceType: "guard_rule", ResourceID: &row.ID, Data: map[string]any{
+			"kind": row.Kind, "action": row.Action, "scope": row.Scope, "value": auditValue(row.Kind, row.Value), "reason": reason, "source": row.Source,
+		}})
+	}); err != nil {
 		return err
 	}
 	return s.Reload(ctx)

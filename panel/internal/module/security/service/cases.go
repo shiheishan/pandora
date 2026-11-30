@@ -374,19 +374,21 @@ func (s *Service) CompareSnapshots(ctx context.Context, caseID, a, b uuid.UUID) 
 
 // SuspendFromCase 在案件里停用账号（原因选填，走身份模块：写审计、吊销会话）。
 func (s *Service) SuspendFromCase(ctx context.Context, caseID uuid.UUID, reason string) error {
-	return s.caseAction(ctx, caseID, ActionCaseSuspend, func(c *model.Case) error {
+	return s.caseAction(ctx, caseID, ActionCaseSuspend, func(ctx context.Context, c *model.Case) error {
 		return s.actions.Suspend(ctx, c.UserID, reason)
 	}, map[string]any{"reason": reason})
 }
 
 // RestoreFromCase 在案件里恢复账号。
 func (s *Service) RestoreFromCase(ctx context.Context, caseID uuid.UUID) error {
-	return s.caseAction(ctx, caseID, ActionCaseRestore, func(c *model.Case) error {
+	return s.caseAction(ctx, caseID, ActionCaseRestore, func(ctx context.Context, c *model.Case) error {
 		return s.actions.Restore(ctx, c.UserID)
 	}, nil)
 }
 
-func (s *Service) caseAction(ctx context.Context, caseID uuid.UUID, action string, do func(*model.Case) error, data map[string]any) error {
+// caseAction 在案件里对账号做一个动作并留案件侧的审计。动作（身份模块改状态，它自己也开事务）与这条审计同一个事务：
+// 审计写不进去，账号状态也不变，不会出现「账号停了、案件里查不到是谁在哪个案件里停的」。
+func (s *Service) caseAction(ctx context.Context, caseID uuid.UUID, action string, do func(context.Context, *model.Case) error, data map[string]any) error {
 	if s.actions == nil {
 		return errs.New(errs.Unavailable)
 	}
@@ -394,13 +396,15 @@ func (s *Service) caseAction(ctx context.Context, caseID uuid.UUID, action strin
 	if err != nil {
 		return mapCaseErr(err)
 	}
-	if err := do(c); err != nil {
-		return err
-	}
 	if data == nil {
 		data = map[string]any{}
 	}
 	data["user_id"] = c.UserID.String()
 	rid := caseID
-	return s.audit.Write(ctx, auditsvc.Event{Action: action, ResourceType: "guard_case", ResourceID: &rid, Data: data})
+	return s.inTx(ctx, func(ctx context.Context) error {
+		if err := do(ctx, c); err != nil {
+			return err
+		}
+		return s.audit.Write(ctx, auditsvc.Event{Action: action, ResourceType: "guard_case", ResourceID: &rid, Data: data})
+	})
 }

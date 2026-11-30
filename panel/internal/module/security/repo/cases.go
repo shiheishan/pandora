@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/aegispanel/aegis/internal/module/security/model"
+	"github.com/aegispanel/aegis/internal/pkg/db"
 )
 
 // 案件与证据快照的访问。
@@ -18,6 +19,8 @@ var ErrCaseConflict = errors.New("guard: case conflict")
 
 // ErrCaseNotFound 是案件不存在。
 var ErrCaseNotFound = errors.New("guard: case not found")
+
+var caseErrs = db.ConstraintErrors{ByName: map[string]error{"guard_cases_one_open_idx": ErrCaseConflict}}
 
 // CreateCase 建案件；同一账号已有进行中的案件时返回 ErrCaseConflict 和那个案件的 id。
 func (r *Repo) CreateCase(ctx context.Context, c *model.Case) (uuid.UUID, error) {
@@ -30,11 +33,8 @@ func (r *Repo) CreateCase(ctx context.Context, c *model.Case) (uuid.UUID, error)
 	} else if !errors.Is(e, gorm.ErrRecordNotFound) {
 		return uuid.Nil, e
 	}
-	err := r.d.Conn(ctx).Create(c).Error
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return uuid.Nil, ErrCaseConflict // 并发的另一个请求抢先建了
-	}
-	return uuid.Nil, err
+	// 并发的另一个请求抢先建了：撞的是「一个账号一个进行中案件」的部分唯一索引
+	return uuid.Nil, caseErrs.Map(r.d.Conn(ctx).Create(c).Error)
 }
 
 // CaseByID 读案件。

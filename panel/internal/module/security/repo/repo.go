@@ -238,9 +238,12 @@ func settingsUpdates(s model.Settings) map[string]any {
 	}
 }
 
-// ListEventsByTokenPrefix 按令牌哈希前缀（十六进制）找事件，新的在前。
+// ListEventsByTokenPrefix 按令牌哈希前缀（小写十六进制，调用方已校验）找事件，新的在前。
+// 写成范围而不是 LIKE：库的排序规则不是 C 时，LIKE 'x%' 用不上 guard_events_token_idx，要扫整张表；
+// 十六进制串里 g 排在所有合法字符之后，[前缀, 前缀+"g") 正好是这个前缀下的全部哈希。
 func (r *Repo) ListEventsByTokenPrefix(ctx context.Context, prefix string, limit int) ([]model.Event, int64, error) {
 	var rows []model.Event
-	err := r.d.Conn(ctx).Where("token_hash LIKE ?", prefix+"%").Order("at DESC, id DESC").Limit(limit).Find(&rows).Error
+	err := r.d.Conn(ctx).Where("token_hash <> '' AND token_hash >= ? AND token_hash < ?", prefix, prefix+"g").
+		Order("at DESC, id DESC").Limit(limit).Find(&rows).Error
 	return rows, int64(len(rows)), err
 }

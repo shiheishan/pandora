@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -187,7 +189,8 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 			evaluated = append(evaluated, id)
 		}
 	}
-	if err := s.repo.ReplaceRuleHits(ctx, evaluated, hitRows, verdicts); err != nil {
+	if err := replaceInChunks(ctx, s, evaluated, hitRows, func(h model.RuleHit) uuid.UUID { return h.UserID },
+		verdicts, func(v model.Verdict) uuid.UUID { return v.UserID }, s.repo.ReplaceRuleHits); err != nil {
 		return err
 	}
 
@@ -210,13 +213,49 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 			subVerdicts = append(subVerdicts, model.SubVerdict{SubscriptionID: id, OwnerUserID: owner, Verdict: j.Verdict, Score: j.Score, Rules: j.Rules, Strong: j.Strong, UpdatedAt: now})
 		}
 	}
-	if err := s.repo.ReplaceSubRuleHits(ctx, subEvaluated, subHits, subVerdicts); err != nil {
+	if err := replaceInChunks(ctx, s, subEvaluated, subHits, func(h model.SubRuleHit) uuid.UUID { return h.SubscriptionID },
+		subVerdicts, func(v model.SubVerdict) uuid.UUID { return v.SubscriptionID }, s.repo.ReplaceSubRuleHits); err != nil {
 		return err
 	}
 	if err := s.repo.PurgeStaleSubBehavior(ctx, now.Add(-staleAfter)); err != nil {
 		return err
 	}
 	return s.repo.PurgeStaleBehavior(ctx, now.Add(-staleAfter))
+}
+
+// behaviorReplaceBatch 是重算结果一次替换多少个对象（账号或分销订阅）。
+const behaviorReplaceBatch = 2000
+
+// replaceInChunks 把一轮重算的结果分批换进库，每批一个事务。
+// 替换是「删这批对象旧的命中与判定、写新的」：不在事务里的话，删完到写完之间出错或进程退出，这批对象的判定连同
+// 人工复核标记（属实 / 误报）就没了，下一轮按没复核过重新判。分批是因为对象数没有上限：IN 列表过长会撞上
+// 65535 个参数的限制，一个大事务也会长时间占着这些行。
+func replaceInChunks[H, V any](ctx context.Context, s *Service, ids []uuid.UUID,
+	hits []H, hitOf func(H) uuid.UUID, verdicts []V, verdictOf func(V) uuid.UUID,
+	replace func(context.Context, []uuid.UUID, []H, []V) error,
+) error {
+	hitsBy := make(map[uuid.UUID][]H, len(ids))
+	for _, h := range hits {
+		hitsBy[hitOf(h)] = append(hitsBy[hitOf(h)], h)
+	}
+	verdictBy := make(map[uuid.UUID]V, len(verdicts))
+	for _, v := range verdicts {
+		verdictBy[verdictOf(v)] = v
+	}
+	for chunk := range slices.Chunk(ids, behaviorReplaceBatch) {
+		var hs []H
+		var vs []V
+		for _, id := range chunk {
+			hs = append(hs, hitsBy[id]...)
+			if v, ok := verdictBy[id]; ok {
+				vs = append(vs, v)
+			}
+		}
+		if err := s.inTx(ctx, func(ctx context.Context) error { return replace(ctx, chunk, hs, vs) }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RunPullDaily 汇总每日拉取：第一次往回补整个日志保留期，之后每次重算最近两天（含今天）。
@@ -244,9 +283,26 @@ func (s *Service) RunPullDaily(ctx context.Context) error {
 	return s.repo.UpsertPullDaily(ctx, out)
 }
 
-// runJob 在后台循环里按节奏调用两个作业；失败只记警告，下一轮再来。
-func (s *Service) runJob(ctx context.Context, name string, f func(context.Context) error) {
-	if err := f(ctx); err != nil {
-		plog.From(ctx).Warn("防御后台作业失败", zap.String("job", name), zap.Error(err))
+// 两个重作业各自的时限：到点还没跑完就取消，下一轮从头再来（重算结果按批提交，已提交的批留着）。
+const (
+	behaviorTimeout  = 8 * time.Minute // 比 behaviorEvery 短，一趟不会压到下一趟
+	pullDailyTimeout = 30 * time.Minute
+)
+
+// startJob 另起协程跑后台循环里的一个重作业（行为判定重算、每日拉取汇总）。它们要读几天的拉取日志、逐账号算，
+// 放在循环里同步跑的话，这段时间里事件落库、名单重读、自动封禁、告警全都停着。
+// 同一个作业同一时间只跑一趟：上一趟还没完，这一趟跳过。失败只记警告，下一轮再来。
+func (s *Service) startJob(ctx context.Context, busy *sync.Mutex, name string, timeout time.Duration, f func(context.Context) error) {
+	if !busy.TryLock() {
+		plog.From(ctx).Warn("防御后台作业上一趟还没跑完，这一趟跳过", zap.String("job", name))
+		return
 	}
+	go func() {
+		defer busy.Unlock()
+		jctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		if err := f(jctx); err != nil {
+			plog.From(ctx).Warn("防御后台作业失败", zap.String("job", name), zap.Error(err))
+		}
+	}()
 }

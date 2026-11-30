@@ -72,12 +72,19 @@ func (s *Service) loadInsiderAccounts(ctx context.Context) error {
 		}
 	}
 	s.insiderOn.Store(on)
+	// 读库到换快照这一段拿着锁，并把「入组事务还没提交」的账号补进去：否则每 30 秒一次的重读正好落在入组事务中间时，
+	// 读到的是提交前的组（没有他），换上去就把提前标好的那一个冲掉，直到下一次重读他拿到的都是真线路。
+	s.insiderMu.Lock()
+	defer s.insiderMu.Unlock()
 	ids, err := s.repo.InsiderAccountIDs(ctx)
 	if err != nil {
 		return err
 	}
-	m := make(map[uuid.UUID]struct{}, len(ids))
+	m := make(map[uuid.UUID]struct{}, len(ids)+len(s.insiderPending))
 	for _, id := range ids {
+		m[id] = struct{}{}
+	}
+	for id := range s.insiderPending {
 		m[id] = struct{}{}
 	}
 	s.insiderIDs.Store(&m)
@@ -85,10 +92,19 @@ func (s *Service) loadInsiderAccounts(ctx context.Context) error {
 }
 
 // markInsider 在快照里加入或撤销一个账号（写时复制）。入组在提交前就先标上，换节点身份与提交之间的拉取也走假线路；
-// 事务失败再撤销。
-func (s *Service) markInsider(id uuid.UUID, in bool) {
+// 事务失败再撤销。pending 为真表示入组事务还没结束：这期间的重读（loadInsiderAccounts）会把他补回快照；
+// 事务结束后（成没成都要）用 pending=false 再调一次收尾。
+func (s *Service) markInsider(id uuid.UUID, in, pending bool) {
 	s.insiderMu.Lock()
 	defer s.insiderMu.Unlock()
+	if pending {
+		if s.insiderPending == nil {
+			s.insiderPending = map[uuid.UUID]struct{}{}
+		}
+		s.insiderPending[id] = struct{}{}
+	} else {
+		delete(s.insiderPending, id)
+	}
 	next := map[uuid.UUID]struct{}{}
 	if cur := s.insiderIDs.Load(); cur != nil {
 		for k := range *cur {
@@ -146,7 +162,7 @@ func (s *Service) AddInsiderAccount(ctx context.Context, userID uuid.UUID, reaso
 			return err
 		}
 		added = true
-		s.markInsider(userID, true)
+		s.markInsider(userID, true, true)
 		n, err := s.rotator.RotateNodeIdentities(ctx, userID)
 		if err != nil {
 			return err
@@ -155,10 +171,10 @@ func (s *Service) AddInsiderAccount(ctx context.Context, userID uuid.UUID, reaso
 			"reason": reason, "subscriptions_rotated": n,
 		}})
 	})
+	if added {
+		s.markInsider(userID, err == nil, false) // 提交了留在快照里，失败了撤下；两种情况都结束「还没提交」的标记
+	}
 	if err != nil {
-		if added {
-			s.markInsider(userID, false)
-		}
 		return false, err
 	}
 	return added, nil
@@ -204,7 +220,7 @@ func (s *Service) RemoveInsiderAccount(ctx context.Context, userID uuid.UUID, re
 		return false, err
 	}
 	if removed {
-		s.markInsider(userID, false)
+		s.markInsider(userID, false, false)
 	}
 	return removed, nil
 }

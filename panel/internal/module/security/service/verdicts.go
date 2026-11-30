@@ -100,34 +100,38 @@ func (s *Service) ListVerdicts(ctx context.Context, verdict string, pending bool
 
 // ReviewVerdict 给账号的判定打复核标记（confirmed 属实 / false_positive 误报）或清除（空串）。账号当前没有判定时回 404。
 func (s *Service) ReviewVerdict(ctx context.Context, userID uuid.UUID, review string) error {
-	now := s.clock()
-	var ok bool
-	var err error
-	switch review {
-	case CaseConfirmed:
-		ok, err = s.repo.MarkReview(ctx, userID, CaseConfirmed, now, now.Add(100*365*24*time.Hour))
-	case CaseFalsePositive:
-		ok, err = s.repo.MarkReview(ctx, userID, CaseFalsePositive, now, now.Add(falsePositiveFor))
-	case "":
-		v, e := s.repo.VerdictOf(ctx, userID)
-		if e != nil {
-			return e
-		}
-		if v == nil {
-			return errs.New(errs.NotFound)
-		}
-		ok, err = true, s.repo.ClearReview(ctx, userID)
-	default:
+	if review != CaseConfirmed && review != CaseFalsePositive && review != "" {
 		return errs.Invalid(map[string]string{"review": "只能是 confirmed、false_positive，或空（清除标记）"})
 	}
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errs.New(errs.NotFound)
-	}
-	uid := userID
-	return s.audit.Write(ctx, auditsvc.Event{Action: ActionVerdictMark, ResourceType: "user", ResourceID: &uid, Data: map[string]any{"review": review}})
+	now := s.clock()
+	// 标记与审计同一个事务：审计写不进去，标记也不落库
+	return s.inTx(ctx, func(ctx context.Context) error {
+		var ok bool
+		var err error
+		switch review {
+		case CaseConfirmed:
+			ok, err = s.repo.MarkReview(ctx, userID, CaseConfirmed, now, now.Add(100*365*24*time.Hour))
+		case CaseFalsePositive:
+			ok, err = s.repo.MarkReview(ctx, userID, CaseFalsePositive, now, now.Add(falsePositiveFor))
+		default:
+			v, e := s.repo.VerdictOf(ctx, userID)
+			if e != nil {
+				return e
+			}
+			if v == nil {
+				return errs.New(errs.NotFound)
+			}
+			ok, err = true, s.repo.ClearReview(ctx, userID)
+		}
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errs.New(errs.NotFound)
+		}
+		uid := userID
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionVerdictMark, ResourceType: "user", ResourceID: &uid, Data: map[string]any{"review": review}})
+	})
 }
 
 // RuleStat 是规则目录加当前命中的账号数。

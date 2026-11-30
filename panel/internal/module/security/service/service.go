@@ -59,6 +59,7 @@ const (
 	reloadEvery     = 30 * time.Second
 	purgeEvery      = time.Hour
 	purgeBatch      = 5000
+	purgeMaxBatches = 200
 	eventQueueSize  = 4096
 	maxUALen        = 200
 )
@@ -80,6 +81,9 @@ type Service struct {
 	paid  PaidSource
 
 	// 探测路径缓冲（probe.go）：没匹配路由的请求按净化后的路径和客户端类别累加，flush 时落库
+	// 两个重作业各自的「正在跑」标记（behavior_job.go 的 startJob）
+	behaviorBusy, dailyBusy sync.Mutex
+
 	pmu      sync.Mutex
 	probes   map[probeKey]*probeAgg
 	pdropped int
@@ -104,8 +108,10 @@ type Service struct {
 	// 内鬼组快照（insider_accounts.go）：订阅拉取热路径只读它，不查库
 	insiderIDs atomic.Pointer[map[uuid.UUID]struct{}]
 	insiderMu  sync.Mutex
-	rotator    NodeIdentityRotator
-	switches   SwitchReader
+	// insiderPending 是入组事务还没结束的账号（insiderMu 保护）：重读快照时补回去
+	insiderPending map[uuid.UUID]struct{}
+	rotator        NodeIdentityRotator
+	switches       SwitchReader
 	// insiderOn 是内鬼组发布开关的进程内副本（Reload 读）：关着时组内账号照旧拿真订阅、不能入组
 	insiderOn atomic.Bool
 
@@ -269,11 +275,11 @@ func (s *Service) Run(ctx context.Context) {
 	dailyT := time.NewTicker(pullDailyEvery)
 	defer behaviorT.Stop()
 	defer dailyT.Stop()
-	go s.runJob(ctx, "pull_daily", s.RunPullDaily)
+	s.startJob(ctx, &s.dailyBusy, "pull_daily", pullDailyTimeout, s.RunPullDaily)
 	go func() {
 		select {
 		case <-time.After(30 * time.Second):
-			s.runJob(ctx, "behavior", s.RunBehavior)
+			s.startJob(ctx, &s.behaviorBusy, "behavior", behaviorTimeout, s.RunBehavior)
 		case <-ctx.Done():
 		}
 	}()
@@ -305,16 +311,17 @@ func (s *Service) Run(ctx context.Context) {
 			s.purgeProbes(ctx)
 			s.purgeLoginSources(ctx)
 		case <-behaviorT.C:
-			s.runJob(ctx, "behavior", s.RunBehavior)
+			s.startJob(ctx, &s.behaviorBusy, "behavior", behaviorTimeout, s.RunBehavior)
 		case <-dailyT.C:
-			s.runJob(ctx, "pull_daily", s.RunPullDaily)
+			s.startJob(ctx, &s.dailyBusy, "pull_daily", pullDailyTimeout, s.RunPullDaily)
 		}
 	}
 }
 
 func (s *Service) purge(ctx context.Context) {
 	now := s.clock()
-	for {
+	// 每轮最多 purgeMaxBatches 批：删不完的留给下一个小时，不让一次清理无限期占着后台循环
+	for i := 0; i < purgeMaxBatches; i++ {
 		n, err := s.repo.PurgeEvents(ctx, now.Add(-eventRetention), purgeBatch)
 		if err != nil {
 			plog.From(ctx).Warn("清理防御事件失败", zap.Error(err))
@@ -498,14 +505,17 @@ func (s *Service) saveValidated(ctx context.Context, in Settings, before model.S
 		id := p.UserID
 		next.UpdatedBy = &id
 	}
-	if err := s.repo.SaveSettings(ctx, next); err != nil {
-		return Settings{}, err
-	}
-	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionSettingsSave, ResourceType: "guard_settings", Data: map[string]any{
-		"before": settingsAudit(before),
-		"after":  settingsAudit(next),
-		"reason": reason,
-	}}); err != nil {
+	// 设置与审计同一个事务：审计写不进去，设置也不落库（不留下没有记录的改动）；快照等提交后再换
+	if err := s.inTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.SaveSettings(ctx, next); err != nil {
+			return err
+		}
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionSettingsSave, ResourceType: "guard_settings", Data: map[string]any{
+			"before": settingsAudit(before),
+			"after":  settingsAudit(next),
+			"reason": reason,
+		}})
+	}); err != nil {
 		return Settings{}, err
 	}
 	if err := s.Reload(ctx); err != nil {

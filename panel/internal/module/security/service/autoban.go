@@ -178,6 +178,18 @@ func (s *Service) autoBan(ctx context.Context, c banCandidate) (bool, error) {
 	if snap.scopes[ScopeSubscription].ipAllow.has(addr) {
 		return false, nil
 	}
+	// 不封自己：不是公网来源的地址（回环、内网、链路本地——反代、容器、本机探活都从这里来），
+	// 以及登记在册的自家服务器和标成「自己的机器」的网段。读登记出错就这一轮不封，下一轮再判。
+	if a := addr.Unmap(); !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false, nil
+	}
+	own, err := s.IsOwnAddr(ctx, addr)
+	if err != nil {
+		return false, err
+	}
+	if own {
+		return false, nil
+	}
 	now := s.clock()
 	rows, err := s.behavior.FetchByIP(ctx, addr.Unmap().String(), now.Add(-autoBanLookback), autoBanFetchRows)
 	if err != nil {
@@ -190,14 +202,22 @@ func (s *Service) autoBan(ctx context.Context, c banCandidate) (bool, error) {
 	}
 	until := now.Add(snap.autoBanFor)
 	note := fmt.Sprintf("自动封禁：10 分钟内坏请求 %d 次（%s）", c.n, reasonText(c.reason))
-	ok, err := s.repo.UpsertAutoBan(ctx, model.Rule{Scope: ScopeSubscription, Value: c.src, Note: note, ExpiresAt: &until})
-	if err != nil || !ok {
+	// 封禁与审计同一个事务：审计写不进去就不封（不留下查不到来由的自动封禁），下一轮再判
+	var banned bool
+	err = s.inTx(ctx, func(ctx context.Context) error {
+		ok, err := s.repo.UpsertAutoBan(ctx, model.Rule{Scope: ScopeSubscription, Value: c.src, Note: note, ExpiresAt: &until})
+		if err != nil || !ok {
+			return err
+		}
+		banned = true
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionAutoBan, ResourceType: "guard_rule", Data: map[string]any{
+			"value": c.src, "hits": c.n, "reason": c.reason, "expires_at": until.UTC().Format(time.RFC3339), "mode": snap.mode,
+		}})
+	})
+	if err != nil {
 		return false, err
 	}
-	err = s.audit.Write(ctx, auditsvc.Event{Action: ActionAutoBan, ResourceType: "guard_rule", Data: map[string]any{
-		"value": c.src, "hits": c.n, "reason": c.reason, "expires_at": until.UTC().Format(time.RFC3339), "mode": snap.mode,
-	}})
-	return true, err
+	return banned, nil
 }
 
 // reasonText 是名单备注里的原因中文名（与前端 guard 的原因文案同口径，只列会触发自动封禁的几种）。

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/aegispanel/aegis/internal/module/security/model"
 	"github.com/aegispanel/aegis/internal/module/security/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -106,6 +108,23 @@ func TestAutoBanWritesExpiringRule(t *testing.T) {
 		t.Fatalf("放行名单里的不该封：%v %v", ok, err)
 	}
 
+	// 不封自己：回环、内网、链路本地、CGNAT 之外的保留地址这类不是公网来源的，一律不封
+	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.1.9", "169.254.3.4", "::1", "fe80::1", "fd00::7", "::ffff:10.1.2.3"} {
+		if ok, err := e.svc.autoBan(e.ctx, banCandidate{src: ip, ip: ip, n: 9}); err != nil || ok {
+			t.Fatalf("%s 不是公网来源，不该封：%v %v", ip, ok, err)
+		}
+	}
+	// 标成「自己的机器」的网段里的来源不封
+	if ok, err := r.InsertOwnSource(e.ctx, repo.OwnSourceRow{ID: uuid.New(), Prefix: "203.0.113.0/24", Note: "自家中转", CreatedAt: now}); err != nil || !ok {
+		t.Fatalf("登记自家网段：%v %v", ok, err)
+	}
+	if ok, err := e.svc.autoBan(e.ctx, banCandidate{src: "203.0.113.50", ip: "203.0.113.50", n: 9}); err != nil || ok {
+		t.Fatalf("自家网段里的来源不该封：%v %v", ok, err)
+	}
+	if n := len(rulesFor(t, e, "203.0.113.50")) + len(rulesFor(t, e, "10.1.2.3")); n != 0 {
+		t.Fatalf("不封就不该有名单，得 %d 条", n)
+	}
+
 	// 开关关了，候选直接丢弃
 	in, _ := e.svc.GetSettings(e.ctx)
 	in.AutoBan = false
@@ -169,6 +188,10 @@ func TestQuotaAndAutoBanSettings(t *testing.T) {
 	}
 	if st.SubDailyPullLimit != 0 || st.AutoBan || st.AutoBanHits != defaultAutoBanHits || st.AutoBanMinutes != defaultAutoBanMinutes {
 		t.Fatalf("缺省应为不限额、不自动封：%+v", st)
+	}
+	// 站点风控装好以后只观察、不拦也不封（用户 2026-11-30 定）：模式是 monitor，按机房 / 扫描器拦截、人机验证挑战、强制 IPv4 全关
+	if st.Mode != ModeMonitor || st.BlockDatacenter || st.BlockScanner || st.SiteBlockDatacenter || st.SiteBlockScanner || st.SiteChallenge || st.SiteRequireIPv4 {
+		t.Fatalf("缺省应为只观察、各项拦截全关：%+v", st)
 	}
 	st.SubDailyPullLimit, st.AutoBan, st.AutoBanHits, st.AutoBanMinutes = 20, true, 0, 0
 	got, err := e.svc.SaveSettings(e.ctx, st, "")

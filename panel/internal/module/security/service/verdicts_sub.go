@@ -78,25 +78,29 @@ func (s *Service) ListSubVerdicts(ctx context.Context, verdict string, pending b
 
 // ReviewSubVerdict 给分销订阅的判定打复核标记（confirmed 属实 / false_positive 误报）或清除（空串）。订阅当前没有判定时回 404。
 func (s *Service) ReviewSubVerdict(ctx context.Context, subID uuid.UUID, review string) error {
-	now := s.clock()
-	var ok bool
-	var err error
-	switch review {
-	case CaseConfirmed:
-		ok, err = s.repo.MarkSubReview(ctx, subID, CaseConfirmed, now, now.Add(100*365*24*time.Hour))
-	case CaseFalsePositive:
-		ok, err = s.repo.MarkSubReview(ctx, subID, CaseFalsePositive, now, now.Add(falsePositiveFor))
-	case "":
-		ok, err = s.repo.ClearSubReview(ctx, subID)
-	default:
+	if review != CaseConfirmed && review != CaseFalsePositive && review != "" {
 		return errs.Invalid(map[string]string{"review": "只能是 confirmed、false_positive，或空（清除标记）"})
 	}
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errs.New(errs.NotFound)
-	}
-	id := subID
-	return s.audit.Write(ctx, auditsvc.Event{Action: ActionVerdictMark, ResourceType: "subscription", ResourceID: &id, Data: map[string]any{"review": review}})
+	now := s.clock()
+	// 标记与审计同一个事务：审计写不进去，标记也不落库
+	return s.inTx(ctx, func(ctx context.Context) error {
+		var ok bool
+		var err error
+		switch review {
+		case CaseConfirmed:
+			ok, err = s.repo.MarkSubReview(ctx, subID, CaseConfirmed, now, now.Add(100*365*24*time.Hour))
+		case CaseFalsePositive:
+			ok, err = s.repo.MarkSubReview(ctx, subID, CaseFalsePositive, now, now.Add(falsePositiveFor))
+		default:
+			ok, err = s.repo.ClearSubReview(ctx, subID)
+		}
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errs.New(errs.NotFound)
+		}
+		id := subID
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionVerdictMark, ResourceType: "subscription", ResourceID: &id, Data: map[string]any{"review": review}})
+	})
 }

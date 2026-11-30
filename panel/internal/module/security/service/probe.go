@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/security/repo"
@@ -147,7 +148,13 @@ func (s *Service) NoteProbe(ctx context.Context, ip, ua, rawPath string) {
 	a.last = now
 	s.pmu.Unlock()
 	if s.redis != nil && ip != "" {
-		_ = s.redis.PFAdd(ctx, probeRedisKey(now.In(beijing).Format("20060102"), path, cls), ip).Err()
+		// 建键的同时就给期限：这条路径不要登录，谁都能用随便写的路径造出新键；期限只等落库时再补的话，
+		// 当天超过上限被丢掉的路径（见 flushProbes）就成了永不过期的键
+		pipe := s.redis.Pipeline()
+		key := probeRedisKey(now.In(beijing).Format("20060102"), path, cls)
+		pipe.PFAdd(ctx, key, ip)
+		pipe.Expire(ctx, key, probeKeyTTL)
+		_, _ = pipe.Exec(ctx)
 	}
 }
 
@@ -168,29 +175,45 @@ func (s *Service) flushProbes(ctx context.Context) {
 		return
 	}
 	rows := make([]repo.ProbeRow, 0, len(pending))
+	var overflow []string // 超过当天上限、不落库的路径在 Redis 里的键：留着没用，这一趟就删掉
 	for k, a := range pending {
 		if _, ok := existing[[2]string{k.path, k.ua}]; !ok {
 			if len(existing) >= probeMaxPathsPerDay {
 				dropped += a.hits
+				overflow = append(overflow, probeRedisKey(day.Format("20060102"), k.path, k.ua))
 				continue
 			}
 			existing[[2]string{k.path, k.ua}] = struct{}{}
 		}
-		row := repo.ProbeRow{Day: day, Path: k.path, UAClass: k.ua, Hits: a.hits, FirstAt: a.first, LastAt: a.last}
-		if s.redis != nil {
-			key := probeRedisKey(day.Format("20060102"), k.path, k.ua)
-			if n, err := s.redis.PFCount(ctx, key).Result(); err == nil {
-				row.Sources = int(n)
-				_ = s.redis.Expire(ctx, key, probeKeyTTL).Err()
-			}
-		}
-		rows = append(rows, row)
+		rows = append(rows, repo.ProbeRow{Day: day, Path: k.path, UAClass: k.ua, Hits: a.hits, FirstAt: a.first, LastAt: a.last})
 	}
+	s.probeSources(ctx, day, rows, overflow)
 	if err := s.repo.UpsertProbes(ctx, rows); err != nil {
 		plog.From(ctx).Warn("探测路径落库失败", zap.Int("n", len(rows)), zap.Error(err))
 	}
 	if dropped > 0 {
 		plog.From(ctx).Warn("探测路径超过上限，丢弃了一部分", zap.Int("dropped", dropped))
+	}
+}
+
+// probeSources 给要落库的行补上不同来源数（HyperLogLog 估算），并删掉不落库的那些键；一趟往返，读不到就留 0。
+func (s *Service) probeSources(ctx context.Context, day time.Time, rows []repo.ProbeRow, overflow []string) {
+	if s.redis == nil || len(rows)+len(overflow) == 0 {
+		return
+	}
+	pipe := s.redis.Pipeline()
+	counts := make([]*redis.IntCmd, len(rows))
+	for i, r := range rows {
+		counts[i] = pipe.PFCount(ctx, probeRedisKey(day.Format("20060102"), r.Path, r.UAClass))
+	}
+	if len(overflow) > 0 {
+		pipe.Unlink(ctx, overflow...)
+	}
+	_, _ = pipe.Exec(ctx)
+	for i, c := range counts {
+		if n, err := c.Result(); err == nil {
+			rows[i].Sources = int(n)
+		}
 	}
 }
 

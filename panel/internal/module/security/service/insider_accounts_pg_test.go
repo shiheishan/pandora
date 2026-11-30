@@ -189,3 +189,45 @@ func TestInsiderAccountRemoveWhileSwitchPausedPG(t *testing.T) {
 		t.Fatalf("从没入组：%v %v", removed, err)
 	}
 }
+
+// reloadingRotator 在入组事务中间模拟一次周期性的快照重读：走另一条连接，看不到还没提交的入组记录。
+type reloadingRotator struct {
+	svc        *Service
+	reloadErr  error
+	inSnapshot bool
+}
+
+func (r *reloadingRotator) RotateNodeIdentities(_ context.Context, id uuid.UUID) (int, error) {
+	r.reloadErr = r.svc.Reload(context.Background())
+	r.inSnapshot = r.svc.IsInsiderAccount(id)
+	return 1, nil
+}
+
+// 入组事务还没提交时赶上一次快照重读：重读读到的组里还没有他，但不能把提前标好的那一个冲掉
+// （冲掉的话，到下一次重读之前他拉订阅拿到的是真线路）。事务结束后「还没提交」的标记要收掉。
+func TestInsiderAccountSurvivesReloadDuringAddPG(t *testing.T) {
+	e := newPGEnv(t)
+	rot := &reloadingRotator{svc: e.svc}
+	e.svc.UseNodeIdentityRotator(rot)
+	e.svc.UseSwitches(&fakeSwitches{on: true})
+	if err := e.svc.Reload(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	u := e.user("insider-race@example.test")
+	added, err := e.svc.AddInsiderAccount(e.ctx, u, "确认")
+	if err != nil || !added || rot.reloadErr != nil {
+		t.Fatalf("入组：%v %v 重读=%v", added, err, rot.reloadErr)
+	}
+	if !rot.inSnapshot {
+		t.Fatal("事务中间的重读把还没提交的入组账号从快照里冲掉了")
+	}
+	if !e.svc.IsInsiderAccount(u) {
+		t.Fatal("入组后应在快照里")
+	}
+	e.svc.insiderMu.Lock()
+	pending := len(e.svc.insiderPending)
+	e.svc.insiderMu.Unlock()
+	if pending != 0 {
+		t.Fatalf("事务结束后不该还有「没提交」的标记，剩 %d 个", pending)
+	}
+}
