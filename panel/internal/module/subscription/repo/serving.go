@@ -46,7 +46,8 @@ func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs
 		args = []any{now, adminIDs, wNow, wGrace}
 	}
 	// 订阅自己已过期（或已停用）但绑着有效独立节点授权的也进名单（用户 2026-11-21 定：买了独立节点，套餐过期不影响它），
-	// 带 grant_only 标记，名单只放行它的授权节点；这类行不看流量窗口（过期订阅的配额窗口已不再滚动）
+	// 带 grant_only 标记，名单只放行它的授权节点；这类行不看流量窗口（过期订阅的配额窗口已不再滚动）。
+	// 分销订阅不适用（NOT s.reseller），与订阅拉取同一口径（service/pull.go 的 pullGrantOnly）：链接已经拉不到，名单也不留
 	args = append([]any{now}, append(args, now, now)...)
 	err := r.d.Conn(ctx).Raw(`
 		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit, s.throttle_kbps_override,
@@ -55,7 +56,7 @@ func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs
 		  FROM subscriptions s
 		 WHERE NOT s.activation_pending
 		   AND ((s.status = 'active' AND s.current_period_end > ? AND `+cond+`)
-		        OR (NOT (s.status = 'active' AND s.current_period_end > ?)
+		        OR (NOT (s.status = 'active' AND s.current_period_end > ?) AND NOT s.reseller
 		            AND EXISTS (SELECT 1 FROM node_grants g WHERE g.subscription_id = s.id AND g.status = 'active'
 		                           AND (g.expires_at IS NULL OR g.expires_at > ?))))
 		 ORDER BY s.node_uid`, args...).Scan(&out).Error

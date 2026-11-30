@@ -123,6 +123,16 @@ func TestPGAdminTerminateUnbindsNodeGrants(t *testing.T) {
 		t.Fatalf("终止前：过期但绑着有效授权，应以 GrantOnly 在名单里（在=%v）", ok)
 	}
 
+	// 分销订阅过期后不靠授权留在名单里（与订阅拉取同一口径）；改回普通订阅后恢复
+	e.exec(t, ctx, `UPDATE subscriptions SET reseller = true WHERE id = ?`, sub.ID)
+	if _, ok := serving(); ok {
+		t.Fatal("已过期的分销订阅绑着授权也不该在名单里")
+	}
+	e.exec(t, ctx, `UPDATE subscriptions SET reseller = false WHERE id = ?`, sub.ID)
+	if _, ok := serving(); !ok {
+		t.Fatal("改回普通订阅后应回到名单")
+	}
+
 	before := e.roster.count(sub.ID)
 	if _, err := e.svc.AdminTerminate(actx, sub.ID, "终止一份只剩独立节点的订阅"); err != nil {
 		t.Fatal(err)
