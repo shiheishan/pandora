@@ -218,7 +218,7 @@ describe('mock api · admin security and operations', () => {
     const list = switchesResponse.parse(raw).switches
     expect(list).toHaveLength(10)
     expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'notify.defense_telegram', 'notify.email', 'release.security.insider_group', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch'])
-    // 00179：会留下用户行踪或出网的三项，新装是暂停的
+    // 00180：会留下用户行踪或出网的三项，新装是暂停的
     expect(list.filter((s) => s.code.startsWith('security.')).every((s) => !s.enabled && s.reason)).toBe(true)
     // 00064 取消 essential：原始响应里也不该有这个键（zod 解析会丢掉多余的键，所以看 raw）
     expect(JSON.stringify(raw)).not.toContain('essential')

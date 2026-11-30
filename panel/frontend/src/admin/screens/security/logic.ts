@@ -785,7 +785,7 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'notify.email': { title: '暂停邮件投递', desc: '邮件留在队列里不发送，恢复后按序投递。', note: '暂停期间：要验证邮箱的注册、找回密码、邮件登录的第 1 步直接提示稍后再试，用户端也不显示找回密码与邮件登录入口；暂停前已发出的找回验证码照常可用。', whenMissing: true },
   'notify.defense_telegram': { title: '防御告警发 Telegram', desc: '关掉后，节点防御与订阅防御的告警只进后台告警中心，不再发管理员群组；已排进群的不撤回。', whenMissing: true },
   'release.security.insider_group': { title: '暂停内鬼组假订阅', desc: '开着时，内鬼组账号照旧拿真订阅，也不能再加入内鬼组；关掉才对组内账号下发假线路。上线验收后再关。', whenMissing: true },
-  // 下面三个由迁移 00179 按库里是否在用来种：新装和没用过的种成暂停，升级前已在用的保持原样
+  // 下面三个由迁移 00180 按库里是否在用来种：新装和没用过的种成暂停，升级前已在用的保持原样
   'security.access_evidence': {
     title: '暂停访问留证',
     desc: '面板不再接收、保存节点上报的访问记录；已经存下的照常能查，到保留期自动清理。',
