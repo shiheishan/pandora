@@ -114,3 +114,27 @@ func TestLegacyBcryptClearedByPasswordWriteAndPurge(t *testing.T) {
 		t.Fatal("超期旧哈希该被清掉")
 	}
 }
+
+// 迁入后没登录过的账号（只有旧哈希、没有 user_passwords 行）注销时，旧哈希同样删掉：触发器只挂在 user_passwords 上，碰不到它。
+func TestLegacyBcryptClearedByDeleteUser(t *testing.T) {
+	e, ctx := newEnv(t)
+	e.svc.UseAccountCloser(&fakeCloser{})
+	e.svc.UseOrderCanceller(&fakeCanceller{})
+	e.svc.UseCommissionVoider(&fakeVoider{})
+	e.svc.UseTelegramUnbinder(&fakeUnbinder{})
+	admin := e.mkUser(t, ctx, "legacy-del-adm@example.test", "Passw0rdLong1")
+	u := e.mkUser(t, ctx, "legacy-del@example.test", "Passw0rdLong1")
+	if err := e.exec(ctx, "DELETE FROM user_passwords WHERE user_id = $1", u.ID); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := bcrypt.GenerateFromPassword([]byte("OldPass123"), 4)
+	if err := seedLegacyBcrypt(e, ctx, u.ID, string(raw), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.DeleteUser(asAdmin(ctx, admin.ID), u.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if legacyCount(t, e, ctx, "user_legacy_passwords", u.ID) != 0 {
+		t.Fatal("注销后旧口令哈希还在")
+	}
+}
