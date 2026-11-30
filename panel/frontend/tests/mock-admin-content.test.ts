@@ -79,8 +79,6 @@ describe('mock api · admin content', () => {
     expect(themes.map((t) => [t.code, t.is_builtin, t.is_active])).toEqual([
       ['paper', true, true],
       ['topnav', true, false],
-      ['vitayr', true, false],
-      ['aurora', true, false],
       ['night-sea', false, false],
     ])
     expect(themes[0]).toMatchObject({ code: 'paper', is_active: true })
@@ -223,21 +221,21 @@ describe('mock api · admin content', () => {
     expect((await call('POST', '/v1/themes/paper/activate')).status).toBe(200)
     expect(await (await call('DELETE', '/v1/themes/autumn')).json()).toEqual({ deleted: true })
     // 保存后按「内置优先、再按 code」排
-    expect((await list()).map((t) => t.code)).toEqual(['aurora', 'paper', 'topnav', 'vitayr', 'night-sea'])
+    expect((await list()).map((t) => t.code)).toEqual(['paper', 'topnav', 'night-sea'])
   })
 
-  // 后台页面不再读写 skin（界面只有一套）；库里的字段还在，假后端照 Go 保留它，直接看原始响应
-  it('keeps the skin column like the backend: saved as sent, untouched when omitted, unknown values rejected', async () => {
-    const list = async () => ((await (await call('GET', '/v1/themes')).json()) as { themes: Array<{ code: string; name: string; skin: string }> }).themes
-    const body = { code: 'my-qq', name: '我的顶栏', create: true, skin: 'topnav', tokens: { light: {}, dark: {} }, branding: {} }
-    expect(await (await call('POST', '/v1/themes', body, 'k-1')).json()).toEqual({ saved: true })
-    expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ skin: 'topnav' })
-    // 编辑时不带 skin 保持原界面
-    const noSkin: Record<string, unknown> = { ...body }
-    delete noSkin.skin
-    expect((await call('POST', '/v1/themes', { ...noSkin, create: false, name: '改名' }, 'k-2')).status).toBe(200)
-    expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ name: '改名', skin: 'topnav' })
-    expect(await (await call('POST', '/v1/themes', { ...body, code: 'bad-skin', skin: 'nope' }, 'k-3')).json()).toMatchObject({ error: { fields: { skin: expect.any(String) } } })
+  // 迁移 00178 删了 site_themes.skin：响应里没有这个字段，请求再带它按未知字段回 400（同 Go 的 DisallowUnknownFields）
+  it('has no skin on themes and rejects it as an unknown field', async () => {
+    const raw = (await (await call('GET', '/v1/themes')).json()) as { themes: Array<Record<string, unknown>> }
+    expect(raw.themes.length).toBeGreaterThan(0)
+    for (const t of raw.themes) expect(t).not.toHaveProperty('skin')
+    const body = { code: 'my-top', name: '我的顶栏', create: true, tokens: { light: {}, dark: {} }, branding: {} }
+    const res = await call('POST', '/v1/themes', { ...body, skin: 'topnav' }, 'k-1')
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: { code: 'bad_request' } })
+    const after = (await (await call('GET', '/v1/themes')).json()) as typeof raw
+    expect(after.themes.map((t) => t.code)).not.toContain('my-top')
+    expect(await (await call('POST', '/v1/themes', body, 'k-2')).json()).toEqual({ saved: true })
   })
 
   it('saves the node transport order with the same rules as the backend', async () => {
