@@ -789,13 +789,13 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'security.access_evidence': {
     title: '暂停访问留证',
     desc: '面板不再接收、保存节点上报的访问记录；已经存下的照常能查，到保留期自动清理。',
-    note: '访问留证记的是：哪个账号、从哪个来源 IP、在什么时候、连了哪个目标域名或 IP 的哪个端口。新装时这一项是暂停的，要留证再关掉。',
+    note: '访问留证记的是：哪个账号、从哪个来源 IP、在什么时候、连了哪个目标域名或 IP 的哪个端口。新装时这一项是暂停的，要留证再关掉。切换后连着的节点会自动重连一次，马上按新设置收或不收，不影响用户上网。',
     whenMissing: true,
   },
   'security.device_probe': {
     title: '暂停设备特征上报',
     desc: '用户端上报的设备特征（系统平台、屏幕尺寸、CPU 核数、时区）不再接收；已有的数据照常用于找同设备的账号。',
-    note: '新装时这一项是暂停的，要收设备特征再关掉。',
+    note: '新装时这一项是暂停的，要收设备特征再关掉。当前用户端没有上报入口，关掉暂停也暂时收不到新数据。',
     whenMissing: true,
   },
   'security.ip_intel_fetch': {

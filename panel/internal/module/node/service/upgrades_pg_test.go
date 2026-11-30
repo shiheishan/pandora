@@ -51,6 +51,8 @@ func (f *fakeUpgradeSessions) TransportFacts(uuid.UUID) map[uuid.UUID]SessionTra
 	return nil
 }
 
+func (f *fakeUpgradeSessions) RenegotiateAccess(bool) {}
+
 func (f *fakeUpgradeSessions) SendUpgrade(serverID uuid.UUID, cmd fleetsvc.UpgradeCommand) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

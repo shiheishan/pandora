@@ -60,6 +60,8 @@ var (
 	ErrSessionTombstoned = errors.New("node: 接入身份已吊销或服务器已删除")
 	// ErrSessionOverflow：发送队列满了，断流让节点重连后重新对齐（codes.ResourceExhausted）。
 	ErrSessionOverflow = errors.New("node: 会话发送队列已满")
+	// ErrSessionRenegotiate：面板要这条流重连、重新协商可选能力（访问留证开关切换后），已发 reconnect（codes.Unavailable）。
+	ErrSessionRenegotiate = errors.New("node: 面板要求重连以重新协商")
 	// ErrSessionShutdown：面板正在停止，已发 reconnect（codes.Unavailable）。
 	ErrSessionShutdown = errors.New("node: 面板正在停止")
 	// ErrSessionPeerGone：节点断开或流的 ctx 结束。
@@ -403,14 +405,8 @@ func (m *Sessions) Shutdown(ctx context.Context) error {
 		return sessionCmpID(a.instanceID, b.instanceID)
 	})
 
-	n := len(all)
 	for i, s := range all {
-		in := m.opt.ShutdownBase + time.Duration(int64(m.opt.ShutdownSpread)*int64(i)/int64(n))
-		jitter := m.opt.ShutdownSpread / time.Duration(n)
-		if jitter < 100*time.Millisecond {
-			jitter = 100 * time.Millisecond
-		}
-		s.terminate(Outbound{Kind: OutReconnect, Reconnect: Reconnect{In: in, Jitter: jitter}}, ErrSessionShutdown)
+		s.terminate(Outbound{Kind: OutReconnect, Reconnect: m.spreadReconnect(i, len(all))}, ErrSessionShutdown)
 	}
 
 	tick := time.NewTicker(20 * time.Millisecond)
@@ -426,6 +422,42 @@ func (m *Sessions) Shutdown(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// spreadReconnect 是一批 n 个会话里第 i 个的 reconnect：in_ms = Base + i×Spread/n，带一点抖动，免得同时重连。
+func (m *Sessions) spreadReconnect(i, n int) Reconnect {
+	in := m.opt.ShutdownBase + time.Duration(int64(m.opt.ShutdownSpread)*int64(i)/int64(n))
+	jitter := m.opt.ShutdownSpread / time.Duration(n)
+	if jitter < 100*time.Millisecond {
+		jitter = 100 * time.Millisecond
+	}
+	return Reconnect{In: in, Jitter: jitter}
+}
+
+// RenegotiateAccess 在访问留证开关切换提交后调：节点声明了 access_v1、而这条流协商的结果与新值对不上的会话，
+// 发 Command.reconnect（与停机同样错开）后关流，节点重连时按新开关重新协商——打开后开始上传，关掉后停止上传。
+// 只断控制流：节点端断流只复位协商状态，入站与内核照常服务，用户连接不受影响（pdnd node/server.go 的 EventDisconnected）。
+// 没声明 access_v1 的、协商结果已经对得上的会话不动。
+func (m *Sessions) RenegotiateAccess(enabled bool) {
+	m.mu.Lock()
+	var stale []*Session
+	for _, inst := range m.byServer {
+		for _, s := range inst {
+			if s.accessOffered && s.accessV1 != enabled {
+				stale = append(stale, s)
+			}
+		}
+	}
+	m.mu.Unlock()
+	slices.SortFunc(stale, func(a, b *Session) int {
+		if c := sessionCmpID(a.serverID, b.serverID); c != 0 {
+			return c
+		}
+		return sessionCmpID(a.instanceID, b.instanceID)
+	})
+	for i, s := range stale {
+		s.terminate(Outbound{Kind: OutReconnect, Reconnect: m.spreadReconnect(i, len(stale))}, ErrSessionRenegotiate)
+	}
 }
 
 // sessionCmpID 按字节序比较两个 id（与 PostgreSQL uuid 的排序一致）。

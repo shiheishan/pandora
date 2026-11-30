@@ -82,7 +82,6 @@ func (s *Service) ServerInstances(ctx context.Context, serverID uuid.UUID) ([]In
 	if err != nil {
 		return nil, err
 	}
-	accessOn := s.AccessEnabled(ctx)
 	out := make([]InstanceView, len(rows))
 	for i, r := range rows {
 		v := InstanceView{
@@ -92,7 +91,7 @@ func (s *Service) ServerInstances(ctx context.Context, serverID uuid.UUID) ([]In
 			Nodes:                sums[r.ID],
 		}
 		if f, ok := transports[r.ID]; ok {
-			v.Capabilities = capabilitiesOf(f, accessOn)
+			v.Capabilities = capabilitiesOf(f)
 		}
 		if r.RemoteIP != nil {
 			// inet 列读出来可能带 /32 之类的掩码，只留地址

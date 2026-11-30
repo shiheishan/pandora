@@ -711,3 +711,16 @@ func (a supportAttachmentAlerts) AttachmentStorageHigh(ctx context.Context, byte
 }
 
 var _ supportsvc.AttachmentAlerts = supportAttachmentAlerts{}
+
+// accessSwitchListener 接 settings 的开关变更：访问留证开关切换提交后，让节点会话按新值重新协商 access_v1
+// （打开后已连着的节点马上开始上传，关掉后停止上传）。只有 serve 装配了会话管理，worker 里 node 什么也不做。
+type accessSwitchListener struct{ node *nodesvc.Service }
+
+// SwitchChanged 实现 settingssvc.SwitchChangeListener。
+func (a accessSwitchListener) SwitchChanged(_ context.Context, code string, enabled bool) {
+	if code == settingssvc.SwitchSecurityAccessEvidence {
+		a.node.RenegotiateAccess(enabled)
+	}
+}
+
+var _ settingssvc.SwitchChangeListener = accessSwitchListener{}

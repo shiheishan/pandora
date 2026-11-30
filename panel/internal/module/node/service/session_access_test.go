@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -34,10 +35,13 @@ func (b *accessBackend) IngestAccess(_ context.Context, _ uuid.UUID, r accesssvc
 	return b.skipped, nil
 }
 
-// switchedSink 是一个带开关的入账端口（access 模块的 Service 就是这个形状）。
-type switchedSink struct{ on bool }
+// switchedSink 是一个带开关的入账端口（access 模块的 Service 就是这个形状）；err 非 nil 时模拟读开关出错。
+type switchedSink struct {
+	on  bool
+	err error
+}
 
-func (s *switchedSink) Enabled(context.Context) bool { return s.on }
+func (s *switchedSink) Enabled(context.Context) (bool, error) { return s.on && s.err == nil, s.err }
 
 func (s *switchedSink) IngestAccess(context.Context, uuid.UUID, accesssvc.Report) (int, error) {
 	return 0, nil
@@ -129,5 +133,60 @@ func TestHandleAccessAcksOnSuccessAndInvalidButNotOnTransientFailure(t *testing.
 	s.HandleAccess(ctx, "r-fail", accesssvc.Report{})
 	if acks := accessAcks(pending(s)); len(acks) != 0 {
 		t.Fatalf("临时失败不该回 ack：%+v", acks)
+	}
+}
+
+// 建流时读开关出错按「声明」处理：不然这条流在下次重连前都不上传（面板重启时整批节点一起建流，读一次失败就是整批）。
+// 每份上报进来时入账一侧还会再判开关，所以不会在开关关着时收。
+func TestAccessNegotiatedWhenSwitchUnreadableAtOpen(t *testing.T) {
+	ctx := context.Background()
+	svc := New(nil, nil, nil, nil)
+	svc.UseAccess(&switchedSink{err: errors.New("db timeout")})
+	if !svc.AccessEnabled(ctx) {
+		t.Fatal("建流时读开关出错应按开着声明 access_v1")
+	}
+}
+
+// 开关切换提交后，只让协商结果与新值对不上、且节点声明过 access_v1 的会话收 reconnect 重连；其余不动。
+func TestRenegotiateAccessReconnectsOnlyMismatchedSessions(t *testing.T) {
+	ctx := context.Background()
+	on := &accessBackend{fakeBackend: newFakeBackend(), enabled: false}
+	m := NewSessionManager(on, nil, fastOptions())
+	offered, _ := m.Open(ctx, uuid.New(), Hello{Features: []string{FeatureAccessV1}})
+	notOffered, _ := m.Open(ctx, uuid.New(), Hello{Features: []string{FeatureUsersDelta}})
+	on.enabled = true
+	already, _ := m.Open(ctx, uuid.New(), Hello{Features: []string{FeatureAccessV1}})
+	for _, s := range []*Session{offered, notOffered, already} {
+		_ = pending(s)
+	}
+
+	reconnects := func(s *Session) int {
+		n := 0
+		for _, o := range pending(s) {
+			if o.Kind == OutReconnect {
+				n++
+			}
+		}
+		return n
+	}
+	m.RenegotiateAccess(true)
+	if got := reconnects(offered); got != 1 {
+		t.Fatalf("关着时建的流在开关打开后应收 1 条 reconnect，得 %d", got)
+	}
+	waitFor(t, time.Second, func() bool { return errors.Is(offered.Err(), ErrSessionRenegotiate) }, "重协商的流以 ErrSessionRenegotiate 结束")
+	if reconnects(notOffered) != 0 || notOffered.Err() != nil {
+		t.Fatal("没声明 access_v1 的流不该动")
+	}
+	if reconnects(already) != 0 || already.Err() != nil {
+		t.Fatal("已经协商上的流在开关打开时不该动")
+	}
+
+	// 关掉：已经协商上的那条要重连（重连后不再协商，节点停止上传）
+	m.RenegotiateAccess(false)
+	if got := reconnects(already); got != 1 {
+		t.Fatalf("开关关掉后已协商的流应收 1 条 reconnect，得 %d", got)
+	}
+	if reconnects(notOffered) != 0 || notOffered.Err() != nil {
+		t.Fatal("没声明 access_v1 的流不该动")
 	}
 }

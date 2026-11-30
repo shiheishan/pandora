@@ -51,10 +51,14 @@ func (s *Service) UseHealthAlerts(sender AlertSender, names ServerNamer) {
 type HealthResult struct{ Raised, Sent int }
 
 // EvaluateHealth 跑一轮评估。某一条发送失败不影响其他条，返回第一个错误。
+// 访问留证开关关着时节点本就不上报，「很久没上报」不是故障，什么都不评；读开关出错原样返回。
 func (s *Service) EvaluateHealth(ctx context.Context) (HealthResult, error) {
 	var res HealthResult
 	if s.alerts == nil || s.names == nil {
 		return res, nil
+	}
+	if on, err := s.Enabled(ctx); err != nil || !on {
+		return res, err
 	}
 	rows, err := s.repo.StatusRows(ctx)
 	if err != nil {
@@ -143,8 +147,11 @@ type Issue struct {
 	Server string
 }
 
-// CurrentIssues 返回此刻成立的健康问题，与 EvaluateHealth 同一套判断。名字端口没装配时 Server 退回 id 前 8 位。
+// CurrentIssues 返回此刻成立的健康问题，与 EvaluateHealth 同一套判断（开关关着时没有问题）。名字端口没装配时 Server 退回 id 前 8 位。
 func (s *Service) CurrentIssues(ctx context.Context) ([]Issue, error) {
+	if on, err := s.Enabled(ctx); err != nil || !on {
+		return nil, err
+	}
 	rows, err := s.repo.StatusRows(ctx)
 	if err != nil {
 		return nil, err

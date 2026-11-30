@@ -289,6 +289,8 @@ func sessionError(err error) error {
 		return Errorf(CodeOverflow, "发送队列已满，请重连")
 	case errors.Is(err, service.ErrSessionShutdown):
 		return Errorf(CodeUnavailable, "面板正在停止")
+	case errors.Is(err, service.ErrSessionRenegotiate):
+		return Errorf(CodeUnavailable, "面板要求重连以重新协商")
 	case errors.Is(err, context.DeadlineExceeded):
 		return &Error{Code: CodeDeadline, Msg: "会话超时", Cause: err}
 	case errors.Is(err, context.Canceled):

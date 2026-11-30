@@ -495,6 +495,8 @@ func buildServices(r *runtime) (*services, error) {
 	homeSnap := newPortalHome(settingsSvc, catalogSvc, appearanceSvc)
 	homeSnap.useExtras(nodeSvc, settingsSvc)
 	settingsSvc.UseHomeChangeListener(homeSnap)
+	// 后台切换访问留证开关，提交后让节点会话重连、按新值重新协商 access_v1（只断控制流，不影响用户连接）
+	settingsSvc.UseSwitchChangeListener(accessSwitchListener{node: nodeSvc})
 	// 门户建单查购买限制（每人未支付订单数、每人订阅数），每次现查 settings
 	orderSvc.UsePurchaseLimits(settingsSvc)
 	// 分销中心：分销商与申请归 reseller；开、续、退款走 order，订阅列表与换链接走 subscription，设置每次现查 settings；

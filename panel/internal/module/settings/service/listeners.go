@@ -15,6 +15,15 @@ type SubscriptionExtrasListener interface{ SubscriptionExtrasChanged() }
 // HomeChangeListener 在首页设置（home 组）提交后被同步调用：app 层据此清门户首页快照。
 type HomeChangeListener interface{ HomeSettingsChanged() }
 
+// SwitchChangeListener 在降级开关的值真的变了、事务提交后被同步调用（本进程的开关缓存已先清掉）：
+// app 层据此让节点会话按访问留证开关重新协商 access_v1。
+type SwitchChangeListener interface {
+	SwitchChanged(ctx context.Context, code string, enabled bool)
+}
+
+// UseSwitchChangeListener 接上开关变更的监听方（启动装配时调用，不并发安全）。
+func (s *Service) UseSwitchChangeListener(l SwitchChangeListener) { s.switchListener = l }
+
 // UseSiteChangeListener 接上站点设置变更的监听方（启动装配时调用，不并发安全）。
 func (s *Service) UseSiteChangeListener(l SiteChangeListener) { s.siteListener = l }
 

@@ -106,6 +106,8 @@ type SessionControl interface {
 	Transports(serverID uuid.UUID) map[uuid.UUID]string
 	// TransportFacts 返回各在途机器的当前通道与已配置通道；只含在线会话。
 	TransportFacts(serverID uuid.UUID) map[uuid.UUID]SessionTransportFacts
+	// RenegotiateAccess 让访问留证的协商结果与新开关值对不上的在途会话重连（开关切换提交后调）。
+	RenegotiateAccess(enabled bool)
 }
 
 // UseSessions 只在启动装配时调用（不并发安全）。没装配时吊销只改库，在途流要等下一次建流校验才断。

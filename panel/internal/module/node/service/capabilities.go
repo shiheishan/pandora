@@ -4,7 +4,7 @@ import "slices"
 
 // 机器的可选能力清单（批 5.3）：后台服务器详情的「机器」列表按这张表逐项说明这台在线机器与面板协商到了什么，
 // 没协商到的写清原因与影响，免得「端口跳跃没下发」「防御没生效」只能翻日志。能力名、中文名与说明只在这里。
-// 协商口径不在这里：见 session_queue.go 的 newSession（Hello.features ∩ panelFeatures，访问留证另看面板开关）。
+// 协商口径不在这里：见 session_queue.go 的 newSession（Hello.features ∩ panelFeatures，访问留证另看建流时的面板开关）。
 
 // CapabilityView 是一台在线机器的一项可选能力。Reason 只在不支持时有：为什么没有、缺了会怎样。
 type CapabilityView struct {
@@ -35,15 +35,16 @@ var nodeCapabilities = []capabilityDef{
 // capabilityDNSList 是「DNS 托管商清单」这一项的代号（Hello.features 里 dns_providers_v1 标记加 dns: 前缀的那组，见 session_dns.go，不进 panelFeatures）。
 const capabilityDNSList = "dns_providers"
 
-// capabilitiesOf 按协商结果列出一台在线机器的能力。accessOn 是面板有没有开访问留证（没开时这一项写面板的原因，不怪节点端）。
-func capabilitiesOf(f SessionTransportFacts, accessOn bool) []CapabilityView {
+// capabilitiesOf 按这条流实际协商的结果列出一台在线机器的能力。访问留证不看当前开关：节点声明了、这条流没协商上，
+// 就是建流时面板没开（开关切换后这条流会重连重新协商，见 Sessions.RenegotiateAccess），这一项写面板的原因，不怪节点端。
+func capabilitiesOf(f SessionTransportFacts) []CapabilityView {
 	out := make([]CapabilityView, 0, len(nodeCapabilities)+1)
 	for _, d := range nodeCapabilities {
 		v := CapabilityView{Code: d.code, Label: d.label, Supported: slices.Contains(f.Features, d.code)}
 		switch {
 		case v.Supported:
-		case d.code == FeatureAccessV1 && !accessOn:
-			v.Reason = "面板没开访问留证，不协商这一项"
+		case d.code == FeatureAccessV1 && f.AccessOffered:
+			v.Reason = "这条连接建立时面板没开访问留证，没协商这一项；开关打开后机器会重连，重新协商"
 		default:
 			v.Reason = d.missing
 		}

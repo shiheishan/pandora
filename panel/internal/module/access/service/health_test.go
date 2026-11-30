@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -116,5 +117,30 @@ func TestCurrentIssuesPG(t *testing.T) {
 	got, err = e.svc.CurrentIssues(ctx)
 	if err != nil || len(got) != 1 || got[0].Server != "测试机甲" {
 		t.Fatalf("有名字端口：%+v %v", got, err)
+	}
+}
+
+// 开关关着时节点本就不上报：9 小时没上报既不发告警，也不进系统状态；读开关出错原样返回。
+func TestHealthSilentWhenSwitchOffPG(t *testing.T) {
+	e, ctx, server := newEnv(t)
+	e.svc.now = func() time.Time { return healthNow }
+	if err := e.svc.repo.UpsertStatus(ctx, repo.StatusRow{ServerID: server, ReportedAt: healthNow.Add(-9 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakeSender{}
+	e.svc.UseHealthAlerts(sender, fakeNames{server: "测试机甲"})
+	e.svc.UseSwitches(fixedSwitch(false))
+	if res, err := e.svc.EvaluateHealth(ctx); err != nil || res.Raised != 0 || len(sender.got) != 0 {
+		t.Fatalf("关着不应告警：%+v %v %+v", res, err, sender.got)
+	}
+	if got, err := e.svc.CurrentIssues(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("关着不应有健康问题：%+v %v", got, err)
+	}
+	e.svc.UseSwitches(&recordingSwitch{on: true, err: errors.New("boom")})
+	if _, err := e.svc.EvaluateHealth(ctx); err == nil {
+		t.Fatal("读开关出错应返回错误")
+	}
+	if _, err := e.svc.CurrentIssues(ctx); err == nil {
+		t.Fatal("读开关出错应返回错误")
 	}
 }

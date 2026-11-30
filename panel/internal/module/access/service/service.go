@@ -117,9 +117,15 @@ type dailyKey struct {
 // IngestAccess 校验、合并并幂等入账一份上报：已登记过的窗口整个跳过，新窗口的桶累加进日汇总。
 // 返回被跳过的无效桶数（桶本身不合规：用户号、来源、连接数、网络取值不对）；整份结构不合规返回 ErrReportInvalid。
 // 访问留证关着（switch.go）时整份丢弃、什么都不写，返回 nil 让会话回 ack：节点推进游标，不会一直重发这一份。
+// 读开关出错返回错误：会话不回 ack，节点稍后按同一游标重发，不在没读到开关时丢掉留证。
 func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report) (skipped int, err error) {
-	if !s.Enabled(ctx) {
-		plog.From(ctx).Info("访问留证关着，丢弃节点发来的上报", zap.String("server_id", serverID.String()), zap.Int("windows", len(r.Windows)))
+	on, err := s.Enabled(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !on {
+		// Debug：关掉开关后还没重连的节点会把积压一份接一份发完，逐份记 Info 会刷屏
+		plog.From(ctx).Debug("访问留证关着，丢弃节点发来的上报", zap.String("server_id", serverID.String()), zap.Int("windows", len(r.Windows)))
 		return 0, nil
 	}
 	now := s.now().UTC()

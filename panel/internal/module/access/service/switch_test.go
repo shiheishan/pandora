@@ -23,26 +23,28 @@ func (r *recordingSwitch) SwitchEnabled(_ context.Context, code string) (bool, e
 	return r.on, r.err
 }
 
-// 访问留证缺省关：没接开关、开关关着、读开关出错，三种情况都算关；只有 security.access_evidence 读到开才算开。
+// 访问留证缺省关：没接开关、开关关着都算关；读开关出错不猜，把错误交给调用方；只有 security.access_evidence 读到开才算开。
 func TestEnabledOnlyWhenSwitchIsOn(t *testing.T) {
 	ctx := context.Background()
-	if New(nil, nil).Enabled(ctx) {
-		t.Fatal("没接开关读取端应按关处理")
+	if on, err := New(nil, nil).Enabled(ctx); on || err != nil {
+		t.Fatalf("没接开关读取端应按关处理，得 (%v, %v)", on, err)
 	}
 	for _, c := range []struct {
-		name string
-		sw   recordingSwitch
-		want bool
+		name    string
+		sw      recordingSwitch
+		want    bool
+		wantErr bool
 	}{
-		{"关着", recordingSwitch{on: false}, false},
-		{"读开关出错", recordingSwitch{on: true, err: errors.New("boom")}, false},
-		{"开着", recordingSwitch{on: true}, true},
+		{"关着", recordingSwitch{on: false}, false, false},
+		{"读开关出错", recordingSwitch{on: true, err: errors.New("boom")}, false, true},
+		{"开着", recordingSwitch{on: true}, true, false},
 	} {
 		s := New(nil, nil)
 		sw := c.sw
 		s.UseSwitches(&sw)
-		if got := s.Enabled(ctx); got != c.want {
-			t.Errorf("%s：Enabled = %v，要 %v", c.name, got, c.want)
+		got, err := s.Enabled(ctx)
+		if got != c.want || (err != nil) != c.wantErr {
+			t.Errorf("%s：Enabled = (%v, %v)，要 (%v, 出错=%v)", c.name, got, err, c.want, c.wantErr)
 		}
 		if len(sw.asked) != 1 || sw.asked[0] != settingssvc.SwitchSecurityAccessEvidence {
 			t.Errorf("%s：读的开关是 %v，应是 %s", c.name, sw.asked, settingssvc.SwitchSecurityAccessEvidence)
@@ -50,21 +52,36 @@ func TestEnabledOnlyWhenSwitchIsOn(t *testing.T) {
 	}
 }
 
-// 关着时节点发来的上报整份丢弃：不碰库（这里 repo 与事务都是 nil，碰了就 panic），返回 nil 让会话回 ack。
-func TestIngestAccessDropsEverythingWhileOff(t *testing.T) {
-	s := New(nil, nil)
-	s.UseSwitches(&recordingSwitch{on: false})
+func oneBucketReport() Report {
 	end := time.Now().UTC().Add(-10 * time.Minute)
-	r := Report{
+	return Report{
 		Windows: []Window{{Start: end.Add(-5 * time.Minute), End: end, Buckets: []Bucket{{
 			NodeUID: 7, Src: netip.MustParseAddr("203.0.113.9"), Inbound: "in-1", Dst: "example.com", Port: 443, Network: "tcp",
 			Conns: 1, First: end, Last: end,
 		}}}},
 		Stats: &Stats{Queued: 1},
 	}
-	skipped, err := s.IngestAccess(context.Background(), uuid.New(), r)
+}
+
+// 关着时节点发来的上报整份丢弃：不碰库（这里 repo 与事务都是 nil，碰了就 panic），返回 nil 让会话回 ack。
+func TestIngestAccessDropsEverythingWhileOff(t *testing.T) {
+	s := New(nil, nil)
+	s.UseSwitches(&recordingSwitch{on: false})
+	skipped, err := s.IngestAccess(context.Background(), uuid.New(), oneBucketReport())
 	if err != nil || skipped != 0 {
 		t.Fatalf("关着时应丢弃并返回 (0, nil)，得 (%d, %v)", skipped, err)
+	}
+}
+
+// 开关实际开着、只是这次没读到：不能当成关丢掉（丢了还回 ack，节点推进游标，这份留证就永久没了）。
+// 返回错误、不碰库，会话据此不回 ack，节点稍后重发。
+func TestIngestAccessReturnsErrorWhenSwitchUnreadable(t *testing.T) {
+	s := New(nil, nil)
+	boom := errors.New("db timeout")
+	s.UseSwitches(&recordingSwitch{on: true, err: boom})
+	_, err := s.IngestAccess(context.Background(), uuid.New(), oneBucketReport())
+	if !errors.Is(err, boom) || errors.Is(err, ErrReportInvalid) {
+		t.Fatalf("读开关出错应原样返回（不算上报不合规），得 %v", err)
 	}
 }
 
