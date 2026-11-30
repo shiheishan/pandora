@@ -28,10 +28,10 @@ func TestRoutedDataPlaneRecordsAccess(t *testing.T) {
 
 	p := &routedDataPlane{tag: "abcd1234/in-1", rec: rec}
 	src := netip.MustParseAddr("203.0.113.9")
-	p.recordAccess(route.Meta{UserID: 7, Domain: "Example.COM", Port: 443, Network: "tcp", SourceIP: src}, M.ParseSocksaddr("example.com:443"), false)
-	p.recordAccess(route.Meta{UserID: 7, Domain: "Example.COM", Port: 443, Network: "tcp", SourceIP: src}, M.ParseSocksaddr("example.com:443"), true)
-	p.recordAccess(route.Meta{UserID: 0, Domain: "ignored.test", Port: 443, Network: "tcp"}, M.ParseSocksaddr("ignored.test:443"), false)
-	(&routedDataPlane{}).recordAccess(route.Meta{UserID: 7}, M.Socksaddr{}, false) // 关闭状态：什么都不做
+	p.recordAccess(nil, route.Meta{UserID: 7, Domain: "Example.COM", Port: 443, Network: "tcp", SourceIP: src}, M.ParseSocksaddr("example.com:443"), false)
+	p.recordAccess(nil, route.Meta{UserID: 7, Domain: "Example.COM", Port: 443, Network: "tcp", SourceIP: src}, M.ParseSocksaddr("example.com:443"), true)
+	p.recordAccess(nil, route.Meta{UserID: 0, Domain: "ignored.test", Port: 443, Network: "tcp"}, M.ParseSocksaddr("ignored.test:443"), false)
+	(&routedDataPlane{}).recordAccess(nil, route.Meta{UserID: 7}, M.Socksaddr{}, false) // 关闭状态：什么都不做
 	cancel()
 	<-done
 

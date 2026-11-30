@@ -369,9 +369,11 @@ func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string
 			if err := json.Unmarshal(r.Matcher, &matcher); err != nil {
 				return NodeConfigDoc{}, fmt.Errorf("节点 %s 规则 matcher 解码失败: %w", nodeID, err)
 			}
-			rtAny = append(rtAny, map[string]any{
-				"outbound": r.Outbound, "matcher": matcher,
-			})
+			item := map[string]any{"outbound": r.Outbound, "matcher": matcher}
+			if r.AuditID > 0 {
+				item["audit"] = r.AuditID // 只在用了审计时出现，没用的节点配置摘要不变
+			}
+			rtAny = append(rtAny, item)
 		}
 		doc["outbounds"] = obAny
 		doc["routes"] = rtAny

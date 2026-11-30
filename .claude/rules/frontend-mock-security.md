@@ -22,3 +22,5 @@ paths:
 - 风控三种看法的假后端（11-10 第 3 批，`admin/security.ts`）：`GET /v1/risk/overseas`（`overseasReport`，种子第 5、16、27、38 位在境外注册，`OVERSEAS_REG`）与 `GET /v1/risk/rings`（`ringsReport`，注册审计 + `DEVICE_PROBES` 种子）由审计行现算，口径照 Go `ops_overseas.go` / `rings.go`；画像的 `registered_geo` / `registered_overseas` 按 GEO 现算。门户 `POST /v1/me/device`（`portal/subs.ts`）只按字段名校验、回 204，不存。守卫 `tests/mock-admin-security.test.ts`。
 
 > 从 `frontend-mock.md` 拆出，按路径单独加载，文字未改。
+
+- 规则审计（pdnd 批 1e，`admin/audit-rules.ts`）：`GET /v1/guard/audit-rules` 与 `GET /v1/users/:id/audit-hits` 用同一个生成函数（前两个账号有命中），安全中心的总数等于各账号相加、与用户详情逐日相加一致；天数越界 422，账号不存在 404。守卫 `tests/mock-admin-audit-rules.test.ts`。

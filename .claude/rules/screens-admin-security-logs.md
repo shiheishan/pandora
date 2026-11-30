@@ -37,3 +37,5 @@ paths:
 - 访问日志工具（2026-11-10 第 3 批，`AccessTools.tsx`，对照订阅网关）：工具栏右端「导出」按当前分段与筛选取 `GET v1/access-log/export`（`logic.ts` 的 `accessExportQuery`：同 `accessQuery`、去掉分页；`api.requestRaw` + `saveFile`），最多 5000 条，后端记审计 `security.access_exported`。工具栏下一行「常用筛选」：预设是分段 + IP + 账号片段，存在 localStorage `pandora-admin-access-presets`（`access-presets.ts`，≤10 个、名字 ≤20 字、同名覆盖，脏数据丢掉；登记在 `tests/xss-sinks.test.ts`），点预设直接改地址。IP 格前有勾选框，勾选按 IP 记（同一 IP 的几行一起勾，轮询来的新行不丢，换筛选清空），勾了出 `BulkBar`「加入拦截名单 / 加入放行名单」，弹窗（`AddIpsDialog`：范围缺省订阅与网站、有效期拦截缺省 1 天、备注、原因选填）走防御名单的 `POST v1/guard/rules`，网段与自锁校验在后端。假后端 `dev/mock/admin/security.ts` 的 `accessExport` 与列表同一份筛选（`accessList(ctx, true)`）。
 
 > 从 `screens-admin-security.md` 拆出，按路径单独加载，文字未改。
+
+- 规则审计（pdnd 批 1e，`AuditRulesView.tsx`、`audit-rules.ts`）：日志页「高级」折叠里的一面（`ADVANCED_PANES` 的 `security:logs` → `audit-rules`，地址 `#/security/logs/audit-rules`）。读 `GET v1/guard/audit-rules?days=`（1/7/30/90），每个审计名一行：命中次数、涉及订阅、命中最多的账号（链到用户详情）。只有名字和次数，没有访问目标；帮助在 `page-help.ts` 的 `security:logs/audit-rules`。用户详情「节点访问」页签下方另有「规则审计」表（`GET v1/users/:id/audit-hits?days=`，跟随页签的时间范围）。

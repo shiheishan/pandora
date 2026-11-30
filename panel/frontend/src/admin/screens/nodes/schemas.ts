@@ -342,6 +342,8 @@ const routeSchema = z.object({
   outbound_tag: z.string(),
   enabled: z.boolean(),
   note: z.string(),
+  /** 审计名（pdnd 批 1e）：空=不审计；旧面板不带 */
+  audit: z.string().optional(),
 })
 export type Outbound = z.output<typeof outboundSchema>
 export type Route = z.output<typeof routeSchema>

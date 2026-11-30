@@ -63,6 +63,8 @@ type revRule struct {
 	OutboundTag string          `json:"outbound_tag"`
 	Enabled     bool            `json:"enabled"`
 	Note        string          `json:"note"`
+	// Audit 为空时不进 JSON：没用审计的规则修订号与加审计前一致
+	Audit string `json:"audit,omitempty"`
 }
 
 // routingWriteErr 把 repo 写路由时的约束错误译成对外错误。
@@ -139,6 +141,9 @@ func loadScope(ctx context.Context, s *Service, sc repo.RoutingScope) ([]Routing
 	for _, m := range rm {
 		routes = append(routes, ruleFromModel(m))
 	}
+	if err := s.fillAuditNames(ctx, routes); err != nil {
+		return nil, nil, err
+	}
 	return outs, routes, nil
 }
 
@@ -150,7 +155,7 @@ func routingRevision(outs []RoutingOutbound, routes []RoutingRule) (string, erro
 	}
 	revRoutes := make([]revRule, len(routes))
 	for i, r := range routes {
-		revRoutes[i] = revRule(r)
+		revRoutes[i] = revRule{Priority: r.Priority, Matcher: r.Matcher, OutboundTag: r.OutboundTag, Enabled: r.Enabled, Note: r.Note, Audit: r.Audit}
 	}
 	canonical, err := json.Marshal(struct {
 		Outbounds []revOutbound `json:"outbounds"`
@@ -224,6 +229,9 @@ func (s *Service) SetGlobalRouting(ctx context.Context, expectedRevision string,
 		}
 		before, err := s.repo.DanglingRefs(ctx)
 		if err != nil {
+			return err
+		}
+		if err := s.resolveAudit(ctx, in.Routes); err != nil {
 			return err
 		}
 		if err := s.repo.ReplaceScopeRouting(ctx, repo.RoutingScope{}, outboundsToModel(in.Outbounds), rulesToModel(in.Routes)); err != nil {
@@ -327,6 +335,9 @@ func (s *Service) SetNodeRouting(ctx context.Context, nodeID uuid.UUID, rowVersi
 			return err
 		}
 		sc := repo.RoutingScope{NodeID: &nodeID}
+		if err := s.resolveAudit(ctx, in.Routes); err != nil {
+			return err
+		}
 		if err := s.repo.ReplaceScopeRouting(ctx, sc, outboundsToModel(in.Outbounds), rulesToModel(in.Routes)); err != nil {
 			return routingWriteErr(err)
 		}

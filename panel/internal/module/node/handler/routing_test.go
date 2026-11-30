@@ -198,7 +198,7 @@ func TestRoutingDTOShapes(t *testing.T) {
 	}
 
 	keys, _ = routingKeys(t, routesFromService([]service.RoutingRule{{Priority: 10, OutboundTag: "direct"}})[0])
-	routingWantKeys(t, keys, "priority", "matcher", "outbound_tag", "enabled", "note")
+	routingWantKeys(t, keys, "priority", "matcher", "outbound_tag", "enabled", "note", "audit")
 	keys, _ = routingKeys(t, globalRoutingResponse{})
 	routingWantKeys(t, keys, "revision", "outbounds", "routes", "online_nodes")
 	keys, _ = routingKeys(t, globalRoutingSavedResponse{OK: true})

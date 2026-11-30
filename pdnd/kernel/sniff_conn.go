@@ -98,7 +98,7 @@ func (c *sniffConn) dialLocked(r sniff.Result) {
 	ctx, cancel := context.WithTimeout(c.ctx, sniffDialTimeout)
 	up, err := c.rt.DialTCP(ctx, meta, c.dest)
 	cancel()
-	c.plane.recordAccess(meta, c.dest, err != nil)
+	c.plane.recordAccess(c.rt, meta, c.dest, err != nil)
 	if err == nil && len(c.buf) > 0 {
 		if _, err = up.Write(c.buf); err != nil {
 			_ = up.Close()

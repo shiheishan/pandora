@@ -81,7 +81,7 @@ func (c *sniffPacketConn) listenLocked(r sniff.Result) {
 	ctx, cancel := context.WithTimeout(c.ctx, sniffDialTimeout)
 	up, err := c.rt.ListenUDP(ctx, meta, c.dest)
 	cancel()
-	c.plane.recordAccess(meta, c.dest, err != nil)
+	c.plane.recordAccess(c.rt, meta, c.dest, err != nil)
 	if err == nil {
 		// 攒的包照原样发；单包失败（目标不可达等）不影响会话，与直接转发时一样由上层看结果。
 		for _, p := range c.pending {

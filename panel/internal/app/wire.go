@@ -213,6 +213,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 节点访问留证（access_v1）：入账在 access 模块，node 的会话只负责协商与回 ack
 	accessSvc := accesssvc.New(accessrepo.New(r.db), txm)
 	nodeSvc.UseAccess(accessSvc)
+	nodeSvc.UseAudit(accessSvc)
 	// IP 归属地（ip2region 离线库）：没放数据文件只记一条 Info、归属地留空；文件在却打不开才 Warn。启动都不受影响
 	// IPv6 库同理：缺省路径指向发布包装好的文件，没有这个文件（开发机、旧发布包）只记 Info，IPv6 来源不标归属地
 	var geo *geoip.Resolver
@@ -282,6 +283,7 @@ func buildServices(r *runtime) (*services, error) {
 	securitySvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
 	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据
 	securitySvc.UseMarkTracer(guardMarks{s: subSvc})
+	securitySvc.UseAuditRules(guardAudit{a: accessSvc, s: subSvc})
 	securitySvc.UseNodeSide(guardNode{n: nodeSvc, d: securitySvc, u: usageSvc, s: subSvc})
 	securitySvc.UsePaid(orderSvc)
 	authSvc.UseLoginObserver(guardSources{g: securitySvc})
@@ -356,6 +358,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 分别经 ledger、notify、catalog/promo/node 取。
 	identitySvc.UseOpsSubscriptions(subSvc)
 	identitySvc.UseOpsNodeAccess(accessSvc)
+	identitySvc.UseOpsAuditHits(accessSvc)
 	identitySvc.UseOpsOrders(opsOrderAdapter{s: orderSvc})
 	identitySvc.UseOpsWallets(opsWalletAdapter{l: ledgerSvc})
 	identitySvc.UseOpsTelegram(notifySvc)

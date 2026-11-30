@@ -90,6 +90,7 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 			rules = append(rules, route.RawRule{
 				Matcher:     item.Matcher,
 				OutboundTag: item.OutboundTag,
+				Audit:       item.Audit,
 			})
 		}
 	}

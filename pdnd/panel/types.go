@@ -55,6 +55,9 @@ const FeatureRuleSets = "rule_sets_v1"
 // FeatureSniff 是 Hello 里「能按需嗅探、认 app_protocol 匹配器」的能力名（批 1d-1）。
 const FeatureSniff = "sniff_v1"
 
+// FeatureAudit 是 Hello / Welcome 里「能收发审计命中上报（AuditReport / AuditAck）、认 routes[].audit」的能力名（批 1e）。
+const FeatureAudit = "audit_v1"
+
 // FeatureCertACME 是 Hello 里「能自动申请入站证书（cert_mode=acme）」的能力名，面板可据此分辨节点端支不支持。
 const FeatureCertACME = "cert_acme_v1"
 
@@ -139,6 +142,8 @@ const (
 	EventAccessAck
 	// EventRuleSets：面板下发分流规则集内容；只有 Hello 声明了 rule_sets_v1 的节点才会收到。
 	EventRuleSets
+	// EventAuditAck：面板已入库某份审计命中上报（ReportID）；只有 Welcome 协商了 audit_v1 的流才该收到。
+	EventAuditAck
 )
 
 // Event 是会话交给编排层的一条消息，按 Kind 只有对应字段有值。
@@ -158,7 +163,7 @@ type Event struct {
 	DefenseRules *nodev1.DefenseRules
 	// HelloUpgrade 是 EventWelcome 时这条流的 Hello 里带的 last_upgrade（没带就是 nil，编排层据此删结果文件）。
 	HelloUpgrade *nodev1.UpgradeReport
-	// ReportID 是 EventTrafficAck / EventAccessAck 确认的 report_id。
+	// ReportID 是 EventTrafficAck / EventAccessAck / EventAuditAck 确认的 report_id。
 	ReportID string
 	// Err 是 EventDisconnected 的原因。
 	Err error

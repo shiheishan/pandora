@@ -588,6 +588,7 @@ type SessionRequest struct {
 	//	*SessionRequest_UpgradeReport
 	//	*SessionRequest_DefenseReport
 	//	*SessionRequest_AccessReport
+	//	*SessionRequest_AuditReport
 	Body          isSessionRequest_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -727,6 +728,15 @@ func (x *SessionRequest) GetAccessReport() *AccessReport {
 	return nil
 }
 
+func (x *SessionRequest) GetAuditReport() *AuditReport {
+	if x != nil {
+		if x, ok := x.Body.(*SessionRequest_AuditReport); ok {
+			return x.AuditReport
+		}
+	}
+	return nil
+}
+
 type isSessionRequest_Body interface {
 	isSessionRequest_Body()
 }
@@ -773,6 +783,11 @@ type SessionRequest_AccessReport struct {
 	AccessReport *AccessReport `protobuf:"bytes,19,opt,name=access_report,json=accessReport,proto3,oneof"`
 }
 
+type SessionRequest_AuditReport struct {
+	// 审计规则命中次数（批 1e）。只发给 Welcome.features 里有 "audit_v1" 的面板；收到 AuditAck 才算交付。
+	AuditReport *AuditReport `protobuf:"bytes,20,opt,name=audit_report,json=auditReport,proto3,oneof"`
+}
+
 func (*SessionRequest_Hello) isSessionRequest_Body() {}
 
 func (*SessionRequest_Heartbeat) isSessionRequest_Body() {}
@@ -792,6 +807,8 @@ func (*SessionRequest_UpgradeReport) isSessionRequest_Body() {}
 func (*SessionRequest_DefenseReport) isSessionRequest_Body() {}
 
 func (*SessionRequest_AccessReport) isSessionRequest_Body() {}
+
+func (*SessionRequest_AuditReport) isSessionRequest_Body() {}
 
 // Hello 是流上的第一条消息。面板按它报告的已应用版本对齐：相同的不发，不同的发全量。
 type Hello struct {
@@ -2163,6 +2180,7 @@ type SessionResponse struct {
 	//	*SessionResponse_DefenseSettings
 	//	*SessionResponse_AccessAck
 	//	*SessionResponse_RuleSets
+	//	*SessionResponse_AuditAck
 	Body          isSessionResponse_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2311,6 +2329,15 @@ func (x *SessionResponse) GetRuleSets() *RuleSets {
 	return nil
 }
 
+func (x *SessionResponse) GetAuditAck() *AuditAck {
+	if x != nil {
+		if x, ok := x.Body.(*SessionResponse_AuditAck); ok {
+			return x.AuditAck
+		}
+	}
+	return nil
+}
+
 type isSessionResponse_Body interface {
 	isSessionResponse_Body()
 }
@@ -2365,6 +2392,11 @@ type SessionResponse_RuleSets struct {
 	RuleSets *RuleSets `protobuf:"bytes,20,opt,name=rule_sets,json=ruleSets,proto3,oneof"`
 }
 
+type SessionResponse_AuditAck struct {
+	// 审计命中已入库的确认。只发给 Hello.features 里有 "audit_v1" 的节点。
+	AuditAck *AuditAck `protobuf:"bytes,21,opt,name=audit_ack,json=auditAck,proto3,oneof"`
+}
+
 func (*SessionResponse_Welcome) isSessionResponse_Body() {}
 
 func (*SessionResponse_Config) isSessionResponse_Body() {}
@@ -2386,6 +2418,8 @@ func (*SessionResponse_DefenseSettings) isSessionResponse_Body() {}
 func (*SessionResponse_AccessAck) isSessionResponse_Body() {}
 
 func (*SessionResponse_RuleSets) isSessionResponse_Body() {}
+
+func (*SessionResponse_AuditAck) isSessionResponse_Body() {}
 
 // RuleSets 是一批分流规则集的内容，按内容摘要认（名字在配置文档的 rule_sets 里，规则集本身不带名字）。
 // 节点核对摘要、落盘缓存，同一摘要只存一份，多个节点、多个入站共用。
@@ -4413,6 +4447,177 @@ func (x *AccessAck) GetReportId() string {
 	return ""
 }
 
+// AuditReport 是审计规则（分流规则带 audit 编号）在若干上报节拍里的命中次数，按 (节点, 账号, 审计编号) 合并。
+// 只有编号和次数，不带目标、来源等访问内容。一次只有一份在途：节点收到 AuditAck 才丢，没收到就原样重发（同一 report_id、
+// 同样内容），面板按 (服务器, report_id) 去重。
+type AuditReport struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 1–64 个 [A-Za-z0-9._:-]，同一台服务器内唯一。
+	ReportId      string      `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	Hits          []*AuditHit `protobuf:"bytes,2,rep,name=hits,proto3" json:"hits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditReport) Reset() {
+	*x = AuditReport{}
+	mi := &file_pandora_node_v1_node_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditReport) ProtoMessage() {}
+
+func (x *AuditReport) ProtoReflect() protoreflect.Message {
+	mi := &file_pandora_node_v1_node_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditReport.ProtoReflect.Descriptor instead.
+func (*AuditReport) Descriptor() ([]byte, []int) {
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *AuditReport) GetReportId() string {
+	if x != nil {
+		return x.ReportId
+	}
+	return ""
+}
+
+func (x *AuditReport) GetHits() []*AuditHit {
+	if x != nil {
+		return x.Hits
+	}
+	return nil
+}
+
+type AuditHit struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	// 订阅的整数用户号（名单里的 User.uid）。
+	Uid int64 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	// 面板下发的审计编号（配置文档 routes[].audit）。
+	AuditId       int64  `protobuf:"varint,3,opt,name=audit_id,json=auditId,proto3" json:"audit_id,omitempty"`
+	Hits          uint64 `protobuf:"varint,4,opt,name=hits,proto3" json:"hits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditHit) Reset() {
+	*x = AuditHit{}
+	mi := &file_pandora_node_v1_node_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditHit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditHit) ProtoMessage() {}
+
+func (x *AuditHit) ProtoReflect() protoreflect.Message {
+	mi := &file_pandora_node_v1_node_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditHit.ProtoReflect.Descriptor instead.
+func (*AuditHit) Descriptor() ([]byte, []int) {
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *AuditHit) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *AuditHit) GetUid() int64 {
+	if x != nil {
+		return x.Uid
+	}
+	return 0
+}
+
+func (x *AuditHit) GetAuditId() int64 {
+	if x != nil {
+		return x.AuditId
+	}
+	return 0
+}
+
+func (x *AuditHit) GetHits() uint64 {
+	if x != nil {
+		return x.Hits
+	}
+	return 0
+}
+
+// AuditAck 在审计命中入库提交后才发。
+type AuditAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReportId      string                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditAck) Reset() {
+	*x = AuditAck{}
+	mi := &file_pandora_node_v1_node_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditAck) ProtoMessage() {}
+
+func (x *AuditAck) ProtoReflect() protoreflect.Message {
+	mi := &file_pandora_node_v1_node_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditAck.ProtoReflect.Descriptor instead.
+func (*AuditAck) Descriptor() ([]byte, []int) {
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *AuditAck) GetReportId() string {
+	if x != nil {
+		return x.ReportId
+	}
+	return ""
+}
+
 var File_pandora_node_v1_node_proto protoreflect.FileDescriptor
 
 const file_pandora_node_v1_node_proto_rawDesc = "" +
@@ -4436,7 +4641,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\tcpu_cores\x18\x04 \x01(\rR\bcpuCores\x12!\n" +
 	"\fmemory_bytes\x18\x05 \x01(\x04R\vmemoryBytes\x12\x1d\n" +
 	"\n" +
-	"disk_bytes\x18\x06 \x01(\x04R\tdiskBytes\"\x8e\x05\n" +
+	"disk_bytes\x18\x06 \x01(\x04R\tdiskBytes\"\xd1\x05\n" +
 	"\x0eSessionRequest\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12.\n" +
 	"\x05hello\x18\n" +
@@ -4450,7 +4655,8 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x05renew\x18\x10 \x01(\v2\x1d.pandora.node.v1.RenewRequestH\x00R\x05renew\x12G\n" +
 	"\x0eupgrade_report\x18\x11 \x01(\v2\x1e.pandora.node.v1.UpgradeReportH\x00R\rupgradeReport\x12G\n" +
 	"\x0edefense_report\x18\x12 \x01(\v2\x1e.pandora.node.v1.DefenseReportH\x00R\rdefenseReport\x12D\n" +
-	"\raccess_report\x18\x13 \x01(\v2\x1d.pandora.node.v1.AccessReportH\x00R\faccessReportB\x06\n" +
+	"\raccess_report\x18\x13 \x01(\v2\x1d.pandora.node.v1.AccessReportH\x00R\faccessReport\x12A\n" +
+	"\faudit_report\x18\x14 \x01(\v2\x1c.pandora.node.v1.AuditReportH\x00R\vauditReportB\x06\n" +
 	"\x04body\"\xc2\x04\n" +
 	"\x05Hello\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12#\n" +
@@ -4563,7 +4769,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"reasonCode\x12\x16\n" +
 	"\x06detail\x18\x04 \x01(\tR\x06detail\"'\n" +
 	"\fRenewRequest\x12\x17\n" +
-	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"\xdb\x05\n" +
+	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"\x95\x06\n" +
 	"\x0fSessionResponse\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x124\n" +
 	"\awelcome\x18\n" +
@@ -4581,7 +4787,8 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x10defense_settings\x18\x12 \x01(\v2 .pandora.node.v1.DefenseSettingsH\x00R\x0fdefenseSettings\x12;\n" +
 	"\n" +
 	"access_ack\x18\x13 \x01(\v2\x1a.pandora.node.v1.AccessAckH\x00R\taccessAck\x128\n" +
-	"\trule_sets\x18\x14 \x01(\v2\x19.pandora.node.v1.RuleSetsH\x00R\bruleSetsB\x06\n" +
+	"\trule_sets\x18\x14 \x01(\v2\x19.pandora.node.v1.RuleSetsH\x00R\bruleSets\x128\n" +
+	"\taudit_ack\x18\x15 \x01(\v2\x19.pandora.node.v1.AuditAckH\x00R\bauditAckB\x06\n" +
 	"\x04body\"8\n" +
 	"\bRuleSets\x12,\n" +
 	"\x04sets\x18\x01 \x03(\v2\x18.pandora.node.v1.RuleSetR\x04sets\";\n" +
@@ -4751,6 +4958,16 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\fwrite_errors\x18\x05 \x01(\x04R\vwriteErrors\x12'\n" +
 	"\x0fpending_buckets\x18\x06 \x01(\x03R\x0ependingBuckets\"(\n" +
 	"\tAccessAck\x12\x1b\n" +
+	"\treport_id\x18\x01 \x01(\tR\breportId\"Y\n" +
+	"\vAuditReport\x12\x1b\n" +
+	"\treport_id\x18\x01 \x01(\tR\breportId\x12-\n" +
+	"\x04hits\x18\x02 \x03(\v2\x19.pandora.node.v1.AuditHitR\x04hits\"d\n" +
+	"\bAuditHit\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x10\n" +
+	"\x03uid\x18\x02 \x01(\x03R\x03uid\x12\x19\n" +
+	"\baudit_id\x18\x03 \x01(\x03R\aauditId\x12\x12\n" +
+	"\x04hits\x18\x04 \x01(\x04R\x04hits\"'\n" +
+	"\bAuditAck\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId*h\n" +
 	"\tTransport\x12\x19\n" +
 	"\x15TRANSPORT_UNSPECIFIED\x10\x00\x12\x12\n" +
@@ -4805,7 +5022,7 @@ func file_pandora_node_v1_node_proto_rawDescGZIP() []byte {
 }
 
 var file_pandora_node_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_pandora_node_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_pandora_node_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_pandora_node_v1_node_proto_goTypes = []any{
 	(Transport)(0),              // 0: pandora.node.v1.Transport
 	(RuntimeStatus)(0),          // 1: pandora.node.v1.RuntimeStatus
@@ -4860,6 +5077,9 @@ var file_pandora_node_v1_node_proto_goTypes = []any{
 	(*AccessGap)(nil),           // 50: pandora.node.v1.AccessGap
 	(*AccessStats)(nil),         // 51: pandora.node.v1.AccessStats
 	(*AccessAck)(nil),           // 52: pandora.node.v1.AccessAck
+	(*AuditReport)(nil),         // 53: pandora.node.v1.AuditReport
+	(*AuditHit)(nil),            // 54: pandora.node.v1.AuditHit
+	(*AuditAck)(nil),            // 55: pandora.node.v1.AuditAck
 }
 var file_pandora_node_v1_node_proto_depIdxs = []int32{
 	7,  // 0: pandora.node.v1.EnrollRequest.host:type_name -> pandora.node.v1.HostInfo
@@ -4873,58 +5093,61 @@ var file_pandora_node_v1_node_proto_depIdxs = []int32{
 	25, // 8: pandora.node.v1.SessionRequest.upgrade_report:type_name -> pandora.node.v1.UpgradeReport
 	42, // 9: pandora.node.v1.SessionRequest.defense_report:type_name -> pandora.node.v1.DefenseReport
 	47, // 10: pandora.node.v1.SessionRequest.access_report:type_name -> pandora.node.v1.AccessReport
-	7,  // 11: pandora.node.v1.Hello.host:type_name -> pandora.node.v1.HostInfo
-	11, // 12: pandora.node.v1.Hello.applied_configs:type_name -> pandora.node.v1.AppliedConfig
-	12, // 13: pandora.node.v1.Hello.applied_users:type_name -> pandora.node.v1.AppliedUsers
-	25, // 14: pandora.node.v1.Hello.last_upgrade:type_name -> pandora.node.v1.UpgradeReport
-	0,  // 15: pandora.node.v1.Hello.transport:type_name -> pandora.node.v1.Transport
-	0,  // 16: pandora.node.v1.Hello.configured_transports:type_name -> pandora.node.v1.Transport
-	0,  // 17: pandora.node.v1.TransportPolicy.order:type_name -> pandora.node.v1.Transport
-	14, // 18: pandora.node.v1.Heartbeat.metrics:type_name -> pandora.node.v1.HostMetrics
-	16, // 19: pandora.node.v1.Heartbeat.nodes:type_name -> pandora.node.v1.NodeRuntime
-	15, // 20: pandora.node.v1.HostMetrics.peer_loss:type_name -> pandora.node.v1.PeerLoss
-	1,  // 21: pandora.node.v1.NodeRuntime.status:type_name -> pandora.node.v1.RuntimeStatus
-	18, // 22: pandora.node.v1.NodeRuntime.cert:type_name -> pandora.node.v1.CertStatus
-	17, // 23: pandora.node.v1.NodeRuntime.reality_target:type_name -> pandora.node.v1.RealityTargetStatus
-	20, // 24: pandora.node.v1.TrafficReport.entries:type_name -> pandora.node.v1.TrafficEntry
-	22, // 25: pandora.node.v1.OnlineIPs.entries:type_name -> pandora.node.v1.OnlineEntry
-	2,  // 26: pandora.node.v1.ConfigAck.phase:type_name -> pandora.node.v1.ConfigPhase
-	3,  // 27: pandora.node.v1.UpgradeReport.phase:type_name -> pandora.node.v1.UpgradePhase
-	30, // 28: pandora.node.v1.SessionResponse.welcome:type_name -> pandora.node.v1.Welcome
-	31, // 29: pandora.node.v1.SessionResponse.config:type_name -> pandora.node.v1.ServerConfig
-	33, // 30: pandora.node.v1.SessionResponse.users_full:type_name -> pandora.node.v1.UsersFull
-	34, // 31: pandora.node.v1.SessionResponse.users_delta:type_name -> pandora.node.v1.UsersDelta
-	36, // 32: pandora.node.v1.SessionResponse.traffic_ack:type_name -> pandora.node.v1.TrafficAck
-	37, // 33: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
-	38, // 34: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
-	45, // 35: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
-	46, // 36: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
-	52, // 37: pandora.node.v1.SessionResponse.access_ack:type_name -> pandora.node.v1.AccessAck
-	28, // 38: pandora.node.v1.SessionResponse.rule_sets:type_name -> pandora.node.v1.RuleSets
-	29, // 39: pandora.node.v1.RuleSets.sets:type_name -> pandora.node.v1.RuleSet
-	10, // 40: pandora.node.v1.Welcome.transport_policy:type_name -> pandora.node.v1.TransportPolicy
-	32, // 41: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
-	35, // 42: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
-	35, // 43: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
-	39, // 44: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
-	41, // 45: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
-	40, // 46: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
-	43, // 47: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
-	44, // 48: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
-	4,  // 49: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
-	48, // 50: pandora.node.v1.AccessReport.windows:type_name -> pandora.node.v1.AccessWindow
-	51, // 51: pandora.node.v1.AccessReport.stats:type_name -> pandora.node.v1.AccessStats
-	49, // 52: pandora.node.v1.AccessWindow.buckets:type_name -> pandora.node.v1.AccessBucket
-	50, // 53: pandora.node.v1.AccessWindow.gaps:type_name -> pandora.node.v1.AccessGap
-	5,  // 54: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
-	8,  // 55: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
-	6,  // 56: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
-	27, // 57: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
-	56, // [56:58] is the sub-list for method output_type
-	54, // [54:56] is the sub-list for method input_type
-	54, // [54:54] is the sub-list for extension type_name
-	54, // [54:54] is the sub-list for extension extendee
-	0,  // [0:54] is the sub-list for field type_name
+	53, // 11: pandora.node.v1.SessionRequest.audit_report:type_name -> pandora.node.v1.AuditReport
+	7,  // 12: pandora.node.v1.Hello.host:type_name -> pandora.node.v1.HostInfo
+	11, // 13: pandora.node.v1.Hello.applied_configs:type_name -> pandora.node.v1.AppliedConfig
+	12, // 14: pandora.node.v1.Hello.applied_users:type_name -> pandora.node.v1.AppliedUsers
+	25, // 15: pandora.node.v1.Hello.last_upgrade:type_name -> pandora.node.v1.UpgradeReport
+	0,  // 16: pandora.node.v1.Hello.transport:type_name -> pandora.node.v1.Transport
+	0,  // 17: pandora.node.v1.Hello.configured_transports:type_name -> pandora.node.v1.Transport
+	0,  // 18: pandora.node.v1.TransportPolicy.order:type_name -> pandora.node.v1.Transport
+	14, // 19: pandora.node.v1.Heartbeat.metrics:type_name -> pandora.node.v1.HostMetrics
+	16, // 20: pandora.node.v1.Heartbeat.nodes:type_name -> pandora.node.v1.NodeRuntime
+	15, // 21: pandora.node.v1.HostMetrics.peer_loss:type_name -> pandora.node.v1.PeerLoss
+	1,  // 22: pandora.node.v1.NodeRuntime.status:type_name -> pandora.node.v1.RuntimeStatus
+	18, // 23: pandora.node.v1.NodeRuntime.cert:type_name -> pandora.node.v1.CertStatus
+	17, // 24: pandora.node.v1.NodeRuntime.reality_target:type_name -> pandora.node.v1.RealityTargetStatus
+	20, // 25: pandora.node.v1.TrafficReport.entries:type_name -> pandora.node.v1.TrafficEntry
+	22, // 26: pandora.node.v1.OnlineIPs.entries:type_name -> pandora.node.v1.OnlineEntry
+	2,  // 27: pandora.node.v1.ConfigAck.phase:type_name -> pandora.node.v1.ConfigPhase
+	3,  // 28: pandora.node.v1.UpgradeReport.phase:type_name -> pandora.node.v1.UpgradePhase
+	30, // 29: pandora.node.v1.SessionResponse.welcome:type_name -> pandora.node.v1.Welcome
+	31, // 30: pandora.node.v1.SessionResponse.config:type_name -> pandora.node.v1.ServerConfig
+	33, // 31: pandora.node.v1.SessionResponse.users_full:type_name -> pandora.node.v1.UsersFull
+	34, // 32: pandora.node.v1.SessionResponse.users_delta:type_name -> pandora.node.v1.UsersDelta
+	36, // 33: pandora.node.v1.SessionResponse.traffic_ack:type_name -> pandora.node.v1.TrafficAck
+	37, // 34: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
+	38, // 35: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
+	45, // 36: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
+	46, // 37: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
+	52, // 38: pandora.node.v1.SessionResponse.access_ack:type_name -> pandora.node.v1.AccessAck
+	28, // 39: pandora.node.v1.SessionResponse.rule_sets:type_name -> pandora.node.v1.RuleSets
+	55, // 40: pandora.node.v1.SessionResponse.audit_ack:type_name -> pandora.node.v1.AuditAck
+	29, // 41: pandora.node.v1.RuleSets.sets:type_name -> pandora.node.v1.RuleSet
+	10, // 42: pandora.node.v1.Welcome.transport_policy:type_name -> pandora.node.v1.TransportPolicy
+	32, // 43: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
+	35, // 44: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
+	35, // 45: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
+	39, // 46: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
+	41, // 47: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
+	40, // 48: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
+	43, // 49: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
+	44, // 50: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
+	4,  // 51: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
+	48, // 52: pandora.node.v1.AccessReport.windows:type_name -> pandora.node.v1.AccessWindow
+	51, // 53: pandora.node.v1.AccessReport.stats:type_name -> pandora.node.v1.AccessStats
+	49, // 54: pandora.node.v1.AccessWindow.buckets:type_name -> pandora.node.v1.AccessBucket
+	50, // 55: pandora.node.v1.AccessWindow.gaps:type_name -> pandora.node.v1.AccessGap
+	54, // 56: pandora.node.v1.AuditReport.hits:type_name -> pandora.node.v1.AuditHit
+	5,  // 57: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
+	8,  // 58: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
+	6,  // 59: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
+	27, // 60: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
+	59, // [59:61] is the sub-list for method output_type
+	57, // [57:59] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_pandora_node_v1_node_proto_init() }
@@ -4943,6 +5166,7 @@ func file_pandora_node_v1_node_proto_init() {
 		(*SessionRequest_UpgradeReport)(nil),
 		(*SessionRequest_DefenseReport)(nil),
 		(*SessionRequest_AccessReport)(nil),
+		(*SessionRequest_AuditReport)(nil),
 	}
 	file_pandora_node_v1_node_proto_msgTypes[22].OneofWrappers = []any{
 		(*SessionResponse_Welcome)(nil),
@@ -4956,6 +5180,7 @@ func file_pandora_node_v1_node_proto_init() {
 		(*SessionResponse_DefenseSettings)(nil),
 		(*SessionResponse_AccessAck)(nil),
 		(*SessionResponse_RuleSets)(nil),
+		(*SessionResponse_AuditAck)(nil),
 	}
 	file_pandora_node_v1_node_proto_msgTypes[33].OneofWrappers = []any{
 		(*Command_Reconnect)(nil),
@@ -4968,7 +5193,7 @@ func file_pandora_node_v1_node_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pandora_node_v1_node_proto_rawDesc), len(file_pandora_node_v1_node_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   48,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

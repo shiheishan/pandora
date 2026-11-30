@@ -1193,3 +1193,24 @@ describe('withRealityKeypair', () => {
     expect(realityKeypairToast(false)).toBe('已生成 REALITY 密钥对，私钥保存后不再回显')
   })
 })
+
+describe('分流规则审计名（pdnd 批 1e）', () => {
+  it('回显带审计名，保存时去首尾空白；空的不带 audit 键', () => {
+    expect(routeToRow({ priority: 10, matcher: { port: ['6881'] }, outbound_tag: 'block', enabled: true, note: '', audit: 'BT' }).audit).toBe('BT')
+    expect(routeToRow({ priority: 10, matcher: { port: ['6881'] }, outbound_tag: 'block', enabled: true, note: '' }).audit).toBe('')
+    const { routes, errors } = rowsToRoutes([
+      { kind: 'domain_suffix', value: 'example.com', outbound: 'block', enabled: true, note: '', audit: '  广告 ' },
+      { kind: 'fallback', value: '', outbound: 'direct', enabled: true, note: '', audit: '' },
+    ])
+    expect(errors).toEqual({})
+    expect(routes[0]).toMatchObject({ audit: '广告' })
+    expect(routes[1]).not.toHaveProperty('audit')
+  })
+
+  it('审计名按字符计最多 32 个，不能含控制字符', () => {
+    const row = (audit: string) => rowsToRoutes([{ kind: 'domain_suffix', value: 'example.com', outbound: 'block', enabled: true, note: '', audit }]).errors
+    expect(row('字'.repeat(32))).toEqual({})
+    expect(row('字'.repeat(33))[0]).toMatch(/32/)
+    expect(row('a' + String.fromCharCode(9) + 'b')[0]).toMatch(/控制字符/)
+  })
+})

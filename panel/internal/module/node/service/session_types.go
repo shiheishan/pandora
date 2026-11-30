@@ -146,6 +146,8 @@ const (
 	OutDefenseRules
 	// OutAccessAck：访问留证入库确认（ReportID）
 	OutAccessAck
+	// OutAuditAck：分流规则审计入账确认（ReportID）
+	OutAuditAck
 )
 
 // Welcome 是对 Hello 的应答。TransportOrder 是节点通道的传输优先序（TransportGRPC 等的排列；空 = 面板不表态）。

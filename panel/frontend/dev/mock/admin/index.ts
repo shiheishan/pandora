@@ -9,6 +9,7 @@ import { ipIntelModule } from './defense-ipintel.ts'
 import { dohKeysModule } from './doh-keys.ts'
 import { guard } from './guard.ts'
 import { gatewayHistoryModule } from './gateway-history.ts'
+import { auditRulesModule } from './audit-rules.ts'
 import { guardBehavior } from './guard-behavior.ts'
 import { commissionOverrides } from './commission-overrides.ts'
 import { marketing } from './marketing.ts'
@@ -40,6 +41,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   guard,
   guardBehavior,
   gatewayHistoryModule,
+  auditRulesModule,
   content,
   system,
   security,

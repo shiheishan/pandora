@@ -26,6 +26,7 @@ type routeDTO struct {
 	OutboundTag string          `json:"outbound_tag"`
 	Enabled     bool            `json:"enabled"`
 	Note        string          `json:"note"`
+	Audit       string          `json:"audit"`
 }
 
 type routeGroupRefDTO struct {
@@ -202,7 +203,7 @@ func routesFromService(in []service.RoutingRule) []routeDTO {
 	for _, r := range in {
 		out = append(out, routeDTO{
 			Priority: r.Priority, Matcher: rawOrEmpty(r.Matcher), OutboundTag: r.OutboundTag,
-			Enabled: r.Enabled, Note: r.Note,
+			Enabled: r.Enabled, Note: r.Note, Audit: r.Audit,
 		})
 	}
 	return out
@@ -266,7 +267,7 @@ func routingInputFromDTO(outs []outboundDTO, routes []routeDTO) service.RoutingI
 	}
 	for _, r := range routes {
 		in.Routes = append(in.Routes, service.RoutingRule{
-			Priority: r.Priority, Matcher: r.Matcher, OutboundTag: r.OutboundTag, Enabled: r.Enabled, Note: r.Note,
+			Priority: r.Priority, Matcher: r.Matcher, OutboundTag: r.OutboundTag, Enabled: r.Enabled, Note: r.Note, Audit: r.Audit,
 		})
 	}
 	return in

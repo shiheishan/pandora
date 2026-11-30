@@ -113,4 +113,4 @@ export function EffectivePreview({ nodeId }: { nodeId: string }) {
 }
 
 /** 预览里的规则只有 matcher 与出站，补成 Route 形状好复用 ruleSummary */
-const routeToRule = (matcher: Record<string, unknown>, outbound: string): Route => ({ priority: 0, matcher, outbound_tag: outbound, enabled: true, note: '' })
+const routeToRule = (matcher: Record<string, unknown>, outbound: string): Route => ({ priority: 0, matcher, outbound_tag: outbound, enabled: true, note: '', audit: '' })

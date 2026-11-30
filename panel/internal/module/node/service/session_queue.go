@@ -46,7 +46,9 @@ type Session struct {
 	// defenseV1 是建流时协商出的 defense_v1（会话期间不变）；defenseSent 是已发给节点的开关修订号（持 mu 读写）。
 	defenseV1 bool
 	// accessV1 是建流时协商出的 access_v1（会话期间不变；面板没装配入账端口就不会协商）。
-	accessV1    bool
+	accessV1 bool
+	// auditV1 是建流时协商出的 audit_v1（会话期间不变；面板没装配审计端口就不会协商）。
+	auditV1     bool
 	defenseSent int64
 	// rulesSent 是已发给节点的规则包序号（持 mu 读写）。
 	rulesSent int64
@@ -105,6 +107,10 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 	if ab, ok := m.b.(AccessBackend); ok && ab.AccessEnabled() && slices.Contains(h.Features, FeatureAccessV1) {
 		s.features = append(s.features, FeatureAccessV1)
 		s.accessV1 = true
+	}
+	if ab, ok := m.b.(AuditBackend); ok && ab.AuditEnabled() && slices.Contains(h.Features, FeatureAuditV1) {
+		s.features = append(s.features, FeatureAuditV1)
+		s.auditV1 = true
 	}
 	s.dnsProviders, s.dnsKnown = parseDNSProviders(h.Features)
 	s.upgrade = fleetsvc.SessionUpgradeInfo{

@@ -226,7 +226,10 @@ export const ADVANCED_PANES: Readonly<Record<string, ReadonlyArray<readonly [str
     ['geo', 'IP 归属'],
     ['probes', '探测路径'],
   ],
-  'security:logs': [['ranking', '来源排行']],
+  'security:logs': [
+    ['ranking', '来源排行'],
+    ['audit-rules', '规则审计'],
+  ],
 }
 
 /** 当前页签的子页：地址里第一个路径段认得就用它，否则取默认子页；这个页签没有子页时为 null */

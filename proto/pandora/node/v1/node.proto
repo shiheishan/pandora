@@ -77,6 +77,8 @@ message SessionRequest {
     DefenseReport defense_report = 18;
     // 访问留证（各账号的访问桶）。只发给 Welcome.features 里有 "access_v1" 的面板；收到 AccessAck 才算交付。
     AccessReport access_report = 19;
+    // 审计规则命中次数（批 1e）。只发给 Welcome.features 里有 "audit_v1" 的面板；收到 AuditAck 才算交付。
+    AuditReport audit_report = 20;
   }
 }
 
@@ -345,6 +347,8 @@ message SessionResponse {
     // 分流规则集内容。只发给 Hello.features 里有 "rule_sets_v1" 的节点；配置文档的 rule_sets 按摘要引用它，
     // 面板要在引用它的 ServerConfig 之前发。
     RuleSets rule_sets = 20;
+    // 审计命中已入库的确认。只发给 Hello.features 里有 "audit_v1" 的节点。
+    AuditAck audit_ack = 21;
   }
 }
 
@@ -678,5 +682,28 @@ message AccessStats {
 
 // AccessAck 在访问留证入库提交后才发。
 message AccessAck {
+  string report_id = 1;
+}
+
+// AuditReport 是审计规则（分流规则带 audit 编号）在若干上报节拍里的命中次数，按 (节点, 账号, 审计编号) 合并。
+// 只有编号和次数，不带目标、来源等访问内容。一次只有一份在途：节点收到 AuditAck 才丢，没收到就原样重发（同一 report_id、
+// 同样内容），面板按 (服务器, report_id) 去重。
+message AuditReport {
+  // 1–64 个 [A-Za-z0-9._:-]，同一台服务器内唯一。
+  string report_id = 1;
+  repeated AuditHit hits = 2;
+}
+
+message AuditHit {
+  string node_id = 1;
+  // 订阅的整数用户号（名单里的 User.uid）。
+  int64 uid = 2;
+  // 面板下发的审计编号（配置文档 routes[].audit）。
+  int64 audit_id = 3;
+  uint64 hits = 4;
+}
+
+// AuditAck 在审计命中入库提交后才发。
+message AuditAck {
   string report_id = 1;
 }

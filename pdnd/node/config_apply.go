@@ -261,6 +261,14 @@ func parseRouting(cfg map[string]any, sets *ruleSetStore) (*core.Routing, error)
 				return nil, fmt.Errorf("routes[%d].matcher 必须是对象", index)
 			}
 		}
+		// audit 是审计编号（批 1e）：面板给审计规则带上，旧节点不认这个键、直接忽略（只是不计数）。
+		if rawAudit, present := m["audit"]; present {
+			id, okAudit := confnum.Int64(rawAudit)
+			if !okAudit || id <= 0 {
+				return nil, fmt.Errorf("routes[%d].audit 必须是正整数", index)
+			}
+			rt.Audit = id
+		}
 		r.Routes = append(r.Routes, rt)
 	}
 	if len(r.Outbounds) == 0 && len(r.Routes) == 0 {

@@ -40,6 +40,8 @@ type NativeCore struct {
 	certs core.CertSource
 	// access 是访问留证记录器，经 SetAccessRecorder 装配；nil 表示关闭（缺省），数据面入口什么都不做。
 	access *access.Recorder
+	// audits 是审计规则命中计数（audit_hits.go），按入站 tag 分开，上报节拍取走。
+	audits auditStore
 	// ports 是进程级端口登记表：(端口, L4) → 占着它的入站 tag。tagPorts 是每个
 	// 入站当前名下的全部键。都由 mu 保护，见 port_claims.go。
 	ports    map[portKey]string
@@ -70,10 +72,14 @@ type routedDataPlane struct {
 	// tag 是这个入站的完整标签（多面板时带面板前缀），rec 是访问留证记录器（nil 为关闭）。
 	tag string
 	rec *access.Recorder
+	// audits 是内核的审计计数表（审计规则命中时记一次，见 audit_hits.go）。
+	audits *auditStore
 }
 
 // recordAccess 在连接建立处记一笔访问：只做一次非阻塞入队，账号未知（UserID 为 0）不记。
-func (p *routedDataPlane) recordAccess(meta route.Meta, destination M.Socksaddr, failed bool) {
+// 审计规则的命中也在这里计（r 是选出站时用的运行时）。
+func (p *routedDataPlane) recordAccess(r *Runtime, meta route.Meta, destination M.Socksaddr, failed bool) {
+	p.countAudit(r, meta)
 	if p.rec == nil || meta.UserID <= 0 {
 		return
 	}
@@ -119,7 +125,7 @@ func (p *routedDataPlane) DialTCP(ctx context.Context, meta route.Meta, destinat
 		return newSniffConn(ctx, p, r, meta, destination), nil
 	}
 	conn, err := r.DialTCP(ctx, meta, destination)
-	p.recordAccess(meta, destination, err != nil)
+	p.recordAccess(r, meta, destination, err != nil)
 	return conn, base.MarkConnError(base.ConnErrUpstream, err)
 }
 
@@ -135,7 +141,7 @@ func (p *routedDataPlane) ListenUDP(ctx context.Context, meta route.Meta, destin
 		return newSniffPacketConn(ctx, p, r, meta, destination), nil
 	}
 	conn, err := r.ListenUDP(ctx, meta, destination)
-	p.recordAccess(meta, destination, err != nil)
+	p.recordAccess(r, meta, destination, err != nil)
 	return conn, base.MarkConnError(base.ConnErrUpstream, err)
 }
 
@@ -346,7 +352,7 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 		c.stashRetiredTraffic(cfg.Tag, previous)
 	}
 
-	plane := &routedDataPlane{current: runtime, tag: cfg.Tag, rec: c.access}
+	plane := &routedDataPlane{current: runtime, tag: cfg.Tag, rec: c.access, audits: &c.audits}
 	if err := adapter.Start(ctx, spec, c.adapterHooks(plane)); err != nil {
 		_ = runtime.Close()
 		_ = adapter.Close()
@@ -442,7 +448,7 @@ func (c *NativeCore) restoreInbound(ctx context.Context, previous *nativeInbound
 		_ = adapter.Close()
 		return nil, err
 	}
-	plane := &routedDataPlane{current: runtime, tag: spec.Config.Tag, rec: c.access}
+	plane := &routedDataPlane{current: runtime, tag: spec.Config.Tag, rec: c.access, audits: &c.audits}
 	if err := adapter.Start(ctx, spec, c.adapterHooks(plane)); err != nil {
 		_ = runtime.Close()
 		_ = adapter.Close()

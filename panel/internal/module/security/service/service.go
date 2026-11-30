@@ -97,6 +97,8 @@ type Service struct {
 	behavior   BehaviorSource
 	enum       *enumTracker
 	dir        UserDirectory
+	// auditRules 是规则审计汇总的端口（audit_rules.go，可选）
+	auditRules AuditRuleSource
 	actions    AccountActions
 	marks      MarkTracer
 	tx         *tx.Manager

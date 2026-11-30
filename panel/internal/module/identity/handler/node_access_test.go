@@ -11,6 +11,10 @@ import (
 	"github.com/aegispanel/aegis/internal/module/identity/service"
 )
 
+func (f *opsFake) UserAuditHits(_ context.Context, _ uuid.UUID, days int) ([]service.AuditHitDay, error) {
+	return []service.AuditHitDay{{Day: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), Name: "BT", Hits: int64(days)}}, nil
+}
+
 func (f *opsFake) UserNodeAccess(_ context.Context, id uuid.UUID, q service.NodeAccessQuery) (service.NodeAccessPage, error) {
 	f.lastProfile = id
 	f.lastNodeAcc = q

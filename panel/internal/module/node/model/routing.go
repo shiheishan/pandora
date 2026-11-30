@@ -34,6 +34,7 @@ type NodeRoute struct {
 	OutboundTag string     `gorm:"column:outbound_tag"`
 	Enabled     bool       `gorm:"column:enabled"`
 	Note        string     `gorm:"column:note"`
+	AuditID     *int64     `gorm:"column:audit_id"`
 	CreatedAt   time.Time  `gorm:"column:created_at;autoCreateTime"`
 }
 
