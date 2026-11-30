@@ -12,6 +12,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/catalog/model"
 	"github.com/aegispanel/aegis/internal/pkg/db"
+	"github.com/aegispanel/aegis/internal/pkg/money"
 )
 
 var (
@@ -99,8 +100,12 @@ func (r *Repo) NodePricesByProducts(ctx context.Context, ids []uuid.UUID) (map[u
 	return out, nil
 }
 
-// InsertNodePrice 新增一档价格。同一周期已有在售档返回 ErrNodePriceExists。
+// InsertNodePrice 新增一档价格，写前 money.Check（service 已挡多于两位小数与超上限的金额，这里是统一的兜底）。
+// 同一周期已有在售档返回 ErrNodePriceExists。
 func (r *Repo) InsertNodePrice(ctx context.Context, p *model.NodeProductPrice) error {
+	if err := money.Check(p.UnitAmount); err != nil {
+		return err
+	}
 	return nodeProductErrs.Map(r.d.Conn(ctx).Create(p).Error)
 }
 
