@@ -199,6 +199,7 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 		ProrationCreditAmount: d.ProrationCredit,
 		WaivedAmount:          waived,
 		ExtendDays:            extendDays,
+		CreditEstimated:       d.CapCredit,
 		TotalAmount:           total.Sub(waived),
 		BalanceApplied:        bal.Applied,
 		PayableAmount:         bal.Payable,

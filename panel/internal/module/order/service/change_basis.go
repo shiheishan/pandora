@@ -136,6 +136,7 @@ func saturatingAdd(a, b int64) int64 {
 }
 
 // basisOf 组一份订阅的折算输入。迁入的订阅没有付费订单，基数就是 0：旧系统的付款不在本账本里，不按现价估成钱。
+// 付费单按 subtotal − discount − waived 计；抵扣是估算的换套餐单（CreditEstimated）再扣掉抵扣，只计实付。
 func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders) prorationBasis {
 	sub := src.Sub
 	oneTime := src.Kind == catalogsvc.KindOneTime
@@ -157,7 +158,12 @@ func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders) prorationBa
 		if !ok {
 			continue
 		}
-		b.Value = b.Value.Add(decimal.Max(o.SubtotalAmount.Sub(o.DiscountAmount).Sub(o.WaivedAmount), decimal.Zero))
+		paidPart := o.SubtotalAmount.Sub(o.DiscountAmount).Sub(o.WaivedAmount)
+		if o.CreditEstimated {
+			// 估算的抵扣不是用户付的钱：只计实付，否则下一次换套餐或礼品卡换掉会把估算退进余额
+			paidPart = paidPart.Sub(o.ProrationCreditAmount)
+		}
+		b.Value = b.Value.Add(decimal.Max(paidPart, decimal.Zero))
 		if oneTime {
 			paid.add(it, po)
 		} else if it.SnapshotInterval != nil && it.SnapshotIntervalCount != nil {
