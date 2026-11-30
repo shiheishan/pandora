@@ -226,8 +226,9 @@ describe('mock api · admin content', () => {
     expect((await list()).map((t) => t.code)).toEqual(['aurora', 'paper', 'topnav', 'vitayr', 'night-sea'])
   })
 
-  it('carries the portal skin through save and rejects unknown skins', async () => {
-    const list = async () => themesResponse.parse(await (await call('GET', '/v1/themes')).json()).themes!
+  // 后台页面不再读写 skin（界面只有一套）；库里的字段还在，假后端照 Go 保留它，直接看原始响应
+  it('keeps the skin column like the backend: saved as sent, untouched when omitted, unknown values rejected', async () => {
+    const list = async () => ((await (await call('GET', '/v1/themes')).json()) as { themes: Array<{ code: string; name: string; skin: string }> }).themes
     const body = { code: 'my-qq', name: '我的顶栏', create: true, skin: 'topnav', tokens: { light: {}, dark: {} }, branding: {} }
     expect(await (await call('POST', '/v1/themes', body, 'k-1')).json()).toEqual({ saved: true })
     expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ skin: 'topnav' })
