@@ -117,7 +117,7 @@ const (
 	SwitchReleaseInsiderGroup = "release.security.insider_group"
 	// SwitchAdminWrites 关闭时后台进入只读模式。
 	SwitchAdminWrites = "admin.writes"
-	// 下面三个由迁移种为关闭（00179），管理员在后台打开才工作。
+	// 下面三个由迁移 00179 按库里是否在用来种：新装和没用过的种为关闭（管理员在后台打开才工作），升级时已经在用的种为开启。
 	// SwitchSecurityAccessEvidence 是访问留证：关闭时面板不向节点声明 access_v1，节点发来的上报也丢弃、不落库。
 	SwitchSecurityAccessEvidence = "security.access_evidence"
 	// SwitchSecurityDeviceProbe 是用户端的设备特征上报：关闭时 POST /v1/me/device 回 503，不落库。
