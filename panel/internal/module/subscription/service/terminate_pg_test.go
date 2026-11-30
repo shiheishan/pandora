@@ -1,8 +1,12 @@
 package service
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -84,5 +88,60 @@ func TestPGAdminTerminateClearsPermanent(t *testing.T) {
 	}
 	if n := countRows(t, e, ctx, `SELECT count(*) FROM subscriptions WHERE id = ? AND status = 'expired' AND permanent = false AND current_period_end < now() + interval '1 day'`, sub.ID); n != 1 {
 		t.Fatalf("终止后应 expired、permanent=false 且期末不再是远期哨兵")
+	}
+}
+
+// 已过期、只因独立节点授权还留在名单里的订阅（grant_only）被后台终止：授权解绑但不收回，订阅移出名单，
+// 提交后通知名单（它原来不算生效中，靠的是解绑这一条），审计记下解绑了几条。真提交：名单通知是提交后钩子。
+func TestPGAdminTerminateUnbindsNodeGrants(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	gn := &fakeGrantNodes{names: map[uuid.UUID]string{}, deleted: map[uuid.UUID]string{}}
+	e.svc.UseGrantNodes(gn)
+	user := newUser(t, e, ctx)
+	actx := adminCtx(ctx, newUser(t, e, ctx))
+	planID, versionID := newPlan(t, e, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(10 * gib)})
+	sub := provision(t, e, ctx, user, planID, versionID, "")
+	node := grantNode(t, e, ctx, gn, "own-node")
+	exp := time.Now().Add(24 * time.Hour)
+	g, err := e.svc.CreateNodeGrant(actx, NodeGrantInput{NodeID: node, UserID: user, SubscriptionID: &sub.ID, ExpiresAt: &exp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lapse(t, e, ctx, sub.ID, 3)
+
+	serving := func() (ServingSubscription, bool) {
+		t.Helper()
+		list, err := e.svc.ServingSubscriptions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row, ok := servingByID(list)[sub.ID]
+		return row, ok
+	}
+	if row, ok := serving(); !ok || !row.GrantOnly {
+		t.Fatalf("终止前：过期但绑着有效授权，应以 GrantOnly 在名单里（在=%v）", ok)
+	}
+
+	before := e.roster.count(sub.ID)
+	if _, err := e.svc.AdminTerminate(actx, sub.ID, "终止一份只剩独立节点的订阅"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := serving(); ok {
+		t.Fatal("终止后这份订阅不该再在名单里")
+	}
+	if n := countRows(t, e, ctx, `SELECT count(*) FROM node_grants WHERE id = ? AND status = 'active' AND subscription_id IS NULL`, g.ID); n != 1 {
+		t.Fatal("授权应解绑（subscription_id 为空）且仍有效，等用户改绑")
+	}
+	if ids, err := e.svc.ActiveGrantNodeIDs(ctx, sub.ID, time.Now()); err != nil || len(ids) != 0 {
+		t.Fatalf("终止后这份订阅不该再有授权节点：%v %v", ids, err)
+	}
+	if n := e.roster.count(sub.ID) - before; n != 1 {
+		t.Fatalf("终止原本已过期的订阅也应通知名单 1 次，得 %d", n)
+	}
+	if n := countRows(t, e, ctx, `SELECT count(*) FROM audit_events
+		WHERE action = ? AND resource_id = ? AND (data->>'unbound_node_grants')::int = 1 AND (data->>'was_active')::boolean = false`,
+		ActionTerminatedByAdmin, sub.ID); n != 1 {
+		t.Fatalf("审计应记 unbound_node_grants=1、was_active=false，得 %d 条", n)
 	}
 }

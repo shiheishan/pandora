@@ -3,7 +3,8 @@ package service
 // 独立节点绑订阅（用户 2026-11-11 定）：一条授权只绑用户的一份订阅，只有这一份的线路与名单里有这个节点，流量记在它上面。
 // 买的时候选一份（默认当前那份），之后用户可以自己改绑；只能绑同一个套餐的（节点挂在哪些套餐的商品下，就只能绑这些套餐的订阅；
 // 没有商品或有没挂套餐的旧商品时不限套餐），而且要是生效中的订阅套餐（一次性套餐不算）。
-// 绑的那份到期、停用、流量用完时节点暂停（名单里没有它），等用户改绑；系统不自动换绑。
+// 绑的那份还生效但流量用完时节点暂停（名单里没有它）；绑的那份到期、续费窗口关闭后节点照常用（node_grants.go 的 grant_only，不看流量）；
+// 绑的那份被后台终止或分销销毁时授权被解绑（terminate.go），节点暂停，等用户改绑。系统不自动换绑。
 
 import (
 	"context"
@@ -22,7 +23,7 @@ import (
 const (
 	// MyNodeGrantActive 节点在用：授权有效、绑的那份可用
 	MyNodeGrantActive = "active"
-	// MyNodeGrantPaused 授权还在，但没绑、或绑的那份到期 / 停用 / 不是订阅套餐：节点暂停，等改绑
+	// MyNodeGrantPaused 授权还在，但没绑（含绑的那份被终止后解绑），或绑的那份还生效但流量用完：节点暂停，等改绑或流量恢复
 	MyNodeGrantPaused = "paused"
 	// MyNodeGrantEnded 授权已到期或被收回
 	MyNodeGrantEnded = "ended"
@@ -70,8 +71,8 @@ func grantBindable(sum Summary, plans map[uuid.UUID]bool, open bool) bool {
 	return sum.State == StateLive && sum.PlanKind == catalogsvc.KindSubscription && (open || plans[sum.PlanID])
 }
 
-// grantServing 报告这份订阅此刻能不能用节点：生效中且流量没用完；订阅已过期的授权照常用（GrantOnly，不看流量，
-// 用户 2026-11-21 定）。与 ServingSubscriptions 进名单的口径一致；管理员豁免这里不管。
+// grantServing 报告这份订阅此刻能不能用节点：生效中且流量没用完；订阅已过期（含续费窗口已关）的授权照常用（GrantOnly，不看流量，
+// 用户 2026-11-21 定）。零值（授权没绑，或绑的那份不在用户名下）不能用。与 ServingSubscriptions 进名单的口径一致；管理员豁免这里不管。
 func grantServing(sum Summary) bool {
 	if sum.State != StateLive {
 		return sum.ID != uuid.Nil

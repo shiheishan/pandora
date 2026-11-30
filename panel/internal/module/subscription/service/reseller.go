@@ -172,7 +172,7 @@ func (s *Service) ResellerDestroy(ctx context.Context, id, owner uuid.UUID, acto
 		if m.Status == StatusExpired && m.RenewalClosedAt != nil {
 			return ErrAlreadyTerminated
 		}
-		wasActive, revoked, err := s.terminateLocked(ctx, m, actor, RevokedResellerDestroyed)
+		wasActive, revoked, unbound, err := s.terminateLocked(ctx, m, actor, RevokedResellerDestroyed)
 		if err != nil {
 			return err
 		}
@@ -181,6 +181,7 @@ func (s *Service) ResellerDestroy(ctx context.Context, id, owner uuid.UUID, acto
 			"was_active":          wasActive,
 			"was_pending":         m.ActivationPending,
 			"revoked_credentials": revoked,
+			"unbound_node_grants": unbound,
 		})
 	})
 }

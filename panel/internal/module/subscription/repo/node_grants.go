@@ -97,6 +97,14 @@ func (r *Repo) ActiveGrantNodeIDs(ctx context.Context, subscriptionID uuid.UUID,
 	return ids, nil
 }
 
+// UnbindNodeGrants 把绑在这一份订阅上的有效授权全部解绑（subscription_id 置空，授权本身不收回），返回解绑了几条。
+// 终止订阅时用：没绑的授权不进名单、不进线路。
+func (r *Repo) UnbindNodeGrants(ctx context.Context, subscriptionID uuid.UUID, now time.Time) (int64, error) {
+	res := r.d.Conn(ctx).Exec(
+		"UPDATE node_grants SET subscription_id = NULL, updated_at = ? WHERE subscription_id = ? AND status = 'active'", now, subscriptionID)
+	return res.RowsAffected, nodeGrantErrs.Map(res.Error)
+}
+
 // ActiveGrantsByNodes 是这些节点当前有效、已绑订阅的授权：节点 id → 订阅 id（按订阅 id 升序）。名单用。
 func (r *Repo) ActiveGrantsByNodes(ctx context.Context, nodeIDs []uuid.UUID, now time.Time) (map[uuid.UUID][]uuid.UUID, error) {
 	out := map[uuid.UUID][]uuid.UUID{}
