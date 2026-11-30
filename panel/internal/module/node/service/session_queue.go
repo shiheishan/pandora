@@ -48,7 +48,9 @@ type Session struct {
 	// accessV1 是建流时协商出的 access_v1（会话期间不变；面板没装配入账端口就不会协商）；
 	// accessOffered 是节点在 Hello 里声明了 access_v1（开关切换后据此判断这条流要不要重连重新协商）。
 	accessV1, accessOffered bool
-	defenseSent             int64
+	// accessGen 是建流读开关前记下的 Sessions.accessGen（会话期间不变）。
+	accessGen   uint64
+	defenseSent int64
 	// rulesSent 是已发给节点的规则包序号（持 mu 读写）。
 	rulesSent int64
 
@@ -94,6 +96,9 @@ func newSession(ctx context.Context, m *Sessions, serverID uuid.UUID, id string,
 	s.delta = slices.Contains(s.features, FeatureUsersDelta)
 	s.defenseV1 = slices.Contains(s.features, FeatureDefenseV1)
 	s.accessOffered = slices.Contains(h.Features, FeatureAccessV1)
+	m.mu.Lock()
+	s.accessGen = m.accessGen
+	m.mu.Unlock()
 	if ab, ok := m.b.(AccessBackend); ok && s.accessOffered && ab.AccessEnabled(ctx) {
 		s.features = append(s.features, FeatureAccessV1)
 		s.accessV1 = true

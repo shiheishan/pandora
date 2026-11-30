@@ -146,6 +146,10 @@ type Sessions struct {
 	// byServer 是服务器 id → 实例 id → 在途会话：同一服务器可以有多台机器（实例）同时连着，同一台机器的新流才取代它的旧流
 	byServer map[uuid.UUID]map[uuid.UUID]*Session
 	closing  bool
+	// accessGen 是访问留证的协商代数，RenegotiateAccess 每调一次加一；accessWant 是那次调用给的开关新值。
+	// 建流读开关前记下代数，登记时代数变了就说明读到的可能是旧值（RenegotiateAccess 扫描时这条流还没登记）。
+	accessGen  uint64
+	accessWant bool
 
 	// align 是建流对齐合批的排队状态（session_align.go）
 	align alignQueue
@@ -304,6 +308,7 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 	old := inst[instanceID]
 	inst[instanceID] = s
 	hopChanged := hopBefore != sessionsGatedFeatures(inst)
+	renegotiate := s.accessOffered && m.accessGen != s.accessGen && s.accessV1 != m.accessWant
 	m.mu.Unlock()
 	if hopChanged {
 		m.markDirty(false, true)
@@ -349,6 +354,11 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 	s.pushDefenseFromBackend(ctx)
 	s.pushRulesFromBackend(ctx)
 	log.Info("节点会话已建立", zap.String("agent_version", h.AgentVersion), zap.Strings("features", s.features))
+	if renegotiate {
+		// 建流读开关之后、登记之前开关切换过，RenegotiateAccess 没扫到这条流：照常建完（Hello 已记），再让它重连重新协商
+		log.Info("建流期间访问留证开关切换过，要求重连重新协商", zap.Bool("access_v1", s.accessV1))
+		s.terminate(Outbound{Kind: OutReconnect, Reconnect: m.spreadReconnect(0, 1)}, ErrSessionRenegotiate)
+	}
 	return s, nil
 }
 
@@ -437,9 +447,11 @@ func (m *Sessions) spreadReconnect(i, n int) Reconnect {
 // RenegotiateAccess 在访问留证开关切换提交后调：节点声明了 access_v1、而这条流协商的结果与新值对不上的会话，
 // 发 Command.reconnect（与停机同样错开）后关流，节点重连时按新开关重新协商——打开后开始上传，关掉后停止上传。
 // 只断控制流：节点端断流只复位协商状态，入站与内核照常服务，用户连接不受影响（pdnd node/server.go 的 EventDisconnected）。
-// 没声明 access_v1 的、协商结果已经对得上的会话不动。
+// 没声明 access_v1 的、协商结果已经对得上的会话不动。正在建流、还没登记的流由 Open 登记时按协商代数补判（accessGen）。
 func (m *Sessions) RenegotiateAccess(enabled bool) {
 	m.mu.Lock()
+	m.accessGen++
+	m.accessWant = enabled
 	var stale []*Session
 	for _, inst := range m.byServer {
 		for _, s := range inst {

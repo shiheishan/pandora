@@ -190,3 +190,49 @@ func TestRenegotiateAccessReconnectsOnlyMismatchedSessions(t *testing.T) {
 		t.Fatal("没声明 access_v1 的流不该动")
 	}
 }
+
+// flipDuringOpen 模拟建流与开关切换交错：AccessEnabled 第一次被问时（建流读开关），开关已提交、监听方跑完 RenegotiateAccess(true)，
+// 而这条流还没登记进 m.byServer。sawNew 为真表示这次读已经读到新值。
+type flipDuringOpen struct {
+	*accessBackend
+	m      *Sessions
+	sawNew bool
+	flips  int
+}
+
+func (b *flipDuringOpen) AccessEnabled(context.Context) bool {
+	if b.flips == 0 {
+		b.flips++
+		b.m.RenegotiateAccess(true)
+	}
+	return b.sawNew
+}
+
+// 建流读到旧值（关）之后、登记之前开关被打开：RenegotiateAccess 扫不到这条流，登记时按协商代数补判，让它重连；
+// 读到的已经是新值时不多重连一次。
+func TestRenegotiateAccessCoversSessionsStillOpening(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name          string
+		sawNew        bool
+		wantReconnect bool
+	}{
+		{"读到旧值", false, true},
+		{"读到新值", true, false},
+	} {
+		b := &flipDuringOpen{accessBackend: &accessBackend{fakeBackend: newFakeBackend()}, sawNew: c.sawNew}
+		m := NewSessionManager(b, nil, fastOptions())
+		b.m = m
+		s, err := m.Open(ctx, uuid.New(), Hello{Features: []string{FeatureAccessV1}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reconnect := slices.ContainsFunc(pending(s), func(o Outbound) bool { return o.Kind == OutReconnect })
+		if reconnect != c.wantReconnect {
+			t.Fatalf("%s：access_v1=%v，收到 reconnect=%v，期望 %v", c.name, s.accessV1, reconnect, c.wantReconnect)
+		}
+		if c.wantReconnect {
+			waitFor(t, time.Second, func() bool { return errors.Is(s.Err(), ErrSessionRenegotiate) }, "补判的流以 ErrSessionRenegotiate 结束")
+		}
+	}
+}

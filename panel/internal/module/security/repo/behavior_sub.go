@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm/clause"
 
 	"github.com/aegispanel/aegis/internal/module/security/model"
 )
@@ -13,13 +14,14 @@ import (
 // 只是主键换成订阅 id。
 
 // ReplaceSubRuleHits 用这一轮的结果整体替换一批分销订阅的规则命中与判定；人工复核标记跟着旧判定行走。
+// 要在事务里调：旧判定行读时加行锁（按 subscription_id 排序取锁），同 ReplaceRuleHits。
 func (r *Repo) ReplaceSubRuleHits(ctx context.Context, evaluated []uuid.UUID, hits []model.SubRuleHit, verdicts []model.SubVerdict) error {
 	if len(evaluated) == 0 {
 		return nil
 	}
 	c := r.d.Conn(ctx)
 	var old []model.SubVerdict
-	if err := c.Where("subscription_id IN ?", evaluated).Find(&old).Error; err != nil {
+	if err := c.Clauses(clause.Locking{Strength: "UPDATE"}).Where("subscription_id IN ?", evaluated).Order("subscription_id").Find(&old).Error; err != nil {
 		return err
 	}
 	review := make(map[uuid.UUID]model.SubVerdict, len(old))
