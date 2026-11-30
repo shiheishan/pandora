@@ -138,14 +138,16 @@ func (s *Service) buildProviderView(
 			callbackURL = notifyURL(m.NotifyDomain, m.Code)
 		}
 	}
-	var creds credentials
+	// 凭据只在这里解封一次，往外只带商户号与「有没有 Webhook 密钥」；密钥明文不进 ProviderView。
+	// 解不开（密钥轮换后遗留等）时当没有，不让整个列表读失败
+	var merchantID string
+	var hasWebhookSecret bool
 	if m.Adapter != AdapterOffline {
-		// 解不开（密钥轮换后遗留等）时当没有，不让整个列表读失败
 		if c, err := s.openCredentials(m.ID, m.CredentialsSealed); err == nil {
-			creds = c
+			merchantID = c.MerchantID
+			hasWebhookSecret = c.WebhookSecret != ""
 		}
 	}
-	hasWebhookSecret := creds.WebhookSecret != ""
 	return ProviderView{
 		ID:               m.ID,
 		Code:             m.Code,
@@ -164,9 +166,7 @@ func (s *Service) buildProviderView(
 		FeeFixed:         m.FeeFixed,
 		FeePercent:       m.FeePercent,
 		HasWebhookSecret: hasWebhookSecret,
-		MerchantID:       creds.MerchantID,
-		Key:              creds.Key,
-		WebhookSecret:    creds.WebhookSecret,
+		MerchantID:       merchantID,
 		NotifyURL:        callbackURL,
 		NotifyDomain:     m.NotifyDomain,
 		Today:            today,

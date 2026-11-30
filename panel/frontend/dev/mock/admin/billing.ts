@@ -753,7 +753,7 @@ export const billing: MockModule = {
       })
     },
 
-    // 编辑：请求体不收 code / adapter（建后不可改）；商户号、密钥留空 = 不改；offline 与非易支付只读
+    // 编辑：请求体不收 code / adapter（建后不可改）；商户号、密钥、Webhook 密钥留空 = 不改；offline 与非易支付只读
     'PUT /v1/payment-providers/:code': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
@@ -774,6 +774,8 @@ export const billing: MockModule = {
           webhook_secret: parsed.ok.webhook_secret || current.webhook_secret,
         }
         const missing: Record<string, string> = {}
+        // 与 Go 一致：改了站点地址必须重填密钥
+        if (parsed.ok.config.base_url !== p.base_url && !parsed.ok.key) missing.key = '改了站点地址，需要重新填写密钥'
         if (!next.merchant_id && p.adapter !== 'coinbase') missing.merchant_id = '该渠道还没有商户号，需填写'
         if (!next.key) missing.key = '该渠道还没有密钥，需填写'
         if ((p.adapter === 'btcpay' || p.adapter === 'coinbase') && !next.webhook_secret) missing.webhook_secret = '该渠道还没有 Webhook 密钥，需填写'

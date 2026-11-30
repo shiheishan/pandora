@@ -1,6 +1,9 @@
 package service
 
 import (
+	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -31,9 +34,9 @@ func TestCreateCoinbaseProviderWithoutMerchantID(t *testing.T) {
 	if v.Adapter != AdapterCoinbase || !v.HasCredentials || !v.HasWebhookSecret || v.BaseURL != "https://api.commerce.coinbase.com" {
 		t.Fatalf("view %+v", v)
 	}
-	// 后台列表把凭据明文回显（用户 2026-11-05 定，编辑弹窗打开就填好）
-	if v.Key != "fake-api-key" || v.WebhookSecret != "fake-hook-secret" || v.MerchantID != "" {
-		t.Fatalf("列表应回显凭据: %+v", v)
+	// 密钥只写不读：列表只给 HasCredentials、HasWebhookSecret；Coinbase 没有商户号
+	if v.MerchantID != "" {
+		t.Fatalf("Coinbase 不该有商户号: %+v", v)
 	}
 	if v.AcceptingNew || len(v.Methods) != 0 {
 		t.Fatalf("新建应暂停收新单且没有支付方式: %+v", v)
@@ -105,8 +108,8 @@ func TestUpdateCoinbaseProvider(t *testing.T) {
 	}
 }
 
-// 易支付编辑：列表回显商户号与密钥，原样提交不算改了凭据；清空必填项不能保存。
-func TestEpayCredentialsEchoedAndRequired(t *testing.T) {
+// 易支付编辑：列表只回显商户号（密钥只写不读），留空密钥提交不算改了凭据；换了密钥才算。
+func TestEpayMerchantEchoedKeyWriteOnly(t *testing.T) {
 	e, ctx := newEnv(t)
 	code := "ep-" + uuid.New().String()[:8]
 	settings := ProviderSettings{
@@ -121,10 +124,11 @@ func TestEpayCredentialsEchoedAndRequired(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := findProvider(t, views, code)
-	if v.MerchantID != "1001" || v.Key != "secret-key-1" {
-		t.Fatalf("列表应回显商户号与密钥: %+v", v)
+	if v.MerchantID != "1001" || !v.HasCredentials {
+		t.Fatalf("列表应回显商户号并标出已有凭据: %+v", v)
 	}
-	// 弹窗把回显的值原样交回：没有凭据变化
+	// 弹窗把回显的商户号原样交回、密钥留空（表示不改）：没有凭据变化
+	settings.Key = ""
 	res, err := e.svc.UpdateProvider(ctx, code, settings)
 	if err != nil {
 		t.Fatal(err)
@@ -132,13 +136,64 @@ func TestEpayCredentialsEchoedAndRequired(t *testing.T) {
 	if res.CredentialsChanged {
 		t.Fatalf("原样提交不应算改了凭据")
 	}
-	// 换了密钥才算改了，且回显的是新值
+	rec, err := e.svc.loadProvider(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Creds.Key != "secret-key-1" {
+		t.Fatal("留空密钥提交后原密钥应保留")
+	}
+	// 换了密钥才算改了，库里存的是新值
 	settings.Key = "secret-key-2"
 	if res, err = e.svc.UpdateProvider(ctx, code, settings); err != nil || !res.CredentialsChanged {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
-	views, _ = e.svc.ListProviders(ctx)
-	if got := findProvider(t, views, code); got.Key != "secret-key-2" {
-		t.Fatalf("回显的不是新密钥: %+v", got)
+	if rec, err = e.svc.loadProvider(ctx, code); err != nil || rec.Creds.Key != "secret-key-2" {
+		t.Fatalf("存下的不是新密钥: err=%v", err)
+	}
+}
+
+// 渠道读接口不带密钥明文：四种在线渠道各建一个，ListProviders 的结果无论按 JSON 还是按 %+v 打出来，
+// 都搜不到建渠道时填的密钥与 Webhook 密钥（handler 的响应只从这份结果取数）。
+func TestListProvidersNeverReturnsSecrets(t *testing.T) {
+	e, ctx := newEnv(t)
+	suffix := uuid.New().String()[:8]
+	type secretPair struct{ key, hook string }
+	secrets := map[string]secretPair{}
+	for i, tc := range []struct {
+		adapter  string
+		settings ProviderSettings
+	}{
+		{AdapterEpay, ProviderSettings{DisplayName: "易支付", BaseURL: "https://pay.example.com", Methods: []string{"alipay"}, MerchantID: "1001"}},
+		{AdapterBTCPay, ProviderSettings{DisplayName: "BTCPay", BaseURL: "https://btcpay.example.com", MerchantID: "store-1"}},
+		{AdapterCoinPayments, ProviderSettings{DisplayName: "CoinPayments", MerchantID: "client-1"}},
+		{AdapterCoinbase, ProviderSettings{DisplayName: "Coinbase"}},
+	} {
+		code := fmt.Sprintf("sec%d-%s", i, suffix)
+		sp := secretPair{key: "plain-key-" + tc.adapter + "-" + suffix, hook: "plain-hook-" + tc.adapter + "-" + suffix}
+		tc.settings.Key, tc.settings.WebhookSecret = sp.key, sp.hook
+		if _, err := e.svc.CreateProvider(ctx, CreateProviderInput{Code: code, Adapter: tc.adapter, ProviderSettings: tc.settings}); err != nil {
+			t.Fatalf("建 %s 渠道: %v", tc.adapter, err)
+		}
+		secrets[code] = sp
+	}
+	views, err := e.svc.ListProviders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for code, sp := range secrets {
+		v := findProvider(t, views, code)
+		if !v.HasCredentials {
+			t.Fatalf("%s 应标出已有凭据", code)
+		}
+		js, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dump := range []string{string(js), fmt.Sprintf("%+v", v)} {
+			if strings.Contains(dump, sp.key) || strings.Contains(dump, sp.hook) {
+				t.Fatalf("%s 的读结果里出现了密钥明文", code)
+			}
+		}
 	}
 }

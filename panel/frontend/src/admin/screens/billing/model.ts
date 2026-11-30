@@ -843,9 +843,10 @@ export function providerFormFrom(p: Provider): ProviderForm {
     min_amount: minAmountText(p.min_amount > 0 ? p.min_amount : MIN_AMOUNT_DEFAULT),
     fee_fixed: (p.fee_fixed / 100).toFixed(2),
     fee_percent: trimPercent(p.fee_percent),
+    // 密钥与 Webhook 密钥只写不读：编辑时从空起步，留空 = 不改；商户号回显
     merchant_id: p.merchant_id,
-    key: p.key,
-    webhook_secret: p.webhook_secret,
+    key: '',
+    webhook_secret: '',
   }
 }
 
@@ -862,7 +863,14 @@ function parseURL(raw: string): URL | null {
 const PROVIDER_CODE = /^[a-z][a-z0-9_-]{1,31}$/
 const PROVIDER_PATH = /^\/[A-Za-z0-9._~/-]{0,127}$/
 
-export function providerProblems(f: ProviderForm, mode: 'create' | 'edit'): Fields {
+/** 编辑时渠道的现状：密钥与 Webhook 密钥是否已配置（已配置的留空 = 不改）、保存的站点地址（改了地址必须重填密钥） */
+export interface ProviderExisting {
+  hasCredentials: boolean
+  hasWebhookSecret: boolean
+  baseURL: string
+}
+
+export function providerProblems(f: ProviderForm, mode: 'create' | 'edit', existing?: ProviderExisting): Fields {
   const out: Fields = {}
   if (mode === 'create') {
     if (!PROVIDER_CODE.test(f.code.trim())) out.code = '编码需为 2–32 位小写字母、数字、- 或 _，以字母开头'
@@ -894,14 +902,21 @@ export function providerProblems(f: ProviderForm, mode: 'create' | 'edit'): Fiel
   }
   // 留空 = 不传：编辑时保留原值、新建按默认 ¥1.00（后端口径）；填了就要合法，不会把空值当 0 发出去
   if (f.min_amount.trim() !== '' && parseMinAmount(f.min_amount) === null) out.min_amount = '写成元，如 1 或 0.50，范围 0.01 到 1000'
-  // 凭据在新建与编辑时都必填：编辑弹窗已把现有值填好，清空不能保存
-  if (f.adapter !== 'coinbase' && !f.merchant_id.trim()) out.merchant_id = '必填'
-  if (!f.key.trim()) out.key = '必填'
-  if ((f.adapter === 'btcpay' || f.adapter === 'coinbase') && !f.webhook_secret.trim()) out.webhook_secret = '必填'
+  // 新建时凭据必填；编辑时密钥与 Webhook 密钥留空 = 不改，只有渠道还没配过才要填（与后端 provider_admin.go 同口径）
+  const edit = mode === 'edit' ? existing : undefined
+  const needCreds = !edit?.hasCredentials
+  if (f.adapter !== 'coinbase' && needCreds && !f.merchant_id.trim()) out.merchant_id = edit ? '该渠道还没有商户号，需填写' : '必填'
+  if (!f.key.trim()) {
+    if (needCreds) out.key = edit ? '该渠道还没有密钥，需填写' : '必填'
+    // 查单时密钥出现在发往站点地址的请求里：只改地址不能把现有密钥带去别的站点
+    else if (edit && base !== edit.baseURL) out.key = '改了站点地址，需要重新填写密钥'
+  }
+  if ((f.adapter === 'btcpay' || f.adapter === 'coinbase') && !edit?.hasWebhookSecret && !f.webhook_secret.trim())
+    out.webhook_secret = edit ? '该渠道还没有 Webhook 密钥，需填写' : '必填'
   return out
 }
 
-/** PUT 的请求体没有 code / adapter（后端不收，建后不可改）；凭据总是带上（编辑时是弹窗回显的现值，原样提交后端不算改了凭据） */
+/** PUT 的请求体没有 code / adapter（后端不收，建后不可改）；密钥与 Webhook 密钥留空原样发空串 = 不改 */
 export function providerBody(f: ProviderForm, mode: 'create' | 'edit') {
   const fee_fixed = parseFeeFixed(f.fee_fixed) ?? 0
   const fee_percent = parseFeePercent(f.fee_percent) ?? '0'

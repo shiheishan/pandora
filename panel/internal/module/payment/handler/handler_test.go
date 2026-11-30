@@ -288,6 +288,45 @@ func TestListProvidersShape(t *testing.T) {
 	}
 }
 
+// 渠道读接口的字段是白名单：只有 has_credentials、has_webhook_secret 两个标记，没有 key、webhook_secret 这类明文字段。
+// 往 providerResponse 加字段要改这张表，加的若是凭据就该在这里被拦下。
+func TestListProvidersResponseHasNoSecretFields(t *testing.T) {
+	f := &fakeSvc{providers: []service.ProviderView{{
+		ID: uuid.MustParse("22222222-2222-4222-8222-222222222223"), Code: "ep", Adapter: "epay", DisplayName: "E",
+		HasCredentials: true, HasWebhookSecret: true, MerchantID: "1001",
+	}}}
+	p := &authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: authn.AudienceAdmin}
+	w := doJSON(newAdminEngine(f, p, nil), http.MethodGet, "/v1/payment-providers", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	var res struct {
+		Providers []map[string]json.RawMessage `json:"providers"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Providers) != 1 {
+		t.Fatalf("响应 %s err=%v", w.Body, err)
+	}
+	allowed := map[string]bool{
+		"id": true, "code": true, "adapter": true, "display_name": true, "enabled": true, "accepting_new": true,
+		"has_credentials": true, "has_webhook_secret": true, "merchant_id": true,
+		"base_url": true, "submit_path": true, "api_path": true, "methods": true, "default_method": true,
+		"allow_private_host": true, "min_amount": true, "fee_fixed": true, "fee_percent": true,
+		"notify_url": true, "notify_domain": true, "today": true, "success_rate_24h": true, "last_callback_at": true,
+	}
+	got := res.Providers[0]
+	for k := range got {
+		if !allowed[k] {
+			t.Errorf("渠道响应多了字段 %q：凭据只写不读，不能加明文字段", k)
+		}
+	}
+	if len(got) != len(allowed) {
+		t.Errorf("渠道响应有 %d 个字段，白名单 %d 个", len(got), len(allowed))
+	}
+	if string(got["has_credentials"]) != "true" || string(got["has_webhook_secret"]) != "true" || string(got["merchant_id"]) != `"1001"` {
+		t.Errorf("标记或商户号不对: %s", w.Body)
+	}
+}
+
 func TestCreateProviderMiddlewareAndMinAmount(t *testing.T) {
 	id := uuid.MustParse("33333333-3333-4333-8333-333333333333")
 	f := &fakeSvc{createRes: service.ProviderWriteResult{ID: id, Code: "new1", CredentialsChanged: true}}

@@ -421,8 +421,6 @@ describe('late payments, providers and adjustments', () => {
     fee_percent: '0.00',
     has_webhook_secret: false,
     merchant_id: '1001',
-    key: 'k-1001',
-    webhook_secret: '',
     notify_url: 'https://pay.example.test/v1/webhooks/payments/epay',
     today: 0,
     success_rate_24h: null,
@@ -500,7 +498,7 @@ describe('late payments, providers and adjustments', () => {
     expect(emptyProviderForm()).toMatchObject({ adapter: 'epay', fee_fixed: '0', fee_percent: '0', webhook_secret: '' })
     expect(emptyProviderForm('btcpay')).toMatchObject({ display_name: 'BTCPay', methods: [], webhook_secret: '' })
     const legacy = providerFormFrom(provider({ methods: [], default_method: 'wxpay', submit_path: '', base_url: 'https://pay.example.com' }))
-    expect(legacy).toMatchObject({ methods: ['wxpay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '1001', key: 'k-1001' })
+    expect(legacy).toMatchObject({ methods: ['wxpay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '1001', key: '', webhook_secret: '' })
   })
 
   it('edits the minimum payment in yuan and sends it in cents (min_amount)', () => {
@@ -561,6 +559,16 @@ describe('late payments, providers and adjustments', () => {
     expect(providerProblems({ ...btcpay, webhook_secret: '' }, 'create').webhook_secret).toBe('必填')
     expect(providerProblems({ ...btcpay, webhook_secret: '' }, 'edit').webhook_secret).toBe('必填')
     expect(providerProblems(btcpay, 'edit')).toEqual({})
+    // 编辑：密钥与 Webhook 密钥只写不读，已配置的留空 = 不改；还没配过的要填；改了站点地址要重填密钥
+    const saved = { hasCredentials: true, hasWebhookSecret: true, baseURL: btcpay.base_url }
+    const blank = { ...btcpay, key: '', webhook_secret: '' }
+    expect(providerProblems(blank, 'edit', saved)).toEqual({})
+    expect(providerProblems(blank, 'edit', { ...saved, hasWebhookSecret: false })).toEqual({ webhook_secret: '该渠道还没有 Webhook 密钥，需填写' })
+    expect(providerProblems({ ...blank, merchant_id: '' }, 'edit', { ...saved, hasCredentials: false })).toMatchObject({ merchant_id: '该渠道还没有商户号，需填写', key: '该渠道还没有密钥，需填写' })
+    expect(providerProblems({ ...blank, base_url: 'https://btcpay2.example.com' }, 'edit', saved)).toEqual({ key: '改了站点地址，需要重新填写密钥' })
+    expect(providerProblems({ ...btcpay, webhook_secret: '', base_url: 'https://btcpay2.example.com' }, 'edit', saved)).toEqual({})
+    // 新建不看渠道现状：留空一律必填
+    expect(providerProblems(blank, 'create', saved)).toMatchObject({ key: '必填', webhook_secret: '必填' })
     expect(credentialLabels('btcpay')).toEqual({ merchant: 'Store ID', key: 'API Key' })
     expect(credentialLabels('coinpayments')).toEqual({ merchant: 'Client ID', key: 'Client Secret' })
     expect(credentialLabels('epay').merchant).toBe('商户号（pid）')

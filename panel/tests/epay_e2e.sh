@@ -330,8 +330,9 @@ PLAIN=$(db "SELECT count(*) FROM payment_providers WHERE code='${EPAY_CODE}' AND
 [ "$PLAIN" = "0" ] && ok "密钥未明文出现在 credentials_sealed" || bad "密钥明文落库" ""
 
 plist=$(curl -sS "$ADM/v1/payment-providers" -H "$AH")
-# 后台渠道列表把解封后的密钥回显给管理员（2026-11-05 用户定，照 Xboard）；密钥仍不许出现在库的明文列与服务日志里
-echo "$plist" | grep -q "$EPAY_KEY" && ok "GET payment-providers 回显密钥供编辑弹窗预填" || bad "后台列表没有回显密钥" ""
+# 密钥只写不读：后台渠道列表只给 has_credentials 标记，响应里不许出现密钥明文
+echo "$plist" | grep -q "$EPAY_KEY" && bad "后台列表响应含密钥" "" || ok "GET payment-providers 不含密钥"
+echo "$plist" | grep -q '"has_credentials":true' && ok "GET payment-providers 标出已有凭据" || bad "后台列表没有 has_credentials 标记" ""
 
 if [ -n "$SERVE_LOG" ] && [ -f "$SERVE_LOG" ]; then
   grep -q "$EPAY_KEY" "$SERVE_LOG" && bad "密钥出现在 SERVE_LOG" "" || ok "SERVE_LOG 未含密钥"

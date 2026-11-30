@@ -41,7 +41,11 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
   }
 
   const submit = async () => {
-    const problems = providerProblems(form, mode)
+    const problems = providerProblems(
+      form,
+      mode,
+      editing ? { hasCredentials: editing.has_credentials, hasWebhookSecret: editing.has_webhook_secret, baseURL: editing.base_url } : undefined,
+    )
     if (Object.keys(problems).length) return setErrors(problems)
     const body = providerBody(form, mode)
     setBusy(true)
@@ -176,7 +180,10 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           <Input
             label={cred.key}
             mono
-            autoComplete="off"
+            type="password"
+            autoComplete="new-password"
+            placeholder={editing?.has_credentials ? '留空表示不改' : undefined}
+            hint={editing?.has_credentials ? '已配置，不回显；留空表示不改' : undefined}
             value={form.key}
             onChange={(e) => set('key', e.target.value)}
             error={errors.key}
@@ -186,7 +193,10 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           <Input
             label="Webhook 密钥"
             mono
-            autoComplete="off"
+            type="password"
+            autoComplete="new-password"
+            placeholder={editing?.has_webhook_secret ? '留空表示不改' : undefined}
+            hint={editing?.has_webhook_secret ? '已配置，不回显；留空表示不改' : undefined}
             value={form.webhook_secret}
             onChange={(e) => set('webhook_secret', e.target.value)}
             error={errors.webhook_secret}

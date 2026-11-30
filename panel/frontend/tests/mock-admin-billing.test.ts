@@ -442,7 +442,7 @@ describe('mock api · admin billing', () => {
     expect(epay).toMatchObject({ enabled: true, accepting_new: false })
   })
 
-  it('creates and edits an epay provider; secrets are echoed to the admin', async () => {
+  it('creates and edits an epay provider; secrets are write-only', async () => {
     const settings = { display_name: '易支付 · 新', base_url: 'https://pay3.example.com', submit_path: '', api_path: '', methods: ['wxpay', 'alipay'], default_method: '', allow_private_host: false }
     expect(await json(await post(admin, 'payment-providers', { code: 'offline', adapter: 'paypal', ...settings, methods: ['paypal'], merchant_id: '', key: '' }, 'prov-0'))).toMatchObject({
       error: { code: 'validation_failed', fields: { code: expect.any(String), adapter: expect.any(String), merchant_id: '必填', key: '必填' } },
@@ -459,7 +459,11 @@ describe('mock api · admin billing', () => {
     const listed = await get(admin, 'payment-providers')
     const raw = await listed.text()
     const epay3 = providersSchema.parse(JSON.parse(raw)).providers.find((p) => p.code === 'epay3')!
-    expect(epay3).toMatchObject({ enabled: true, accepting_new: false, has_credentials: true, methods: ['wxpay', 'alipay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '2001', key: 'secret-2001' })
+    expect(epay3).toMatchObject({ enabled: true, accepting_new: false, has_credentials: true, methods: ['wxpay', 'alipay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '2001' })
+    // 密钥只写不读：列表里只有 has_credentials 标记，响应正文里搜不到密钥
+    expect(raw).not.toContain('secret-2001')
+    expect(epay3).not.toHaveProperty('key')
+    expect(epay3).not.toHaveProperty('webhook_secret')
 
     // 编辑：不收 code / adapter；凭据留空 = 不改
     expect((await put(admin, 'payment-providers/epay3', { code: 'other', ...settings, merchant_id: '', key: '' }, 'prov-3')).status).toBe(400)
@@ -467,6 +471,10 @@ describe('mock api · admin billing', () => {
     expect((await put(admin, 'payment-providers/epay3', { ...settings, methods: ['alipay', 'qqpay', 'usdt.binance'], default_method: 'qqpay', merchant_id: '', key: '' }, 'prov-4q')).status).toBe(200)
     expect(await json(await put(admin, 'payment-providers/epay3', { ...settings, methods: ['alipay', 'Qq Pay'], default_method: 'alipay', merchant_id: '', key: '' }, 'prov-4r'))).toMatchObject({
       error: { fields: { methods: '支付类型写成小写字母开头的代号，如 alipay、wxpay、usdt.binance（只含小写字母、数字、下划线，至多一个点）' } },
+    })
+    // 改了站点地址必须重填密钥；带上密钥就能改
+    expect(await json(await put(admin, 'payment-providers/epay3', { ...settings, base_url: 'https://pay4.example.com', merchant_id: '', key: '' }, 'prov-4u'))).toMatchObject({
+      error: { fields: { key: '改了站点地址，需要重新填写密钥' } },
     })
     // 改回去，后面的用例照原来的方式列表往下走
     expect((await put(admin, 'payment-providers/epay3', { ...settings, merchant_id: '', key: '' }, 'prov-4s')).status).toBe(200)

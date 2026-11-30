@@ -81,7 +81,7 @@ export function siteMinPayment(): number {
   const mins = providers.filter((p) => p.enabled && p.accepting_new).map((p) => p.min_amount)
   return mins.length ? Math.min(...mins) : 0
 }
-/** 凭据单独存，providerView 展开时把商户号、密钥、Webhook 密钥一并回显（与 Go 的列表一致，用户 2026-11-05 定） */
+/** 凭据单独存：密钥与 Webhook 密钥只写不读，providerView 只回显商户号和 has_* 标记（与 Go 的列表一致） */
 export const providerSecrets = new Map<string, { merchant_id: string; key: string; webhook_secret?: string }>([
   [providers[0]!.id, { merchant_id: '1001', key: 'mock-key-epay' }],
   [providers[2]!.id, { merchant_id: 'STORE1', key: 'mock-api-key', webhook_secret: 'mock-hook' }],
@@ -610,8 +610,6 @@ export function providerView(p: Provider) {
     fee_percent,
     has_webhook_secret,
     merchant_id: sec?.merchant_id ?? '',
-    key: sec?.key ?? '',
-    webhook_secret: sec?.webhook_secret ?? '',
     notify_url: notifyUrlForProvider(p.code),
     today: todayTotal,
     success_rate_24h: terminal.length ? terminal.filter((i) => i.status === 'succeeded').length / terminal.length : null,

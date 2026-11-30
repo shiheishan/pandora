@@ -266,10 +266,8 @@ const providerSchema = z.object({
   fee_fixed: count,
   fee_percent: z.string(),
   has_webhook_secret: z.boolean(),
-  // 商户号、密钥、Webhook 密钥照 Xboard 回显给管理员，编辑弹窗打开就填好（用户 2026-11-05 定）
+  // 密钥与 Webhook 密钥只写不读：读接口只给 has_credentials、has_webhook_secret；商户号不是秘密，照常回显
   merchant_id: z.string(),
-  key: z.string(),
-  webhook_secret: z.string(),
   notify_url: z.string(),
   // 今日成交金额（分）
   today: count,

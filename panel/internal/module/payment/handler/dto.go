@@ -159,7 +159,9 @@ type listProvidersResponse struct {
 	Providers []providerResponse `json:"providers"`
 }
 
-// providerResponse 是后台渠道卡一行。
+// providerResponse 是后台渠道卡一行。密钥与 Webhook 密钥只写不读：只有 has_credentials、has_webhook_secret 两个标记，
+// 没有明文字段（守卫：handler 的 TestListProvidersResponseHasNoSecretFields、service 的 TestListProvidersNeverReturnsSecrets）；
+// 商户号不是秘密，照常回显。
 type providerResponse struct {
 	ID               string     `json:"id"`
 	Code             string     `json:"code"`
@@ -179,8 +181,6 @@ type providerResponse struct {
 	FeePercent       string     `json:"fee_percent"`
 	HasWebhookSecret bool       `json:"has_webhook_secret"`
 	MerchantID       string     `json:"merchant_id"`
-	Key              string     `json:"key"`
-	WebhookSecret    string     `json:"webhook_secret"`
 	NotifyURL        string     `json:"notify_url"`
 	NotifyDomain     string     `json:"notify_domain"`
 	Today            int64      `json:"today"`
@@ -213,7 +213,7 @@ func providerFrom(v service.ProviderView) (providerResponse, error) {
 		DefaultMethod: v.DefaultMethod, AllowPrivateHost: v.AllowPrivateHost,
 		MinAmount: minAmt, FeeFixed: feeFixed, FeePercent: v.FeePercent.StringFixed(2),
 		HasWebhookSecret: v.HasWebhookSecret, NotifyURL: v.NotifyURL, NotifyDomain: v.NotifyDomain,
-		MerchantID: v.MerchantID, Key: v.Key, WebhookSecret: v.WebhookSecret,
+		MerchantID:     v.MerchantID,
 		Today:          today,
 		SuccessRate24h: v.SuccessRate24h, LastCallbackAt: v.LastCallbackAt,
 	}, nil

@@ -181,7 +181,9 @@ var epayMethodPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*([.][a-z0-9_]+)?$`)
 // 渠道
 // ---------------------------------------------------------------------------
 
-// ProviderView 是后台渠道卡的一行。商户号、密钥与 Webhook 密钥照 Xboard 的做法回显给管理员（用户 2026-11-05 定，不加审计护栏）；仍然只在后台渠道接口出现，不进日志与审计快照。
+// ProviderView 是后台渠道卡的一行。密钥与 Webhook 密钥只写不读：读接口只给 HasCredentials、HasWebhookSecret 两个标记，
+// 明文不出 service（编辑时留空表示不改）。商户号不是秘密（易支付的 pid、BTCPay 的 Store ID、CoinPayments 的 Client ID
+// 本来就出现在付款链接、收银台地址或请求头里），照常回显，管理员据此核对配的是哪个商户。
 type ProviderView struct {
 	ID               uuid.UUID
 	Code             string
@@ -200,10 +202,10 @@ type ProviderView struct {
 	FeeFixed         decimal.Decimal
 	FeePercent       decimal.Decimal
 	HasWebhookSecret bool
-	// MerchantID、Key、WebhookSecret 是解封后的凭据明文，编辑弹窗打开就填好；解不开时留空，HasCredentials 仍照实。
-	MerchantID, Key, WebhookSecret string
-	NotifyDomain                   string // 渠道单独的回调域名，空 = 全局前缀
-	NotifyURL                      string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
+	// MerchantID 是解封后的商户号；凭据解不开时留空，HasCredentials 仍照实。
+	MerchantID   string
+	NotifyDomain string // 渠道单独的回调域名，空 = 全局前缀
+	NotifyURL    string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
 	// Today 是站点时区今天成功入账的金额。
 	Today decimal.Decimal
 	// SuccessRate24h 是近 24 小时进入终态的意图里成功的比例；没有样本为 nil。
@@ -227,7 +229,7 @@ type ProviderSettings struct {
 	FeeFixed *decimal.Decimal
 	// FeePercent 比例手续费（%，0–100，最多两位小数）；nil 同上。
 	FeePercent *decimal.Decimal
-	// MerchantID 与 Key 只写不读：易支付是 pid 与商户密钥，BTCPay 是 Store ID 与 API Key，CoinPayments 是 Client ID 与 Client Secret，Coinbase 没有商户号（只有 Key = API Key）；新建必填、编辑留空表示不改。
+	// MerchantID 与 Key：易支付是 pid 与商户密钥，BTCPay 是 Store ID 与 API Key，CoinPayments 是 Client ID 与 Client Secret，Coinbase 没有商户号（只有 Key = API Key）；新建必填、编辑留空表示不改。Key 只写不读。
 	MerchantID string
 	Key        string
 	// WebhookSecret 只写不读：BTCPay、Coinbase 的 Webhook 密钥；编辑留空表示不改。

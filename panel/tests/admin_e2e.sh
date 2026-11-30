@@ -299,7 +299,7 @@ NPR=$(curl -s "$ADM/v1/payment-providers" -H "$AH" | python3 -c "import sys,json
 PP_BODY=$(curl -s "$ADM/v1/payment-providers" -H "$AH")
 echo "$PP_BODY" | grep -qi "credentials_sealed" \
   && bad "渠道响应含库里的密文列名" "" \
-  || ok "渠道响应不含 credentials_sealed（密钥回显是 2026-11-05 定的产品行为，库里仍只存密文）"
+  || ok "渠道响应不含 credentials_sealed（密钥只写不读，库里只存密文）"
 
 NA=$(curl -s "$ADM/v1/audit?limit=5" -H "$AH" | jqr "['total']")
 [ -n "$NA" ] && ok "审计日志可读，共 $NA 条" || bad "审计列表异常" ""
@@ -591,8 +591,9 @@ PAY_ID=$(echo "$CREATE_PAY" | jqr "['id']")
 is_uuid "$PAY_ID" && ok "自建易支付渠道 $PAY_CODE" || { bad "创建支付渠道失败" "API 响应已隐藏"; exit 1; }
 echo "$CREATE_PAY" | grep -q "$PAY_KEY" && bad "建渠道响应泄露密钥原文" "" || ok "建渠道响应不含密钥原文"
 PP_AFTER=$(curl -s "$ADM/v1/payment-providers" -H "$AH")
-# 后台渠道列表把解封后的商户号与密钥回显给管理员（2026-11-05 用户定，照 Xboard，供编辑弹窗预填）
-echo "$PP_AFTER" | grep -q "$PAY_KEY" && ok "渠道列表回显密钥供编辑弹窗预填" || bad "渠道列表没有回显密钥" ""
+# 密钥只写不读：后台渠道列表只给 has_credentials 标记，商户号照常回显，响应里不许出现密钥明文
+echo "$PP_AFTER" | grep -q "$PAY_KEY" && bad "渠道列表响应含密钥原文" "" || ok "渠道列表不含密钥原文"
+echo "$PP_AFTER" | grep -q "\"merchant_id\":\"e2e$STAMP\"" && ok "渠道列表回显商户号" || bad "渠道列表没有回显商户号" ""
 C=$(code -X POST "$ADM/v1/payment-providers/$PAY_CODE/toggle" -H "$AH" -H 'Content-Type: application/json' \
   -d '{"enabled":true,"accepting_new":true}')
 [ "$C" = 200 ] || { bad "启用渠道收单失败" "HTTP $C"; exit 1; }
