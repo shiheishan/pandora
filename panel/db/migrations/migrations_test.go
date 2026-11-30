@@ -73,7 +73,7 @@ func TestTopnavBrandMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = transaction.Rollback() }()
-	if _, err := transaction.ExecContext(ctx, `INSERT INTO site_themes (code, name, skin, tokens) VALUES ('audit-custom', '自定义主题', 'topnav', '{"light":{"--brand":"#355cc2","--bg":"#123456"},"dark":{"--text":"#fff"}}')`); err != nil {
+	if _, err := transaction.ExecContext(ctx, `INSERT INTO site_themes (code, name, tokens) VALUES ('audit-custom', '自定义主题', '{"light":{"--brand":"#355cc2","--bg":"#123456"},"dark":{"--text":"#fff"}}')`); err != nil {
 		t.Fatal(err)
 	}
 	read := func(code string) string {

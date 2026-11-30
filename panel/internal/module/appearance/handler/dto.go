@@ -13,7 +13,6 @@ type themeView struct {
 	Name      string          `json:"name"`
 	IsBuiltin bool            `json:"is_builtin"`
 	IsActive  bool            `json:"is_active"`
-	Skin      string          `json:"skin"`
 	Tokens    json.RawMessage `json:"tokens"`
 	Branding  json.RawMessage `json:"branding"`
 }
@@ -51,7 +50,6 @@ type saveThemeRequest struct {
 	Code     string          `json:"code"`
 	Name     string          `json:"name"`
 	Create   bool            `json:"create"`
-	Skin     string          `json:"skin"`
 	Tokens   json.RawMessage `json:"tokens"`
 	Branding json.RawMessage `json:"branding"`
 }
@@ -90,7 +88,6 @@ func themeFrom(t service.Theme) themeView {
 		Name:      t.Name,
 		IsBuiltin: t.IsBuiltin,
 		IsActive:  t.IsActive,
-		Skin:      t.Skin,
 		Tokens:    jsonObjectOrEmpty(t.Tokens),
 		Branding:  jsonObjectOrEmpty(t.Branding),
 	}
