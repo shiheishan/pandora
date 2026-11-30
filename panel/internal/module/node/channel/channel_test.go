@@ -100,10 +100,15 @@ func (f *fakeAuth) AuthorizeInstance(_ context.Context, serverID uuid.UUID, seri
 
 // fakeEnroller 实现 wire.Enroller。
 type fakeEnroller struct {
-	err error
+	err    error
+	mu     sync.Mutex
+	viaCDN []bool // 每次接入的 ViaProxy
 }
 
 func (f *fakeEnroller) Enroll(_ context.Context, in service.EnrollInput) (service.EnrollResult, error) {
+	f.mu.Lock()
+	f.viaCDN = append(f.viaCDN, in.ViaProxy)
+	f.mu.Unlock()
 	if f.err != nil {
 		return service.EnrollResult{}, f.err
 	}
@@ -316,7 +321,8 @@ func TestWSSessionSuperseded(t *testing.T) {
 
 // WebSocket 接入：内层只有服务端 TLS，一帧请求换一帧响应。
 func TestWSEnroll(t *testing.T) {
-	env := startServer(t, &fakeEnroller{}, &fakeAuth{})
+	enr := &fakeEnroller{}
+	env := startServer(t, enr, &fakeAuth{})
 	tc, _ := env.dialWS(t, PathWSEnroll, nil)
 	if err := framing.WriteMessage(tc, &nodev1.EnrollRequest{Token: "tok", RequestId: "r"}); err != nil {
 		t.Fatal(err)
@@ -328,11 +334,18 @@ func TestWSEnroll(t *testing.T) {
 	if res.GetServerId() != testServerID.String() || string(res.GetCertChainPem()) != "CHAIN:tok" {
 		t.Fatalf("接入响应不对：%v", &res)
 	}
+	// WebSocket 可能经 CDN：对端地址不拿来回填服务器地址
+	enr.mu.Lock()
+	defer enr.mu.Unlock()
+	if len(enr.viaCDN) != 1 || !enr.viaCDN[0] {
+		t.Fatalf("WebSocket 接入应标成可能经代理：%v", enr.viaCDN)
+	}
 }
 
 // HTTPS 接入：POST 一帧，回一帧；被拒时 403 + 状态帧 EnrollDenied。
 func TestHTTPEnroll(t *testing.T) {
-	env := startServer(t, &fakeEnroller{}, &fakeAuth{})
+	enr := &fakeEnroller{}
+	env := startServer(t, enr, &fakeAuth{})
 	var body bytes.Buffer
 	if err := framing.WriteMessage(&body, &nodev1.EnrollRequest{Token: "tok", RequestId: "r"}); err != nil {
 		t.Fatal(err)
@@ -349,6 +362,11 @@ func TestHTTPEnroll(t *testing.T) {
 	if err := framing.Read(resp.Body, &res); err != nil || res.GetServerId() != testServerID.String() {
 		t.Fatalf("接入响应：%v %v", &res, err)
 	}
+	enr.mu.Lock()
+	if len(enr.viaCDN) != 1 || enr.viaCDN[0] {
+		t.Fatalf("HTTPS 接入是直连，照常回填：%v", enr.viaCDN)
+	}
+	enr.mu.Unlock()
 
 	denied := startServer(t, &fakeEnroller{err: service.ErrEnrollDenied}, &fakeAuth{})
 	body.Reset()

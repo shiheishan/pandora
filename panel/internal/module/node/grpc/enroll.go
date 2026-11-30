@@ -23,7 +23,7 @@ func newEnrollServer(svc wire.Enroller, limiter *ratelimit.Limiter, perMinute in
 
 // Enroll 用一次性令牌与 CSR 换客户端证书；错误一律回中性的状态码，不区分令牌不存在与已用。
 func (e *enrollServer) Enroll(ctx context.Context, req *nodev1.EnrollRequest) (*nodev1.EnrollResponse, error) {
-	res, err := e.core.Do(ctx, req, peerIP(ctx))
+	res, err := e.core.Do(ctx, req, peerIP(ctx), false)
 	if err != nil {
 		return nil, statusOf(err)
 	}

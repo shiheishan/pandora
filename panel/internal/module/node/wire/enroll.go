@@ -41,8 +41,9 @@ func NewEnroll(svc Enroller, limiter *ratelimit.Limiter, perMinute int) *Enroll 
 }
 
 // Do 用一次性令牌与 CSR 换客户端证书；错误一律回中性的结束原因，不区分令牌不存在与已用。
-// remoteIP 是对端 IP（取不到传 "unknown"），只用于限流与回填服务器公网地址。
-func (e *Enroll) Do(ctx context.Context, req *nodev1.EnrollRequest, remoteIP string) (*nodev1.EnrollResponse, error) {
+// remoteIP 是对端 IP（取不到传 "unknown"），用于限流与审计；viaProxy 为真表示对端可能是 CDN 边缘（WebSocket 接入），
+// 这时不拿它回填服务器的地区与公网地址（见 service.EnrollInput.ViaProxy）。
+func (e *Enroll) Do(ctx context.Context, req *nodev1.EnrollRequest, remoteIP string, viaProxy bool) (*nodev1.EnrollResponse, error) {
 	if e.limiter != nil {
 		if err := e.limiter.Allow(ctx, e.rule, remoteIP); err != nil {
 			var ee *errs.Error
@@ -59,6 +60,7 @@ func (e *Enroll) Do(ctx context.Context, req *nodev1.EnrollRequest, remoteIP str
 		RequestID:    req.GetRequestId(),
 		AgentVersion: req.GetAgentVersion(),
 		RemoteIP:     remoteIP,
+		ViaProxy:     viaProxy,
 	}
 	if h := req.GetHost(); h != nil {
 		in.Host = service.EnrollHostInfo{

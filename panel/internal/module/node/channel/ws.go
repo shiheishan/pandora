@@ -123,7 +123,8 @@ func (s *Server) wsEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = tc.SetReadDeadline(time.Time{})
-	res, err := s.enr.Do(ctx, &req, remoteIP(r))
+	// 经 CDN 接入时对端是 CDN 边缘：只拿来限流与审计，不回填服务器地址（链式落地会拿公网地址去连）
+	res, err := s.enr.Do(ctx, &req, remoteIP(r), true)
 	if err != nil {
 		s.finishStream(tc, wire.AsError(err))
 		return

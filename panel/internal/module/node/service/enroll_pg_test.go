@@ -336,6 +336,22 @@ func TestEnrollPublicIPFillPG(t *testing.T) {
 	if v4, v6 := identServerIPs(t, ctx, e, v6only); v4 != "" || v6 != "2001:db8::1" {
 		t.Fatalf("IPv6 来源应只填 public_ipv6，得到 %q / %q", v4, v6)
 	}
+
+	// 经 CDN 的 WebSocket 接入：对端是 CDN 边缘，不回填（审计照记）
+	viaCDN := seedIdentServer(t, ctx, e, "draft")
+	if _, err := e.svc.Enroll(ctx, EnrollInput{
+		Token: identIssueToken(t, e, viaCDN), CSRDER: identCSR(t, identKey(t)), RequestID: reqid.New(), RemoteIP: "203.0.113.50", ViaProxy: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if v4, v6 := identServerIPs(t, ctx, e, viaCDN); v4 != "" || v6 != "" {
+		t.Fatalf("经代理的接入不该回填，得到 %q / %q", v4, v6)
+	}
+	var audited string
+	if err := e.row(ctx, `SELECT coalesce(data->>'remote_ip', '') FROM audit_events
+		WHERE action = 'server.enrollment.commit' AND resource_id = ?`, viaCDN).Scan(&audited); err != nil || audited != "203.0.113.50" {
+		t.Fatalf("经代理的接入审计照记对端地址，得到 %q %v", audited, err)
+	}
 }
 
 // identServerIPs 读服务器的公网 IPv4 / IPv6（空列读成空串）。

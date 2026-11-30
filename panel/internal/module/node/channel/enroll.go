@@ -23,7 +23,7 @@ func (s *Server) httpEnroll(w http.ResponseWriter, r *http.Request) {
 		writeStatus(w, http.StatusBadRequest, wire.Errorf(wire.CodeInvalidArgument, "接入请求不合法"))
 		return
 	}
-	res, err := s.enr.Do(ctx, &req, remoteIP(r))
+	res, err := s.enr.Do(ctx, &req, remoteIP(r), false)
 	if err != nil {
 		e := wire.AsError(err)
 		writeStatus(w, httpStatusOf(e.Code), e)
