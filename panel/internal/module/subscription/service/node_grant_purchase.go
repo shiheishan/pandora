@@ -47,6 +47,8 @@ func (s *Service) NodeGrantHolding(ctx context.Context, nodeID, userID uuid.UUID
 // LockNodePurchase 建节点购买单时按锁序加锁：先锁要放进的那份订阅（lockGrantTarget），再锁买家在这个节点上的有效授权，
 // 返回锁后的持有情况（口径同 NodeGrantHolding），由 order 与取价时的比对。零应付单在建单事务里当场履约（ApplyNodePurchase），
 // 锁到提交，履约看到的就是取价时那个状态。原来取价时就对授权加 FOR UPDATE、履约时才锁订阅，与终止、改绑反序会死锁（P3.5 补审）。
+// 这里有意不看 lockGrantTarget 返回的订阅状态（含找不到）：只为按锁序先锁住它。新买时目标订阅如果刚被终止或已不属于买家，
+// 由履约时的 purchaseBindTarget 在同一把锁下再判（不绑），建单这里不因此拒单。
 func (s *Service) LockNodePurchase(ctx context.Context, userID, nodeID, subscriptionID uuid.UUID) (HeldNodeGrant, bool, error) {
 	if _, _, err := s.lockGrantTarget(ctx, userID, subscriptionID); err != nil {
 		return HeldNodeGrant{}, false, err

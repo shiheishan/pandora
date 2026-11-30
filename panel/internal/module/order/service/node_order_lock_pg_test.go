@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"

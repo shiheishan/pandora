@@ -629,7 +629,7 @@ func (g *blockGuard) decide(token string) string {
 	}
 	return ""
 }
-func (g *blockGuard) Check(_ context.Context, _, _, _, token string) string { return g.decide(token) }
+func (g *blockGuard) Check(_ context.Context, _, _, _, token string) string  { return g.decide(token) }
 func (g *blockGuard) CheckPull(_ context.Context, _, _, token string) string { return g.decide(token) }
 func (g *blockGuard) NoteDenied(context.Context, string, string)             {}
 func (g *blockGuard) NoteProbe(context.Context, string, string, string)      {}

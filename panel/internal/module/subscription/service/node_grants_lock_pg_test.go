@@ -61,7 +61,10 @@ func TestNodeGrantRebindRacesPurchaseWithoutDeadlockPG(t *testing.T) {
 			Interval: "month", IntervalCount: 1, PaidAt: time.Now().UTC().Truncate(time.Second), SubscriptionID: &z.ID}
 		rebind := func() error { return e.svc.BindMyNodeGrant(ctx, u, g.ID, z.ID) }
 		if i%2 == 1 { // 单数轮走后台改绑
-			rebind = func() error { _, err := e.svc.UpdateNodeGrant(actx, g.ID, NodeGrantPatch{SubscriptionID: &z.ID}); return err }
+			rebind = func() error {
+				_, err := e.svc.UpdateNodeGrant(actx, g.ID, NodeGrantPatch{SubscriptionID: &z.ID})
+				return err
+			}
 		}
 		res := raceAll(rebind, func() error { return e.svc.ApplyNodePurchase(ctx, in) })
 		for k, name := range []string{"改绑", "履约"} {
