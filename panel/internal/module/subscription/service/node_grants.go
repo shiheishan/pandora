@@ -277,6 +277,22 @@ func (s *Service) CreateNodeGrant(ctx context.Context, in NodeGrantInput) (NodeG
 	return out, err
 }
 
+// checkAdminGrantPatchable 是后台改授权对授权行的校验（改绑时锁前锁后各一次）：没有回 NotFound，已收回或已到期回 Conflict。
+func checkAdminGrantPatchable(g model.NodeGrant, ok bool, now time.Time) error {
+	if !ok {
+		return errs.New(errs.NotFound)
+	}
+	if g.Status != NodeGrantActive || (g.ExpiresAt != nil && !g.ExpiresAt.After(now)) {
+		return errs.Newf(errs.Conflict, "这条授权已收回或已到期，要重新授权")
+	}
+	return nil
+}
+
+// grantBoundTo 报告授权现在是不是绑在这一份订阅上。
+func grantBoundTo(g model.NodeGrant, subID uuid.UUID) bool {
+	return g.SubscriptionID != nil && *g.SubscriptionID == subID
+}
+
 // UpdateNodeGrant 改一条有效授权的到期时间与备注。已收回或已到期的授权不能改（要重新授权）。
 func (s *Service) UpdateNodeGrant(ctx context.Context, id uuid.UUID, p NodeGrantPatch) (NodeGrant, error) {
 	if p.ExpiresAt != nil && p.ClearExpiry {
@@ -298,20 +314,35 @@ func (s *Service) UpdateNodeGrant(ctx context.Context, id uuid.UUID, p NodeGrant
 	}
 	var out NodeGrant
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		// 改绑时锁序先订阅、后授权行（lockGrantTarget）：先不加锁读出授权，要换到别的那份就先锁住它，再锁授权行复核
+		targetLocked := false
+		if p.SubscriptionID != nil {
+			g0, ok, err := s.repo.NodeGrantByID(ctx, id)
+			if err != nil {
+				return err
+			}
+			if err := checkAdminGrantPatchable(g0, ok, s.now()); err != nil {
+				return err
+			}
+			if !grantBoundTo(g0, *p.SubscriptionID) {
+				if err := s.checkAdminGrantBind(ctx, g0.UserID, p.SubscriptionID); err != nil {
+					return err
+				}
+				targetLocked = true
+			}
+		}
 		g, ok, err := s.repo.LockNodeGrant(ctx, id)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return errs.New(errs.NotFound)
-		}
-		if g.Status != NodeGrantActive || (g.ExpiresAt != nil && !g.ExpiresAt.After(s.now())) {
-			return errs.Newf(errs.Conflict, "这条授权已收回或已到期，要重新授权")
+		if err := checkAdminGrantPatchable(g, ok, s.now()); err != nil {
+			return err
 		}
 		if p.SubscriptionID != nil {
-			if g.SubscriptionID == nil || *g.SubscriptionID != *p.SubscriptionID {
-				if err := s.checkAdminGrantBind(ctx, g.UserID, p.SubscriptionID); err != nil {
-					return err
+			if !grantBoundTo(g, *p.SubscriptionID) {
+				if !targetLocked {
+					// 读的时候已绑在目标上、锁住时被改走了：已锁授权行，不能再回头锁订阅
+					return errs.Newf(errs.Conflict, "这条授权刚被改过，刷新后再改")
 				}
 				if err := s.rebindNodeGrantLocked(ctx, g, *p.SubscriptionID, "node.grant_rebind"); err != nil {
 					return err

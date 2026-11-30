@@ -198,18 +198,13 @@ func (s *Service) MyNodeGrants(ctx context.Context, userID uuid.UUID) ([]MyNodeG
 // BindMyNodeGrant 门户改绑：把自己的一条有效授权绑到名下另一份合格的订阅。已经绑在这一份上直接返回（不写审计）。
 func (s *Service) BindMyNodeGrant(ctx context.Context, userID, grantID, subscriptionID uuid.UUID) error {
 	return s.tx.Do(ctx, func(ctx context.Context) error {
-		g, ok, err := s.repo.LockNodeGrant(ctx, grantID)
+		// 锁序先订阅、后授权行（lockGrantTarget）：先不加锁读出授权做校验，锁住目标订阅，再锁授权行复核
+		g, ok, err := s.repo.NodeGrantByID(ctx, grantID)
 		if err != nil {
 			return err
 		}
-		if !ok || g.UserID != userID {
-			return errs.New(errs.NotFound)
-		}
-		if g.Status != NodeGrantActive || (g.ExpiresAt != nil && !g.ExpiresAt.After(s.now())) {
-			return errs.Newf(errs.Conflict, "这个节点已经到期了，续费后再换")
-		}
-		if g.SubscriptionID != nil && *g.SubscriptionID == subscriptionID {
-			return nil
+		if done, err := s.checkMyRebind(g, ok, userID, subscriptionID); done || err != nil {
+			return err
 		}
 		targets, err := s.grantBindTargets(ctx, userID, g.NodeID)
 		if err != nil {
@@ -225,8 +220,27 @@ func (s *Service) BindMyNodeGrant(ctx context.Context, userID, grantID, subscrip
 		} else if !ok || st != StateLive {
 			return errBindNotEligible(notEligible)
 		}
+		g, ok, err = s.repo.LockNodeGrant(ctx, grantID)
+		if err != nil {
+			return err
+		}
+		if done, err := s.checkMyRebind(g, ok, userID, subscriptionID); done || err != nil {
+			return err
+		}
 		return s.rebindNodeGrantLocked(ctx, g, subscriptionID, "node.grant_rebind")
 	})
+}
+
+// checkMyRebind 是门户改绑对授权的校验，锁前锁后各做一次：不是这个用户的回 NotFound，已到期或收回回 Conflict，
+// 已经绑在目标上 done=true（不写不审计）。
+func (s *Service) checkMyRebind(g model.NodeGrant, ok bool, userID, subscriptionID uuid.UUID) (bool, error) {
+	if !ok || g.UserID != userID {
+		return false, errs.New(errs.NotFound)
+	}
+	if g.Status != NodeGrantActive || (g.ExpiresAt != nil && !g.ExpiresAt.After(s.now())) {
+		return false, errs.Newf(errs.Conflict, "这个节点已经到期了，续费后再换")
+	}
+	return grantBoundTo(g, subscriptionID), nil
 }
 
 // rebindNodeGrantLocked 写改绑、审计、推名单纪元（调用方已锁授权行并校验过目标）。
@@ -258,7 +272,8 @@ func grantIDOrNil(id *uuid.UUID) any {
 // lockGrantTarget 锁住要绑独立节点授权的那份订阅（FOR NO KEY UPDATE，与后台终止、分销销毁锁同一行），返回锁后的状态口径；
 // 不是这个用户的（含分销订阅）回 ok=false。绑授权的各条路径（门户改绑、后台建授权与改绑、节点购买履约）都在写之前调它：
 // 终止在这把锁下关续费窗口并解绑授权，只有锁后再判断，才不会把授权绑回刚终止的订阅（绑回去它会以 grant_only 回到名单）。
-// 锁序：终止先锁订阅、再改绑在它上面的授权。调用方已锁授权行时，目标必须不是这条授权当前绑的那份；否则先调它、再锁授权。
+// 锁序：所有路径一律先锁订阅、后锁授权行（终止、分销销毁先锁订阅再解绑授权；履约先锁订阅再 ActiveNodeGrantFor；
+// 门户与后台改绑先不加锁读出授权、调它、再 LockNodeGrant 复核）。不许在已锁授权行之后再调它：与履约、终止交叉时会死锁。
 func (s *Service) lockGrantTarget(ctx context.Context, userID, subID uuid.UUID) (State, bool, error) {
 	m, err := s.loadSub(ctx, subID, &userID, repo.ForNoKeyUpdate)
 	if errors.Is(err, ErrNotFound) {

@@ -95,7 +95,7 @@ globs:
 
 ## 锁序
 - 给 order/giftcard 的写方法在 `s.tx.Do` 内自己 `lockOwned`（FOR NO KEY UPDATE）；调用方先锁订单再调 subscription（`service/service.go` 包注释）
-- 独立节点授权绑订阅（节点购买履约 `ApplyNodePurchase`、门户改绑 `BindMyNodeGrant`、后台建授权与改绑）写之前都经 `lockGrantTarget` 锁住目标订阅（FOR NO KEY UPDATE，与后台终止、分销销毁同一行锁）再按锁后的状态判断：履约与后台不能 `StateEnded`，门户改绑要 `StateLive`；终止在这把锁下关续费窗口并解绑授权，不锁就可能把授权绑回刚终止的订阅、让它以 grant_only 回到名单（P3.5 审查阻塞 1，守卫 `TestNodePurchaseAfterTerminatePG`）。锁序与终止一致：先订阅、后授权行；已锁授权行时目标只能是它当前没绑的那份，履约沿用旧绑定时先不加锁读出授权（`purchaseBindTarget`）
+- 独立节点授权绑订阅（节点购买履约 `ApplyNodePurchase`、门户改绑 `BindMyNodeGrant`、后台建授权与改绑）写之前都经 `lockGrantTarget` 锁住目标订阅（FOR NO KEY UPDATE，与后台终止、分销销毁同一行锁）再按锁后的状态判断：履约与后台不能 `StateEnded`，门户改绑要 `StateLive`；终止在这把锁下关续费窗口并解绑授权，不锁就可能把授权绑回刚终止的订阅、让它以 grant_only 回到名单（P3.5 审查阻塞 1，守卫 `TestNodePurchaseAfterTerminatePG`）。锁序对所有路径成立：先锁订阅、后锁授权行，已锁授权行之后不再锁任何订阅。终止、分销销毁先锁订阅再解绑授权；履约先 `purchaseBindTarget` 锁订阅（沿用旧绑定时先不加锁读出授权）再 `ActiveNodeGrantFor`；门户改绑与后台改绑（`UpdateNodeGrant`）先不加锁读出授权（`NodeGrantByID`），锁住目标订阅，再 `LockNodeGrant` 复核授权仍属这个用户、仍有效、目标不是它当前绑的那份（后台读时已在目标上、锁住时被改走的回 409 让管理员刷新）。反序时改绑对履约 40 轮 39 轮死锁、被牺牲的是履约（P3.5 复审），守卫 `node_grants_lock_pg_test.go` 的两个并发用例
 - 用户行与订阅行同在一个事务里时，一律先用户行、后订阅行：identity 先 `LockUser`（FOR NO KEY UPDATE）再调 `CloseUserSubscriptions`（注销）、`GrantSignupTrial`（注册）；subscription 自己从不显式锁 users 行（后台写入口经 `IsDeleted` 加的共享锁也排在锁订阅行之前），同一用户的多份订阅按 id 升序 `lockOwned`（`close.go`）。
 
 ## 数据巡检（2026-10-20）

@@ -33,10 +33,19 @@ func (r *Repo) InsertNodeGrant(ctx context.Context, g *model.NodeGrant) error {
 	return nil
 }
 
+// NodeGrantByID 按 id 取一条授权，不加锁（改绑先读出用户与当前绑定，锁完目标订阅再 LockNodeGrant 复核）；没有返回 false。
+func (r *Repo) NodeGrantByID(ctx context.Context, id uuid.UUID) (model.NodeGrant, bool, error) {
+	return r.nodeGrantByID(ctx, "SELECT * FROM node_grants WHERE id = ?", id)
+}
+
 // LockNodeGrant 按 id 取一条授权并加行锁（改与收回用）；没有返回 false。
 func (r *Repo) LockNodeGrant(ctx context.Context, id uuid.UUID) (model.NodeGrant, bool, error) {
+	return r.nodeGrantByID(ctx, "SELECT * FROM node_grants WHERE id = ? FOR UPDATE", id)
+}
+
+func (r *Repo) nodeGrantByID(ctx context.Context, query string, id uuid.UUID) (model.NodeGrant, bool, error) {
 	var out []model.NodeGrant
-	err := r.d.Conn(ctx).Raw("SELECT * FROM node_grants WHERE id = ? FOR UPDATE", id).Scan(&out).Error
+	err := r.d.Conn(ctx).Raw(query, id).Scan(&out).Error
 	if err != nil || len(out) == 0 {
 		return model.NodeGrant{}, false, err
 	}
