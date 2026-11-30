@@ -72,8 +72,10 @@ type Server struct {
 	certWanted []core.CertWant
 	log        *slog.Logger
 	cache      *serverCache
-	now        func() time.Time
-	metric     func() *nodev1.HostMetrics
+	// ruleSets 是本机已有的分流规则集（按摘要），节点之间共用，见 rule_sets.go。
+	ruleSets *ruleSetStore
+	now      func() time.Time
+	metric   func() *nodev1.HostMetrics
 
 	// link 在 Run 里设上；Start（冷启动）时还没有会话。
 	link Link
@@ -144,6 +146,7 @@ func New(o Options) *Server {
 		defense:           newDefenseReporter(),
 		access:            newAccessReporter(),
 		reality:           newRealityProber(o.RealityProbe),
+		ruleSets:          newRuleSetStore(o.CacheDir),
 	}
 	if o.CacheDir != "" {
 		s.cache = newServerCache(o.CacheDir, o.ServerID)
@@ -261,11 +264,15 @@ func (s *Server) handleEvent(ev panel.Event) {
 		s.onDefenseSettings(ev.DefenseSettings)
 	case panel.EventDefenseRules:
 		s.onDefenseRules(ev.DefenseRules)
+	case panel.EventRuleSets:
+		s.onRuleSets(ev.RuleSets)
 	case panel.EventDisconnected:
 		s.connected = false
 		s.upgradeNegotiated = false
 		s.defenseNegotiated = false
 		s.resetAccess()
+		// 面板对「节点已有哪些规则集」的认识随流结束作废，下一条流的 Hello 重报：这时清理才不会删掉面板以为还在的
+		s.pruneRuleSets()
 	case panel.EventTombstone:
 		s.connected = false
 		s.upgradeNegotiated = false

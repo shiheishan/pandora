@@ -68,5 +68,6 @@ paths:
   按内核用户表已空处理。只有回滚装回旧配置时走 `ApplyInbound`，随后 `AddUsers` 补回旧名单。
 - 流量不丢：按 (节点, uid) 合并；inflight 收到 TrafficAck 才丢，每个上报节拍与每次 Welcome 原样重发（同一 report_id）；
   缓冲上限 2^17 条，超限先丢最旧的 inflight 并计数。退出时先关内核让在途连接入账，再报最后一轮并等 ack。
+- 分流规则集（批 1b，特性 `rule_sets_v1`，`node/rule_sets.go`）：面板经 `SessionResponse.rule_sets` 按内容摘要下发大列表（内容 JSON 只认 `domain`、`domain_suffix`、`domain_keyword`、`ip_cidr`，未知键拒收），配置文档只写 `rule_sets: {名字: 摘要}`。同一摘要整机只存一份、只编译一次，落盘 `<cache_dir>/rulesets/<摘要>.json`（原字节，读回核对摘要，坏了删掉报缺）。Hello 字段 `rule_set_sha256` 报本机已有的摘要，面板只补发缺的。清理只在流断开与冷启动后做（只留在服务和待重试配置引用的），流内不删。
 - 落盘缓存（`<cache_dir>/nodes/`）：`server.json` 记身份与节点顺序，每节点 `config.json`（原字节 base64 + 摘要）与 `users.json`，
   0600 / 0700。读回时核对摘要，换了身份的缓存整个丢弃。冷启动先装缓存再连面板，心跳报 `serving_cached_config` 直到 Welcome。

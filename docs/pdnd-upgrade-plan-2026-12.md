@@ -131,4 +131,5 @@ HTTP 轮询式对接、节点直连面板数据库或 Redis、节点从 URL 拉�
 
 - 批 1a 完成（11-30，未提交）：`pdnd/route/index.go`。后缀超过 16 条改查 map（按域名标签逐级查，次数只与标签数有关；比计划写的「反向分段哈希树」更简单，效果相同），16 条以内仍逐个比较（线上小规则表不变慢）；网段改成排序合并后的区间加二分（v4 / v6 分开）。语义由与逐个比较对照的随机测试锁住。
   基准（本机 i7-13700K，一条规则 10 万后缀 + 一条 1 万网段）：后缀未命中 198483 → 61 ns，命中 1580 → 41 ns，v4 23368 → 25 ns，v6 20776 → 36 ns，全部 0 分配；编译后堆增量 5.7 MB。小规则表（3 后缀 + 3 网段 + 端口）：域名未命中 45 → 44 ns、命中 22.8 → 22 ns、IP 未命中 36.5 → 26 ns。验收 ≤300 ns、0 分配、≤30 MB 达标。
-  门禁：WSL Go 1.26.10 `go build ./...`、`go vet`、route 测试通过；kernel 全量里 `TestDrainPerSourceCap` 超时失败一次，单独连跑 3 次通过，判为负载下的计时抖动、与本改动无关（推测，该测试不经分流）。
+  门禁：WSL Go 1.26.10 `go build ./...`、`go vet`、route 测试通过；kernel 全量里 `TestDrainPerSourceCap` 超时失败一次，单独连跑 3 次通过，判为负载下的计时抖动、与本改动无关（推测，该测试不经分流）。已提交 bf02ad292。
+- 批 1b 节点端（11-30，未提交）：规则集资源。proto 加 `RuleSets` / `RuleSet` 消息（`SessionResponse.rule_sets = 20`）与 Hello `rule_set_sha256 = 11`，特性 `rule_sets_v1`；配置文档新键 `rule_sets: {名字: 摘要}`，matcher `rule_set`。节点按摘要整机存一份、编译一次、落盘 `<cache_dir>/rulesets/`；缺规则集记 `rule_set_missing`，规则集一到立即重试；只在断流与冷启动后清理。geoip matcher 与 GeoIP 接口删掉（geo 由面板展开成规则集）。面板侧组装与下发放到 1c 一起做（单做会是死代码）。

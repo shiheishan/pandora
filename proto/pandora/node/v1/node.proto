@@ -102,6 +102,9 @@ message Hello {
   // 节点本机已配置地址、可以尝试的通道种类，含 gRPC；只报种类，不报主机与端口。
   // 这是「故障时能否切换」的配置事实，不等于每条都已通过真实切换验收。旧节点不填，面板按只有 gRPC 显示。
   repeated Transport configured_transports = 10;
+  // 节点本机已缓存的分流规则集（内容 SHA-256，hex 小写）。只在 features 含 "rule_sets_v1" 时有意义；
+  // 面板据此只补发缺的规则集。旧节点不填。
+  repeated string rule_set_sha256 = 11;
 }
 
 // Transport 是节点端与面板之间的传输通道种类。三条通道搬的都是同一套消息，互为备用。
@@ -339,7 +342,23 @@ message SessionResponse {
     DefenseSettings defense_settings = 18;
     // 访问留证已入库的确认。只发给 Hello.features 里有 "access_v1" 的节点。
     AccessAck access_ack = 19;
+    // 分流规则集内容。只发给 Hello.features 里有 "rule_sets_v1" 的节点；配置文档的 rule_sets 按摘要引用它，
+    // 面板要在引用它的 ServerConfig 之前发。
+    RuleSets rule_sets = 20;
   }
+}
+
+// RuleSets 是一批分流规则集的内容，按内容摘要认（名字在配置文档的 rule_sets 里，规则集本身不带名字）。
+// 节点核对摘要、落盘缓存，同一摘要只存一份，多个节点、多个入站共用。
+message RuleSets {
+  repeated RuleSet sets = 1;
+}
+
+message RuleSet {
+  // content 的 SHA-256（hex 小写）。
+  string sha256 = 1;
+  // JSON 对象：domain、domain_suffix、domain_keyword、ip_cidr 四个可选的字符串数组。
+  bytes content = 2;
 }
 
 // Welcome 是面板对 Hello 的应答，之后才发配置与名单。

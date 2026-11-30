@@ -4,7 +4,11 @@
 // 「同步用户、上报流量、装入站」与数据面实现解耦，测试里也能换成假内核。
 package core
 
-import "context"
+import (
+	"context"
+
+	"github.com/aegispanel/nodeagent/route"
+)
 
 // User 是从面板下发的一个用户。
 //
@@ -55,7 +59,7 @@ type Outbound struct {
 // Route 是一条分流规则。
 //
 // Matcher 的键同样用 sing-box 的命名：domain / domain_suffix /
-// domain_keyword / domain_regex / ip_cidr / geoip / port / network / protocol。
+// domain_keyword / domain_regex / ip_cidr / rule_set / port / network / protocol。
 // 空 Matcher 表示无条件匹配，也就是兜底出口。
 type Route struct {
 	Matcher     map[string]any
@@ -68,6 +72,8 @@ type Routing struct {
 	Routes    []Route
 	// Final 是未命中规则时的出站；空表示走内置 direct 出站（面板没给 final 时）。
 	Final string
+	// RuleSets 是配置文档 rule_sets 里名字到已编译规则集的映射，供 rule_set 匹配器引用；规则集只读、可被多个入站共用。
+	RuleSets map[string]*route.RuleSet
 }
 
 // Core 是内核必须提供的能力。
