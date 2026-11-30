@@ -717,7 +717,7 @@ writeFileSync(
     {
       portal: { email: userEmail, password: userPassword, user_id: userId },
       invitee_id: inviteeId,
-      pool_ids: [poolId],
+      pool_id: poolId,
       server_id: serverId,
       node_id: nodeId,
       plan_id: planId,
