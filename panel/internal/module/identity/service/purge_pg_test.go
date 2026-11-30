@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -74,6 +75,31 @@ func TestPGPurgeUser(t *testing.T) {
 	mustExec(`INSERT INTO guard_verdicts (user_id, verdict, score, rules) VALUES (?, 'watch', 10, 1)`, target.ID)
 	mustExec(`INSERT INTO guard_gateway_history (source_id, batch_id, kind, at, user_id, ip, source_quality, summary, evidence, sha256)
 		VALUES (?, ?, 'request', now(), ?, '127.0.0.1', 'loopback', '历史来源', '\x01', decode(repeat('00',32),'hex'))`, "legacy:request:"+fmt.Sprint(time.Now().UnixNano()), uuid.New(), target.ID)
+	// 00179 补删的表：在要删的订阅 A、保留的订阅 B 和工单消息上各挂一份（replica 下外键不级联，漏删就是悬空行）
+	for i, sub := range []uuid.UUID{subA, subB} {
+		mustExec(`INSERT INTO guard_sub_rule_hits (subscription_id, owner_user_id, rule_code, score) VALUES (?, ?, 'pg-rule', 5)`, sub, target.ID)
+		mustExec(`INSERT INTO guard_sub_verdicts (subscription_id, owner_user_id, verdict, score, rules) VALUES (?, ?, 'watch', 5, 1)`, sub, target.ID)
+		mustExec(`INSERT INTO access_packed_daily (node_uid, day, n, origin_ids, blob)
+			SELECT node_uid, current_date - ?::int, 1, '{1}', '\x0102' FROM subscriptions WHERE id = ?`, i, sub)
+		mustExec(`INSERT INTO guard_events (scope, verdict, reason, token_hash)
+			SELECT 'subscription', 'observe', 'pg', encode(token_hash, 'hex') FROM subscription_credentials WHERE subscription_id = ?`, sub)
+	}
+	mustExec(`INSERT INTO ticket_message_revisions (message_id, body, version, updated_by)
+		SELECT id, '改过的正文', 2, ? FROM ticket_messages WHERE ticket_id = ?`, target.ID, ticketID)
+	mustExec(`INSERT INTO guard_insider_account_events (user_id, action, reason) VALUES (?, 'add', '测试')`, target.ID)
+	// 注册会话只存明文邮箱：本人的随注销删掉（00179 的触发器），别人的不动
+	otherEmail := uniqEmail(t, "purge-other")
+	for _, em := range []string{email, otherEmail} {
+		mustExec(`INSERT INTO registration_sessions (token_hash, email, status, expires_at)
+			VALUES (sha256(convert_to(?, 'UTF8')), ?, 'pending', now() + interval '1 hour')`, em+"-tok", em)
+	}
+	// 迁入账号可能只有旧口令、没有 user_passwords 行：00093 的清理触发器清不到它
+	mustExec(`DELETE FROM user_passwords WHERE user_id = ?`, target.ID)
+	mustExec(`INSERT INTO user_legacy_passwords (user_id, algo, hash) VALUES (?, 'bcrypt', ?)`, target.ID, "$2y$10$"+strings.Repeat("a", 53))
+	var tokenHashes string
+	if err := e.row(ctx, `SELECT string_agg(encode(token_hash, 'hex'), ',') FROM subscription_credentials WHERE user_id = ?`, target.ID).Scan(&tokenHashes); err != nil {
+		t.Fatal(err)
+	}
 
 	// 预览：只读，条数对得上
 	info, err := e.svc.PurgePreview(actx, target.ID)
@@ -88,7 +114,8 @@ func TestPGPurgeUser(t *testing.T) {
 		t.Fatal("预览不该删任何东西")
 	}
 
-	if info.Counts["guard_records"] != 2 {
+	// 网关历史 1 + 风控判定 1 + 订阅风控（命中、判定各 2）+ 内鬼组记录 1 + 拦截记录 2
+	if info.Counts["guard_records"] != 9 {
 		t.Fatalf("预览必须含网关历史：%+v", info.Counts)
 	}
 	// 原因超长：整笔不动
@@ -120,6 +147,11 @@ func TestPGPurgeUser(t *testing.T) {
 		`SELECT count(*) FROM subscription_credentials WHERE user_id = ?`,
 		`SELECT count(*) FROM subscription_events WHERE subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`,
 		`SELECT count(*) FROM subscription_usage_daily WHERE subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`,
+		`SELECT count(*) FROM guard_sub_rule_hits WHERE owner_user_id = ?`,
+		`SELECT count(*) FROM guard_sub_verdicts WHERE owner_user_id = ?`,
+		`SELECT count(*) FROM access_packed_daily WHERE node_uid IN (SELECT node_uid FROM subscriptions WHERE user_id = ?)`,
+		`SELECT count(*) FROM guard_insider_account_events WHERE user_id = ?`,
+		`SELECT count(*) FROM user_legacy_passwords WHERE user_id = ?`,
 	} {
 		if n := count(q, target.ID); n != 0 {
 			t.Fatalf("应已清空：%s → %d", q, n)
@@ -128,6 +160,18 @@ func TestPGPurgeUser(t *testing.T) {
 	if count(`SELECT count(*) FROM ticket_messages WHERE ticket_id = ?`, ticketID) != 0 {
 		t.Fatal("工单消息应已删")
 	}
+	if count(`SELECT count(*) FROM registration_sessions WHERE email = ?`, email) != 0 ||
+		count(`SELECT count(*) FROM registration_sessions WHERE email = ?`, otherEmail) != 1 {
+		t.Fatal("应只删本人邮箱的注册会话")
+	}
+	if count(`SELECT count(*) FROM guard_events WHERE token_hash = ANY(string_to_array(?, ','))`, tokenHashes) != 0 {
+		t.Fatal("令牌对应的拦截记录应已删")
+	}
+	if count(`SELECT count(*) FROM ticket_message_revisions r WHERE NOT EXISTS (SELECT 1 FROM ticket_messages m WHERE m.id = r.message_id)`) != 0 {
+		t.Fatal("工单消息的修订应随消息删掉")
+	}
+	// 等价于 pg_restore --exit-on-error 能恢复：库里任何外键都不指向不存在的行
+	assertNoDanglingForeignKeys(t, e, ctx)
 	if count(`SELECT count(*) FROM subscriptions WHERE id = ?`, subA) != 0 {
 		t.Fatal("没被引用的订阅应整行删除")
 	}
@@ -210,4 +254,52 @@ func ticketNo(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return "TK20260101-" + base32.StdEncoding.EncodeToString(b)
+}
+
+// assertNoDanglingForeignKeys 逐条外键核对：引用列非空、被引用的行却不存在的就报出来。
+// replica 下删行不跑外键，这类行在备份恢复（pg_restore --exit-on-error 重建外键）时会让恢复中断。
+func assertNoDanglingForeignKeys(t *testing.T, e *env, ctx context.Context) {
+	t.Helper()
+	var fks []struct {
+		Tbl     string `json:"tbl"`
+		Cols    string `json:"cols"`
+		Ref     string `json:"ref"`
+		RefCols string `json:"ref_cols"`
+	}
+	var raw []byte
+	if err := e.row(ctx, `
+		SELECT json_agg(f) FROM (SELECT c.conrelid::regclass::text AS tbl, c.confrelid::regclass::text AS ref,
+		       (SELECT string_agg(format('%I', a.attname), ',' ORDER BY k.i) FROM unnest(c.conkey) WITH ORDINALITY k(n, i)
+		          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n) AS cols,
+		       (SELECT string_agg(format('%I', a.attname), ',' ORDER BY k.i) FROM unnest(c.confkey) WITH ORDINALITY k(n, i)
+		          JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.n) AS ref_cols
+		  FROM pg_constraint c JOIN pg_namespace ns ON ns.oid = c.connamespace
+		 WHERE c.contype = 'f' AND ns.nspname = 'public') f`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fks); err != nil {
+		t.Fatal(err)
+	}
+	if len(fks) < 50 {
+		t.Fatalf("外键清单不对：只读到 %d 条", len(fks))
+	}
+	for _, fk := range fks {
+		q := fmt.Sprintf(`SELECT count(*) FROM %s x WHERE (%s) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %s r WHERE (r.%s) = (x.%s))`,
+			fk.Tbl, prefixCols("x.", fk.Cols), fk.Ref, strings.ReplaceAll(fk.RefCols, ",", ",r."), strings.ReplaceAll(fk.Cols, ",", ",x."))
+		var n int64
+		if err := e.row(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if n != 0 {
+			t.Errorf("%s 有 %d 行指向 %s 里不存在的行", fk.Tbl, n, fk.Ref)
+		}
+	}
+}
+
+func prefixCols(p, cols string) string {
+	parts := strings.Split(cols, ",")
+	for i := range parts {
+		parts[i] = p + parts[i]
+	}
+	return strings.Join(parts, ",")
 }

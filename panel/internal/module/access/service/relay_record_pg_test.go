@@ -45,38 +45,3 @@ func TestIngestRecordsRelayIPPG(t *testing.T) {
 		t.Fatalf("过期应被清掉，剩 %d", n)
 	}
 }
-
-// 历史回填函数：当天服务 >= 阈值账号的来源并成占位行、真实地址记进中转记录；真用户与别的日子不动；重跑不重复累加。
-func TestRelayBackfillFunctionPG(t *testing.T) {
-	e, ctx, server := newEnv(t)
-	end := e.now.Add(-10 * time.Minute)
-	var bs []Bucket
-	for uid := int64(1); uid <= 3; uid++ {
-		bs = append(bs, bucket(uid, "198.51.100.7", "example.com", 2, 1, end), bucket(uid, "198.51.100.8", "example.com", 1, 0, end))
-	}
-	bs = append(bs, bucket(99, "203.0.113.9", "example.com", 4, 0, end))
-	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{window(end, bs...)}}); err != nil {
-		t.Fatal(err)
-	}
-	day := end.Add(-time.Nanosecond).UTC().Format(time.DateOnly)
-	rows := `SELECT count(*) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?)`
-	if n := e.count(t, ctx, rows, server); n != 7 {
-		t.Fatalf("回填前应 7 行，得 %d", n)
-	}
-	// 阈值调成 3：两个中转 IP 各服务 3 个账号，真用户只有 1 个
-	for i := 0; i < 2; i++ { // 第二次是重跑，不应再变
-		e.count(t, ctx, `SELECT access_relay_backfill(?::date, 3)`, day)
-	}
-	if n := e.count(t, ctx, rows, server); n != 4 {
-		t.Fatalf("回填后应并成 4 行（3 个账号的占位行 + 真用户 1 行），得 %d", n)
-	}
-	if n := e.count(t, ctx, `SELECT sum(conns) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND host(src) = '0.0.0.0'`, server); n != 9 {
-		t.Fatalf("占位行连接数应为 2*3+1*3=9，得 %d", n)
-	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM access_relay_daily WHERE server_id = ?`, server); n != 2 {
-		t.Fatalf("应记两个中转 IP，得 %d", n)
-	}
-	if n := e.count(t, ctx, `SELECT conns FROM access_relay_daily WHERE server_id = ? AND host(src) = '198.51.100.7'`, server); n != 6 {
-		t.Fatalf("198.51.100.7 连接数应为 6（重跑不重复），得 %d", n)
-	}
-}

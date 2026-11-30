@@ -58,7 +58,7 @@ func TestDeletePlanUnusedPG(t *testing.T) {
 	}
 }
 
-// 任何外键指着套餐、版本或价格的表都挡删除（以后新加的表也算）：用本用例事务里新建的表模拟（测试结束随事务回滚）。
+// 任何外键指着套餐、版本或价格的表都挡删除（以后新加的表也算），公告与内容页的定向名单也挡：用本用例事务里新建的表模拟（测试结束随事务回滚）。
 func TestDeletePlanInUsePG(t *testing.T) {
 	e, ctx := newEnv(t)
 	ctx, _ = seedAdmin(t, ctx, e)
@@ -66,11 +66,18 @@ func TestDeletePlanInUsePG(t *testing.T) {
 		{"plan", `CREATE TABLE t_ref_plan (x uuid REFERENCES plans(id))`, `INSERT INTO t_ref_plan SELECT id FROM plans WHERE id = ?`},
 		{"version", `CREATE TABLE t_ref_ver (x uuid REFERENCES plan_versions(id))`, `INSERT INTO t_ref_ver SELECT id FROM plan_versions WHERE plan_id = ?`},
 		{"price", `CREATE TABLE t_ref_price (x uuid REFERENCES prices(id))`, `INSERT INTO t_ref_price SELECT id FROM prices WHERE plan_id = ?`},
+		// 公告与内容页的定向名单没有外键，00179 起由 purge_plan 单独核对
+		{"announcement", ``, `INSERT INTO announcements (title, body, target_plan_ids) VALUES ('定向公告', '只给这个套餐', ARRAY[?::uuid])`},
+		{"content_page", ``, `INSERT INTO content_pages (slug, kind, version, title, body, visibility, status, target_plan_ids)
+			SELECT 'pg-' || left(id::text, 8), 'page', 1, '定向页面', '只给这个套餐看的页面', 'authenticated', 'draft', jsonb_build_array(id::text)
+			  FROM plans WHERE id = ?`},
 	}
 	for _, c := range cases {
 		plan := publishedPlan(t, ctx, e, publishedPlanOpts{})
-		if err := e.exec(ctx, c.ddl); err != nil {
-			t.Fatal(err)
+		if c.ddl != "" {
+			if err := e.exec(ctx, c.ddl); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := e.exec(ctx, c.ref, plan.ID); err != nil {
 			t.Fatal(err)
