@@ -8,7 +8,7 @@ import { Callout } from '../../kit'
 import { useBehaviorRules, useSubVerdicts, useVerdicts } from './behaviorQueries'
 import { VERDICT_NAME } from './behaviorLogic'
 import type { RuleDef, SubVerdict, Verdict } from './behaviorSchemas'
-import { useFailure, useInvalidateGuard } from './queries'
+import { useFailure, useIntentKey, useInvalidateGuard } from './queries'
 import { ProfileDrawer, type ProfileTarget } from './ProfileDrawer'
 import css from './guard.module.css'
 
@@ -105,13 +105,18 @@ function ResellerSubs({ filter }: { filter: Filter }) {
     limit: PAGE,
     offset,
   })
+  const intent = useIntentKey()
   const review = useMutation({
-    mutationFn: (v: { id: string; value: string }) => api.post(`v1/guard/reseller-verdicts/${v.id}/review`, noContent, { body: { review: v.value } }),
+    mutationFn: (v: { id: string; value: string }) => {
+      const body = { review: v.value }
+      return api.post(`v1/guard/reseller-verdicts/${v.id}/review`, noContent, { body, idempotencyKey: intent.keyFor([v.id, body]) })
+    },
     onSuccess: () => {
+      intent.reset()
       toast('已记录')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent }),
   })
   const columns: TableColumn<SubVerdict>[] = [
     { key: 'owner', header: '分销商', render: (v) => <>{v.owner_email || v.owner_user_id.slice(0, 8)}<div className={css.faint}>订阅 {v.subscription_id.slice(0, 8)}</div></> },

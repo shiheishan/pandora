@@ -9,7 +9,7 @@ import { useCaseDetail, useCaseDiff, useCases } from './behaviorQueries'
 import { caseSchema, snapshotSchema, type GuardCase } from './behaviorSchemas'
 import { CASE_STATUS, diffValue, evidenceText } from './behaviorLogic'
 import { ProfileDrawer, type ProfileTarget } from './ProfileDrawer'
-import { useFailure, useInvalidateGuard } from './queries'
+import { useFailure, useIntentKey, useInvalidateGuard } from './queries'
 import css from './guard.module.css'
 
 const PAGE = 30
@@ -96,38 +96,53 @@ function CaseBody({ d, onProfile }: { d: NonNullable<ReturnType<typeof useCaseDe
   const [b, setB] = useState<string | null>(null)
   const [suspending, setSuspending] = useState(false)
   const [reason, setReason] = useState('')
+  // 四个写操作各一把幂等键：互不挤占槽位
+  const saveIntent = useIntentKey()
+  const snapIntent = useIntentKey()
+  const suspendIntent = useIntentKey()
+  const restoreIntent = useIntentKey()
 
   const save = useMutation({
-    mutationFn: () => api.request(`v1/guard/cases/${c.id}`, caseSchema, { method: 'PATCH', body: { revision: c.revision, note, status } }),
+    mutationFn: () => {
+      const body = { revision: c.revision, note, status }
+      return api.request(`v1/guard/cases/${c.id}`, caseSchema, { method: 'PATCH', body, idempotencyKey: saveIntent.keyFor([c.id, body]) })
+    },
     onSuccess: () => {
+      saveIntent.reset()
       toast('案件已保存')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent: saveIntent }),
   })
   const snap = useMutation({
-    mutationFn: () => api.post(`v1/guard/cases/${c.id}/snapshots`, snapshotSchema),
+    mutationFn: () => api.post(`v1/guard/cases/${c.id}/snapshots`, snapshotSchema, { idempotencyKey: snapIntent.keyFor(c.id) }),
     onSuccess: () => {
+      snapIntent.reset()
       toast('已存下一份快照')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent: snapIntent }),
   })
   const suspend = useMutation({
-    mutationFn: () => api.post(`v1/guard/cases/${c.id}/suspend`, noContent, { body: { reason } }),
+    mutationFn: () => {
+      const body = { reason }
+      return api.post(`v1/guard/cases/${c.id}/suspend`, noContent, { body, idempotencyKey: suspendIntent.keyFor([c.id, body]) })
+    },
     onSuccess: () => {
+      suspendIntent.reset()
       toast('账号已停用')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent: suspendIntent }),
   })
   const restore = useMutation({
-    mutationFn: () => api.post(`v1/guard/cases/${c.id}/restore`, noContent),
+    mutationFn: () => api.post(`v1/guard/cases/${c.id}/restore`, noContent, { idempotencyKey: restoreIntent.keyFor(c.id) }),
     onSuccess: () => {
+      restoreIntent.reset()
       toast('账号已恢复')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent: restoreIntent }),
   })
   const diff = useCaseDiff(c.id, a, b)
   const options = d.snapshots.map((s) => ({ value: s.id, label: formatDateTime(s.taken_at) }))

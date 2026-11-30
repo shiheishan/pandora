@@ -12,7 +12,7 @@ import { clientFamilyLabel, fetchResultLabel } from '../security/trace'
 import { LoginSourcesCard, NodeIPCard, NodeUsageCards } from './NodeSideCards'
 import { RequestNumber } from '../security/RequestNumber'
 import { reasonLabel } from './logic'
-import { useFailure, useInvalidateGuard } from './queries'
+import { useFailure, useIntentKey, useInvalidateGuard } from './queries'
 import css from './guard.module.css'
 
 export type ProfileTarget = { kind: 'ip' | 'account'; key: string }
@@ -108,21 +108,31 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateGuard()
+  const reviewIntent = useIntentKey()
+  const caseIntent = useIntentKey()
   const review = useMutation({
-    mutationFn: (value: string) => api.post(`v1/guard/verdicts/${p.user_id}/review`, noContent, { body: { review: value } }),
+    mutationFn: (value: string) => {
+      const body = { review: value }
+      return api.post(`v1/guard/verdicts/${p.user_id}/review`, noContent, { body, idempotencyKey: reviewIntent.keyFor([p.user_id, body]) })
+    },
     onSuccess: () => {
+      reviewIntent.reset()
       toast('已记录')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent: reviewIntent }),
   })
   const openCase = useMutation({
-    mutationFn: () => api.post('v1/guard/cases', caseSchema, { body: { user_id: p.user_id, title: '', note: '' } }),
+    mutationFn: () => {
+      const body = { user_id: p.user_id, title: '', note: '' }
+      return api.post('v1/guard/cases', caseSchema, { body, idempotencyKey: caseIntent.keyFor(body) })
+    },
     onSuccess: () => {
+      caseIntent.reset()
       toast('已立案，到「案件」页继续处理')
       void invalidate()
     },
-    onError: (e) => fail(e),
+    onError: (e) => fail(e, { intent: caseIntent }),
   })
   const v = p.verdict
   return (

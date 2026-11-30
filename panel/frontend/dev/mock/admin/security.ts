@@ -1324,7 +1324,7 @@ function profileOf(u: User) {
 setProfileSource(profileOf)
 
 // ---------------------------------------------------------------------------
-// 降级开关（feature_switches：00002 种下、00064 删去三个核心项后的五行；与 settings/service SeedSwitches 一致）
+// 降级开关（feature_switches：与 settings/service SeedSwitches 一致，新装时的样子）
 // ---------------------------------------------------------------------------
 interface Switch {
   code: string
@@ -1339,6 +1339,10 @@ const switches: Switch[] = [
   { code: 'notify.email', enabled: true, reason: null },
   { code: 'release.security.insider_group', enabled: false, reason: '上线验收后打开' },
   { code: 'admin.writes', enabled: true, reason: null },
+  // 00179：新装种成暂停（原因与迁移同文）
+  { code: 'security.access_evidence', enabled: false, reason: '缺省关闭：要留证时在后台打开' },
+  { code: 'security.device_probe', enabled: false, reason: '缺省关闭：要收设备特征时在后台打开' },
+  { code: 'security.ip_intel_fetch', enabled: false, reason: '缺省关闭：要下载外部 IP 情报时在后台打开' },
 ]
 /** admin.writes 缺行视为开启（R58）；外壳 mock-api.ts 的只读门按它把非豁免写请求回 503 */
 export const adminWritesEnabled = () => switches.find((s) => s.code === 'admin.writes')?.enabled ?? true

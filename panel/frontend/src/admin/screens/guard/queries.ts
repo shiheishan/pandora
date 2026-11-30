@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { analysisResponse, probesResponse, eventsResponse, overviewResponse, insidersResponse, rulesResponse, settingsSchema, topHitsResponse, type RuleAction, type RuleKind, type RuleScope } from './schemas'
 
-export { useFailure } from '../../actions'
+export { useFailure, useIntentKey } from '../../actions'
 
 export const GK = ['admin', 'guard'] as const
 

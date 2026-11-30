@@ -1,8 +1,30 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { MockContext, MockModule } from '../types.ts'
+import type { MockContext, MockModule, MockResult, MockRoute } from '../types.ts'
 import { geoOf, recordAdminAudit, setGuardHitSource } from './security.ts'
 import { openTraceToken } from './security-trace.ts'
 import { userStore } from './users.ts'
+
+/**
+ * 把用 ctx.send / ctx.fail 写响应的路由包进 ctx.idempotent（与 Go 的 k.Idempotency 同 scope）：
+ * 截住这次响应当作结果交给幂等层，2xx 才可重放；guard-behavior.ts 也用它
+ */
+export function idempotentRoute(scope: string, route: MockRoute): MockRoute {
+  return (ctx) =>
+    ctx.idempotent(scope, async () => {
+      let result: MockResult = { status: 500, body: { error: { code: 'internal_error', message: '服务暂时不可用，请稍后重试' } } }
+      await route({
+        ...ctx,
+        send: (status, body) => {
+          result = { status, body }
+        },
+        fail: (status, code, message, fields) => {
+          result = { status, body: { error: { code, message, ...(fields ? { fields } : {}) } } }
+        },
+      })
+      return result
+    })
+}
+
 
 // ---------------------------------------------------------------------------
 // 防御中心（镜像 guard/handler/handler.go + service/service.go）
@@ -248,7 +270,7 @@ export const guard: MockModule = {
       ctx.send(200, topHits(n))
     },
     'GET /v1/guard/settings': (ctx) => ctx.send(200, { ...settings }),
-    'PUT /v1/guard/settings': async (ctx: MockContext) => {
+    'PUT /v1/guard/settings': idempotentRoute('guard_settings_save', async (ctx) => {
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
@@ -289,7 +311,7 @@ export const guard: MockModule = {
       settings.updated_at = new Date().toISOString()
       recordAdminAudit(ctx, { action: 'guard.settings.save', resource_type: 'guard_settings', resource_id: null, reason: String(body.reason).trim() })
       ctx.send(200, { ...settings })
-    },
+    }),
     'GET /v1/guard/rules': (ctx) => {
       const kind = ctx.query.get('kind') ?? ''
       const action = ctx.query.get('action') ?? ''
@@ -302,7 +324,7 @@ export const guard: MockModule = {
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
       ctx.send(200, { rules: rows.slice(offset, offset + limit), total: rows.length })
     },
-    'POST /v1/guard/rules': async (ctx: MockContext) => {
+    'POST /v1/guard/rules': idempotentRoute('guard_rule_add', async (ctx) => {
       const body = (await ctx.body()) ?? {}
       const kind = String(body.kind ?? '')
       const action = String(body.action ?? '')
@@ -346,7 +368,7 @@ export const guard: MockModule = {
       if (valid === 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', { values: '没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希' })
       recordAdminAudit(ctx, { action: 'guard.rule.add', resource_type: 'guard_rule', resource_id: null, reason: String(body.reason).trim() })
       ctx.send(201, { added, existing, invalid })
-    },
+    }),
     // 溯源页「加入名单」：照 Go identity 的 TraceAddRule——令牌换明文 IP，拦截不收本机与内网，其余同 POST /v1/guard/rules
     'POST /v1/trace/rules': async (ctx: MockContext) => {
       const body = (await ctx.body()) ?? {}
@@ -373,7 +395,7 @@ export const guard: MockModule = {
       }
       ctx.send(201, { existing: exists })
     },
-    'DELETE /v1/guard/rules/:id': async (ctx: MockContext) => {
+    'DELETE /v1/guard/rules/:id': idempotentRoute('guard_rule_delete', async (ctx) => {
       const body = (await ctx.body()) ?? {}
       const reasonMsg = reasonProblem(body.reason)
       if (reasonMsg) return ctx.fail(422, 'validation_failed', '请求参数不合法', { reason: reasonMsg })
@@ -382,7 +404,7 @@ export const guard: MockModule = {
       const [gone] = rules.splice(i, 1)
       recordAdminAudit(ctx, { action: 'guard.rule.delete', resource_type: 'guard_rule', resource_id: gone!.id, reason: String(body.reason).trim() })
       ctx.send(204)
-    },
+    }),
     'GET /v1/guard/insiders': (ctx) => {
       const kind = ctx.query.get('kind') ?? ''
       const q = (ctx.query.get('q') ?? '').trim().toLowerCase()
@@ -420,7 +442,7 @@ export const guard: MockModule = {
       }
       ctx.send(200, { removed: i >= 0 })
     },
-    'POST /v1/guard/insiders': async (ctx: MockContext) => {
+    'POST /v1/guard/insiders': idempotentRoute('guard_insider_add', async (ctx) => {
       const body = (await ctx.body()) ?? {}
       const entries = Array.isArray(body.entries) ? (body.entries as Record<string, unknown>[]) : []
       const fields: Record<string, string> = {}
@@ -449,7 +471,7 @@ export const guard: MockModule = {
       }
       recordAdminAudit(ctx, { action: 'guard.insider.add', resource_type: 'guard_insider', resource_id: null, reason: String(body.reason ?? '').trim() })
       ctx.send(201, { added, existing, invalid })
-    },
+    }),
     'GET /v1/guard/ip-analysis': (ctx) => {
       const days = Number(ctx.query.get('days') ?? '7')
       if (!Number.isInteger(days) || days < 1 || days > 30) return ctx.fail(422, 'validation_failed', '请求参数不合法', { days: '填 1 到 30' })

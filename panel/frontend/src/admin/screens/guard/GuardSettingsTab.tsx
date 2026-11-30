@@ -6,7 +6,7 @@ import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../..
 import { Callout, Fold, RadioCards, SettingRow } from '../../kit'
 import { SimulateCard } from './SimulateCard'
 import { advancedConfigured, advancedHasError, MODE_LABEL, reasonProblem, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
-import { useFailure, useGuardSettings, useInvalidateGuard } from './queries'
+import { useFailure, useGuardSettings, useIntentKey, useInvalidateGuard } from './queries'
 import { settingsSchema, type GuardMode, type GuardSettings } from './schemas'
 import css from './guard.module.css'
 
@@ -43,13 +43,18 @@ function Form({ saved }: { saved: GuardSettings }) {
     setErrors({})
   }
 
+  const intent = useIntentKey()
   const save = useMutation({
-    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: settingsBody(form, reason) }),
+    mutationFn: () => {
+      const body = settingsBody(form, reason)
+      return api.put('v1/guard/settings', settingsSchema, { body, idempotencyKey: intent.keyFor(body) })
+    },
     onSuccess: () => {
+      intent.reset()
       toast('防御设置已保存')
       void invalidate()
     },
-    onError: (error) => fail(error, { fields: (f) => setErrors(f) }),
+    onError: (error) => fail(error, { fields: (f) => setErrors(f), intent }),
   })
 
   const submit = () => {

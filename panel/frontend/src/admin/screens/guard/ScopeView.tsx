@@ -6,7 +6,7 @@ import { useApi } from '../../../shell/runtime'
 import { Card, Menu, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
 import { IpLink, StatusBanner } from '../../kit'
 import { countText, hitCount, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL, VERDICT_TONE } from './logic'
-import { useFailure, useGuardEvents, useGuardOverview, useInvalidateGuard } from './queries'
+import { useFailure, useGuardEvents, useGuardOverview, useIntentKey, useInvalidateGuard } from './queries'
 import { addRulesResponse, type GuardEvent, type RuleAction, type ScopeStats } from './schemas'
 import { sourceQuality, sourceText } from '../security/gateway-history'
 import { RequestNumber } from '../security/RequestNumber'
@@ -134,15 +134,19 @@ function Events({ scope }: { scope: Scope }) {
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateGuard()
+  const intent = useIntentKey()
   // 从事件直接把来源 IP 加进名单：一键，不用再去名单页贴
   const addIP = useMutation({
-    mutationFn: (v: { ip: string; action: RuleAction }) =>
-      api.post('v1/guard/rules', addRulesResponse, { body: { kind: 'ip', action: v.action, scope, values: [v.ip], note: scope === 'site' ? '从网站防御事件加入' : '从订阅防御事件加入' } }),
+    mutationFn: (v: { ip: string; action: RuleAction }) => {
+      const body = { kind: 'ip', action: v.action, scope, values: [v.ip], note: scope === 'site' ? '从网站防御事件加入' : '从订阅防御事件加入' }
+      return api.post('v1/guard/rules', addRulesResponse, { body, idempotencyKey: intent.keyFor(body) })
+    },
     onSuccess: (r, v) => {
+      intent.reset()
       toast(r.added > 0 ? `${v.ip} 已加入${v.action === 'deny' ? '拦截' : '放行'}名单` : `${v.ip} 已经在名单里`)
       void invalidate('rules')
     },
-    onError: (error) => fail(error),
+    onError: (error) => fail(error, { intent }),
   })
   const [verdict, setVerdict] = useState('')
   const list = useGuardEvents({ scope, ...(verdict ? { verdict } : {}), limit: PAGE, offset })

@@ -5,7 +5,7 @@ import { formatDateTime } from '../../../core/format'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, Input, Menu, Modal, Pager, QueryView, SearchField, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
-import { useFailure, useGuardRules, useInvalidateGuard } from './queries'
+import { useFailure, useGuardRules, useIntentKey, useInvalidateGuard } from './queries'
 import { useNow } from '../../kit'
 import {
   ACTION_LABEL,
@@ -119,6 +119,7 @@ function AddModal({ onClose }: { onClose: () => void }) {
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateGuard()
+  const intent = useIntentKey()
   const [form, setForm] = useState<AddForm>(emptyAddForm)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const set = (patch: Partial<AddForm>) => {
@@ -126,14 +127,18 @@ function AddModal({ onClose }: { onClose: () => void }) {
     setErrors({})
   }
   const add = useMutation({
-    mutationFn: () => api.post('v1/guard/rules', addRulesResponse, { body: addBody(form) }),
+    mutationFn: () => {
+      const body = addBody(form)
+      return api.post('v1/guard/rules', addRulesResponse, { body, idempotencyKey: intent.keyFor(body) })
+    },
     onSuccess: (r) => {
+      intent.reset()
       const sum = addResultText(r)
       toast(sum.text, sum.tone)
       void invalidate('rules')
       onClose()
     },
-    onError: (error) => fail(error, { fields: (f) => setErrors(f) }),
+    onError: (error) => fail(error, { fields: (f) => setErrors(f), intent }),
   })
   const submit = () => {
     const problems = addProblems(form)
@@ -195,16 +200,21 @@ function RemoveConfirm({ target, onClose }: { target: GuardRule | null; onClose:
   // 关闭动画期间 target 已是 null，正文还要显示刚才那一条
   const [shown, setShown] = useState<GuardRule | null>(target)
   if (target && target !== shown) setShown(target)
+  const intent = useIntentKey()
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   const remove = useMutation({
-    mutationFn: (id: string) => api.delete(`v1/guard/rules/${id}`, noContent, { body: { reason: reason.trim() } }),
+    mutationFn: (id: string) => {
+      const body = { reason: reason.trim() }
+      return api.delete(`v1/guard/rules/${id}`, noContent, { body, idempotencyKey: intent.keyFor([id, body]) })
+    },
     onSuccess: () => {
+      intent.reset()
       toast('已删除')
       void invalidate('rules')
       close()
     },
-    onError: (e) => fail(e, { fields: (f) => setError(f.reason) }),
+    onError: (e) => fail(e, { fields: (f) => setError(f.reason), intent }),
   })
   const close = () => {
     setReason('')

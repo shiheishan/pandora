@@ -8,7 +8,7 @@ import { EXPIRY_OPTIONS, SCOPE_LABEL } from '../guard/logic'
 import { addRulesResponse, RULE_SCOPES, type RuleAction, type RuleScope } from '../guard/schemas'
 import { addPreset, presetNameProblem, presetSummary, removePreset, savePresets, useAccessPresets } from './access-presets'
 import { accessExportQuery, type AccessFilter } from './logic'
-import { useFailure } from './queries'
+import { useFailure, useIntentKey } from './queries'
 import css from './security.module.css'
 
 // 访问日志的三件工具（2026-11-10 第 3 批，对照订阅网关）：按当前筛选导出 CSV、常用筛选存成预设、
@@ -156,6 +156,7 @@ export function AddIpsDialog({ ips, action, onClose, onDone }: { ips: string[]; 
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateGuard()
+  const intent = useIntentKey()
   const [scope, setScope] = useState<RuleScope>('all')
   const [expires, setExpires] = useState(action === 'deny' ? '1440' : '0')
   const [note, setNote] = useState('从访问日志加入')
@@ -163,16 +164,17 @@ export function AddIpsDialog({ ips, action, onClose, onDone }: { ips: string[]; 
   const [errors, setErrors] = useState<Record<string, string>>({})
   const word = action === 'deny' ? '拦截' : '放行'
   const add = useMutation({
-    mutationFn: () =>
-      api.post('v1/guard/rules', addRulesResponse, {
-        body: { kind: 'ip', action, scope, values: ips, note: note.trim(), reason: reason.trim(), expires_minutes: Number(expires) },
-      }),
+    mutationFn: () => {
+      const body = { kind: 'ip', action, scope, values: ips, note: note.trim(), reason: reason.trim(), expires_minutes: Number(expires) }
+      return api.post('v1/guard/rules', addRulesResponse, { body, idempotencyKey: intent.keyFor(body) })
+    },
     onSuccess: (r) => {
+      intent.reset()
       toast(`已加入${word}名单 ${r.added} 个${r.existing > 0 ? `，${r.existing} 个本来就在` : ''}`)
       void invalidate('rules')
       onDone()
     },
-    onError: (e) => fail(e, setErrors),
+    onError: (e) => fail(e, { fields: setErrors, intent }),
   })
   return (
     <Modal

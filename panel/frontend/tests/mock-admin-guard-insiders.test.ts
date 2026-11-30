@@ -16,7 +16,8 @@ describe('mock api · admin 内鬼名单（只增不删，不参与判定）', (
   afterAll(() => close(server))
 
   const get = async (path: string) => insidersResponse.parse(await (await mockFetch(base, auth, 'GET', path)).json())
-  const post = (body: Record<string, unknown>) => mockFetch(base, auth, 'POST', '/v1/guard/insiders', body)
+  // 与 Go 一样挂了幂等键（scope guard_insider_add）：每次意图一把键
+  const post = (body: Record<string, unknown>, key: string) => mockFetch(base, auth, 'POST', '/v1/guard/insiders', body, key)
 
   it('lists seeds with per-kind counts and filters by kind and query', async () => {
     const all = await get('/v1/guard/insiders')
@@ -30,9 +31,12 @@ describe('mock api · admin 内鬼名单（只增不删，不参与判定）', (
 
   it('adds once, reports existing and invalid, lowercases emails', async () => {
     const body = { reason: '', entries: [{ kind: 'email', value: 'New.Leaker@Example.com', label: '内鬼账号' }, { kind: 'ip', value: '198.51.100.9', label: '内鬼IP' }, { kind: 'ip', value: '198.51.100.0/24', label: '' }, { kind: 'email', value: 'not-an-email', label: '' }] }
-    const first = addRulesResponse.parse(await (await post(body)).json())
+    expect((await mockFetch(base, auth, 'POST', '/v1/guard/insiders', body)).status).toBe(400)
+    const first = addRulesResponse.parse(await (await post(body, 'ins-1')).json())
     expect(first).toEqual({ added: 2, existing: 0, invalid: ['198.51.100.0/24', 'not-an-email'] })
-    const again = addRulesResponse.parse(await (await post(body)).json())
+    // 同键同请求（双击、断网重试）回放第一次的结果，不再算一遍
+    expect(addRulesResponse.parse(await (await post(body, 'ins-1')).json())).toEqual(first)
+    const again = addRulesResponse.parse(await (await post(body, 'ins-2')).json())
     expect(again.added).toBe(0)
     expect(again.existing).toBe(2)
     expect((await get('/v1/guard/insiders?q=new.leaker')).insiders[0]!.value).toBe('new.leaker@example.com')
@@ -40,6 +44,6 @@ describe('mock api · admin 内鬼名单（只增不删，不参与判定）', (
 
   it('has no delete or update route; empty batch is refused', async () => {
     expect((await mockFetch(base, auth, 'DELETE', '/v1/guard/insiders/x')).status).toBe(404)
-    expect((await post({ reason: '', entries: [] })).status).toBe(422)
+    expect((await post({ reason: '', entries: [] }, 'ins-3')).status).toBe(422)
   })
 })

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { gatewayRefs } from './gateway-history.ts'
-import { guardEventsByIP } from './guard.ts'
+import { guardEventsByIP, idempotentRoute } from './guard.ts'
 import { recentAccountFetches, recordAdminAudit } from './security.ts'
 import { userStore } from './users.ts'
 
@@ -155,7 +155,7 @@ export const guardBehavior: MockModule = {
       const rows = verdicts.filter((x) => (!v || x.verdict === v) && (!pending || !x.review))
       ctx.send(200, { verdicts: rows, total: rows.length })
     },
-    'POST /v1/guard/verdicts/:user_id/review': async (ctx) => {
+    'POST /v1/guard/verdicts/:user_id/review': idempotentRoute('guard_verdict_review', async (ctx) => {
       const row = verdicts.find((x) => x.user_id === ctx.params.user_id)
       if (!row) return notFound(ctx)
       const body = (await ctx.body()) ?? {}
@@ -165,14 +165,14 @@ export const guardBehavior: MockModule = {
       row.reviewed_at = review ? new Date().toISOString() : null
       recordAdminAudit(ctx, { action: 'guard.verdict.review', resource_type: 'guard_verdict', resource_id: row.user_id })
       ctx.send(204)
-    },
+    }),
     'GET /v1/guard/reseller-verdicts': (ctx) => {
       const v = ctx.query.get('verdict') ?? ''
       const pending = ctx.query.get('pending') === '1'
       const rows = subVerdicts.filter((x) => (!v || x.verdict === v) && (!pending || !x.review))
       ctx.send(200, { verdicts: rows, total: rows.length })
     },
-    'POST /v1/guard/reseller-verdicts/:subscription_id/review': async (ctx) => {
+    'POST /v1/guard/reseller-verdicts/:subscription_id/review': idempotentRoute('guard_sub_verdict_review', async (ctx) => {
       const row = subVerdicts.find((x) => x.subscription_id === ctx.params.subscription_id)
       if (!row) return notFound(ctx)
       const body = (await ctx.body()) ?? {}
@@ -182,13 +182,13 @@ export const guardBehavior: MockModule = {
       row.reviewed_at = review ? new Date().toISOString() : null
       recordAdminAudit(ctx, { action: 'guard.verdict.review', resource_type: 'subscription', resource_id: row.subscription_id })
       ctx.send(204)
-    },
+    }),
     'GET /v1/guard/cases': (ctx) => {
       const status = ctx.query.get('status') ?? ''
       const rows = cases.filter((c) => !status || c.status === status)
       ctx.send(200, { cases: rows, total: rows.length })
     },
-    'POST /v1/guard/cases': async (ctx) => {
+    'POST /v1/guard/cases': idempotentRoute('guard_case_open', async (ctx) => {
       const body = (await ctx.body()) ?? {}
       const userId = String(body.user_id ?? '')
       if (!users.some((u) => u.id === userId)) return notFound(ctx)
@@ -200,13 +200,13 @@ export const guardBehavior: MockModule = {
       if (v) v.open_case = c.id
       recordAdminAudit(ctx, { action: 'guard.case.open', resource_type: 'guard_case', resource_id: c.id })
       ctx.send(201, c)
-    },
+    }),
     'GET /v1/guard/cases/:id': (ctx) => {
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       ctx.send(200, { case: c, snapshots: snapshots.filter((s) => s.case_id === c.id) })
     },
-    'PATCH /v1/guard/cases/:id': async (ctx) => {
+    'PATCH /v1/guard/cases/:id': idempotentRoute('guard_case_update', async (ctx) => {
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       const body = (await ctx.body()) ?? {}
@@ -220,8 +220,8 @@ export const guardBehavior: MockModule = {
       c.revision += 1
       c.updated_at = new Date().toISOString()
       ctx.send(200, c)
-    },
-    'POST /v1/guard/cases/:id/snapshots': (ctx) => {
+    }),
+    'POST /v1/guard/cases/:id/snapshots': idempotentRoute('guard_case_snapshot', (ctx) => {
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       const evidence = { verdict: verdicts.find((v) => v.user_id === c.user_id) ?? null, ips: 3 + snapshots.length }
@@ -229,7 +229,7 @@ export const guardBehavior: MockModule = {
       snapshots.push(s)
       recount(c)
       ctx.send(201, s)
-    },
+    }),
     'GET /v1/guard/cases/:id/diff': (ctx) => {
       const a = snapshots.find((s) => s.id === ctx.query.get('a'))
       const b = snapshots.find((s) => s.id === ctx.query.get('b'))
@@ -238,20 +238,20 @@ export const guardBehavior: MockModule = {
       const eb = b.evidence as { ips: number }
       ctx.send(200, { a, b, changes: ea.ips === eb.ips ? [] : [{ path: 'ips', from: ea.ips, to: eb.ips }] })
     },
-    'POST /v1/guard/cases/:id/suspend': async (ctx) => {
+    'POST /v1/guard/cases/:id/suspend': idempotentRoute('guard_case_suspend', async (ctx) => {
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       const body = (await ctx.body()) ?? {}
       if (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 2000)) return ctx.fail(422, 'validation_failed', '请求参数不合法', { reason: '原因最多 2000 个字' })
       recordAdminAudit(ctx, { action: 'guard.case.suspend', resource_type: 'guard_case', resource_id: c.id })
       ctx.send(204)
-    },
-    'POST /v1/guard/cases/:id/restore': (ctx) => {
+    }),
+    'POST /v1/guard/cases/:id/restore': idempotentRoute('guard_case_restore', (ctx) => {
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       recordAdminAudit(ctx, { action: 'guard.case.restore', resource_type: 'guard_case', resource_id: c.id })
       ctx.send(204)
-    },
+    }),
     'POST /v1/guard/simulate': (ctx) => {
       ctx.send(200, {
         days: 7,
