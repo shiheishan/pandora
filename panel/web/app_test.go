@@ -25,11 +25,9 @@ var (
 // 首屏预算（未压缩字节）：登录页会下载的 JS / CSS；外框与各页面走懒加载分包，不算在内。
 // 2026-10-20 实测后台 JS 383974 / CSS 27853，门户 JS 423494 / CSS 124375（其中约 95KB 是展示字体的 @font-face）；
 // 两边 JS 的大头都是 react-dom、zod、query-core 这层底座。超了先看是不是有模块被静态 import 进了登录路径。
-// 2026-11-09 门户加到四套界面后实测 JS 440,691（外框要在登录前按界面挑，每套界面一份分包加载桩与依赖表约 400 字节，
-// 与 HEAD 逐分包对比确认没有模块漏进登录路径），门户 JS 预算提到 445,000；三套 skin.css 随主样式表下发，CSS 38,981。
 var firstScreenBudget = map[string]struct{ js, css int64 }{
 	"admin":  {js: 400_000, css: 40_000},
-	"portal": {js: 445_000, css: 135_000},
+	"portal": {js: 440_000, css: 135_000},
 }
 
 func TestEmbeddedAppsHaveEntryForTheirDomain(t *testing.T) {
