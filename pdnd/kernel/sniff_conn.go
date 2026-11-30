@@ -13,7 +13,7 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
-// 按需嗅探（批 1d-1）。
+// 按需嗅探（批 1d-1；UDP 的 QUIC 嗅探见 sniff_packet.go，批 1d-2）。
 //
 // 目标没有域名、而分流规则用得上域名或应用层协议时（route.Engine.NeedsSniff），
 // routedDataPlane.DialTCP 不立即拨号，而是返回 sniffConn：客户端最先写来的字节先攒着，

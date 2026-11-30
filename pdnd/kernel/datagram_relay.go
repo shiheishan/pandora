@@ -63,6 +63,8 @@ func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstrea
 	}
 	writer := newHy2BatchWriter(upstream.conn, upstream.batch)
 	writer.guard = guard
+	// 上游还在嗅探（sniff_packet.go）时先逐包写给它；定下来后换成真上游的批量发送。
+	sniffing, _ := upstream.conn.(*sniffPacketConn)
 	resolver := &hy2UDPResolver{ctx: ctx}
 	for {
 		first, destination, err := hy2ReadUplinkPacket(conn, waiter)
@@ -108,6 +110,14 @@ func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstrea
 		}
 		if err != nil {
 			return
+		}
+		if sniffing != nil {
+			if real := sniffing.upstream(); real != nil {
+				settled := newHy2UDPUpstream(real)
+				writer = newHy2BatchWriter(settled.conn, settled.batch)
+				writer.guard = guard
+				sniffing = nil
+			}
 		}
 	}
 }

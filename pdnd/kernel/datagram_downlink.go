@@ -83,6 +83,14 @@ type hy2UpstreamSource struct {
 func (s hy2UpstreamSource) SetReadDeadline(t time.Time) error { return s.conn.SetReadDeadline(t) }
 
 func hy2DownlinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, share *hy2BatchShare, limiter *rate.Limiter, down *atomic.Int64) {
+	if _, sniffing := upstream.conn.(*sniffPacketConn); sniffing {
+		// 上游还在嗅探：等它定下来，换成真上游再收，裸 socket 的批量收包照常可用。
+		real, err := sniffedUpstream(upstream.conn)
+		if err != nil {
+			return
+		}
+		upstream = newHy2UDPUpstream(real)
+	}
 	if upstream.recv != nil {
 		d := &hy2Downlink{ctx: ctx, conn: conn, src: hy2UpstreamSource{upstream.recv, upstream.conn}, size: hy2UDPBatch, share: share, limiter: limiter, down: down, warmLimit: hy2DownlinkWarm}
 		d.run()

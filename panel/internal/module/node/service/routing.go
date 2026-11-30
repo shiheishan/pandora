@@ -226,7 +226,7 @@ func validateMatcherValue(key string, val any) error {
 		}
 		if key == "app_protocol" {
 			if !appProtocols[strings.ToLower(v)] {
-				return fmt.Errorf("app_protocol 只收 tls、http、bittorrent：%s", v)
+				return fmt.Errorf("app_protocol 只收 tls、http、quic、bittorrent：%s", v)
 			}
 			continue
 		}
@@ -259,8 +259,8 @@ func validateMatcherValue(key string, val any) error {
 }
 
 // appProtocols 是 app_protocol 条件可选的应用层协议（节点端按需嗅探认出的，批 1d-1）。
-// quic 要等 UDP 嗅探（批 1d-2）上线再放开；节点端已认这个值，先放开会写出永不命中的规则。
-var appProtocols = map[string]bool{"tls": true, "http": true, "bittorrent": true}
+// quic 是 UDP 上的 QUIC Initial 嗅探（批 1d-2）；与节点端 route.appProtocols 同一组取值。
+var appProtocols = map[string]bool{"tls": true, "http": true, "quic": true, "bittorrent": true}
 
 // validGeoIPValue 报告 geoip 条件的值是否合法：两位字母国家码（大小写不限）或 private。
 func validGeoIPValue(v string) bool {

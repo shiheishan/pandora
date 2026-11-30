@@ -195,7 +195,7 @@ export function RuleRows({
           ) : (
             <>
               <Select aria-label="匹配类型" size="sm" fieldClassName={css.rKind} value={r.kind} disabled={disabled} onChange={(e) => update(i, { kind: e.target.value as MatchKind, value: e.target.value === 'fallback' ? '' : r.value })} options={MATCH_KINDS.map(([value, label]) => ({ value, label }))} />
-              <Input aria-label="匹配值" size="sm" mono fieldClassName={css.rValue} value={r.value} disabled={disabled || r.kind === 'fallback'} placeholder={r.kind === 'fallback' ? '全部流量' : r.kind === 'geoip' ? '两位代码如 CN，内网填 private' : r.kind === 'geosite' ? 'v2fly 分类名如 google、openai' : r.kind === 'app_protocol' ? 'tls、http、bittorrent' : '多个用逗号分隔'} onChange={(e) => update(i, { value: e.target.value })} />
+              <Input aria-label="匹配值" size="sm" mono fieldClassName={css.rValue} value={r.value} disabled={disabled || r.kind === 'fallback'} placeholder={r.kind === 'fallback' ? '全部流量' : r.kind === 'geoip' ? '两位代码如 CN，内网填 private' : r.kind === 'geosite' ? 'v2fly 分类名如 google、openai' : r.kind === 'app_protocol' ? 'tls、http、quic、bittorrent' : '多个用逗号分隔'} onChange={(e) => update(i, { value: e.target.value })} />
             </>
           )}
           <Select aria-label="出站" size="sm" fieldClassName={css.rOut} placeholder="选择出站" value={r.outbound} disabled={disabled} onChange={(e) => update(i, { outbound: e.target.value })} options={outbounds.map(([value, label]) => ({ value, label }))} />

@@ -130,6 +130,10 @@ func (p *routedDataPlane) ListenUDP(ctx context.Context, meta route.Meta, destin
 	if r == nil {
 		return nil, fmt.Errorf("入站路由 runtime 尚未就绪")
 	}
+	// UDP 同样按需嗅探 QUIC（sniff_packet.go），访问留证在建上游时记。
+	if r.engine.NeedsSniff(meta) {
+		return newSniffPacketConn(ctx, p, r, meta, destination), nil
+	}
 	conn, err := r.ListenUDP(ctx, meta, destination)
 	p.recordAccess(meta, destination, err != nil)
 	return conn, base.MarkConnError(base.ConnErrUpstream, err)

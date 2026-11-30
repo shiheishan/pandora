@@ -667,12 +667,12 @@ describe('routing rows', () => {
     expect(bad.errors).toEqual({ 0: '兜底规则必须是最后一条启用的规则', 1: '填匹配值' })
   })
 
-  it('edits app_protocol rules: lowercases and only accepts tls, http, bittorrent like the backend', () => {
+  it('edits app_protocol rules: lowercases and only accepts tls, http, quic, bittorrent like the backend', () => {
     expect(routeToRow({ priority: 10, matcher: { app_protocol: ['bittorrent'] }, outbound_tag: 'block', enabled: true, note: '' })).toMatchObject({ kind: 'app_protocol', value: 'bittorrent' })
-    const ok = rowsToRoutes([{ kind: 'app_protocol', value: 'BitTorrent, http', outbound: 'block', enabled: true, note: '' }])
+    const ok = rowsToRoutes([{ kind: 'app_protocol', value: 'BitTorrent, http, QUIC', outbound: 'block', enabled: true, note: '' }])
     expect(ok.errors).toEqual({})
-    expect(ok.routes[0]!.matcher).toEqual({ app_protocol: ['bittorrent', 'http'] })
-    for (const v of ['quic', 'ssh']) {
+    expect(ok.routes[0]!.matcher).toEqual({ app_protocol: ['bittorrent', 'http', 'quic'] })
+    for (const v of ['dns', 'ssh']) {
       const bad = rowsToRoutes([{ kind: 'app_protocol', value: v, outbound: 'block', enabled: true, note: '' }])
       expect(bad.errors[0]).toContain('应用层协议')
     }

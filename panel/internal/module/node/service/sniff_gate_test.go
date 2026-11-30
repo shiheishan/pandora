@@ -21,10 +21,10 @@ func TestDocUsesAppProtocol(t *testing.T) {
 }
 
 func TestMatcherAppProtocol(t *testing.T) {
-	if _, _, err := matcherObject(json.RawMessage(`{"app_protocol":["TLS","bittorrent"],"port":443}`)); err != nil {
+	if _, _, err := matcherObject(json.RawMessage(`{"app_protocol":["TLS","quic","bittorrent"],"port":443}`)); err != nil {
 		t.Fatalf("合法取值被拒：%v", err)
 	}
-	for _, bad := range []string{`{"app_protocol":["quic"]}`, `{"app_protocol":"ssh"}`, `{"app_protocol":[]}`} {
+	for _, bad := range []string{`{"app_protocol":["dns"]}`, `{"app_protocol":"ssh"}`, `{"app_protocol":[]}`} {
 		_, _, err := matcherObject(json.RawMessage(bad))
 		if err == nil {
 			t.Errorf("%s 应被拒", bad)

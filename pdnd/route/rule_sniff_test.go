@@ -21,12 +21,12 @@ func TestNeedsSniff(t *testing.T) {
 		m    Meta
 		want bool
 	}{
-		"前面的规则已确定":  {Meta{IP: ip, Port: 25, Network: "tcp"}, false},
-		"只有 IP":     {Meta{IP: ip, Port: 443, Network: "tcp"}, true},
-		"域名已命中":     {Meta{Domain: "a.example.com", Port: 443, Network: "tcp"}, false},
-		"域名未命中看应用层": {Meta{Domain: "other.test", Port: 443, Network: "tcp"}, true},
-		"UDP 不嗅探":   {Meta{IP: ip, Port: 443, Network: "udp"}, false},
-		"已有应用层协议":   {Meta{IP: ip, Port: 443, Network: "tcp", AppProtocol: "tls"}, false},
+		"前面的规则已确定":      {Meta{IP: ip, Port: 25, Network: "tcp"}, false},
+		"只有 IP":         {Meta{IP: ip, Port: 443, Network: "tcp"}, true},
+		"域名已命中":         {Meta{Domain: "a.example.com", Port: 443, Network: "tcp"}, false},
+		"域名未命中看应用层":     {Meta{Domain: "other.test", Port: 443, Network: "tcp"}, true},
+		"UDP 也嗅探（QUIC）": {Meta{IP: ip, Port: 443, Network: "udp"}, true},
+		"已有应用层协议":       {Meta{IP: ip, Port: 443, Network: "tcp", AppProtocol: "tls"}, false},
 	} {
 		if got := e.NeedsSniff(c.m); got != c.want {
 			t.Errorf("%s：NeedsSniff=%v，要 %v", name, got, c.want)

@@ -338,7 +338,7 @@ func (e *Engine) Match(m Meta) string {
 // 出现在任何一条确定命中的规则之前才需要。嗅探会推迟拨号，走向已经确定的连接不嗅探；
 // 只嗅探 TCP（UDP 的 QUIC 嗅探另做）。
 func (e *Engine) NeedsSniff(m Meta) bool {
-	if !strings.EqualFold(m.Network, "tcp") || m.AppProtocol != "" {
+	if m.AppProtocol != "" || !(strings.EqualFold(m.Network, "tcp") || strings.EqualFold(m.Network, "udp")) {
 		return false
 	}
 	domain := strings.ToLower(strings.TrimSuffix(m.Domain, "."))

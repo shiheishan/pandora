@@ -1,6 +1,6 @@
 // Package sniff 从客户端最先发来的字节里认出应用层协议和目标域名（批 1d-1）。
 //
-// 只看连接开头：TLS ClientHello 的 SNI、HTTP/1 请求的 Host、BitTorrent 握手。
+// 只看连接开头：TLS ClientHello 的 SNI、HTTP/1 请求的 Host、BitTorrent 握手；UDP 看 QUIC Initial（quic.go）。
 // 结果只用于选出站和访问留证，调用方不能拿它改写目标地址：SNI、Host 都由客户端自己填，
 // 改写目标等于让客户端指定节点去连哪里。
 package sniff

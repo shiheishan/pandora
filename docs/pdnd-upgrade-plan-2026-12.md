@@ -135,7 +135,8 @@ HTTP 轮询式对接、节点直连面板数据库或 Redis、节点从 URL 拉�
 - 批 1b 节点端（11-30，未提交）：规则集资源。proto 加 `RuleSets` / `RuleSet` 消息（`SessionResponse.rule_sets = 20`）与 Hello `rule_set_sha256 = 11`，特性 `rule_sets_v1`；配置文档新键 `rule_sets: {名字: 摘要}`，matcher `rule_set`。节点按摘要整机存一份、编译一次、落盘 `<cache_dir>/rulesets/`；缺规则集记 `rule_set_missing`，规则集一到立即重试；只在断流与冷启动后清理。geoip matcher 与 GeoIP 接口删掉（geo 由面板展开成规则集）。面板侧组装与下发放到 1c 一起做（单做会是死代码）。已提交 ebaf59458。
 - 批 1c 拆两步（11-30 定，各自提交）：**1c-1** 面板下发链路 + geoip（含 `private`）+ 后台放开 geoip 条件；**1c-2** geosite（v2fly 域名表拉取、校验、入库、定时更新）。
   - 实测（DB-IP Lite 城市库 2026-11，WSL）：整库遍历 1429 万条网络耗时 8.2 秒；按国家合并相邻区间后共 71 万段，CN 9840 段、US 98014 段。结论：**不能在下发路径现算**（建流对齐时限 10 秒），要后台预算、按库构建时间缓存；US 这类大国转成 CIDR 后可能超过单帧 4MB，**单个规则集要设上限**（超限的节点文档跳过并写原因），上限数值实现时按实测定。
-  - 1d-1 已实现（11-30，未提交）：嗅探集中在 `routedDataPlane.DialTCP`，各入站不改；只在规则用得上时才嗅探（`route.Engine.NeedsSniff` 按规则顺序判断，走向已确定的连接不嗅探）。超时改为节点本机 `runtime.sniff_timeout_ms`（默认 300 ms），不做面板可调：它是节点进程参数，与空闲回收同类。新能力位 `sniff_v1`：旧节点端不认 `app_protocol` 会整表拒收分流，面板对用了它的节点设门；域名条件不设门。代价：拨号失败从入站握手阶段挪到首次写（SOCKS 等回不了失败码）。
+  - 1d-2 已实现（12-01，未提交）：UDP 在同一入口（`routedDataPlane.ListenUDP`）按需嗅探 QUIC Initial 取 SNI，面板放开 `app_protocol: quic`。能力位仍用 `sniff_v1`（1d-1 未发版，两批同一版本上线）。hy2 / TUIC / SS 的转发在嗅探定下来后换回真上游，批量收发不受影响。已知取舍：会话里发往其他目标的包按建会话时未嗅探的出站复查。
+  - 1d-1 已实现（11-30，已提交 75f2b56d7）：嗅探集中在 `routedDataPlane.DialTCP`，各入站不改；只在规则用得上时才嗅探（`route.Engine.NeedsSniff` 按规则顺序判断，走向已确定的连接不嗅探）。超时改为节点本机 `runtime.sniff_timeout_ms`（默认 300 ms），不做面板可调：它是节点进程参数，与空闲回收同类。新能力位 `sniff_v1`：旧节点端不认 `app_protocol` 会整表拒收分流，面板对用了它的节点设门；域名条件不设门。代价：拨号失败从入站握手阶段挪到首次写（SOCKS 等回不了失败码）。
   - 1c-2 已实现（11-30，已提交 1b3826f88）：geosite 数据复用 `ip_intel_datasets`（source=geosite），没有新迁移；worker 每 6 小时先比发布校验和、变了才下 dlc.dat（实测 2.4 MB，gzip 后 0.7 MB，1558 个分类、11.4 万条，解析 20 ms；最大的 geolocation-!cn 约 2.5 万条，在 3 MiB 内）；正则条目节点不支持、跳过。下发进程只在用到 geosite 时才查库。后台下拉加「域名分类」。
   - 1c-1 已实现（11-30，按下面设计；已提交 d5ff886f8）：另加两点——遍历失败且没有结果时报错只跳过该节点（不当「准备中」卡住整台服务器）；后台路由下拉加「国家/地区」，前端与 Go 同口径校验。门禁见任务存档。
   - 1c-1 设计：

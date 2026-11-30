@@ -846,7 +846,7 @@ export function rowsToRoutes(rows: readonly RuleRow[]): { routes: Array<Record<s
       if (r.kind === 'app_protocol') {
         for (let j = 0; j < parts.length; j++) {
           const v = parts[j]!.toLowerCase()
-          if (v !== 'tls' && v !== 'http' && v !== 'bittorrent') errors[i] ??= `应用层协议填 tls、http 或 bittorrent：${parts[j]}`
+          if (v !== 'tls' && v !== 'http' && v !== 'quic' && v !== 'bittorrent') errors[i] ??= `应用层协议填 tls、http、quic 或 bittorrent：${parts[j]}`
           parts[j] = v
         }
       }
