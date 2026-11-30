@@ -3,6 +3,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -57,6 +58,8 @@ type Service interface {
 	RefreshIPIntel(ctx context.Context) (bool, error)
 	// RefreshIPLists：逐个拉前缀名单（Tor 出口、云厂商地址段），各自合格才替换；返回换了数据的个数，有名单失败时返回合并后的错误。
 	RefreshIPLists(ctx context.Context) (int, error)
+	// RefreshGreyLists：同上，只拉配置里的灰名单名单。
+	RefreshGreyLists(ctx context.Context) (int, error)
 	// CompactHistory：跑一轮历史数据分级压缩，返回各步处理的行数；可重复执行。
 	CompactHistory(ctx context.Context) (service.CompactResult, error)
 }
@@ -257,9 +260,11 @@ func (m *Module) ipIntelRefresh(ctx context.Context, _ *asynq.Task) error {
 	return nil
 }
 
-// ipListsRefresh 刷新前缀名单；任一名单失败都包装返回（MaxRetry 0，下个周期再来），状态与告警日志由 service 记。
+// ipListsRefresh 刷新前缀名单：先基础名单、再灰名单，一边失败不耽误另一边；任一名单失败都包装返回（MaxRetry 0，下个周期再来），状态与告警日志由 service 记。
 func (m *Module) ipListsRefresh(ctx context.Context, _ *asynq.Task) error {
-	if _, err := m.svc.RefreshIPLists(ctx); err != nil {
+	_, baseErr := m.svc.RefreshIPLists(ctx)
+	_, greyErr := m.svc.RefreshGreyLists(ctx)
+	if err := errors.Join(baseErr, greyErr); err != nil {
 		return fmt.Errorf("前缀名单刷新: %w", err)
 	}
 	return nil

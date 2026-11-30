@@ -220,6 +220,8 @@ type defenseOverviewResponse struct {
 	IPIntel *defenseIntelDTO `json:"ip_intel"`
 	// ip_lists 是前缀名单的状态，没有数据时是 []。
 	IPLists []defenseListDTO `json:"ip_lists"`
+	// ip_intel_fetch_paused 为真表示外部 IP 情报下载关着：ASN 表与 Tor / 云名单不再更新（灰名单不受影响）。
+	IPIntelFetchPaused bool `json:"ip_intel_fetch_paused"`
 }
 
 // defenseOverview 返回最近 hours 小时的防御总览（GET /v1/node-defense/overview?hours=，缺省 24，上限一年）。
@@ -266,6 +268,8 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 		Inbounds:   make([]defenseInboundDTO, 0, len(v.Inbounds)),
 		Servers:    make([]defenseServerDTO, 0, len(v.Servers)),
 		IPLists:    make([]defenseListDTO, 0, len(v.Lists)),
+
+		IPIntelFetchPaused: v.IntelFetchPaused,
 	}
 	for _, it := range v.Attention.Items {
 		out.Attention.Items = append(out.Attention.Items, defenseAttentionItemDTO{Key: it.Key, Severity: it.Severity, Text: it.Text, Target: it.Target})

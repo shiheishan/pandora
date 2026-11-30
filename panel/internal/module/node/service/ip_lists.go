@@ -105,14 +105,25 @@ func (s *Service) UseIPListSources(srcs []ipListSource, c *http.Client, lim ipin
 	s.lists.state = nil
 }
 
-// RefreshIPLists 逐个拉名单，各自在合格时替换生效版。返回换了新数据的名单数；有名单失败时返回合并后的错误（其余照常处理）。
-func (s *Service) RefreshIPLists(ctx context.Context) (int, error) {
+// RefreshIPLists 逐个拉基础名单（Tor 出口、云厂商地址段），各自在合格时替换生效版。返回换了新数据的名单数；有名单失败时返回合并后的错误（其余照常处理）。
+// 基础名单归后台开关 security.ip_intel_fetch 管（app 里的 ipIntelGate 拦），灰名单另走 RefreshGreyLists。
+func (s *Service) RefreshIPLists(ctx context.Context) (int, error) { return s.refreshLists(ctx, false) }
+
+// RefreshGreyLists 同 RefreshIPLists，只拉配置里的灰名单名单：管理员填了地址才有，不归 security.ip_intel_fetch 管。
+func (s *Service) RefreshGreyLists(ctx context.Context) (int, error) {
+	return s.refreshLists(ctx, true)
+}
+
+func (s *Service) refreshLists(ctx context.Context, grey bool) (int, error) {
 	s.lists.refreshMu.Lock()
 	defer s.lists.refreshMu.Unlock()
 	srcs, c, lim := s.lists.config()
 	changed := 0
 	var errs []error
 	for _, src := range srcs {
+		if (src.Grey != 0) != grey {
+			continue
+		}
 		ok, err := s.refreshList(ctx, src, c, lim)
 		if err != nil {
 			reason := strings.ToValidUTF8(err.Error(), "")

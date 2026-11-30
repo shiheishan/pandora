@@ -505,9 +505,13 @@ export interface IntelNote {
   text: string
 }
 
-export function intelNote(intel: DefenseIntel | null, now: Date): IntelNote | null {
+/** 开关「暂停下载外部 IP 情报」开着时，数据不更新是预期的：写「已暂停」，不当成过期或失败报 */
+const FETCH_PAUSED_HINT = '要更新时到「安全 › 防御 › 设置」关掉「暂停下载外部 IP 情报」'
+
+export function intelNote(intel: DefenseIntel | null, now: Date, fetchPaused = false): IntelNote | null {
   if (intel === null) return null
   const ago = (iso: string | null) => (iso === null ? '' : relativeTime(iso, now))
+  if (fetchPaused && !intel.loaded) return { tone: 'neutral', text: `外部 IP 情报下载已暂停，还没有 ASN 数据，来源暂时无法归类。${FETCH_PAUSED_HINT}。` }
   if (!intel.loaded) {
     return {
       tone: 'warn',
@@ -516,6 +520,7 @@ export function intelNote(intel: DefenseIntel | null, now: Date): IntelNote | nu
   }
   const size = `ASN 数据 IPv4 ${formatCount(intel.rows4)} 段 · IPv6 ${formatCount(intel.rows6)} 段 · ${formatCount(intel.asns)} 个 AS`
   if (intel.fell_back) return { tone: 'warn', text: `${size}。生效的数据集读不出来，已退回上一版，请检查数据库里的 ip_intel_datasets。` }
+  if (fetchPaused) return { tone: 'neutral', text: `${size} · 已暂停更新，沿用 ${ago(intel.last_success_at ?? intel.fetched_at)}前下载的数据。${FETCH_PAUSED_HINT}。` }
   if (intel.failures > 0) {
     return { tone: 'warn', text: `${size}。最近 ${intel.failures} 次更新失败，仍在使用旧数据：${intel.last_error}` }
   }
@@ -528,26 +533,35 @@ export function intelNote(intel: DefenseIntel | null, now: Date): IntelNote | nu
 // ---------------------------------------------------------------------------
 export const LIST_LABEL: Readonly<Record<string, string>> = { list_tor_exit: 'Tor 出口', list_aws: 'AWS 地址段', list_gcp: 'Google Cloud 地址段' }
 
-/** 前缀名单的一行状态：有名单出问题时只写问题（警示色），一切正常时写各名单规模与最旧的一次更新 */
-export function listsNote(lists: readonly DefenseList[], now: Date): IntelNote | null {
+/** 前缀名单的一行状态：有名单出问题时只写问题（警示色），一切正常时写各名单规模与最旧的一次更新。
+ * 外部 IP 情报下载暂停时，缺省名单（LIST_LABEL 里那三份）不更新、没数据都不算问题，只在末尾写「已暂停」；灰名单照常判 */
+export function listsNote(lists: readonly DefenseList[], now: Date, fetchPaused = false): IntelNote | null {
   if (lists.length === 0) return null
   // 一天以内是「40 分钟」，更早是日期；只有前者要补「前」
   const ago = (iso: string | null) => {
     const r = iso === null ? '' : relativeTime(iso, now)
     return /\d-\d/.test(r) ? r : `${r}前`
   }
+  const isPaused = (l: DefenseList) => fetchPaused && l.name in LIST_LABEL
   const problems: string[] = []
   for (const l of lists) {
     const label = LIST_LABEL[l.name] ?? l.name
+    if (isPaused(l)) {
+      if (l.loaded && l.fell_back) problems.push(`${label}：生效的数据读不出来，已退回上一版`)
+      continue
+    }
     if (!l.loaded) problems.push(l.last_error ? `${label}：还没有数据，最近拉取失败：${l.last_error}` : `${label}：还没有数据`)
     else if (l.fell_back) problems.push(`${label}：生效的数据读不出来，已退回上一版`)
     else if (l.failures > 0) problems.push(`${label}：最近 ${l.failures} 次更新失败，仍在使用旧数据：${l.last_error}`)
     else if (l.stale) problems.push(`${label}：已超过 72 小时没有成功更新（上次成功 ${ago(l.last_success_at)}）`)
   }
   if (problems.length > 0) return { tone: 'warn', text: `名单 ${problems.join('；')}` }
-  const sizes = lists.map((l) => `${LIST_LABEL[l.name] ?? l.name} ${formatCount(l.rows4 + l.rows6)} 段`).join(' · ')
-  const oldest = lists.map((l) => l.last_success_at ?? l.fetched_at ?? '').sort()[0] ?? ''
-  return { tone: 'neutral', text: `名单 ${sizes}${oldest ? ` · 最旧一份更新于 ${ago(oldest)}` : ''}` }
+  const shown = lists.filter((l) => l.loaded || !isPaused(l))
+  const sizes = shown.map((l) => `${LIST_LABEL[l.name] ?? l.name} ${formatCount(l.rows4 + l.rows6)} 段`).join(' · ')
+  const oldest = shown.map((l) => l.last_success_at ?? l.fetched_at ?? '').sort()[0] ?? ''
+  const paused = lists.some(isPaused) ? `Tor 出口与云厂商地址段已暂停更新。${FETCH_PAUSED_HINT}` : ''
+  if (sizes === '') return { tone: 'neutral', text: `名单还没有数据：${paused}` }
+  return { tone: 'neutral', text: `名单 ${sizes}${oldest ? ` · 最旧一份更新于 ${ago(oldest)}` : ''}${paused ? `。${paused}` : ''}` }
 }
 
 // ---------------------------------------------------------------------------

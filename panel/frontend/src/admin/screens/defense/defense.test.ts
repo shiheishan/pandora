@@ -299,6 +299,15 @@ describe('intelNote', () => {
     expect(intelNote(intel({ failures: 3, last_error: '缩水超过 30%' }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('缩水超过 30%') })
     expect(intelNote(intel({ stale: true }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('48 小时') })
   })
+  it('says paused instead of stale or failing when the download switch is off, but still reports a fallback', () => {
+    const paused = intelNote(intel({ stale: true, failures: 2, last_error: 'HTTP 500' }), NOW, true)!
+    expect(paused.tone).toBe('neutral')
+    expect(paused.text).toContain('已暂停更新')
+    expect(paused.text).not.toContain('48 小时')
+    expect(paused.text).not.toContain('HTTP 500')
+    expect(intelNote(intel({ loaded: false, fetched_at: null, last_success_at: null }), NOW, true)).toMatchObject({ tone: 'neutral', text: expect.stringContaining('下载已暂停') })
+    expect(intelNote(intel({ fell_back: true }), NOW, true)).toMatchObject({ tone: 'warn', text: expect.stringContaining('退回上一版') })
+  })
 })
 
 describe('listsNote', () => {
@@ -328,6 +337,16 @@ describe('listsNote', () => {
     expect(listsNote([list('list_tor_exit', { fell_back: true })], NOW)?.text).toContain('已退回上一版')
     expect(listsNote([list('list_tor_exit', { stale: true })], NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('72 小时') })
     expect(listsNote([list('list_new', { stale: true })], NOW)?.text).toContain('list_new：')
+  })
+  it('treats the default lists as paused, not stale or missing, when the download switch is off; grey lists are still judged', () => {
+    const n = listsNote([list('list_tor_exit', { stale: true }), list('list_aws', { loaded: false, failures: 1, last_error: 'HTTP 502' })], NOW, true)!
+    expect(n.tone).toBe('neutral')
+    expect(n.text).toContain('Tor 出口 958 段')
+    expect(n.text).not.toContain('AWS')
+    expect(n.text).toContain('已暂停更新')
+    expect(listsNote([list('list_tor_exit', { loaded: false })], NOW, true)).toMatchObject({ tone: 'neutral', text: expect.stringMatching(/^名单还没有数据：.*已暂停更新/) })
+    expect(listsNote([list('list_tor_exit'), list('grey_scanners', { stale: true })], NOW, true)).toMatchObject({ tone: 'warn', text: expect.stringContaining('grey_scanners：已超过 72 小时') })
+    expect(listsNote([list('list_tor_exit', { fell_back: true })], NOW, true)).toMatchObject({ tone: 'warn', text: expect.stringContaining('已退回上一版') })
   })
 })
 

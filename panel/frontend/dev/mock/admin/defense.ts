@@ -3,7 +3,7 @@ import { defenseExemptRoutes } from './defense-exempt.ts'
 import { activeRuleFor, defenseRulesRoutes, nodeRuleStats, ruleCounts } from './defense-rules.ts'
 import { pools, servers } from './nodes-infra.ts'
 import { nodeTrafficRows, poolIDsOfServer } from './nodes.ts'
-import { recordAdminAudit } from './security.ts'
+import { ipIntelFetchPaused, recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
 // 节点防御（镜像 node/handler/defense.go + service/defense_settings.go）
@@ -276,6 +276,7 @@ function overview(hours: number) {
       { name: 'list_aws', loaded: true, fetched_at: new Date(now - 30 * 3600_000).toISOString(), rows4: 938, rows6: 2161, last_success_at: new Date(now - 90 * 60_000).toISOString(), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
       { name: 'list_gcp', loaded: true, fetched_at: new Date(now - 30 * 3600_000).toISOString(), rows4: 170, rows6: 17, last_success_at: new Date(now - 90 * 60_000).toISOString(), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
     ],
+    ip_intel_fetch_paused: ipIntelFetchPaused(),
   }
 }
 

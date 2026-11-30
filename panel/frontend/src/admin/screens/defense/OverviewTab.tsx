@@ -238,7 +238,7 @@ function ServerDetail({ server: r, settings, onClose }: { server: DefenseServer 
 
 function SourceCard({ o }: { o: DefenseOverview }) {
   const now = useNow()
-  const notes = [intelNote(o.ip_intel, now), listsNote(o.ip_lists, now)].filter((n) => n !== null)
+  const notes = [intelNote(o.ip_intel, now, o.ip_intel_fetch_paused), listsNote(o.ip_lists, now, o.ip_intel_fetch_paused)].filter((n) => n !== null)
   const [picked, setPicked] = useState<DefenseSource | null>(null)
   const columns: TableColumn<DefenseSource>[] = [
     {

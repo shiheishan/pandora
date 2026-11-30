@@ -107,4 +107,14 @@ func TestDefenseOverviewRolesRankingAndInboundsPG(t *testing.T) {
 	if !keys["pending_l5"] || !keys["auto_rules"] || !keys["high_risk"] || len(at.Items) != 3 {
 		t.Fatalf("事项不对：%+v", at.Items)
 	}
+	// 外部 IP 情报下载关着：总览带上「已暂停」，页面不把没更新当成过期；开着、没接开关读取端都按没暂停。
+	if v.IntelFetchPaused {
+		t.Fatal("没接开关读取端时应按没暂停")
+	}
+	for _, on := range []bool{false, true} {
+		svc.UseSwitches(&fakeSwitches{on: on})
+		if v, err := svc.DefenseOverview(ctx, 24); err != nil || v.IntelFetchPaused != !on {
+			t.Fatalf("开关=%v：IntelFetchPaused=%v %v", on, v.IntelFetchPaused, err)
+		}
+	}
 }

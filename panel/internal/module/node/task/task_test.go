@@ -43,6 +43,8 @@ type fakeSvc struct {
 
 	listRefreshes int
 	listsErr      error
+	greyRefreshes int
+	greyErr       error
 
 	compactRuns int
 	compactErr  error
@@ -56,6 +58,11 @@ func (f *fakeSvc) CompactHistory(_ context.Context) (service.CompactResult, erro
 func (f *fakeSvc) RefreshIPLists(_ context.Context) (int, error) {
 	f.listRefreshes++
 	return 0, f.listsErr
+}
+
+func (f *fakeSvc) RefreshGreyLists(_ context.Context) (int, error) {
+	f.greyRefreshes++
+	return 0, f.greyErr
 }
 
 func (f *fakeSvc) RefreshIPIntel(_ context.Context) (bool, error) {
@@ -221,13 +228,19 @@ func TestIPListsRefreshScheduleAndWrapsError(t *testing.T) {
 		t.Fatalf("ip lists refresh opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
 	}
 	fp := &fakeSvc{}
-	if err := New(fp).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil)); err != nil || fp.listRefreshes != 1 {
-		t.Fatalf("refresh: err=%v calls=%d", err, fp.listRefreshes)
+	if err := New(fp).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil)); err != nil || fp.listRefreshes != 1 || fp.greyRefreshes != 1 {
+		t.Fatalf("refresh: err=%v base=%d grey=%d", err, fp.listRefreshes, fp.greyRefreshes)
 	}
+	// 基础名单失败不耽误灰名单，反过来也一样；错误都带出来。
 	sentinel := errors.New("tor list down")
-	err := New(&fakeSvc{listsErr: sentinel}).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil))
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("errors.Is: %v", err)
+	fp = &fakeSvc{listsErr: sentinel}
+	err := New(fp).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil))
+	if !errors.Is(err, sentinel) || fp.greyRefreshes != 1 {
+		t.Fatalf("base down: err=%v grey=%d", err, fp.greyRefreshes)
+	}
+	greyDown := errors.New("grey list down")
+	if err := New(&fakeSvc{greyErr: greyDown}).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil)); !errors.Is(err, greyDown) {
+		t.Fatalf("grey down: %v", err)
 	}
 }
 

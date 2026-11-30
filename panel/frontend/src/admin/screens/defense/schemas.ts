@@ -203,6 +203,8 @@ export const overviewResponse = z.object({
   ip_intel: intelSchema.nullable(),
   /** 前缀名单状态；没有数据时为 [] */
   ip_lists: z.array(listSchema),
+  /** 外部 IP 情报下载关着：ASN 表与 Tor / 云名单不再更新（灰名单不受影响） */
+  ip_intel_fetch_paused: z.boolean(),
 })
 export type DefenseOverview = z.output<typeof overviewResponse>
 export type DefenseScenario = z.output<typeof scenarioSchema>

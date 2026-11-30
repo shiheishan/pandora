@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/security/repo"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/defprofile"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 )
@@ -72,6 +73,9 @@ type DefenseOverviewView struct {
 	Intel *IPIntelStatusView
 	// Lists 是前缀名单（Tor 出口、云厂商地址段）各自的状态；读失败为空。
 	Lists []IPListStatusView
+	// IntelFetchPaused 为真表示后台开关 security.ip_intel_fetch 关着：ASN 表与 Tor / 云名单不再下载，
+	// 数据「很久没更新」是预期的，页面写「已暂停」而不是「过期」。读开关失败按没暂停显示。
+	IntelFetchPaused bool
 }
 
 // DefenseScenarioView 是一个场景的合计。
@@ -156,6 +160,11 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 	}
 	if ls, err := s.nodes.DefenseListStatus(ctx); err == nil {
 		v.Lists = ls
+	}
+	if s.switches != nil {
+		if on, err := s.switches.SwitchEnabled(ctx, settingssvc.SwitchSecurityIPIntelFetch); err == nil {
+			v.IntelFetchPaused = !on
+		}
 	}
 	// 全局开关与每台服务器的有效开关：读失败不拖垮总览（页面退回按全局显示）。
 	if g, err := s.DefenseSettings(ctx); err == nil {

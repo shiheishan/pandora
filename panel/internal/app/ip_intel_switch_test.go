@@ -11,11 +11,12 @@ import (
 
 type fakeIPIntelNode struct {
 	nodetask.Service
-	intel, lists int
+	intel, lists, grey int
 }
 
-func (f *fakeIPIntelNode) RefreshIPIntel(context.Context) (bool, error) { f.intel++; return true, nil }
-func (f *fakeIPIntelNode) RefreshIPLists(context.Context) (int, error)  { f.lists++; return 3, nil }
+func (f *fakeIPIntelNode) RefreshIPIntel(context.Context) (bool, error)  { f.intel++; return true, nil }
+func (f *fakeIPIntelNode) RefreshIPLists(context.Context) (int, error)   { f.lists++; return 3, nil }
+func (f *fakeIPIntelNode) RefreshGreyLists(context.Context) (int, error) { f.grey++; return 1, nil }
 
 type fakeSwitches struct {
 	on    bool
@@ -29,6 +30,7 @@ func (f *fakeSwitches) SwitchEnabled(_ context.Context, code string) (bool, erro
 }
 
 // 外部 IP 情报缺省关：开关关着或读不到时，两个下载任务都不往下调（不出网）；打开后才下载。
+// 管理员自己填的灰名单不归这个开关：无论开关怎样都照常拉，也不读开关。
 func TestIPIntelFetchOnlyWhenSwitchIsOn(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("boom")
@@ -46,6 +48,9 @@ func TestIPIntelFetchOnlyWhenSwitchIsOn(t *testing.T) {
 		g := ipIntelGate{Service: node, switches: &sw}
 		changed, err1 := g.RefreshIPIntel(ctx)
 		n, err2 := g.RefreshIPLists(ctx)
+		if gn, err := g.RefreshGreyLists(ctx); err != nil || gn != 1 || node.grey != 1 {
+			t.Errorf("%s：灰名单应照常拉，得 (%d, %v)、调了 %d 次", c.name, gn, err, node.grey)
+		}
 		if node.intel != c.fetched || node.lists != c.fetched {
 			t.Errorf("%s：下载了 ASN %d 次、名单 %d 次，应各 %d 次", c.name, node.intel, node.lists, c.fetched)
 		}

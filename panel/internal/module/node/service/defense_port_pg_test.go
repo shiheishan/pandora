@@ -181,7 +181,11 @@ func greySetLen(t *testing.T, svc *Service, ctx context.Context) int {
 // 灰名单名单的拉取守卫与回滚：残缺数据与大幅缩水都被拒绝，已在用的数据照旧。（原在 node 的灰名单测试里。）
 func TestGreyListImportShrinkGuardPG(t *testing.T) {
 	svc, ctx, src := greyListEnv(t)
-	if n, err := svc.RefreshIPLists(ctx); err != nil || n != 1 {
+	// 基础名单的刷新（归 security.ip_intel_fetch 管）不拉灰名单。
+	if n, err := svc.RefreshIPLists(ctx); err != nil || n != 0 || greySetLen(t, svc, ctx) != 0 {
+		t.Fatalf("基础名单刷新不该拉灰名单：%d %v", n, err)
+	}
+	if n, err := svc.RefreshGreyLists(ctx); err != nil || n != 1 {
 		t.Fatalf("首次导入：%d %v", n, err)
 	}
 	if n := greySetLen(t, svc, ctx); n != 30 {
@@ -189,21 +193,21 @@ func TestGreyListImportShrinkGuardPG(t *testing.T) {
 	}
 	// 缩水到 8 条：低于下限 20 → 拒绝
 	src.set(greyListText(8, "198.51"), `"v2"`)
-	if _, err := svc.RefreshIPLists(ctx); err == nil || !strings.Contains(err.Error(), "规模过小") {
+	if _, err := svc.RefreshGreyLists(ctx); err == nil || !strings.Contains(err.Error(), "规模过小") {
 		t.Fatalf("低于下限应被拒绝：%v", err)
 	}
 	// 缩水到 22 条（相对旧版缩了 27%，在 60% 内）→ 接受
 	src.set(greyListText(22, "198.51"), `"v3"`)
-	if n, err := svc.RefreshIPLists(ctx); err != nil || n != 1 {
+	if n, err := svc.RefreshGreyLists(ctx); err != nil || n != 1 {
 		t.Fatalf("合理缩水应接受：%d %v", n, err)
 	}
 	// 相对缩水：先涨到 100 再缩到 30（缩水 70% > 60%）
 	src.set(greyListText(100, "198.52"), `"v4"`)
-	if _, err := svc.RefreshIPLists(ctx); err != nil {
+	if _, err := svc.RefreshGreyLists(ctx); err != nil {
 		t.Fatal(err)
 	}
 	src.set(greyListText(30, "198.52"), `"v5"`)
-	if _, err := svc.RefreshIPLists(ctx); err == nil || !strings.Contains(err.Error(), "缩水") {
+	if _, err := svc.RefreshGreyLists(ctx); err == nil || !strings.Contains(err.Error(), "缩水") {
 		t.Fatalf("相对旧版缩水过多应被拒绝：%v", err)
 	}
 	if n := greySetLen(t, svc, ctx); n != 100 {
@@ -211,12 +215,12 @@ func TestGreyListImportShrinkGuardPG(t *testing.T) {
 	}
 	// 坏数据整份拒绝
 	src.set([]byte("198.52.0.0/24\nnot-an-ip\n"), `"v6"`)
-	if _, err := svc.RefreshIPLists(ctx); err == nil {
+	if _, err := svc.RefreshGreyLists(ctx); err == nil {
 		t.Fatal("有坏行应整份拒绝")
 	}
 	// 过宽的前缀整份拒绝（0.0.0.0/0 一条就能把所有人放进灰名单）
 	src.set([]byte("0.0.0.0/0\n"), `"v7"`)
-	if _, err := svc.RefreshIPLists(ctx); err == nil {
+	if _, err := svc.RefreshGreyLists(ctx); err == nil {
 		t.Fatal("过宽的前缀应整份拒绝")
 	}
 }
@@ -227,7 +231,7 @@ func TestGreyListsPortPG(t *testing.T) {
 	if svc.DefenseGreyListSet(ctx, "grey_scanners") != nil {
 		t.Fatal("还没拉到时应没有数据")
 	}
-	if _, err := svc.RefreshIPLists(ctx); err != nil {
+	if _, err := svc.RefreshGreyLists(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if tor, cloud := svc.ListHits(ctx, netip.MustParseAddr("198.51.0.9")); tor || cloud != "" {
