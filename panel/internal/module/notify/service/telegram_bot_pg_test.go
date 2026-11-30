@@ -376,3 +376,59 @@ func TestBotAdminReply(t *testing.T) {
 		t.Fatal("missing admin telegram.unbound audit event")
 	}
 }
+
+// 管理员通知配成私聊（admin_chat_id = 管理员自己的 TG id）：在私聊里回复工单提醒照样回复工单；回复的不是工单提醒就按普通私聊处理。
+func TestBotAdminReplyPrivateChat(t *testing.T) {
+	e := newPG(t)
+	dir, _, _ := e.usePorts()
+	adminUID := e.insertTestUser(t, dir)
+	tg := &fakeTG{}
+	e.svc.tg = tg
+	tgbReady(e)
+
+	adminTGID := int64(77702)
+	e.st.tg.AdminChatID = &adminTGID
+	if err := e.repo.InsertBinding(e.ctx, &model.TelegramBinding{UserID: adminUID, ChatID: adminTGID, Username: "admin_user"}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.UseAdmins(&fakeAdmins{active: map[uuid.UUID]bool{adminUID: true}})
+	fakeR := &fakeReplier{}
+	e.svc.UseTicketReplier(fakeR)
+
+	ticketID := e.insertTestTicket(t, e.insertTestUser(t, dir))
+	if err := e.repo.InsertTicketMessage(e.ctx, &model.TelegramTicketMessage{ChatID: adminTGID, MessageID: 555, TicketID: ticketID}); err != nil {
+		t.Fatal(err)
+	}
+	privateReply := func(msgID, replyTo int64, text string) []byte {
+		b, _ := json.Marshal(map[string]any{"message": map[string]any{
+			"message_id":       msgID,
+			"chat":             map[string]any{"id": adminTGID, "type": "private"},
+			"from":             map[string]any{"id": adminTGID, "is_bot": false, "username": "admin_user"},
+			"text":             text,
+			"reply_to_message": map[string]any{"message_id": replyTo},
+		}})
+		return b
+	}
+
+	// 回复工单提醒 → 回复工单，私聊里收到确认
+	if err := e.svc.HandleTelegramUpdate(e.ctx, "whsec", privateReply(9101, 555, "无法切换是什么显示什么")); err != nil {
+		t.Fatal(err)
+	}
+	if len(fakeR.replies) != 1 || fakeR.replies[0].TicketID != ticketID || fakeR.replies[0].Body != "无法切换是什么显示什么" {
+		t.Fatalf("private reply should reply ticket, got %+v", fakeR.replies)
+	}
+	if txt := tgbLastSentText(t, tg); txt != tgTicketReplied {
+		t.Fatalf("expected %q, got %q", tgTicketReplied, txt)
+	}
+
+	// 回复的不是工单提醒 → 不回工单，按普通私聊（非绑定码）回欢迎语
+	if err := e.svc.HandleTelegramUpdate(e.ctx, "whsec", privateReply(9102, 999, "随便说一句")); err != nil {
+		t.Fatal(err)
+	}
+	if len(fakeR.replies) != 1 {
+		t.Fatalf("non-ticket reply should not reply ticket, got %d", len(fakeR.replies))
+	}
+	if txt := tgbLastSentText(t, tg); txt != tgDefaultStart {
+		t.Fatalf("expected %q, got %q", tgDefaultStart, txt)
+	}
+}

@@ -318,7 +318,7 @@ func (s *Service) handleJoinRequest(ctx context.Context, cfg settingssvc.Telegra
 	}
 }
 
-// handleAdminReply：依次核对，任何一步不过就直接返回（不回消息、不记内容）：
+// handleAdminReply：依次核对，任何一步不过就返回 false（不回消息、不记内容）；对上工单后返回 true（不论回复成败）：
 //
 //	cfg.AdminChatID 非 nil 且等于 msg.Chat.ID；msg.From 非 nil 且不是 bot；正文去空白后非空；
 //	BindingByChatID(msg.From.ID) 有绑定；s.admins.IsActiveAdmin(绑定的 user_id) 为真；
@@ -327,50 +327,50 @@ func (s *Service) handleJoinRequest(ctx context.Context, cfg settingssvc.Telegra
 // 然后在一个事务里先插去重键 tg-admin-reply:<chat_id>:<message_id>（撞键 = Telegram 重推，直接返回），
 // 再 s.replier.ReplyAsAdmin(ctx, adminID, ticketID, 正文)：成功往群里回 tgTicketReplied；
 // 失败时 errs.As(err) 不为 nil 且 Code 不是 errs.Internal → 回「回复没有成功：」+ e.Message；否则记 Warn 回「回复没有成功，请到后台重试。」。
-// 读库出错只记 Warn、不回消息。
-func (s *Service) handleAdminReply(ctx context.Context, cfg settingssvc.Telegram, msg *tgWebhookMessage) {
+// 读库出错只记 Warn、不回消息。管理员通知可以是群组，也可以是管理员和机器人的私聊。
+func (s *Service) handleAdminReply(ctx context.Context, cfg settingssvc.Telegram, msg *tgWebhookMessage) bool {
 	if cfg.AdminChatID == nil || msg == nil || msg.Chat == nil || msg.Chat.ID != *cfg.AdminChatID {
-		return
+		return false
 	}
 	if msg.From == nil || msg.From.IsBot {
-		return
+		return false
 	}
 	body := strings.TrimSpace(msg.Text)
 	if body == "" {
-		return
+		return false
 	}
 	if msg.ReplyToMessage == nil || msg.MessageID <= 0 {
-		return
+		return false
 	}
 	if s.admins == nil || s.replier == nil {
-		return
+		return false
 	}
 
 	b, ok, err := s.store.BindingByChatID(ctx, msg.From.ID)
 	if err != nil {
 		plog.From(ctx).Warn("notify: 查询管理员 Telegram 绑定失败", zap.Error(err))
-		return
+		return false
 	}
 	if !ok {
-		return
+		return false
 	}
 
 	isAdmin, err := s.admins.IsActiveAdmin(ctx, b.UserID)
 	if err != nil {
 		plog.From(ctx).Warn("notify: 校验管理员身份失败", zap.Error(err))
-		return
+		return false
 	}
 	if !isAdmin {
-		return
+		return false
 	}
 
 	ticketID, ok, err := s.store.TicketForMessage(ctx, msg.Chat.ID, msg.ReplyToMessage.MessageID)
 	if err != nil {
 		plog.From(ctx).Warn("notify: 查询工单消息映射失败", zap.Error(err))
-		return
+		return false
 	}
 	if !ok {
-		return
+		return false
 	}
 
 	// Telegram 没拿到 2xx 会用同一条消息重推：先在同一事务里插去重键，撞键说明这条已经回过，直接当成功、不再回确认；
@@ -392,7 +392,7 @@ func (s *Service) handleAdminReply(ctx context.Context, cfg settingssvc.Telegram
 		return s.replier.ReplyAsAdmin(ctx, b.UserID, ticketID, body)
 	})
 	if err == nil && dup {
-		return
+		return true
 	}
 	if err == nil {
 		if cfg.BotToken != "" {
@@ -400,7 +400,7 @@ func (s *Service) handleAdminReply(ctx context.Context, cfg settingssvc.Telegram
 				plog.From(ctx).Warn("notify: 回复工单确认消息失败", zap.Error(sendErr))
 			}
 		}
-		return
+		return true
 	}
 
 	e := errs.As(err)
@@ -417,4 +417,5 @@ func (s *Service) handleAdminReply(ctx context.Context, cfg settingssvc.Telegram
 			plog.From(ctx).Warn("notify: 回复工单错误提示失败", zap.Error(sendErr))
 		}
 	}
+	return true
 }

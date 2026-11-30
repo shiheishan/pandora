@@ -187,6 +187,10 @@ func (s *Service) HandleTelegramUpdate(ctx context.Context, secret string, body 
 			if text == "" {
 				return nil
 			}
+			// 管理员通知配成私聊（admin_chat_id 是管理员自己的 TG id）时，回复工单提醒照群组一样处理；对不上工单的仍按普通私聊
+			if upd.Message.ReplyToMessage != nil && s.handleAdminReply(ctx, cfg, upd.Message) {
+				return nil
+			}
 			chatID := upd.Message.Chat.ID
 			username := ""
 			if upd.Message.From != nil {
