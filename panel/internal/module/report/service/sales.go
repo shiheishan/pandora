@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"strconv"
 	"time"
 
@@ -100,7 +101,7 @@ func (s *Service) loadSalesInsight(ctx context.Context, days int) (SalesInsight,
 	for i, e := range expiring {
 		ids[i] = e.ID
 	}
-	paid, err := s.deps.Orders.LastPaidAmounts(ctx, ids)
+	paid, err := byChunks(ctx, ids, s.deps.Orders.LastPaidAmounts)
 	if err != nil {
 		return SalesInsight{}, err
 	}
@@ -112,15 +113,20 @@ func (s *Service) loadSalesInsight(ctx context.Context, days int) (SalesInsight,
 		}
 	}
 	if len(missing) > 0 {
-		owners, err := s.deps.Subscriptions.OwnersBySubscription(ctx, missing)
+		owners, err := byChunks(ctx, missing, s.deps.Subscriptions.OwnersBySubscription)
 		if err != nil {
 			return SalesInsight{}, err
 		}
+		// 一个用户可能有几份订阅同时到期，去重后再查
+		seen := make(map[uuid.UUID]struct{}, len(owners))
 		ownerIDs := make([]uuid.UUID, 0, len(owners))
 		for _, u := range owners {
-			ownerIDs = append(ownerIDs, u)
+			if _, ok := seen[u]; !ok {
+				seen[u] = struct{}{}
+				ownerIDs = append(ownerIDs, u)
+			}
 		}
-		legacy, err := s.deps.Orders.LegacyLastPaidByUser(ctx, ownerIDs)
+		legacy, err := byChunks(ctx, ownerIDs, s.deps.Orders.LegacyLastPaidByUser)
 		if err != nil {
 			return SalesInsight{}, err
 		}
@@ -148,6 +154,20 @@ func (s *Service) loadSalesInsight(ctx context.Context, days int) (SalesInsight,
 				b.NoHistory++
 			}
 		}
+	}
+	return out, nil
+}
+
+// byChunks 把 ids 每 ownerChunk 个一批交给 fetch（属主的批量读，一批一条 IN 查询），合并结果。
+// 到期前瞻的订阅数随在用订阅数增长、没有上限；GORM 把 IN ? 展开成逐个参数，一次全交过去超过 PG 单条语句 65535 个参数会直接报错。
+func byChunks[V any](ctx context.Context, ids []uuid.UUID, fetch func(context.Context, []uuid.UUID) (map[uuid.UUID]V, error)) (map[uuid.UUID]V, error) {
+	out := make(map[uuid.UUID]V, len(ids))
+	for start := 0; start < len(ids); start += ownerChunk {
+		got, err := fetch(ctx, ids[start:min(start+ownerChunk, len(ids))])
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, got)
 	}
 	return out, nil
 }

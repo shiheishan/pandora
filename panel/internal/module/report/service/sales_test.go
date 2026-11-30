@@ -71,3 +71,40 @@ func TestSalesInsightEmpty(t *testing.T) {
 		t.Fatalf("空数据应给空列表与三档 0: %+v", got)
 	}
 }
+
+// 到期前瞻的订阅 id 分批交给 order 与 subscription（GORM 把 IN ? 展开成逐个参数，一次全交超过 65535 会报错），结果合并；
+// 同一用户的几份订阅只查一次旧订单。
+func TestSalesInsightChunksExpiringIDs(t *testing.T) {
+	e := newTestEnv()
+	d := func(s string) decimal.Decimal { return decimal.RequireFromString(s) }
+	n := ownerChunk + 1
+	owner := uuid.New()
+	e.ports.expiring = make([]subsvc.ExpiringSubscription, n)
+	for i := range e.ports.expiring {
+		id := uuid.New()
+		e.ports.expiring[i] = subsvc.ExpiringSubscription{ID: id, PeriodEnd: testNow.Add(24 * time.Hour)}
+		e.ports.owners[id] = owner
+	}
+	// 第一批和最后一批各有一份面板里付过费的，其余都靠同一个用户的旧订单估
+	first, last := e.ports.expiring[0].ID, e.ports.expiring[n-1].ID
+	e.ports.lastPaid = map[uuid.UUID]decimal.Decimal{first: d("10"), last: d("20")}
+	e.ports.legacyPaid = map[uuid.UUID]decimal.Decimal{owner: d("1")}
+
+	got, err := e.svc.SalesInsight(context.Background(), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.ports.paidBatches) != 2 || e.ports.paidBatches[0] != ownerChunk || e.ports.paidBatches[1] != 1 {
+		t.Fatalf("LastPaidAmounts 应按 %d 个一批: %v", ownerChunk, e.ports.paidBatches)
+	}
+	if len(e.ports.ownerBatches) != 1 || e.ports.ownerBatches[0] != n-2 {
+		t.Fatalf("OwnersBySubscription 只该查没有付费记录的 %d 份: %v", n-2, e.ports.ownerBatches)
+	}
+	if len(e.ports.legacyIDs) != 1 || len(e.ports.legacyIDs[0]) != 1 || e.ports.legacyIDs[0][0] != owner {
+		t.Fatalf("旧订单应按去重后的用户查一次: %v", e.ports.legacyIDs)
+	}
+	b := got.Expiring[0]
+	if b.Count != int64(n) || b.NoHistory != 0 || !b.Estimate.Equal(d("30").Add(decimal.NewFromInt(int64(n-2)))) {
+		t.Fatalf("两批的结果都该算进去: %+v", b)
+	}
+}

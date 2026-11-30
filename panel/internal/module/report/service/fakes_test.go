@@ -252,6 +252,8 @@ type fakePorts struct {
 	sales        ordersvc.SalesBreakdown
 	lastPaid     map[uuid.UUID]decimal.Decimal
 	legacyPaid   map[uuid.UUID]decimal.Decimal // 用户 id → 旧订单最近一笔
+	paidBatches  []int                         // 每次 LastPaidAmounts 收到的 ids 个数
+	legacyIDs    [][]uuid.UUID                 // 每次 LegacyLastPaidByUser 收到的 ids
 	expiring     []subsvc.ExpiringSubscription
 	pendingStale int64
 	stuck        int64
@@ -355,6 +357,7 @@ func (f *fakePorts) SalesBreakdown(context.Context, time.Time, time.Time) (order
 }
 
 func (f *fakePorts) LegacyLastPaidByUser(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
+	f.legacyIDs = append(f.legacyIDs, ids)
 	out := map[uuid.UUID]decimal.Decimal{}
 	for _, id := range ids {
 		if v, ok := f.legacyPaid[id]; ok {
@@ -365,6 +368,7 @@ func (f *fakePorts) LegacyLastPaidByUser(_ context.Context, ids []uuid.UUID) (ma
 }
 
 func (f *fakePorts) LastPaidAmounts(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
+	f.paidBatches = append(f.paidBatches, len(ids))
 	out := map[uuid.UUID]decimal.Decimal{}
 	for _, id := range ids {
 		if v, ok := f.lastPaid[id]; ok {
