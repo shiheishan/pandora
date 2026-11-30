@@ -32,14 +32,15 @@ func newDefenseSettingsEnv(t *testing.T) (*Service, *trafficEnv, context.Context
 	return svc, e, ctx, admin
 }
 
-// 迁移种下的一行：缺省值与节点未配置时的行为一致，修订号从 1 开始。
+// 迁移种下的一行：节点防御缺省关（总开关 off，用户 2026-11-30 定，迁移 00179），各级的档位保留原缺省，
+// 管理员打开总开关后就是 L2 强制、L3 到 L5 只观察；版号从 1 开始。
 func TestDefenseSettingsDefaultsPG(t *testing.T) {
 	svc, _, ctx, _ := newDefenseSettingsEnv(t)
 	got, err := svc.DefenseSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Mode != "enforce" || got.Level2 != "enforce" || got.Level3 != "monitor" || got.Level4 != "monitor" || got.Level5 != "monitor" || got.RowRevision != 1 || got.GroupRevision != 0 || got.Revision < 1 {
+	if got.Mode != DefenseModeOff || got.Level2 != "enforce" || got.Level3 != "monitor" || got.Level4 != "monitor" || got.Level5 != "monitor" || got.RowRevision != 1 || got.GroupRevision != 0 || got.Revision < 1 {
 		t.Fatalf("缺省值不对：%+v", got)
 	}
 }
@@ -92,7 +93,11 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 func TestUpdateDefenseSettingsRejectsInvalidPG(t *testing.T) {
 	svc, _, ctx, _ := newDefenseSettingsEnv(t)
 	bad := DefenseSettingsInput{Mode: "on", Level2: "enforce", Level3: "", Level4: "ENFORCE", Level5: "monitor", Note: "x"}
-	_, err := svc.UpdateDefenseSettings(ctx, bad)
+	before, err := svc.DefenseSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.UpdateDefenseSettings(ctx, bad)
 	var ee *errs.Error
 	if !errors.As(err, &ee) || ee.Code != errs.ValidationFailed {
 		t.Fatalf("应 422：%v", err)
@@ -106,7 +111,7 @@ func TestUpdateDefenseSettingsRejectsInvalidPG(t *testing.T) {
 		t.Errorf("合法字段不该报错：%v", ee.Fields)
 	}
 	got, _ := svc.DefenseSettings(ctx)
-	if got.Revision != 1 {
+	if got.Revision != before.Revision || got.RowRevision != 1 || got.Mode != before.Mode {
 		t.Fatalf("被拒的修改不该动库：%+v", got)
 	}
 }
@@ -259,7 +264,7 @@ func TestDefenseOverviewEmptyPG(t *testing.T) {
 func TestUpdateDefenseSettingsBumpsConfigEpochPG(t *testing.T) {
 	e, ctx := newDefenseEnvCommitted(t)
 	t.Cleanup(func() { // 真提交会改动全局唯一的开关行，还原成迁移种下的值
-		err := e.exec(context.Background(), `UPDATE node_defense_settings SET mode='enforce', level2='enforce', level3='monitor', level4='monitor', level5='monitor', revision=1, updated_by=NULL, note=''`)
+		err := e.exec(context.Background(), `UPDATE node_defense_settings SET mode='off', level2='enforce', level3='monitor', level4='monitor', level5='monitor', revision=1, updated_by=NULL, note=''`)
 		if err != nil {
 			t.Errorf("还原防御开关: %v", err)
 		}

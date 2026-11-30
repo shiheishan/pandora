@@ -37,8 +37,8 @@ type DailyRow struct {
 
 // GapRow 是一条缺口说明。
 type GapRow struct {
-	Reason string
-	Lost   int64
+	Reason string `json:"reason"`
+	Lost   int64  `json:"lost"`
 }
 
 // StatusRow 是记录器健康的一行。
@@ -117,18 +117,21 @@ func (r *Repo) UpsertDaily(ctx context.Context, serverID uuid.UUID, rows []Daily
 	return nil
 }
 
-// InsertGaps 写窗口的缺口说明；同一 (窗口, 原因) 已有就不动。
+// InsertGaps 写窗口的缺口说明，一条语句写完；同一 (窗口, 原因) 已有就不动。调用方保证一个窗口里原因不重复、条数有上限。
 func (r *Repo) InsertGaps(ctx context.Context, serverID uuid.UUID, start, end time.Time, gaps []GapRow) error {
-	for _, g := range gaps {
-		if err := r.d.Conn(ctx).Exec(`
-			INSERT INTO access_gaps (server_id, window_start, window_end, reason, lost)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (server_id, window_start, window_end, reason) DO NOTHING`,
-			serverID, start, end, g.Reason, g.Lost).Error; err != nil {
-			return err
-		}
+	if len(gaps) == 0 {
+		return nil
 	}
-	return nil
+	payload, err := json.Marshal(gaps)
+	if err != nil {
+		return err
+	}
+	return r.d.Conn(ctx).Exec(`
+		INSERT INTO access_gaps (server_id, window_start, window_end, reason, lost)
+		SELECT ?, ?, ?, g.reason, g.lost
+		  FROM jsonb_to_recordset(?::jsonb) AS g(reason text, lost bigint)
+		ON CONFLICT (server_id, window_start, window_end, reason) DO NOTHING`,
+		serverID, start, end, string(payload)).Error
 }
 
 // UpsertStatus 记下这台服务器最近一份报告带来的记录器健康数。

@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/access/repo"
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 // 校验上限。
@@ -32,6 +34,12 @@ const (
 	maxInbound = 64
 	maxDst     = 255
 	maxReason  = 32
+	// maxGapsPerWindow 是一个窗口最多留几种缺口原因。正常的节点每窗至多三四种；节点上报按不可信处理，
+	// 不封顶的话一份报告能带几十万条各不相同的原因，全写进库留 90 天。多出来的并进 gapReasonOther，丢失数照加。
+	maxGapsPerWindow = 16
+	gapReasonOther   = "other"
+	// gapLostMax 是丢失数的上限（clamp 的口径）
+	gapLostMax = int64(1) << 62
 )
 
 // ErrReportInvalid 表示报告本身不合规（节点端缺陷或伪造）：不入账，也不必重发。
@@ -89,6 +97,8 @@ type Service struct {
 	// 自家中转合并（relay.go）：登记查询端口（可选）与查询缓存
 	own      OwnAddr
 	ownCache ownCache
+	// 总开关（switch.go）：没接上按关处理
+	switches SwitchReader
 }
 
 // New 构造 Service。
@@ -106,7 +116,12 @@ type dailyKey struct {
 
 // IngestAccess 校验、合并并幂等入账一份上报：已登记过的窗口整个跳过，新窗口的桶累加进日汇总。
 // 返回被跳过的无效桶数（桶本身不合规：用户号、来源、连接数、网络取值不对）；整份结构不合规返回 ErrReportInvalid。
+// 访问留证关着（switch.go）时整份丢弃、什么都不写，返回 nil 让会话回 ack：节点推进游标，不会一直重发这一份。
 func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report) (skipped int, err error) {
+	if !s.Enabled(ctx) {
+		plog.From(ctx).Info("访问留证关着，丢弃节点发来的上报", zap.String("server_id", serverID.String()), zap.Int("windows", len(r.Windows)))
+		return 0, nil
+	}
 	now := s.now().UTC()
 	if len(r.Windows) > MaxWindows {
 		return 0, ErrReportInvalid
@@ -141,7 +156,7 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 			// 按窗口结束前一纳秒所在的 UTC 日归档，与节点端文件同口径。
 			day := w.End.Add(-time.Nanosecond).UTC().Format(time.DateOnly)
 			for _, b := range w.Buckets {
-				realSrc, isRelay := b.Src, relays[b.Src.Unmap()]
+				realSrc, isRelay := b.Src, relays[srcAddr(b.Src)]
 				if isRelay {
 					b.Src = RelaySrc // 自家中转：来源并成占位地址，行数不随中转机数量膨胀
 				}
@@ -198,7 +213,19 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 	return skipped, err
 }
 
-// cleanBucket 把一个桶整理成日汇总的一行；不合规（没有用户号、来源不是 IP、没有连接、网络取值不对）的桶返回 false。
+// srcAddr 把节点报来的来源地址整理成库里 inet 列收得下的样子：IPv4 映射地址还原成 IPv4，去掉 IPv6 的 zone。
+// zone 必须去：经链路本地地址（fe80::…%eth0）连进来的来源，节点原样报上来，PostgreSQL 的 inet 不收带 zone 的写法，
+// 整份上报的事务会回滚、不回 ack，节点每两分钟重发同一份，后面的窗口全堵在它后面直到本地文件过期。
+func srcAddr(a netip.Addr) netip.Addr { return a.Unmap().WithZone("") }
+
+// storableTime 报告时间能不能原样写进 JSON 与 timestamptz（年份 1–9999）。越界的只会来自节点端缺陷或伪造，
+// 放进去的话 json.Marshal 报错，和上面的 zone 一样让整份上报永远入不了库。
+func storableTime(t time.Time) bool {
+	y := t.Year()
+	return y >= 1 && y <= 9999
+}
+
+// cleanBucket 把一个桶整理成日汇总的一行；不合规（没有用户号、来源不是 IP、没有连接、网络取值不对、首末时间存不下）的桶返回 false。
 // 能修的不丢：文本截断到库里的上限，失败数不超过连接数，首末时间排好序。
 func cleanBucket(b Bucket, day string) (repo.DailyRow, bool) {
 	dst := strings.ToLower(clip(strings.TrimSpace(b.Dst), maxDst))
@@ -208,23 +235,40 @@ func cleanBucket(b Bucket, day string) (repo.DailyRow, bool) {
 	conns := int64(b.Conns)
 	fail := min(int64(b.Fail), conns)
 	first, last := b.First.UTC(), b.Last.UTC()
+	if !storableTime(first) || !storableTime(last) {
+		return repo.DailyRow{}, false
+	}
 	if last.Before(first) {
 		first, last = last, first
 	}
 	return repo.DailyRow{
-		NodeUID: b.NodeUID, Day: day, Src: b.Src.Unmap().String(), Inbound: clip(b.Inbound, maxInbound), Dst: dst,
+		NodeUID: b.NodeUID, Day: day, Src: srcAddr(b.Src).String(), Inbound: clip(b.Inbound, maxInbound), Dst: dst,
 		Port: int(b.Port), Network: b.Network, Conns: conns, Fail: fail, FirstAt: first, LastAt: last,
 	}, true
 }
 
+// cleanGaps 把一个窗口的缺口说明整理成能入库的行：同一个原因并成一行（丢失数相加），最多 maxGapsPerWindow 种原因，
+// 再多的并进 gapReasonOther。顺序按节点报来的先后，结果稳定。
 func cleanGaps(gs []Gap) []repo.GapRow {
-	out := make([]repo.GapRow, 0, len(gs))
+	out := make([]repo.GapRow, 0, min(len(gs), maxGapsPerWindow+1))
+	at := map[string]int{}
+	add := func(reason string, lost int64) {
+		if i, ok := at[reason]; ok {
+			out[i].Lost = min(out[i].Lost, gapLostMax-lost) + lost // 两边都不超过上限，这样加不会溢出，结果封顶在上限
+			return
+		}
+		at[reason] = len(out)
+		out = append(out, repo.GapRow{Reason: reason, Lost: lost})
+	}
 	for _, g := range gs {
 		reason := clip(strings.TrimSpace(g.Reason), maxReason)
 		if reason == "" {
 			reason = "unknown"
 		}
-		out = append(out, repo.GapRow{Reason: reason, Lost: clamp(g.Lost)})
+		if _, seen := at[reason]; !seen && len(at) >= maxGapsPerWindow {
+			reason = gapReasonOther
+		}
+		add(reason, clamp(g.Lost))
 	}
 	return out
 }

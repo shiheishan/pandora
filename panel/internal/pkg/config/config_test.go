@@ -511,15 +511,15 @@ func TestDoHBaseURLRejected(t *testing.T) {
 	}
 }
 
-// 纯真库路径缺省为标准路径，环境变量可覆盖。
+// 纯真库缺省不启用：路径缺省为空（装配时空路径不打开，见 app/wire.go），配置或环境变量写了路径才用。
 func TestQQWryDefault(t *testing.T) {
 	setMinimalValidEnv(t)
 	cfg, err := Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.GeoIP.QQWryDB != "/opt/pandora/geoip/qqwry.dat" {
-		t.Fatalf("QQWryDB 缺省 %q", cfg.GeoIP.QQWryDB)
+	if cfg.GeoIP.QQWryDB != "" {
+		t.Fatalf("QQWryDB 缺省应为空（不启用），得 %q", cfg.GeoIP.QQWryDB)
 	}
 	t.Setenv("PANDORA_GEOIP_QQWRY_DB", "/data/q.dat")
 	if cfg, err = Load(""); err != nil || cfg.GeoIP.QQWryDB != "/data/q.dat" {

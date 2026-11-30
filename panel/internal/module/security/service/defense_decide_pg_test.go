@@ -30,6 +30,29 @@ func autoRuleCount(t *testing.T, e *trafficEnv, ctx context.Context, where strin
 	return e.count(t, ctx, `SELECT count(*) FROM node_defense_rules WHERE origin = 'auto' AND `+where)
 }
 
+// 节点防御缺省关：迁移种下的开关原样不动时，再恶劣的来源也不判定、不出规则；总开关开着但 L4 关着同样跳过。
+func TestDecideSkippedWhileDefenseOffByDefaultPG(t *testing.T) {
+	svc, e, ctx, _ := newDefenseSettingsEnv(t) // 不调 enableDefense：就是刚装好的样子
+	srv := seedTrafficServer(t, ctx, e)
+	seedScan(t, e, ctx, svc.now(), srv, "203.0.113.77", 100)
+	check := func(why string) {
+		t.Helper()
+		res, err := svc.DecideDefense(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Skipped || res.Candidates != 0 || res.Blocked != 0 || res.Proposed != 0 {
+			t.Fatalf("%s：应整轮跳过，得 %+v", why, res)
+		}
+		if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_rules`); n != 0 {
+			t.Fatalf("%s：不该出规则，得 %d 条", why, n)
+		}
+	}
+	check("缺省（总开关 off）")
+	e.mustExec(t, ctx, `UPDATE node_defense_settings SET mode = 'enforce', level4 = 'off' WHERE id`)
+	check("总开关开着、L4 关着")
+}
+
 func TestDecideBlocksSevereSourcesPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
 	srv := seedTrafficServer(t, ctx, e)

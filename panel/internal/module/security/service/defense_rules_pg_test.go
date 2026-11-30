@@ -28,7 +28,15 @@ func newRulesEnv(t *testing.T) (*Service, *trafficEnv, context.Context, uuid.UUI
 		t.Fatal(err)
 	}
 	svc.UseDefenseSealer(sealer)
+	enableDefense(t, ctx, e)
 	return svc, e, ctx, admin
+}
+
+// enableDefense 把节点防御的总开关打开（回滚事务里）。迁移种下的缺省是 off（00179）：关着时自动判定整轮跳过，
+// 测判定、规则、合并的用例都要先打开。
+func enableDefense(t *testing.T, ctx context.Context, e *trafficEnv) {
+	t.Helper()
+	e.mustExec(t, ctx, `UPDATE node_defense_settings SET mode = 'enforce' WHERE id`)
 }
 
 func clockAt(svc *Service, at time.Time) { svc.now = func() time.Time { return at } }

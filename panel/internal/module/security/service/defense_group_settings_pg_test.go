@@ -149,6 +149,7 @@ func TestDefenseGroupSettingsOrderPG(t *testing.T) {
 // 覆盖合并：一台服务器挂两个池时逐级取最保守；没有覆盖的服务器用全局；每级的修订号都单调递增。
 func TestEffectiveDefenseMergesPoolsPG(t *testing.T) {
 	svc, e, ctx, _ := newDefenseSettingsEnv(t)
+	enableDefense(t, ctx, e) // 全局关着时合并结果一律是 off，看不出逐级取最保守
 	g1, _ := seedDefensePool(t, ctx, e, "active")
 	g2, _ := seedDefensePool(t, ctx, e, "active")
 	// 两台服务器：A 在两个池里（同机两个节点），B 不在任何池里

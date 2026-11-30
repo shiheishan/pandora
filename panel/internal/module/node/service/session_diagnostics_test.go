@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -12,7 +13,7 @@ func TestSessionDiagnosticsMatchedAck(t *testing.T) {
 	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
 	m.now = func() time.Time { return now }
 	id := uuid.New()
-	s := newSession(m, id, "diag", Hello{Features: []string{FeatureUsersDelta, "private-unknown"}, Transport: TransportHTTPS})
+	s := newSession(context.Background(), m, id, "diag", Hello{Features: []string{FeatureUsersDelta, "private-unknown"}, Transport: TransportHTTPS})
 	m.byServer[id] = map[uuid.UUID]*Session{id: s}
 	r := mkRoster(nodeA, "v1", 1)
 	st := &rosterState{}

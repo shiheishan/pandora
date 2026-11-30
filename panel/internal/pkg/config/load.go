@@ -184,7 +184,8 @@ func defaults(v *viper.Viper) {
 
 	v.SetDefault("geoip.ipv4_db", "/opt/pandora/geoip/ip2region_v4.xdb")
 	v.SetDefault("geoip.ipv6_db", "/opt/pandora/geoip/ip2region_v6.xdb")
-	v.SetDefault("geoip.qqwry_db", "/opt/pandora/geoip/qqwry.dat")
+	// 纯真库缺省不启用（用户 2026-11-30 定）：读取代码保留，配置里写了路径才打开
+	v.SetDefault("geoip.qqwry_db", "")
 	v.SetDefault("geoip.city_db", "/opt/pandora/geoip/dbip-city-lite.mmdb")
 	v.SetDefault("geoip.asn_db", "/opt/pandora/geoip/dbip-asn-lite.mmdb")
 

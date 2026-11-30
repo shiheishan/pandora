@@ -75,7 +75,7 @@ type Session struct {
 	nodes            map[uuid.UUID]*rosterState
 }
 
-func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
+func newSession(ctx context.Context, m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 	s := &Session{
 		m: m, serverID: serverID, instanceID: serverID, id: id,
 		rosters: map[uuid.UUID]*outItem{},
@@ -92,7 +92,7 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 	}
 	s.delta = slices.Contains(s.features, FeatureUsersDelta)
 	s.defenseV1 = slices.Contains(s.features, FeatureDefenseV1)
-	if ab, ok := m.b.(AccessBackend); ok && ab.AccessEnabled() && slices.Contains(h.Features, FeatureAccessV1) {
+	if ab, ok := m.b.(AccessBackend); ok && ab.AccessEnabled(ctx) && slices.Contains(h.Features, FeatureAccessV1) {
 		s.features = append(s.features, FeatureAccessV1)
 		s.accessV1 = true
 	}

@@ -36,11 +36,19 @@ func TestSeedSwitchesMatchMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 迁移种成关闭的：release.* 发布开关（验收后才在后台打开）、防御告警发 Telegram（00171），和下面三个缺省不工作的功能
+	// （访问留证、设备特征上报、外部 IP 情报下载，迁移 00179；用户 2026-11-30 定）。其余都种成开启。
+	seededOff := map[string]bool{
+		SwitchNotifyDefenseTelegram:  true,
+		SwitchSecurityAccessEvidence: true,
+		SwitchSecurityDeviceProbe:    true,
+		SwitchSecurityIPIntelFetch:   true,
+	}
 	got := make([]string, len(rows))
 	for i, sw := range rows {
-		// release.* 是迁移种成关闭的发布开关，验收后才在后台打开；防御告警发 Telegram 也种成关（00171）
-		if !sw.Enabled && !strings.HasPrefix(sw.Code, "release.") && sw.Code != SwitchNotifyDefenseTelegram {
-			t.Fatalf("%s not enabled", sw.Code)
+		wantOn := !seededOff[sw.Code] && !strings.HasPrefix(sw.Code, "release.")
+		if sw.Enabled != wantOn {
+			t.Fatalf("%s 种成了 enabled=%v，应为 %v", sw.Code, sw.Enabled, wantOn)
 		}
 		got[i] = sw.Code
 	}

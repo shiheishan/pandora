@@ -70,30 +70,53 @@ func ownMatch(own []OwnSource, p netip.Prefix) (OwnSource, bool) {
 	return OwnSource{}, false
 }
 
-// IsOwnAddr 报告地址是不是自家的：`servers` 表里的公网地址（经 node 的 DefenseInfraAddrs）或标成「自己的机器」的网段。
-// 溯源页「加入名单」用它拦住对自家地址的手动拦截；只读，统计不受影响。
-func (s *Service) IsOwnAddr(ctx context.Context, addr netip.Addr) (bool, error) {
-	p := sourcePrefix(addr.Unmap())
+// OwnAddrs 从一批地址里挑出自家的：`servers` 表里的公网地址（经 node 的 DefenseInfraAddrs）或标成「自己的机器」的网段。
+// 结果的键是传进来的地址原样，只含自家的那些。自家网段与服务器地址各读一次，再在内存里比，批多大都是两趟读库。
+func (s *Service) OwnAddrs(ctx context.Context, addrs []netip.Addr) (map[netip.Addr]bool, error) {
+	out := map[netip.Addr]bool{}
+	if len(addrs) == 0 {
+		return out, nil
+	}
 	own, err := s.listOwnSources(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if _, ok := ownMatch(own, p); ok {
-		return true, nil
+	var infra []netip.Prefix
+	if s.nodes != nil {
+		raw, err := s.nodes.DefenseInfraAddrs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range raw {
+			if ip, perr := netip.ParseAddr(a); perr == nil {
+				infra = append(infra, sourcePrefix(ip.Unmap()))
+			}
+		}
 	}
-	if s.nodes == nil {
-		return false, nil
+	for _, addr := range addrs {
+		p := sourcePrefix(addr.Unmap())
+		if _, ok := ownMatch(own, p); ok {
+			out[addr] = true
+			continue
+		}
+		for _, ip := range infra {
+			if ip.Overlaps(p) {
+				out[addr] = true
+				break
+			}
+		}
 	}
-	addrs, err := s.nodes.DefenseInfraAddrs(ctx)
+	return out, nil
+}
+
+// IsOwnAddr 报告一个地址是不是自家的（口径同 OwnAddrs）。
+// 溯源页「加入名单」用它拦住对自家地址的手动拦截；只读，统计不受影响。
+func (s *Service) IsOwnAddr(ctx context.Context, addr netip.Addr) (bool, error) {
+	own, err := s.OwnAddrs(ctx, []netip.Addr{addr})
 	if err != nil {
 		return false, err
 	}
-	for _, a := range addrs {
-		if ip, perr := netip.ParseAddr(a); perr == nil && sourcePrefix(ip.Unmap()).Overlaps(p) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return own[addr], nil
 }
 
 // CreateOwnSource 把一个网段标成自己的机器：校验（同人工豁免：只收公网、IPv4 不比 /16 宽、IPv6 不比 /48 宽）、去重、限条数、写审计。

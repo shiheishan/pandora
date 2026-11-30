@@ -25,9 +25,11 @@ const (
 	ownCacheMax = 50000
 )
 
-// OwnAddr 回答地址是不是自家服务器或标成「自己的机器」的网段（security 模块实现）。可选：没注入就只靠自动判定。
+// OwnAddr 回答一批地址里哪些是自家服务器或标成「自己的机器」的网段（security 模块实现）；结果里只有自家的那些。
+// 一批一次：一份上报能带几千个不同的来源，逐个问就是几千趟读库，还排在这条会话的心跳和流量上报前面。
+// 可选：没注入就只靠自动判定。
 type OwnAddr interface {
-	IsOwnAddr(ctx context.Context, addr netip.Addr) (bool, error)
+	OwnAddrs(ctx context.Context, addrs []netip.Addr) (map[netip.Addr]bool, error)
 }
 
 // UseOwnAddr 只在启动装配时调用（不并发安全）。
@@ -63,21 +65,38 @@ func (c *ownCache) put(a netip.Addr, own bool, now time.Time) {
 	c.m[a] = ownEntry{own: own, at: now}
 }
 
-// isOwn 查一个地址是不是登记在册的自家地址；查询出错按「不是」处理（宁可多存一行，不把真用户来源误并），出错不缓存。
-func (s *Service) isOwn(ctx context.Context, a netip.Addr) bool {
-	if s.own == nil {
-		return false
+// ownAmong 从一批地址里挑出登记在册的自家地址：先看缓存，没缓存的合成一次查询。
+// 查询出错按「都不是」处理（宁可多存一行，不把真用户来源误并），出错不缓存。
+func (s *Service) ownAmong(ctx context.Context, addrs []netip.Addr) map[netip.Addr]bool {
+	out := map[netip.Addr]bool{}
+	if s.own == nil || len(addrs) == 0 {
+		return out
 	}
 	now := s.now()
-	if own, ok := s.ownCache.get(a, now); ok {
-		return own
+	var ask []netip.Addr
+	for _, a := range addrs {
+		own, ok := s.ownCache.get(a, now)
+		switch {
+		case !ok:
+			ask = append(ask, a)
+		case own:
+			out[a] = true
+		}
 	}
-	own, err := s.own.IsOwnAddr(ctx, a)
+	if len(ask) == 0 {
+		return out
+	}
+	found, err := s.own.OwnAddrs(ctx, ask)
 	if err != nil {
-		return false
+		return out
 	}
-	s.ownCache.put(a, own, now)
-	return own
+	for _, a := range ask {
+		s.ownCache.put(a, found[a], now)
+		if found[a] {
+			out[a] = true
+		}
+	}
+	return out
 }
 
 // relaySet 找出这份上报里属于自家中转的来源：同一份里服务了 ≥relayMinUsers 个账号的地址，加上登记在册的自家地址。
@@ -88,7 +107,7 @@ func (s *Service) relaySet(ctx context.Context, r Report) map[netip.Addr]bool {
 			if !b.Src.IsValid() || b.NodeUID <= 0 {
 				continue
 			}
-			a := b.Src.Unmap()
+			a := srcAddr(b.Src)
 			m := users[a]
 			if m == nil {
 				m = map[int64]struct{}{}
@@ -98,10 +117,16 @@ func (s *Service) relaySet(ctx context.Context, r Report) map[netip.Addr]bool {
 		}
 	}
 	out := map[netip.Addr]bool{}
+	var rest []netip.Addr
 	for a, m := range users {
-		if len(m) >= relayMinUsers || s.isOwn(ctx, a) {
+		if len(m) >= relayMinUsers {
 			out[a] = true
+			continue
 		}
+		rest = append(rest, a)
+	}
+	for a := range s.ownAmong(ctx, rest) {
+		out[a] = true
 	}
 	return out
 }
@@ -114,7 +139,7 @@ type relayKey struct {
 
 // addRelay 把一个已整理好的桶累加进中转 IP 的日汇总：只留连接数、失败数、首末时间和活跃分钟，不带账号、目标、端口。
 func addRelay(rows map[relayKey]*repo.RelayRow, marks map[relayKey]*bitmap, src netip.Addr, row repo.DailyRow) {
-	k := relayKey{row.Day, src.Unmap().String()}
+	k := relayKey{row.Day, srcAddr(src).String()}
 	if marks[k] == nil {
 		marks[k] = &bitmap{}
 	}

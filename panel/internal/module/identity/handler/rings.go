@@ -18,6 +18,10 @@ type deviceRequest struct {
 	Timezone string `json:"timezone" binding:"max=64"`
 }
 
+// SwitchDeviceProbe 是设备特征上报的功能开关（与 settings 的 SwitchSecurityDeviceProbe 同值）：迁移种为关闭（00179），
+// 管理员在后台打开之前这条接口回 503、不落库；后台的同设备团伙报告只读已有的数据，不受它管。
+const SwitchDeviceProbe = "security.device_probe"
+
 // reportDevice 处理 POST /v1/me/device：记一次本人的设备特征，204。
 func (h *Handler) reportDevice(c *gin.Context) {
 	var req deviceRequest

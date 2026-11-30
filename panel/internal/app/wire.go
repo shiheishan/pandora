@@ -212,6 +212,8 @@ func buildServices(r *runtime) (*services, error) {
 	nodeSvc.UseIdempotency(idemSvc)
 	// 节点访问留证（access_v1）：入账在 access 模块，node 的会话只负责协商与回 ack
 	accessSvc := accesssvc.New(accessrepo.New(r.db), txm)
+	// 缺省关：后台开关 security.access_evidence 打开以后才向节点声明 access_v1、才入账
+	accessSvc.UseSwitches(settingsSvc)
 	nodeSvc.UseAccess(accessSvc)
 	// IP 归属地（ip2region 离线库）：没放数据文件只记一条 Info、归属地留空；文件在却打不开才 Warn。启动都不受影响
 	// IPv6 库同理：缺省路径指向发布包装好的文件，没有这个文件（开发机、旧发布包）只记 Info，IPv6 来源不标归属地

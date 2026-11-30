@@ -19,22 +19,28 @@ const FeatureAccessV1 = "access_v1"
 
 // AccessSink 是 access 模块的入账面；*accesssvc.Service 满足。
 type AccessSink interface {
+	// Enabled 回答面板现在收不收访问留证（后台开关 security.access_evidence，缺省关）。
+	Enabled(ctx context.Context) bool
 	IngestAccess(ctx context.Context, serverID uuid.UUID, r accesssvc.Report) (skipped int, err error)
 }
 
 // UseAccess 装配访问留证的入账端口。可选：没装配（如旧测试装配）就不声明 access_v1，MissingPorts 不算它。
+// 装配了也要后台把访问留证打开才声明：关着时节点不上传，面板什么都不收。开关只在会话建立时看一次，
+// 打开以后节点下次重连才开始上传；关掉以后已经连着的节点还会发，由入账一侧丢弃（accesssvc.IngestAccess）。
 func (s *Service) UseAccess(a AccessSink) { s.access = a }
 
 // AccessBackend 是 SessionBackend 的可选扩展：实现了且装配了入账端口才收访问留证上报。
 type AccessBackend interface {
-	AccessEnabled() bool
+	AccessEnabled(ctx context.Context) bool
 	IngestAccess(ctx context.Context, serverID uuid.UUID, r accesssvc.Report) (skipped int, err error)
 }
 
 var _ AccessBackend = (*Service)(nil)
 
-// AccessEnabled 实现 AccessBackend。
-func (s *Service) AccessEnabled() bool { return s.access != nil }
+// AccessEnabled 实现 AccessBackend：入账端口装配了，而且后台开着访问留证。
+func (s *Service) AccessEnabled(ctx context.Context) bool {
+	return s.access != nil && s.access.Enabled(ctx)
+}
 
 // IngestAccess 实现 AccessBackend：转给 access 模块。
 func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r accesssvc.Report) (int, error) {

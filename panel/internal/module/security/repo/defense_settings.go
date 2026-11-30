@@ -5,6 +5,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,10 +47,14 @@ const defenseSettingsCols = `mode, level2, level3, level4, level5, revision, pus
 // GetDefenseSettings 读当前开关。迁移已插入那一行，读不到按错误处理。
 func (r *Repo) GetDefenseSettings(ctx context.Context) (DefenseSettingsRow, error) {
 	var out DefenseSettingsRow
-	err := r.d.Conn(ctx).Raw(`
+	res := r.d.Conn(ctx).Raw(`
 		SELECT ` + defenseSettingsCols + `
-		  FROM node_defense_settings WHERE id`).Scan(&out).Error
-	return out, err
+		  FROM node_defense_settings WHERE id`).Scan(&out)
+	if res.Error == nil && res.RowsAffected == 0 {
+		// Scan 读到 0 行不报错、留下全空的一行；空的档位不是 off，调用方会把它当成开着
+		return out, errors.New("security: node_defense_settings 没有那一行")
+	}
+	return out, res.Error
 }
 
 // UpdateDefenseSettings 在调用方的事务里改开关，版号与下发修订号各加一（后者从共享序列取），返回新值。

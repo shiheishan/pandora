@@ -156,7 +156,7 @@ func modules(svc *services) []jobs.Module {
 		ordertask.New(svc.order),
 		commissiontask.New(svc.commission),
 		subtask.New(svc.sub),
-		nodetask.New(svc.node),
+		nodetask.New(ipIntelGate{Service: svc.node, switches: svc.settings}), // 外部 IP 情报下载缺省关，见 ip_intel_switch.go
 		securitytask.New(svc.security),
 		accesstask.New(svc.access),
 		supporttask.New(svc.support),

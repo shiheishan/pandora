@@ -16,9 +16,18 @@ type fakeOwn struct {
 	hits int
 }
 
-func (f *fakeOwn) IsOwnAddr(_ context.Context, a netip.Addr) (bool, error) {
+func (f *fakeOwn) OwnAddrs(_ context.Context, addrs []netip.Addr) (map[netip.Addr]bool, error) {
 	f.hits++
-	return f.own[a], f.err
+	if f.err != nil {
+		return nil, f.err
+	}
+	out := map[netip.Addr]bool{}
+	for _, a := range addrs {
+		if f.own[a] {
+			out[a] = true
+		}
+	}
+	return out, nil
 }
 
 // 同一份上报里服务了 ≥20 个账号的来源按中转并成 0.0.0.0：连接数、失败数照加，真用户来源不动。
@@ -72,19 +81,22 @@ func TestIngestMergesRegisteredOwnAddrAndCollapsesRowsPG(t *testing.T) {
 }
 
 // 登记查询出错按「不是自家」处理（不误并真用户）且不缓存；成功的结果缓存，同一地址不重复查。
-func TestOwnLookupErrorIsNotCachedAndSuccessIs(t *testing.T) {
+// 一批地址只问一次：一份上报带多少个来源，都是一趟查询。
+func TestOwnLookupIsBatchedErrorNotCachedSuccessCached(t *testing.T) {
+	ctx := context.Background()
 	svc := New(nil, nil)
-	a := netip.MustParseAddr("192.0.2.10")
-	f := &fakeOwn{own: map[netip.Addr]bool{a: true}, err: errors.New("boom")}
+	a, b, c := netip.MustParseAddr("192.0.2.10"), netip.MustParseAddr("192.0.2.11"), netip.MustParseAddr("2001:db8::7")
+	f := &fakeOwn{own: map[netip.Addr]bool{a: true, c: true}, err: errors.New("boom")}
 	svc.UseOwnAddr(f)
-	if svc.isOwn(context.Background(), a) {
-		t.Fatal("查询出错应按不是处理")
+	all := []netip.Addr{a, b, c}
+	if got := svc.ownAmong(ctx, all); len(got) != 0 || f.hits != 1 {
+		t.Fatalf("查询出错应按都不是处理，一批只问一次；got=%v hits=%d", got, f.hits)
 	}
 	f.err = nil
-	if !svc.isOwn(context.Background(), a) || f.hits != 2 {
-		t.Fatalf("出错不缓存，应重查并得到 true；hits=%d", f.hits)
+	if got := svc.ownAmong(ctx, all); len(got) != 2 || !got[a] || !got[c] || got[b] || f.hits != 2 {
+		t.Fatalf("出错不缓存，应重查并得到 a、c；got=%v hits=%d", got, f.hits)
 	}
-	if !svc.isOwn(context.Background(), a) || f.hits != 2 {
-		t.Fatalf("成功结果应缓存，不再查；hits=%d", f.hits)
+	if got := svc.ownAmong(ctx, all); len(got) != 2 || f.hits != 2 {
+		t.Fatalf("成功结果（是与不是）都缓存，不再查；got=%v hits=%d", got, f.hits)
 	}
 }

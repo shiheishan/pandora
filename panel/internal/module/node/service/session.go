@@ -272,7 +272,7 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 	if err != nil {
 		sid = uuid.New()
 	}
-	s := newSession(m, serverID, sid.String(), h)
+	s := newSession(ctx, m, serverID, sid.String(), h)
 	s.instanceID = instanceID
 	ctx = withInstance(ctx, instanceID)
 	// server_id 已由 gRPC 鉴权拦截器挂在 ctx 的 logger 上

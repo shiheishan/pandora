@@ -117,9 +117,16 @@ const (
 	SwitchReleaseInsiderGroup = "release.security.insider_group"
 	// SwitchAdminWrites 关闭时后台进入只读模式。
 	SwitchAdminWrites = "admin.writes"
+	// 下面三个由迁移种为关闭（00179），管理员在后台打开才工作。
+	// SwitchSecurityAccessEvidence 是访问留证：关闭时面板不向节点声明 access_v1，节点发来的上报也丢弃、不落库。
+	SwitchSecurityAccessEvidence = "security.access_evidence"
+	// SwitchSecurityDeviceProbe 是用户端的设备特征上报：关闭时 POST /v1/me/device 回 503，不落库。
+	SwitchSecurityDeviceProbe = "security.device_probe"
+	// SwitchSecurityIPIntelFetch 是外部 IP 情报下载（ASN 表、Tor 出口、云厂商地址段）：关闭时定时任务不出网，已有的数据照用。
+	SwitchSecurityIPIntelFetch = "security.ip_intel_fetch"
 )
 
-// SeedSwitches 是迁移种下的全部开关（00002 种、00064 删去三个核心项后剩下的），按 code 升序；TestSeedSwitchesMatchMigration 对照。
+// SeedSwitches 是迁移种下的全部开关（00002 种、00064 删去三个核心项后剩下的，加上之后各迁移补种的），按 code 升序；TestSeedSwitchesMatchMigration 对照。
 var SeedSwitches = []string{
 	SwitchAdminWrites,
 	SwitchAuthRegistration,
@@ -128,6 +135,9 @@ var SeedSwitches = []string{
 	SwitchNotifyDefenseTelegram,
 	SwitchNotifyEmail,
 	SwitchReleaseInsiderGroup,
+	SwitchSecurityAccessEvidence,
+	SwitchSecurityDeviceProbe,
+	SwitchSecurityIPIntelFetch,
 }
 
 // Switch 是一个降级开关；Enabled 为 true 表示功能可用。

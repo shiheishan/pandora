@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -21,7 +22,7 @@ type accessBackend struct {
 	got     []accesssvc.Report
 }
 
-func (b *accessBackend) AccessEnabled() bool { return b.enabled }
+func (b *accessBackend) AccessEnabled(context.Context) bool { return b.enabled }
 
 func (b *accessBackend) IngestAccess(_ context.Context, _ uuid.UUID, r accesssvc.Report) (int, error) {
 	b.mu.Lock()
@@ -31,6 +32,45 @@ func (b *accessBackend) IngestAccess(_ context.Context, _ uuid.UUID, r accesssvc
 	}
 	b.got = append(b.got, r)
 	return b.skipped, nil
+}
+
+// switchedSink 是一个带开关的入账端口（access 模块的 Service 就是这个形状）。
+type switchedSink struct{ on bool }
+
+func (s *switchedSink) Enabled(context.Context) bool { return s.on }
+
+func (s *switchedSink) IngestAccess(context.Context, uuid.UUID, accesssvc.Report) (int, error) {
+	return 0, nil
+}
+
+// 访问留证缺省关：入账端口装配了也不够，后台开关关着时面板不声明 access_v1，节点不上传；打开后新建的会话才协商。
+func TestAccessNotNegotiatedWhileEvidenceSwitchIsOff(t *testing.T) {
+	ctx := context.Background()
+	svc := New(nil, nil, nil, nil)
+	if svc.AccessEnabled(ctx) {
+		t.Fatal("没装配入账端口不该算开")
+	}
+	sink := &switchedSink{on: false}
+	svc.UseAccess(sink)
+	if svc.AccessEnabled(ctx) {
+		t.Fatal("开关关着不该算开")
+	}
+	// 会话层只认 AccessEnabled：这里用真 Service 的回答驱动协商
+	open := func() *Session {
+		b := &accessBackend{fakeBackend: newFakeBackend(), enabled: svc.AccessEnabled(ctx)}
+		s, _ := NewSessionManager(b, nil, fastOptions()).Open(ctx, uuid.New(), Hello{Features: []string{FeatureAccessV1}})
+		return s
+	}
+	if s := open(); s.accessV1 || slices.Contains(s.features, FeatureAccessV1) {
+		t.Fatal("开关关着时不该向节点声明 access_v1")
+	}
+	sink.on = true
+	if !svc.AccessEnabled(ctx) {
+		t.Fatal("开关打开且端口装配了应算开")
+	}
+	if s := open(); !s.accessV1 || !slices.Contains(s.features, FeatureAccessV1) {
+		t.Fatal("开关打开后新建的会话应协商 access_v1")
+	}
 }
 
 func accessAcks(ss []Outbound) []Outbound {

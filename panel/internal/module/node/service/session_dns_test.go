@@ -31,11 +31,11 @@ func TestParseDNSProviders(t *testing.T) {
 
 func TestDNSProviderSupported(t *testing.T) {
 	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
-	legacy := newSession(m, uuid.New(), "s1", Hello{Features: []string{FeatureUsersDelta}})
+	legacy := newSession(context.Background(), m, uuid.New(), "s1", Hello{Features: []string{FeatureUsersDelta}})
 	if !legacy.DNSProviderSupported("route53") {
 		t.Fatal("旧版节点端清单未知，应交给节点端自己判断（按支持处理）")
 	}
-	slim := newSession(m, uuid.New(), "s2", Hello{Features: []string{featureDNSProviders, "dns:cloudflare"}})
+	slim := newSession(context.Background(), m, uuid.New(), "s2", Hello{Features: []string{featureDNSProviders, "dns:cloudflare"}})
 	if !slim.DNSProviderSupported("cloudflare") || slim.DNSProviderSupported("route53") {
 		t.Fatal("清单已知时只认清单里的")
 	}
@@ -49,7 +49,7 @@ func sessionDNSDoc(nodeID uuid.UUID, tag byte, challenge, provider string) NodeC
 
 func TestWarnUnsupportedDNSLogsOncePerConfig(t *testing.T) {
 	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
-	s := newSession(m, uuid.New(), "s", Hello{Features: []string{featureDNSProviders, "dns:cloudflare"}})
+	s := newSession(context.Background(), m, uuid.New(), "s", Hello{Features: []string{featureDNSProviders, "dns:cloudflare"}})
 	nodeA, nodeB, nodeC := uuid.New(), uuid.New(), uuid.New()
 
 	core, logs := observer.New(zapcore.DebugLevel)
@@ -90,7 +90,7 @@ func TestWarnUnsupportedDNSLogsOncePerConfig(t *testing.T) {
 
 func TestWarnUnsupportedDNSSilentWhenListUnknown(t *testing.T) {
 	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
-	s := newSession(m, uuid.New(), "s", Hello{Features: []string{FeatureUsersDelta}})
+	s := newSession(context.Background(), m, uuid.New(), "s", Hello{Features: []string{FeatureUsersDelta}})
 	core, logs := observer.New(zapcore.DebugLevel)
 	ctx := plog.With(context.Background(), zap.New(core))
 	s.warnUnsupportedDNS(ctx, []NodeConfigDoc{sessionDNSDoc(uuid.New(), 'a', "dns", "route53")})

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/netip"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ func newEnv(t *testing.T) (*env, context.Context, uuid.UUID) {
 	t.Helper()
 	d := testkit.DB(t)
 	svc := New(repo.New(d), tx.NewManager(d))
+	svc.UseSwitches(fixedSwitch(true)) // 缺省关（迁移 00179）；这些用例测的是开着以后的入账
 	now := time.Now().UTC().Truncate(time.Hour).Add(30 * time.Minute)
 	svc.now = func() time.Time { return now }
 	e := &env{svc: svc, now: now, row: func(ctx context.Context, q string, args ...any) *sql.Row { return d.Conn(ctx).Raw(q, args...).Row() }}
@@ -37,6 +39,11 @@ func newEnv(t *testing.T) (*env, context.Context, uuid.UUID) {
 	}
 	return e, ctx, server
 }
+
+// fixedSwitch 是一个取值固定的开关读取端。
+type fixedSwitch bool
+
+func (f fixedSwitch) SwitchEnabled(context.Context, string) (bool, error) { return bool(f), nil }
 
 func (e *env) count(t *testing.T, ctx context.Context, q string, args ...any) int64 {
 	t.Helper()
@@ -151,6 +158,53 @@ func TestIngestAccessSkipsInvalidBucketsAndRepairsFixableOnesPG(t *testing.T) {
 	}
 	if fail != 2 || src != "203.0.113.10" || !firstBeforeLast {
 		t.Fatalf("修正后的值不对：fail=%d src=%s ordered=%v", fail, src, firstBeforeLast)
+	}
+}
+
+// 带 zone 的 IPv6 来源（经节点的链路本地地址连进来）与存不下的首末时间，都曾让整份上报的事务失败、节点无限重发：
+// zone 去掉后照常入账；时间越界的那个桶按不合规跳过，同一份里别的桶不受连累。
+func TestIngestAccessSurvivesZonedSourceAndOutOfRangeTimesPG(t *testing.T) {
+	e, ctx, server := newEnv(t)
+	end := e.now.Add(-10 * time.Minute)
+	zoned := bucket(7, "fe80::1%eth0", "zone.test", 1, 0, end)
+	farFuture := bucket(7, "203.0.113.9", "year.test", 1, 0, end)
+	farFuture.Last = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	ok := bucket(7, "203.0.113.9", "ok.test", 1, 0, end)
+	skipped, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{window(end, zoned, farFuture, ok)}})
+	if err != nil || skipped != 1 {
+		t.Fatalf("应入账并只跳过时间越界的那一个桶：skipped=%d err=%v", skipped, err)
+	}
+	var src string
+	if err := e.row(ctx, `SELECT host(src) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'zone.test'`, server).Scan(&src); err != nil {
+		t.Fatal(err)
+	}
+	if src != "fe80::1" {
+		t.Fatalf("来源应去掉 zone 存成 fe80::1，得 %q", src)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst IN ('ok.test', 'year.test')`, server); n != 1 {
+		t.Fatalf("ok.test 应入账、year.test 应跳过，得 %d 行", n)
+	}
+}
+
+// 一个窗口带很多条缺口：一条语句写完，同原因合并，种类封顶。
+func TestIngestAccessCapsGapsPerWindowPG(t *testing.T) {
+	e, ctx, server := newEnv(t)
+	end := e.now.Add(-10 * time.Minute)
+	w := window(end, bucket(7, "203.0.113.9", "a.test", 1, 0, end))
+	for i := 0; i < 300; i++ {
+		w.Gaps = append(w.Gaps, Gap{Reason: fmt.Sprintf("reason-%03d", i), Lost: 1}, Gap{Reason: "queue_full", Lost: 2})
+	}
+	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM access_gaps WHERE server_id = ?`, server); n != maxGapsPerWindow+1 {
+		t.Fatalf("缺口行应封顶在 %d，得 %d", maxGapsPerWindow+1, n)
+	}
+	if n := e.count(t, ctx, `SELECT lost FROM access_gaps WHERE server_id = ? AND reason = 'queue_full'`, server); n != 600 {
+		t.Fatalf("同原因的丢失数应合并成 600，得 %d", n)
+	}
+	if n := e.count(t, ctx, `SELECT sum(lost) FROM access_gaps WHERE server_id = ?`, server); n != 900 {
+		t.Fatalf("丢失数合计应为 900（一条不少），得 %d", n)
 	}
 }
 

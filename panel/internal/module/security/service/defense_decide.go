@@ -70,14 +70,17 @@ func sourcePrefixOf(a netip.Addr) netip.Prefix {
 	return netip.PrefixFrom(a, 64).Masked()
 }
 
-// DecideDefense 跑一轮决策。
+func defenseLevelOn(v string) bool { return v == DefenseModeMonitor || v == DefenseModeEnforce }
+
+// DecideDefense 跑一轮决策。节点防御缺省关（迁移 00179 把总开关种成 off）：管理员在后台打开之前，这里每轮都跳过。
 func (s *Service) DecideDefense(ctx context.Context) (DecideResult, error) {
 	var res DecideResult
 	cfg, err := s.DefenseSettings(ctx)
 	if err != nil {
 		return res, err
 	}
-	if cfg.Mode == DefenseModeOff || cfg.Level4 == DefenseModeOff {
+	// 只在总开关和 L4 都明确开着（只观察或强制）时才判定；off 和认不出的取值一律跳过，自动封禁不靠「不是 off」放行
+	if !defenseLevelOn(cfg.Mode) || !defenseLevelOn(cfg.Level4) {
 		res.Skipped = true
 		return res, nil
 	}
