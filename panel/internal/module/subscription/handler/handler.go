@@ -219,12 +219,7 @@ func (h *Handler) RegisterRoot(r gin.IRoutes) {
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	), h.subscribe)
-	// 旧版订阅地址兼容：缺省关（legacyGate），打开后补上前缀与上面同一条链（legacy.go）。
-	// 注册成 Any：关着时任何方法都回与没有这条路由一样的 404，不因为「只注册了 GET」对别的方法回 405 露出路径
-	r.Any(legacySubscribePath, h.legacyGate, h.legacyParams, h.guardCheck(true, h.blockDecoy, h.honeypot), h.limit(
-		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
-		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
-	), h.subscribe)
+	// 旧版订阅地址兼容不在这里注册：挂在公开引擎的 NoRoute 上（LegacyNoRoute，legacy.go）
 	// 私有 DoH：订阅链接 + /dns-query，给订阅里的伪装域名解析真实入口（GET ?dns= 与 POST 都按 RFC 8484）
 	doh := h.limit(
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_ip", 4*h.pullPerMinPerIP), Key: ratelimit.ByIP},

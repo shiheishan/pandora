@@ -306,12 +306,13 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 	adminRobots := appearanceh.RobotsDenyAll()
 	adminEng.GET("/robots.txt", adminRobots)
 	adminEng.HEAD("/robots.txt", adminRobots)
-	// 没匹配任何路由的请求记进探测路径统计（G8）：只留净化后的路径与客户端类别，回应照旧
-	publicEng.NoRoute(func(c *gin.Context) {
+	// 没匹配任何路由的请求记进探测路径统计（G8）：只留净化后的路径与客户端类别，回应照旧。
+	// 旧版订阅地址（开关开着的 GET）先从这里截走：它不注册成路由，关着时与没注册的路径完全一样（subscription/handler/legacy.go）
+	publicEng.NoRoute(subH.LegacyNoRoute(func(c *gin.Context) {
 		meta := reqmeta.From(c.Request.Context())
 		svc.security.NoteProbe(c.Request.Context(), meta.IP, meta.UserAgent, c.Request.URL.Path)
 		httpx.NoRoute(c)
-	})
+	})...)
 	publicV1 := publicEng.Group("/v1")
 	adminV1 := adminEng.Group("/v1")
 	for _, m := range mods {
