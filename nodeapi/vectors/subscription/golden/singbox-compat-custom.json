@@ -1265,7 +1265,7 @@
         ],
         "outbound": "节点选择",
         "process_path_regex": [
-          "(^|[/\\\\])(Google Chrome[^/\\\\]*|ego[^/\\\\]*|com\\.apple\\.WebKit\\.Networking)$"
+          "(^|[/\\\\])(Google Chrome[^/\\\\]*|com\\.apple\\.WebKit\\.Networking)$"
         ]
       },
       {
@@ -1339,13 +1339,6 @@
         "rule_set": [
           "geosite-category-ads-all"
         ]
-      },
-      {
-        "action": "route",
-        "domain_suffix": [
-          "ac.example.com"
-        ],
-        "outbound": "节点选择"
       },
       {
         "action": "route",

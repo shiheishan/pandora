@@ -110,8 +110,7 @@ const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,mopub.com,REJECT
   - DOMAIN-SUFFIX,githubcopilot.com,节点选择
   - DOMAIN-SUFFIX,copilot.microsoft.com,节点选择
-  - DOMAIN,copilot-proxy.githubusercontent.com,节点选择
-  - DOMAIN-SUFFIX,ac.example.com,节点选择`
+  - DOMAIN,copilot-proxy.githubusercontent.com,节点选择`
 
 const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,icloud.com,DIRECT

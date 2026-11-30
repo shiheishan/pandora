@@ -47,8 +47,18 @@ func TestClaudeTextProfiles(t *testing.T) {
 				t.Fatal("浏览器例外范围不符")
 			}
 			for _, line := range strings.Split(s, "\n") {
-				if strings.Contains(line, "PROCESS-NAME") && (!strings.Contains(line, "AND,((") || !strings.Contains(line, "(DOMAIN-SUFFIX,claude.com)") || !strings.HasSuffix(line, ",节点选择")) {
+				if !strings.Contains(line, "PROCESS-NAME") {
+					continue
+				}
+				if !strings.Contains(line, "AND,((") || !strings.Contains(line, "(DOMAIN-SUFFIX,claude.com)") || !strings.HasSuffix(line, ",节点选择") {
 					t.Fatalf("进程规则不是精准交集: %s", line)
+				}
+				// 进程名只收通用浏览器（Chrome 与 WebKit），不收个人自用工具的名字。
+				if !strings.Contains(line, "Google Chrome") && !strings.Contains(line, "WebKit") {
+					t.Fatalf("进程规则里有通用浏览器之外的进程名: %s", line)
+				}
+				if f == FormatSurge && strings.Count(line, "PROCESS-NAME,") != 2 {
+					t.Fatalf("Surge 的进程名应只有 Chrome 与 WebKit 两个: %s", line)
 				}
 			}
 			if f == FormatClash {
@@ -130,7 +140,7 @@ func TestClaudeSingboxProfiles(t *testing.T) {
 					t.Fatal("浏览器例外缺进程条件")
 				}
 				re := regexp.MustCompile(patterns[0])
-				for path, want := range map[string]bool{"/App/Google Chrome Helper": true, `C:\Apps\ego.exe`: true, "/App/com.apple.WebKit.Networking": true, "/ego/helper": false, "/x/com.apple.WebKit.Networking2": false, "/notego": false} {
+				for path, want := range map[string]bool{"/App/Google Chrome Helper": true, `C:\Apps\Google Chrome.exe`: true, "/App/com.apple.WebKit.Networking": true, "/Google Chrome/helper": false, "/x/com.apple.WebKit.Networking2": false, "/notGoogle Chrome": false, `C:\Apps\ego.exe`: false, "/usr/bin/ego": false} {
 					if re.MatchString(path) != want {
 						t.Errorf("进程匹配 %q，期望 %v", path, want)
 					}

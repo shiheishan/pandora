@@ -25,7 +25,6 @@ internet-test-url = http://www.gstatic.com/generate_204
 
 [Rule]
 {{rules}}
-DOMAIN-SUFFIX,ac.example.com,节点选择
 GEOIP,CN,DIRECT
 FINAL,节点选择
 `

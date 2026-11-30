@@ -9,7 +9,7 @@ const (
 )
 
 // 进程名的 * 是前缀通配；WebKit 项是精确名称，不是前缀。
-var claudeProcessPatterns = []string{`^Google Chrome.*$`, `^ego.*$`, `^com\.apple\.WebKit\.Networking$`}
+var claudeProcessPatterns = []string{`^Google Chrome.*$`, `^com\.apple\.WebKit\.Networking$`}
 
 type claudeCandidates []string
 
@@ -45,7 +45,7 @@ func claudeTextRules(f Format, target string) string {
 	add("DOMAIN," + claudeDownload + ",节点选择")
 	switch f {
 	case FormatSurge:
-		add("AND,((OR,((PROCESS-NAME,Google Chrome*),(PROCESS-NAME,ego*),(PROCESS-NAME,com.apple.WebKit.Networking))),(DOMAIN-SUFFIX," + claudeBrowserDomain + ")),节点选择")
+		add("AND,((OR,((PROCESS-NAME,Google Chrome*),(PROCESS-NAME,com.apple.WebKit.Networking))),(DOMAIN-SUFFIX," + claudeBrowserDomain + ")),节点选择")
 	case FormatClash:
 		for _, pattern := range claudeProcessPatterns {
 			add("AND,((DOMAIN-SUFFIX," + claudeBrowserDomain + "),(PROCESS-NAME-REGEX," + pattern + ")),节点选择")
@@ -70,10 +70,10 @@ func claudeTextRules(f Format, target string) string {
 
 func singboxClaudeRules(proxy string, hasCandidates bool) []map[string]any {
 	// process_path_regex 匹配完整路径，只在最后一个分隔符之后匹配进程名。
-	// 不能让 Chrome/ego 目录名为其中的其他程序取得例外。
+	// 不能让 Chrome 目录名为其中的其他程序取得例外。
 	browser := map[string]any{
 		"domain_suffix":      []string{claudeBrowserDomain},
-		"process_path_regex": []string{`(^|[/\\])(Google Chrome[^/\\]*|ego[^/\\]*|com\.apple\.WebKit\.Networking)$`},
+		"process_path_regex": []string{`(^|[/\\])(Google Chrome[^/\\]*|com\.apple\.WebKit\.Networking)$`},
 		"action":             "route", "outbound": proxy,
 	}
 	rules := []map[string]any{

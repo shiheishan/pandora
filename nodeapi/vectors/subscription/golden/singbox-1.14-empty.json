@@ -104,7 +104,7 @@
         ],
         "outbound": "direct",
         "process_path_regex": [
-          "(^|[/\\\\])(Google Chrome[^/\\\\]*|ego[^/\\\\]*|com\\.apple\\.WebKit\\.Networking)$"
+          "(^|[/\\\\])(Google Chrome[^/\\\\]*|com\\.apple\\.WebKit\\.Networking)$"
         ]
       },
       {

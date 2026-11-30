@@ -39,6 +39,5 @@ rules:
   - DOMAIN,cloudaicompanion.googleapis.com,REJECT
   - DOMAIN,daily-cloudcode-pa.sandbox.googleapis.com,REJECT
   - DOMAIN,autopush-cloudcode-pa.sandbox.googleapis.com,REJECT
-  - DOMAIN-SUFFIX,ac.example.com,节点选择
   - GEOIP,CN,DIRECT
   - MATCH,节点选择
