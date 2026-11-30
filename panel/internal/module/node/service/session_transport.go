@@ -59,6 +59,8 @@ type SessionTransportFacts struct {
 	Features []string
 	// DNSKnown：节点端报了自己认哪些 DNS-01 托管商（旧版不报）
 	DNSKnown bool
+	// OutboundGroups 是这台机器最近一拍心跳报的出站组成员健康（批 3b）
+	OutboundGroups []NodeGroupMember
 }
 
 // TransportFacts 实现 SessionControl：按实例返回当前与配置的通道；在结束中的不算。
@@ -66,7 +68,7 @@ func (m *Sessions) TransportFacts(serverID uuid.UUID) map[uuid.UUID]SessionTrans
 	out := map[uuid.UUID]SessionTransportFacts{}
 	for _, s := range m.sessionsOf(serverID) {
 		if !s.Ending() {
-			out[s.instanceID] = SessionTransportFacts{Current: s.transport, Configured: slices.Clone(s.configuredTransports), Features: slices.Clone(s.features), DNSKnown: s.dnsKnown}
+			out[s.instanceID] = SessionTransportFacts{Current: s.transport, Configured: slices.Clone(s.configuredTransports), Features: slices.Clone(s.features), DNSKnown: s.dnsKnown, OutboundGroups: s.groupHealth()}
 		}
 	}
 	return out

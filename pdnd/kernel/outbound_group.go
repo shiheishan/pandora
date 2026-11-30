@@ -340,3 +340,40 @@ func (r *Runtime) probeOnce(parent context.Context, member string, target probeT
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusNoContent
 }
+
+// groupHealth 列出运行时里全部出站组成员的状态，按组、成员在配置里的顺序。
+func (r *Runtime) groupHealth() []core.GroupMemberHealth {
+	var out []core.GroupMemberHealth
+	for _, tag := range r.groupOrder {
+		g := r.groups[tag]
+		for i, m := range g.members {
+			out = append(out, core.GroupMemberHealth{Group: g.tag, Member: m, Up: !g.health[i].down.Load()})
+		}
+	}
+	return out
+}
+
+// GroupHealth 报 tag 入站当前生效路由里出站组成员的健康（core.GroupHealthSource，批 3b）；没有组或入站不在时返回 nil。
+func (c *NativeCore) GroupHealth(tag string) []core.GroupMemberHealth {
+	c.mu.RLock()
+	in := c.inbounds[tag]
+	c.mu.RUnlock()
+	if in == nil {
+		return nil
+	}
+	in.mu.RLock()
+	plane := in.plane
+	in.mu.RUnlock()
+	if plane == nil {
+		return nil
+	}
+	plane.mu.RLock()
+	rt := plane.current
+	plane.mu.RUnlock()
+	if rt == nil {
+		return nil
+	}
+	return rt.groupHealth()
+}
+
+var _ core.GroupHealthSource = (*NativeCore)(nil)

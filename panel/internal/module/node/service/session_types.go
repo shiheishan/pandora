@@ -78,6 +78,15 @@ type NodeRuntime struct {
 	Cert *NodeCert
 	// RealityTarget 是 REALITY 目标站的自测结果；nil = 这拍没带（不是 REALITY、旧节点端，或还没测完）
 	RealityTarget *NodeRealityTarget
+	// OutboundGroups 是出站组成员的健康（批 3b）：按组、成员在配置里的顺序；没用出站组或旧节点端为空
+	OutboundGroups []OutboundGroupMember
+}
+
+// OutboundGroupMember 是出站组里一个成员的状态：Up 为假表示节点连续检查失败、正跳过它。
+type OutboundGroupMember struct {
+	Group  string
+	Member string
+	Up     bool
 }
 
 // NodeRealityTarget 是节点从本机对 REALITY 目标站（dest）做的握手自测（pdnd/node/reality_probe.go）。

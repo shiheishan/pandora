@@ -283,3 +283,15 @@ func TestOutboundUpgradeToProto(t *testing.T) {
 		t.Fatalf("url/sec 不符 url=%q sec=%d", u.GetBinaryUrl(), u.GetConfirmWithinSec())
 	}
 }
+
+func TestHeartbeatFromProtoOutboundGroups(t *testing.T) {
+	id := uuid.MustParse("00000000-0000-4000-8000-000000000001")
+	hb := HeartbeatFromProto(&nodev1.Heartbeat{Nodes: []*nodev1.NodeRuntime{{
+		NodeId: id.String(), Status: nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING,
+		OutboundGroups: []*nodev1.OutboundGroupMember{{Group: "best", Member: "jp"}, {Group: "best", Member: "direct", Up: true}},
+	}}})
+	g := hb.Nodes[0].OutboundGroups
+	if len(g) != 2 || g[0].Member != "jp" || g[0].Up || g[1].Group != "best" || !g[1].Up {
+		t.Fatalf("出站组转换不对：%+v", g)
+	}
+}

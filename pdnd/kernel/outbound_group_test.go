@@ -200,7 +200,7 @@ func TestGroupFailoverEndToEnd(t *testing.T) {
 		}
 		_ = c.Close()
 	}
-	h := rt.GroupHealth()
+	h := rt.groupHealth()
 	if len(h) != 2 || h[0].Member != "relay" || h[0].Up || !h[1].Up {
 		t.Fatalf("连续失败 %d 次后 relay 应下线：%+v", groupDownAfter, h)
 	}
@@ -230,25 +230,6 @@ func TestProbeOnceWants204(t *testing.T) {
 	if rt.probeOnce(context.Background(), DirectTag, target) {
 		t.Fatal("200 不应判健康")
 	}
-}
-
-// groupMemberHealth 是一个组成员的健康状态（测试用；上报面板是批 3b 的事）。
-type groupMemberHealth struct {
-	Group  string
-	Member string
-	Up     bool
-}
-
-// GroupHealth 列出运行时里全部出站组成员的状态，按组、成员顺序。
-func (r *Runtime) GroupHealth() []groupMemberHealth {
-	var out []groupMemberHealth
-	for _, tag := range r.groupOrder {
-		g := r.groups[tag]
-		for i, m := range g.members {
-			out = append(out, groupMemberHealth{Group: g.tag, Member: m, Up: !g.health[i].down.Load()})
-		}
-	}
-	return out
 }
 
 func equalInts(a, b []int) bool {

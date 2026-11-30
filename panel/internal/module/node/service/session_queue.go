@@ -78,6 +78,8 @@ type Session struct {
 	// cfgWant 是节点在收完已排队配置后会有的配置（节点 id → 摘要）；cfgSent 是已发出（或 Hello 时已一致）的
 	cfgWant, cfgSent map[uuid.UUID]string
 	nodes            map[uuid.UUID]*rosterState
+	// groups 是最近一拍心跳里各节点的出站组成员健康（批 3b，只在内存、每拍整份替换）
+	groups []NodeGroupMember
 }
 
 func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {

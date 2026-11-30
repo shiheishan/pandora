@@ -195,6 +195,15 @@ message NodeRuntime {
   // REALITY 目标站的自测结果：节点自己和 dest 握手测出来的（只有 security=reality 的入站带）。
   // 测过之前或测试被取消时不带。
   RealityTargetStatus reality_target = 6;
+  // 出站组（type=group）每个成员现在的健康（批 3b），按组、成员在配置里的顺序。没用出站组的节点不带。
+  repeated OutboundGroupMember outbound_groups = 7;
+}
+
+// OutboundGroupMember 是出站组里一个成员的状态：up=false 表示连续检查失败、正被跳过。
+message OutboundGroupMember {
+  string group = 1;
+  string member = 2;
+  bool up = 3;
 }
 
 // RealityTargetStatus 是节点从本机对 REALITY 目标站（dest，SNI 用入站自己的 server name）做的握手自测。

@@ -302,6 +302,16 @@ function upgradeOf(s: MockServer, online: boolean): { available: boolean; target
  * 机器列表每台的节点汇总（照 Go 的 instanceNodesResponse）：期望 = 这台服务器的在役节点；
  * 假后端里在线机器的节点都在跑、配置都跟上，离线的没报过，全算落后
  */
+/** 主机器的出站组健康（批 3b）：服务器上第一个节点有个组 best，jp 中转不通、正被跳过，示范展开写法 */
+function groupHealthOut(s: { id: string }, list: readonly { id: string; server_id: string | null }[]) {
+  const n = list.find((x) => x.server_id === s.id)
+  if (!n) return []
+  return [
+    { node_id: n.id, group: 'best', member: 'jp-relay', up: false },
+    { node_id: n.id, group: 'best', member: 'direct', up: true },
+  ]
+}
+
 /** 同 Go node/service/capabilities.go 的 nodeCapabilities 与 capabilitiesOf（文案逐字一致）；假后端当访问留证已开 */
 const CAPABILITIES: readonly (readonly [code: string, label: string, missing: string])[] = [
   ['defense_v1', '防御层', '节点端版本不支持：防御开关与规则包不会下发到这台机器，防御中心对它不生效'],
@@ -821,6 +831,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
             identity_expires_at: s.identity.status === 'active' ? s.identity.expires_at : null, created_at: s.identity.issued_at,
             nodes: instanceNodesOut(s, nodes, s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at)),
             capabilities: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? capabilitiesOut(CAPABILITY_CODES, true) : [],
+            outbound_groups: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? groupHealthOut(s, nodes) : [],
           }]
         : []
       const extra = (s.instances ?? []).map((i) => ({
@@ -831,6 +842,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         identity_expires_at: i.revoked ? null : new Date(Date.now() + 90 * 86400 * 1000).toISOString(), created_at: i.created_at,
         nodes: instanceNodesOut(s, nodes, !i.revoked && !heartbeatStale(i.last_heartbeat_at)),
         capabilities: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? capabilitiesOut(['users_delta'], false) : [],
+        outbound_groups: [],
       }))
       ctx.send(200, { instances: [...main, ...extra] })
     },

@@ -113,6 +113,7 @@ func (s *Server) sendHeartbeat() {
 		}
 		rt := n.runtime(s.clock())
 		rt.RealityTarget = s.realityStatus(n)
+		rt.OutboundGroups = s.groupHealth(n)
 		if rt.Status != nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING {
 			n.log.Warn("节点降级运行", "状态", rt.Status.String(), "原因", rt.Reason, "err", n.lastApplyErr)
 		}
@@ -121,4 +122,21 @@ func (s *Server) sendHeartbeat() {
 	if !s.link.SendHeartbeat(hb) {
 		s.log.Debug("心跳没发出去，等下个节拍")
 	}
+}
+
+// groupHealth 取该入站出站组成员的健康（批 3b）；内核不支持、入站没起来或没用组时为空。
+func (s *Server) groupHealth(n *Node) []*nodev1.OutboundGroupMember {
+	src, ok := s.kernel.(core.GroupHealthSource)
+	if !ok || !n.started {
+		return nil
+	}
+	hs := src.GroupHealth(n.tag)
+	if len(hs) == 0 {
+		return nil
+	}
+	out := make([]*nodev1.OutboundGroupMember, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, &nodev1.OutboundGroupMember{Group: h.Group, Member: h.Member, Up: h.Up})
+	}
+	return out
 }
