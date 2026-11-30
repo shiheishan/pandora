@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Search01Icon } from '@hugeicons/core-free-icons'
+import { Search01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { navigate } from '../core/router'
 import css from './CommandPalette.module.css'
 import { useEntitySearch, isEntityItem } from './entity-search'

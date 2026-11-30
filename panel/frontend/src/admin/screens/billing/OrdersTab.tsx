@@ -1,4 +1,4 @@
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
+import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useCallback, useEffect, useState } from 'react'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'

@@ -36,7 +36,7 @@ import {
   UnfoldMoreIcon,
   UserIcon,
   Wallet01Icon,
-} from '@hugeicons/core-free-icons'
+} from '@hugeicons-pro/core-stroke-rounded'
 
 /** 样稿 i-* 名字 → Hugeicons；页面用语义名取图标 */
 export const ICONS = {

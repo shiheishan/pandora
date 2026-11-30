@@ -23,7 +23,7 @@ import {
   TelegramIcon,
   TwoFactorAccessIcon,
   UserMultipleIcon,
-} from '@hugeicons/core-free-icons'
+} from '@hugeicons-pro/core-stroke-rounded'
 import type { ModuleKey } from './modules'
 
 /** 侧栏每个模块的图标 */

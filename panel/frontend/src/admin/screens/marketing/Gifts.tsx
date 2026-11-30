@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Add01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'

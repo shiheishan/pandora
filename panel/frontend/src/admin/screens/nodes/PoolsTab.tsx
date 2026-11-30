@@ -1,4 +1,4 @@
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
+import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { navigate } from '../../../core/router'

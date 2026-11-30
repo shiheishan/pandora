@@ -1,4 +1,4 @@
-import { ArrowUpDownIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDownIcon, PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatBytes } from '../../../core/format'

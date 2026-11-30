@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { HelpCircleIcon } from '@hugeicons/core-free-icons'
+import { HelpCircleIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { PageHelp } from './page-help'
 import css from './PageHelp.module.css'

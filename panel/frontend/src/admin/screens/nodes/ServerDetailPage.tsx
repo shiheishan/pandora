@@ -1,4 +1,4 @@
-import { PencilEdit01Icon } from '@hugeicons/core-free-icons'
+import { PencilEdit01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'

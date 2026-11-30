@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Add01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { newIdempotencyKey } from '../../../core/api'
 import { failureText } from '../../../core/error-ref'
 import { navigate, useHashLocation } from '../../../core/router'

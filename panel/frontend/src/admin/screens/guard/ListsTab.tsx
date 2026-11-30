@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Add01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { noContent } from '../../../core/api'

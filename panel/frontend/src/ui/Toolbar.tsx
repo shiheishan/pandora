@@ -1,6 +1,6 @@
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Search01Icon } from '@hugeicons/core-free-icons'
+import { Search01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { cx } from './cx'
 import css from './Toolbar.module.css'
 

@@ -3,7 +3,7 @@ import {
   Mail01Icon,
   MailRemove01Icon,
   Robot01Icon,
-} from '@hugeicons/core-free-icons'
+} from '@hugeicons-pro/core-stroke-rounded'
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'

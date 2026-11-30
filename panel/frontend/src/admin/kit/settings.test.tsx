@@ -1,4 +1,4 @@
-import { Shield01Icon } from '@hugeicons/core-free-icons'
+import { Shield01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'

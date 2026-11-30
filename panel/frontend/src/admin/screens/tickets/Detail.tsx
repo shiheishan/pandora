@@ -1,4 +1,4 @@
-import { ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../core/api'

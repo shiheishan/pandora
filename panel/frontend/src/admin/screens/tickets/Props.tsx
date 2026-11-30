@@ -1,4 +1,4 @@
-import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUp01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { Button } from '../../../ui'
 import type { TicketDetail } from './api'
 import type { TicketControls } from './Controls'

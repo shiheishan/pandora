@@ -1,6 +1,6 @@
 // 「独立节点商品」页签：把一个节点上架成商品，用户在门户买了加进自己的订阅线路。
 // 价格四档（月 / 季 / 半年 / 年）；可单独暂停新购或续费；下架后不能再买，已购的照常到期。
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
+import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'

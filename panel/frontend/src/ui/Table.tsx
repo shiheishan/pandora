@@ -1,6 +1,6 @@
 import { Fragment, type Key, type KeyboardEvent, type ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { InboxIcon } from '@hugeicons/core-free-icons'
+import { InboxIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { Checkbox } from './Checkbox'
 import { cx } from './cx'
 

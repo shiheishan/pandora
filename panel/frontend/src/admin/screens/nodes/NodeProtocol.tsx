@@ -1,4 +1,4 @@
-import { PencilEdit01Icon } from '@hugeicons/core-free-icons'
+import { PencilEdit01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useState } from 'react'
 import { Callout, KvList, KvRow, SectionTitle } from '../../kit'
 import { Button, ConfirmModal, Empty, Modal, QueryView, type QueryLike } from '../../../ui'

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { ArrowRight02Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight02Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { isApiError } from '../core/api'
 import { failureText } from '../core/error-ref'

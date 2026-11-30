@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { Add01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useState } from 'react'
 import { failureText } from '../../../core/error-ref'
 import { saveFile, toCsv } from '../../../core/download'
