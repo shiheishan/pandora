@@ -432,3 +432,64 @@ func TestBotAdminReplyPrivateChat(t *testing.T) {
 		t.Fatalf("expected %q, got %q", tgDefaultStart, txt)
 	}
 }
+
+// 管理员私聊里回复工单提醒，但这个 TG 没绑账号或绑的不是管理员：直接说明原因，不回工单，也不再要绑定码。
+func TestBotAdminReplyPrivateChatNotAdmin(t *testing.T) {
+	e := newPG(t)
+	dir, _, _ := e.usePorts()
+	plainUID := e.insertTestUser(t, dir)
+	tg := &fakeTG{}
+	e.svc.tg = tg
+	tgbReady(e)
+
+	adminTGID := int64(77703)
+	e.st.tg.AdminChatID = &adminTGID
+	e.svc.UseAdmins(&fakeAdmins{active: map[uuid.UUID]bool{}})
+	fakeR := &fakeReplier{}
+	e.svc.UseTicketReplier(fakeR)
+
+	ticketID := e.insertTestTicket(t, e.insertTestUser(t, dir))
+	if err := e.repo.InsertTicketMessage(e.ctx, &model.TelegramTicketMessage{ChatID: adminTGID, MessageID: 556, TicketID: ticketID}); err != nil {
+		t.Fatal(err)
+	}
+	privateReply := func(msgID, replyTo int64, text string) []byte {
+		b, _ := json.Marshal(map[string]any{"message": map[string]any{
+			"message_id":       msgID,
+			"chat":             map[string]any{"id": adminTGID, "type": "private"},
+			"from":             map[string]any{"id": adminTGID, "is_bot": false, "username": "admin_user"},
+			"text":             text,
+			"reply_to_message": map[string]any{"message_id": replyTo},
+		}})
+		return b
+	}
+
+	// 没绑定 → 提示去后台绑管理员
+	if err := e.svc.HandleTelegramUpdate(e.ctx, "whsec", privateReply(9201, 556, "稍等我排查一下")); err != nil {
+		t.Fatal(err)
+	}
+	if txt := tgbLastSentText(t, tg); txt != tgAdminReplyNotBound {
+		t.Fatalf("expected %q, got %q", tgAdminReplyNotBound, txt)
+	}
+
+	// 绑的是普通用户 → 提示先 /unbind 再绑管理员
+	if err := e.repo.InsertBinding(e.ctx, &model.TelegramBinding{UserID: plainUID, ChatID: adminTGID, Username: "admin_user"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.HandleTelegramUpdate(e.ctx, "whsec", privateReply(9202, 556, "稍等我排查一下")); err != nil {
+		t.Fatal(err)
+	}
+	if txt := tgbLastSentText(t, tg); txt != tgAdminReplyNotAdmin {
+		t.Fatalf("expected %q, got %q", tgAdminReplyNotAdmin, txt)
+	}
+	if len(fakeR.replies) != 0 {
+		t.Fatalf("non-admin reply must not reply ticket, got %+v", fakeR.replies)
+	}
+
+	// 回复的不是工单提醒 → 照旧按普通私聊
+	if err := e.svc.HandleTelegramUpdate(e.ctx, "whsec", privateReply(9203, 999, "随便说一句")); err != nil {
+		t.Fatal(err)
+	}
+	if txt := tgbLastSentText(t, tg); txt != tgDefaultStart {
+		t.Fatalf("expected %q, got %q", tgDefaultStart, txt)
+	}
+}
