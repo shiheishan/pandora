@@ -13,6 +13,9 @@ import { ActionModal } from './dialogs'
 import { expiryFromDate, GRANT_NOTE_MAX, grantableNodes, grantFormErrors, grantRevokedSchema, grantSchema, grantState, sortGrants, useInvalidateGrants, useUserGrants, type Grant } from './grants'
 import css from './Users.module.css'
 
+/** 只写到日（2026-12-01）：表里放不下时分，完整时间在悬停提示里 */
+const dayOf = (at: string) => formatDateTime(at).slice(0, 10)
+
 export function NodeGrantsTab({ d, now }: { d: UserDetail; now: Date }) {
   const q = useUserGrants(d.id)
   const [adding, setAdding] = useState(false)
@@ -48,15 +51,37 @@ export function NodeGrantsTab({ d, now }: { d: UserDetail; now: Date }) {
             label="独立节点"
             rowKey={(r) => r.id}
             rows={sortGrants(page.grants)}
+            // 不再随内容乱折行（用户 12-01：换行太丑）：这张表在详情右栏旁边只有约 800 宽，所以收成五列、定宽，
+            // 节点格固定两行（节点名 / 备注），到期格固定两行（到期日 / 授权日），每行单行省略、悬停看全文
+            fixedLayout
             columns={[
-              { key: 'node', header: '节点', render: (r) => <strong>{r.node_name}</strong> },
+              {
+                key: 'node',
+                header: '节点 · 备注',
+                render: (r) => (
+                  <span className={css.cellStack}>
+                    <strong className={css.cellLine} title={r.node_name}>
+                      {r.node_name}
+                    </strong>
+                    {r.note && (
+                      <span className={`${css.cellLine} ${css.small}`} title={r.note}>
+                        {r.note}
+                      </span>
+                    )}
+                  </span>
+                ),
+              },
               {
                 key: 'state',
                 header: '状态',
-                width: '110px',
+                width: '92px',
                 render: (r) => {
                   const s = grantState(r, now)
-                  return <Tag tone={s.tone}>{s.label}</Tag>
+                  return (
+                    <span className={css.cellActs}>
+                      <Tag tone={s.tone}>{s.label}</Tag>
+                    </span>
+                  )
                 },
               },
               {
@@ -66,27 +91,40 @@ export function NodeGrantsTab({ d, now }: { d: UserDetail; now: Date }) {
                 render: (r) => {
                   if (r.subscription_id === null) return <Tag tone="warn">还没放</Tag>
                   const s = d.subscriptions.find((x) => x.id === r.subscription_id)
-                  return <span className={css.muted}>{s ? subLabel(s) : '已删除的一份'}</span>
+                  const text = s ? subLabel(s) : '已删除的一份'
+                  return (
+                    <span className={`${css.cellLine} ${css.muted}`} title={text}>
+                      {text}
+                    </span>
+                  )
                 },
               },
-              { key: 'exp', header: '到期', width: '150px', render: (r) => <span className={css.muted}>{r.expires_at ? formatDateTime(r.expires_at) : '长期有效'}</span> },
-              { key: 'note', header: '备注', hideOnMobile: true, render: (r) => <span className={css.muted}>{r.note || '—'}</span> },
-              { key: 'at', header: '授权时间', width: '150px', hideOnMobile: true, render: (r) => <span className={css.muted}>{formatDateTime(r.created_at)}</span> },
+              {
+                key: 'exp',
+                header: '到期 · 授权',
+                width: '120px',
+                render: (r) => (
+                  <span className={css.cellStack} title={`到期 ${r.expires_at ? formatDateTime(r.expires_at) : '长期有效'} · 授权于 ${formatDateTime(r.created_at)}`}>
+                    <span className={`${css.cellLine} ${css.muted}`}>{r.expires_at ? dayOf(r.expires_at) : '长期有效'}</span>
+                    <span className={`${css.cellLine} ${css.small}`}>{dayOf(r.created_at)} 授权</span>
+                  </span>
+                ),
+              },
               {
                 key: 'op',
                 header: '',
-                width: '150px',
+                width: '128px',
                 align: 'right',
                 render: (r) =>
                   r.effective && !deleted ? (
-                    <>
+                    <span className={css.cellActs}>
                       <Button size="sm" variant="link" onClick={() => setMoving(r)}>
                         换一份放
                       </Button>
                       <Button size="sm" variant="link" onClick={() => setRevoking(r)}>
                         收回
                       </Button>
-                    </>
+                    </span>
                   ) : null,
               },
             ]}
