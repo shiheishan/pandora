@@ -36,7 +36,7 @@ var chainErrs = db.ConstraintErrors{
 
 func chainErr(err error) error { return chainErrs.Map(err) }
 
-const chainGroupColumns = "id, name, entry_node_id, link_protocol, next_code, enabled, row_version, created_at, updated_at"
+const chainGroupColumns = "id, name, entry_node_id, link_protocol, next_code, enabled, route_group_id, route_enabled, row_version, created_at, updated_at"
 
 const chainMemberColumns = "id, group_id, code, landing_node_id, link_node_id, link_port, name, traffic_rate_factor, enabled, sort_order, row_version, created_at, updated_at"
 
@@ -99,11 +99,12 @@ func (r *Repo) InsertChainGroup(ctx context.Context, g *model.ChainGroup) error 
 	return nil
 }
 
-// UpdateChainGroup 修改组名、链路协议、启停并推进 row_version，返回是否命中一行。
+// UpdateChainGroup 修改组名、链路协议、启停、路由组与路由开关并推进 row_version，返回是否命中一行。
 func (r *Repo) UpdateChainGroup(ctx context.Context, id uuid.UUID, expected int64, g *model.ChainGroup) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE chain_groups SET name = ?, link_protocol = ?, enabled = ?,
+		route_group_id = ?, route_enabled = ?,
 		row_version = row_version + 1, updated_at = now() WHERE id = ? AND row_version = ?`,
-		g.Name, g.LinkProtocol, g.Enabled, id, expected)
+		g.Name, g.LinkProtocol, g.Enabled, g.RouteGroupID, g.RouteEnabled, id, expected)
 	if res.Error != nil {
 		return false, chainErr(res.Error)
 	}
@@ -307,6 +308,8 @@ type ChainEntryRow struct {
 	LinkNodeID  uuid.UUID `gorm:"column:link_node_id"`
 	LinkPort    int       `gorm:"column:link_port"`
 	Host        string    `gorm:"column:host"`
+	// RouteGroupID 只在组的路由开关打开时非空（迁移 00180）。
+	RouteGroupID *uuid.UUID `gorm:"column:route_group_id"`
 }
 
 // ChainEntries 读这些入口节点的链式组成员（组与成员都启用、链路已开通且链路节点未删除），按入口、编号排序。
@@ -315,7 +318,8 @@ func (r *Repo) ChainEntries(ctx context.Context, entryNodeIDs []uuid.UUID) ([]Ch
 		return nil, nil
 	}
 	var out []ChainEntryRow
-	err := r.d.Conn(ctx).Raw(`SELECT g.entry_node_id, g.id AS group_id, cm.code, cm.link_node_id, cm.link_port, coalesce(ln.server_host, '') AS host
+	err := r.d.Conn(ctx).Raw(`SELECT g.entry_node_id, g.id AS group_id, cm.code, cm.link_node_id, cm.link_port, coalesce(ln.server_host, '') AS host,
+		CASE WHEN g.route_enabled THEN g.route_group_id END AS route_group_id
 		FROM chain_groups g
 		JOIN chain_members cm ON cm.group_id = g.id
 		JOIN nodes ln ON ln.id = cm.link_node_id AND ln.deleted_at IS NULL
@@ -361,6 +365,58 @@ func (r *Repo) ChainMemberUsage(ctx context.Context, groupID uuid.UUID, since ti
 	}
 	if out == nil {
 		out = []model.ChainMemberUsage{}
+	}
+	return out, nil
+}
+
+// RouteGroupsEnabledRouting 读一批路由组的出站与已启用规则（两条 SQL），按组、出站 sort_order/tag、规则 priority/sort_order 排序。
+func (r *Repo) RouteGroupsEnabledRouting(ctx context.Context, groupIDs []uuid.UUID) ([]model.NodeOutbound, []model.NodeRoute, error) {
+	if len(groupIDs) == 0 {
+		return nil, nil, nil
+	}
+	var outs []model.NodeOutbound
+	if err := r.d.Conn(ctx).Raw(
+		`SELECT id, node_id, group_id, tag, type, settings::text AS settings, sort_order, created_at
+		 FROM node_outbounds WHERE group_id IN ? ORDER BY group_id, sort_order, tag`, groupIDs,
+	).Scan(&outs).Error; err != nil {
+		return nil, nil, err
+	}
+	var routes []model.NodeRoute
+	if err := r.d.Conn(ctx).Raw(
+		`SELECT id, node_id, group_id, priority, sort_order, matcher::text AS matcher, outbound_tag, enabled, note, audit_id, created_at
+		 FROM node_routes WHERE group_id IN ? AND enabled ORDER BY group_id, priority, sort_order`, groupIDs,
+	).Scan(&routes).Error; err != nil {
+		return nil, nil, err
+	}
+	return outs, routes, nil
+}
+
+// ChainGroupsRoutingVia 数启用中、打开了路由开关、选的是这个路由组的链式组（改组路由或删组时据此决定要不要推配置纪元）。
+func (r *Repo) ChainGroupsRoutingVia(ctx context.Context, routeGroupID uuid.UUID) (int64, error) {
+	var n int64
+	err := r.d.Conn(ctx).Raw(
+		`SELECT count(*) FROM chain_groups WHERE route_group_id = ? AND route_enabled AND enabled`, routeGroupID,
+	).Scan(&n).Error
+	return n, err
+}
+
+// EntryServerIDs 读一批入口节点所在的服务器（未删除、已绑服务器的才有）：节点 id → 服务器 id。
+func (r *Repo) EntryServerIDs(ctx context.Context, nodeIDs []uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
+	out := map[uuid.UUID]uuid.UUID{}
+	if len(nodeIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID       uuid.UUID `gorm:"column:id"`
+		ServerID uuid.UUID `gorm:"column:server_id"`
+	}
+	if err := r.d.Conn(ctx).Raw(
+		`SELECT id, server_id FROM nodes WHERE id IN ? AND server_id IS NOT NULL AND deleted_at IS NULL`, nodeIDs,
+	).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row.ServerID
 	}
 	return out, nil
 }

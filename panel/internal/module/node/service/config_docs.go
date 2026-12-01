@@ -63,10 +63,17 @@ type configSkip struct {
 
 // serverConfigsWithSkips 同 ServerConfigs，但不记日志，额外返回被跳过的节点（节点 id → 跳过原因）。
 func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.UUID][]NodeConfigDoc, map[uuid.UUID]configSkip, error) {
+	out, skips, _, err := s.serverConfigsBuild(ctx, serverIDs)
+	return out, skips, err
+}
+
+// serverConfigsBuild 是 serverConfigsWithSkips 的本体，另返回入口节点的链式路由没生效的原因（入口节点 id → 原因，chain_route.go）。
+func (s *Service) serverConfigsBuild(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.UUID][]NodeConfigDoc, map[uuid.UUID]configSkip, map[uuid.UUID]string, error) {
 	out := make(map[uuid.UUID][]NodeConfigDoc)
 	skips := make(map[uuid.UUID]configSkip)
+	notes := make(map[uuid.UUID]string)
 	if len(serverIDs) == 0 {
-		return out, skips, nil
+		return out, skips, notes, nil
 	}
 	ids := slices.Clone(serverIDs)
 	slices.SortFunc(ids, compareUUID)
@@ -74,7 +81,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 
 	rows, err := s.repo.ConfigNodes(ctx, ids)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	var nodeIDs []uuid.UUID
@@ -88,7 +95,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	if len(nodeIDs) > 0 {
 		layersByNode, _, err = s.nodeRoutingLayers(ctx, nodeIDs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 
@@ -97,7 +104,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	if len(nodeIDs) > 0 {
 		echByNode, echBad, err = s.echDocKeys(ctx, nodeIDs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	} else {
 		echByNode = map[uuid.UUID][]echDocKey{}
@@ -109,7 +116,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 		var selfBad map[uuid.UUID]string
 		selfByNode, selfBad, err = s.selfCertDocs(ctx, nodeIDs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for id, reason := range selfBad {
 			echBad[id] = reason
@@ -121,13 +128,22 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	if len(nodeIDs) > 0 {
 		entries, err := s.chainEntriesByNode(ctx, nodeIDs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if len(entries) > 0 {
+			routeGroups, err := s.chainRouteGroups(ctx, entries)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			resolve := s.ruleSetResolverFor(ctx)
 			for serverID, docs := range out {
-				bad, err := applyChainSections(docs, entries, s.psk)
+				gate := func(d NodeConfigDoc) string { return s.docFeatureSkip(serverID, d) }
+				bad, routeNotes, err := applyChainSections(docs, entries, s.psk, chainRouteEnv{groups: routeGroups, resolve: resolve, gate: gate})
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
+				}
+				for id, n := range routeNotes {
+					notes[id] = n
 				}
 				if len(bad) == 0 {
 					continue
@@ -152,34 +168,8 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeProtoUnsupportedMsg}
 				continue
 			}
-			// 用了规则集（geoip / geosite 条件）的节点同样要服务器全部在线机器都报 rule_sets_v1
-			if len(d.RuleSets) > 0 && !s.featureSupported(serverID, FeatureRuleSets) {
-				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeRuleSetsUnsupportedMsg}
-				continue
-			}
-			if !s.featureSupported(serverID, FeatureSniff) && docUsesAppProtocol(d.JSON) {
-				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeSniffUnsupportedMsg}
-				continue
-			}
-			// 出站组：节点端要报 outbound_group_v1；合并后成员不可用的节点端会整份拒收，同样跳过
-			if uses, valid := docGroupState(d.JSON); uses {
-				if !s.featureSupported(serverID, FeatureOutboundGroup) {
-					skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeGroupUnsupportedMsg}
-					continue
-				}
-				if !valid {
-					skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeGroupInvalidMsg}
-					continue
-				}
-			}
-			// 出站源 IP：旧节点端不认 send_through 会从默认 IP 出（不报错），同样要全部在线机器都报 send_through_v1
-			if !s.featureSupported(serverID, FeatureSendThrough) && docUsesSendThrough(d.JSON) {
-				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeSendThroughUnsupportedMsg}
-				continue
-			}
-			// 监听 IP：旧节点端要么忽略（照旧听全部地址），要么严格入站整份拒收，同样设门
-			if !s.featureSupported(serverID, FeatureListenIP) && docUsesListenIP(d.JSON) {
-				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeListenIPUnsupportedMsg}
+			if reason := s.docFeatureSkip(serverID, d); reason != "" {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: reason}
 				continue
 			}
 			// 节点总带宽：旧节点端要么忽略、要么严格入站整份拒收。与跳跃端口一样降级——去掉这个键照常下发（不限），
@@ -187,7 +177,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 			if !s.featureSupported(serverID, FeatureBandwidthLimit) && docUsesBandwidthLimit(d.JSON) {
 				stripped, err := stripBandwidthLimit(d.JSON)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				d.JSON = stripped
 				sum := sha256.Sum256(stripped)
@@ -207,7 +197,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 			}
 			var cfg map[string]json.RawMessage
 			if err := json.Unmarshal(docs[i].JSON, &cfg); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			_, hasPorts := cfg["hop_ports"]
 			_, hasInterval := cfg["hop_interval"]
@@ -218,14 +208,14 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 			delete(cfg, "hop_interval")
 			b, err := json.Marshal(cfg)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			docs[i].JSON = b
 			sum := sha256.Sum256(b)
 			docs[i].SHA256 = hex.EncodeToString(sum[:])
 		}
 	}
-	return out, skips, nil
+	return out, skips, notes, nil
 }
 
 // assembleServerConfigs 按读到的行组装每台服务器的配置文档（按节点 id 升序）。一个节点的文档生成失败只跳过这个节点，
@@ -446,4 +436,34 @@ func withNodeSpeedLimit(doc NodeConfigDoc, kbps *int) (NodeConfigDoc, error) {
 	doc.JSON = body
 	doc.SHA256 = hex.EncodeToString(sum[:])
 	return doc, nil
+}
+
+// docFeatureSkip 按服务器的能力门判一份文档能不能下发：不能时返回给后台看的原因，能则返回空串。
+// 三协议门（protoSupported）与总带宽的降级不在这里。
+func (s *Service) docFeatureSkip(serverID uuid.UUID, d NodeConfigDoc) string {
+	// 用了规则集（geoip / geosite 条件）的节点同样要服务器全部在线机器都报 rule_sets_v1
+	if len(d.RuleSets) > 0 && !s.featureSupported(serverID, FeatureRuleSets) {
+		return nodeRuleSetsUnsupportedMsg
+	}
+	if !s.featureSupported(serverID, FeatureSniff) && docUsesAppProtocol(d.JSON) {
+		return nodeSniffUnsupportedMsg
+	}
+	// 出站组：节点端要报 outbound_group_v1；合并后成员不可用的节点端会整份拒收，同样跳过
+	if uses, valid := docGroupState(d.JSON); uses {
+		if !s.featureSupported(serverID, FeatureOutboundGroup) {
+			return nodeGroupUnsupportedMsg
+		}
+		if !valid {
+			return nodeGroupInvalidMsg
+		}
+	}
+	// 出站源 IP：旧节点端不认 send_through 会从默认 IP 出（不报错），同样要全部在线机器都报 send_through_v1
+	if !s.featureSupported(serverID, FeatureSendThrough) && docUsesSendThrough(d.JSON) {
+		return nodeSendThroughUnsupportedMsg
+	}
+	// 监听 IP：旧节点端要么忽略（照旧听全部地址），要么严格入站整份拒收，同样设门
+	if !s.featureSupported(serverID, FeatureListenIP) && docUsesListenIP(d.JSON) {
+		return nodeListenIPUnsupportedMsg
+	}
+	return ""
 }

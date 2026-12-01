@@ -28,9 +28,12 @@ type ChainGroup struct {
 	LinkProtocol string    `gorm:"column:link_protocol"`
 	NextCode     int       `gorm:"column:next_code"`
 	Enabled      bool      `gorm:"column:enabled"`
-	RowVersion   int64     `gorm:"column:row_version;default:1"`
-	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime"`
-	UpdatedAt    time.Time `gorm:"column:updated_at;autoUpdateTime"`
+	// RouteGroupID 是选的路由组（迁移 00180，删组时置空）；RouteEnabled 打开且组还在才生效。
+	RouteGroupID *uuid.UUID `gorm:"column:route_group_id;type:uuid"`
+	RouteEnabled bool       `gorm:"column:route_enabled"`
+	RowVersion   int64      `gorm:"column:row_version;default:1"`
+	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
+	UpdatedAt    time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。

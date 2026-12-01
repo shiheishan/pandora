@@ -3,6 +3,7 @@ package handler
 // 入口链式组的后台接口：组、成员、服务器角色。
 
 import (
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -33,6 +34,9 @@ type chainGroupResponse struct {
 	EntryNodeID  uuid.UUID             `json:"entry_node_id"`
 	LinkProtocol string                `json:"link_protocol"`
 	Enabled      bool                  `json:"enabled"`
+	RouteGroupID *uuid.UUID            `json:"route_group_id"`
+	RouteEnabled bool                  `json:"route_enabled"`
+	RouteNote    string                `json:"route_note"`
 	RowVersion   int64                 `json:"row_version"`
 	Members      []chainMemberResponse `json:"members"`
 	CreatedAt    time.Time             `json:"created_at"`
@@ -51,10 +55,12 @@ type chainGroupCreateRequest struct {
 }
 
 type chainGroupPatchRequest struct {
-	RowVersion   int64   `json:"row_version"`
-	Name         *string `json:"name"`
-	LinkProtocol *string `json:"link_protocol"`
-	Enabled      *bool   `json:"enabled"`
+	RowVersion   int64         `json:"row_version"`
+	Name         *string       `json:"name"`
+	LinkProtocol *string       `json:"link_protocol"`
+	Enabled      *bool         `json:"enabled"`
+	RouteGroupID nodeOptString `json:"route_group_id"`
+	RouteEnabled *bool         `json:"route_enabled"`
 }
 
 type chainMemberAddRequest struct {
@@ -90,6 +96,7 @@ func chainMemberFrom(m service.ChainMember) chainMemberResponse {
 func chainGroupFrom(g service.ChainGroup) chainGroupResponse {
 	out := chainGroupResponse{
 		ID: g.ID, Name: g.Name, EntryNodeID: g.EntryNodeID, LinkProtocol: g.LinkProtocol, Enabled: g.Enabled,
+		RouteGroupID: g.RouteGroupID, RouteEnabled: g.RouteEnabled, RouteNote: g.RouteNote,
 		RowVersion: g.RowVersion, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
 		Members: make([]chainMemberResponse, len(g.Members)),
 	}
@@ -162,8 +169,14 @@ func (h *Handler) patchChainGroup(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	route, err := chainRouteGroupPatch(req.RouteGroupID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	g, err := h.svc.PatchChainGroup(c.Request.Context(), id, service.ChainGroupPatch{
 		RowVersion: req.RowVersion, Name: req.Name, LinkProtocol: req.LinkProtocol, Enabled: req.Enabled,
+		RouteGroup: route, RouteEnabled: req.RouteEnabled,
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -296,4 +309,16 @@ func (h *Handler) setServerRole(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, nodeOKResponse{OK: true})
+}
+
+// chainRouteGroupPatch 把请求里的 route_group_id（没给 / null / uuid 字符串）转成 service 的 OptionalUUID。
+func chainRouteGroupPatch(o nodeOptString) (service.OptionalUUID, error) {
+	if !o.Set || o.Value == nil || strings.TrimSpace(*o.Value) == "" {
+		return service.OptionalUUID{Set: o.Set}, nil
+	}
+	id, err := uuid.Parse(strings.TrimSpace(*o.Value))
+	if err != nil {
+		return service.OptionalUUID{}, errs.Invalid(map[string]string{"route_group_id": "不是有效的路由组"})
+	}
+	return service.OptionalUUID{Set: true, Value: &id}, nil
 }

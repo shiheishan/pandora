@@ -1,7 +1,8 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
-import { chainGroupSchema, chainGroupsResponse, chainMemberSchema } from '../src/admin/screens/nodes/chain'
+import { chainGroupSchema, chainGroupsResponse, chainMemberSchema, chainRoutePatch } from '../src/admin/screens/nodes/chain'
+import { routeGroupsResponse } from '../src/admin/screens/nodes/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin chain groups', () => {
@@ -65,5 +66,24 @@ describe('mock api · admin chain groups', () => {
   it('sets a server role and rejects unknown roles', async () => {
     expect((await call('PUT', '/v1/servers/s1/role', { role: 'entry' })).status).toBe(200)
     expect((await call('PUT', '/v1/servers/s1/role', { role: 'bogus' })).status).toBe(422)
+  })
+
+  it('selects a route group and refuses to switch routing on without one', async () => {
+    const g = chainGroupSchema.parse(await (await call('POST', '/v1/chain-groups', { name: '路由测试', entry_node_id: 'entry-rt' }, true)).json())
+    expect([g.route_group_id, g.route_enabled, g.route_note]).toEqual([null, false, ''])
+    expect(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, route_enabled: true })).json()).toMatchObject({ error: { fields: { route_enabled: '先选路由组再打开' } } })
+    expect((await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, route_group_id: 'missing' })).status).toBe(422)
+    const rg = routeGroupsResponse.parse(await (await call('GET', '/v1/route-groups')).json()).groups[0]!
+    const on = chainGroupSchema.parse(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, name: '路由测试2', route_group_id: rg.id, route_enabled: true })).json())
+    expect([on.name, on.route_group_id, on.route_enabled]).toEqual(['路由测试2', rg.id, true])
+    const off = chainGroupSchema.parse(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: on.row_version, route_enabled: false })).json())
+    expect([off.route_group_id, off.route_enabled]).toEqual([rg.id, false])
+  })
+
+  it('builds the smallest route patch', () => {
+    const g = { route_group_id: 'a', route_enabled: true }
+    expect(chainRoutePatch(g, 'a', true)).toEqual({})
+    expect(chainRoutePatch(g, '', false)).toEqual({ route_group_id: null, route_enabled: false })
+    expect(chainRoutePatch({ route_group_id: null, route_enabled: false }, 'b', true)).toEqual({ route_group_id: 'b', route_enabled: true })
   })
 })

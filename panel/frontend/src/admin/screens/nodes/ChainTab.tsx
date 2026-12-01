@@ -4,11 +4,11 @@ import { useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
-import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, chainGroupSchema, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
+import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, chainGroupSchema, chainRoutePatch, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
 import { ChainMemberList } from './ChainMembers'
 import x from './infra.module.css'
 import css from './nodes.module.css'
-import { useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodes } from './queries'
+import { useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodes, useRouteGroups } from './queries'
 import { deletedResponse, okResponse, type NodeRow } from './schemas'
 
 /** 能当入口的协议（后端 service 同口径）：入口要在 443 上同端口服务多个落地 */
@@ -27,6 +27,8 @@ export function ChainTab() {
   const invalidate = useInvalidateNodes()
 
   const nodeById = useMemo(() => new Map((nodes.data?.nodes ?? []).map((n) => [n.id, n])), [nodes.data])
+  const routeGroups = useRouteGroups()
+  const routeGroupName = useMemo(() => new Map((routeGroups.data ?? []).map((r) => [r.id, r.name])), [routeGroups.data])
 
   const remove = useMutation({
     mutationFn: (g: ChainGroup) => api.delete(`v1/chain-groups/${g.id}`, deletedResponse, { body: { row_version: g.row_version } }).then(() => g),
@@ -74,6 +76,8 @@ export function ChainTab() {
                   <Switch aria-label={`启用链式组 ${g.name}`} checked={g.enabled} disabled={toggle.isPending} onChange={() => toggle.mutate(g)} />
                 </div>
                 <div className={x.cs}>入口：{nodeById.get(g.entry_node_id)?.name ?? '（入口节点已删除）'}</div>
+                {g.route_enabled && <div className={x.cs}>路由组：{routeGroupName.get(g.route_group_id ?? '') ?? '（已删除）'} · 命中规则的流量走它的出站</div>}
+                {g.route_note && <div className={x.note}>{g.route_note}</div>}
                 <Members group={g} nodeById={nodeById} allNodes={nodes.data?.nodes ?? []} entryIds={new Set(list.map((o) => o.entry_node_id))} />
                 <div className={x.cf}>
                   <span className={css.spacer} />
@@ -250,6 +254,9 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [rates, setRates] = useState<Record<string, string>>(() => Object.fromEntries(g.members.map((m) => [m.id, String(m.traffic_rate_factor)])))
   const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(g.members.map((m) => [m.id, m.name ?? ''])))
+  const routeGroups = useRouteGroups()
+  const [routeGroup, setRouteGroup] = useState(g.route_group_id ?? '')
+  const [routeOn, setRouteOn] = useState(g.route_enabled)
 
   const save = useMutation({
     mutationFn: async () => {
@@ -261,7 +268,9 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
           await api.request(`v1/chain-members/${m.id}`, chainMemberSchema, { method: 'PATCH', body: { row_version: m.row_version, traffic_rate_factor: factor, name: memberName || null } })
         }
       }
-      if (name.trim() !== g.name) await api.request(`v1/chain-groups/${g.id}`, chainGroupSchema, { method: 'PATCH', body: { row_version: g.row_version, name: name.trim() } })
+      // 名称与路由组设置合成一次改组请求，没变就不发
+      const patch = { ...(name.trim() !== g.name ? { name: name.trim() } : {}), ...chainRoutePatch(g, routeGroup, routeOn) }
+      if (Object.keys(patch).length > 0) await api.request(`v1/chain-groups/${g.id}`, chainGroupSchema, { method: 'PATCH', body: { row_version: g.row_version, ...patch } })
     },
     onSuccess: () => {
       toast('链式组已保存')
@@ -278,6 +287,7 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
     if (!name.trim()) return setErrors({ name: '名称必填' })
     const bad = g.members.find((m) => parseFactor(rates[m.id] ?? '') === null)
     if (bad) return setErrors({ rates: `编号 ${bad.code} 的倍率要大于 0，最多两位小数` })
+    if (routeOn && !routeGroup) return setErrors({ route_enabled: '先选路由组再打开' })
     setErrors({})
     save.mutate()
   }
@@ -309,6 +319,20 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
         ))}
         {errors.rates && <span role="alert">{errors.rates}</span>}
         <div className={css.faint}>倍率只影响订阅里显示的数；扣量按入口节点的倍率，成员倍率暂不参与扣量。</div>
+        <Select
+          label="路由组"
+          value={routeGroup}
+          error={errors.route_group_id}
+          disabled={save.isPending}
+          onChange={(e) => {
+            setRouteGroup(e.target.value)
+            if (!e.target.value) setRouteOn(false)
+          }}
+          options={[{ value: '', label: '不选' }, ...(routeGroups.data ?? []).map((r) => ({ value: r.id, label: r.name }))]}
+        />
+        <Checkbox label="开启路由：命中路由组规则的流量改走它的出站，没命中的照旧去落地" checked={routeOn} disabled={save.isPending || !routeGroup} onChange={(e) => setRouteOn(e.target.checked)} />
+        {errors.route_enabled && <span role="alert">{errors.route_enabled}</span>}
+        <div className={css.faint}>关掉开关就恢复原来的链式；路由组的规则和出站在「路由」里改。</div>
       </div>
     </Modal>
   )

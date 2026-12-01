@@ -34,6 +34,10 @@ type ChainGroup struct {
 	EntryNodeID  uuid.UUID
 	LinkProtocol string
 	Enabled      bool
+	// RouteGroupID、RouteEnabled 是选的路由组与开关（chain_route.go）；RouteNote 非空表示开关开着但没生效的原因。
+	RouteGroupID *uuid.UUID
+	RouteEnabled bool
+	RouteNote    string
 	RowVersion   int64
 	Members      []ChainMember
 	CreatedAt    time.Time
@@ -69,6 +73,15 @@ type ChainGroupPatch struct {
 	Name         *string
 	LinkProtocol *string
 	Enabled      *bool
+	// RouteGroup 的 Set 且 Value 为 nil 表示不选路由组。
+	RouteGroup   OptionalUUID
+	RouteEnabled *bool
+}
+
+// OptionalUUID 区分「没给」与「给了空」。
+type OptionalUUID struct {
+	Set   bool
+	Value *uuid.UUID
 }
 
 // ChainMemberInput 是加成员的输入；Name 空沿用落地节点名，TrafficRateFactor 为 nil 取 1。
@@ -151,7 +164,7 @@ func chainMemberFromModel(m model.ChainMember) ChainMember {
 func chainGroupFromModel(g model.ChainGroup, members []model.ChainMember) ChainGroup {
 	out := ChainGroup{
 		ID: g.ID, Name: g.Name, EntryNodeID: g.EntryNodeID, LinkProtocol: g.LinkProtocol,
-		Enabled: g.Enabled, RowVersion: g.RowVersion, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
+		Enabled: g.Enabled, RouteGroupID: g.RouteGroupID, RouteEnabled: g.RouteEnabled, RowVersion: g.RowVersion, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
 		Members: make([]ChainMember, len(members)),
 	}
 	for i, m := range members {
@@ -182,6 +195,9 @@ func (s *Service) ListChainGroups(ctx context.Context) ([]ChainGroup, error) {
 	for i, g := range groups {
 		out[i] = chainGroupFromModel(g, byGroup[g.ID])
 	}
+	if err := s.fillChainRouteNotes(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -198,7 +214,11 @@ func (s *Service) GetChainGroup(ctx context.Context, id uuid.UUID) (ChainGroup, 
 	if err != nil {
 		return ChainGroup{}, err
 	}
-	return chainGroupFromModel(g, members), nil
+	out := []ChainGroup{chainGroupFromModel(g, members)}
+	if err := s.fillChainRouteNotes(ctx, out); err != nil {
+		return ChainGroup{}, err
+	}
+	return out[0], nil
 }
 
 // CreateChainGroup 以一个入口节点新建链式组：入口节点要未退役、协议能做入口、所在服务器角色是入口。
@@ -311,6 +331,9 @@ func (s *Service) PatchChainGroup(ctx context.Context, id uuid.UUID, in ChainGro
 		if in.Enabled != nil {
 			upd.Enabled = *in.Enabled
 		}
+		if err := s.applyChainRoutePatch(ctx, &upd, in); err != nil {
+			return err
+		}
 		ok, err := s.repo.UpdateChainGroup(ctx, id, in.RowVersion, &upd)
 		if err != nil {
 			return chainMapDBErr(err)
@@ -320,7 +343,8 @@ func (s *Service) PatchChainGroup(ctx context.Context, id uuid.UUID, in ChainGro
 		}
 		if err := s.audit.Write(ctx, auditsvc.Event{
 			Action: "node.chain_group_update", ResourceType: "chain_group", ResourceID: &id,
-			Data: map[string]any{"before_row_version": in.RowVersion, "name": upd.Name, "link_protocol": upd.LinkProtocol, "enabled": upd.Enabled},
+			Data: map[string]any{"before_row_version": in.RowVersion, "name": upd.Name, "link_protocol": upd.LinkProtocol, "enabled": upd.Enabled,
+				"route_group_id": upd.RouteGroupID, "route_enabled": upd.RouteEnabled},
 		}); err != nil {
 			return err
 		}

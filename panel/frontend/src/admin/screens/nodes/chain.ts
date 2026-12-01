@@ -29,6 +29,11 @@ export const chainGroupSchema = z.object({
   entry_node_id: z.string(),
   link_protocol: z.enum(CHAIN_LINK_PROTOCOLS),
   enabled: z.boolean(),
+  /** 选的路由组（00180）；开关打开后命中该组规则的流量改走它的出站，没命中照旧去落地 */
+  route_group_id: z.string().nullable(),
+  route_enabled: z.boolean(),
+  /** 开关开着但没生效的原因（如入口节点端不支持规则集）；空 = 正常 */
+  route_note: z.string(),
   row_version: z.number(),
   members: z.array(chainMemberSchema),
   created_at: z.string(),
@@ -41,6 +46,15 @@ export const chainGroupsResponse = z.object({ groups: z.array(chainGroupSchema) 
 /** 一个成员在订阅里的线路名：成员名，空则用落地节点名 */
 export function memberLabel(m: ChainMember, landingName: string | undefined): string {
   return m.name?.trim() || landingName || '（落地节点已删除）'
+}
+
+/** 编辑框里路由组设置与原值的差异，组成 PATCH 字段；没变返回空对象（开关开着必须选了组，后端同口径校验） */
+export function chainRoutePatch(g: Pick<ChainGroup, 'route_group_id' | 'route_enabled'>, groupId: string, enabled: boolean): { route_group_id?: string | null; route_enabled?: boolean } {
+  const out: { route_group_id?: string | null; route_enabled?: boolean } = {}
+  const next = groupId || null
+  if (next !== g.route_group_id) out.route_group_id = next
+  if (enabled !== g.route_enabled) out.route_enabled = enabled
+  return out
 }
 
 /** 倍率输入：正数，最多两位小数；返回 null 表示不合法 */

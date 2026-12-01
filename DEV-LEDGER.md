@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-01 路由组批量绑定 + 链式组选路由组（用户定「只换命中的」），已提交本地分支、未合 main、未部署
+- 内容：迁移 00180 给 `chain_groups` 加 `route_group_id`（删组置空）与 `route_enabled`；入口配置文档开关开着时并入该路由组出站（`cr-` 前缀）并把每条规则复制成「原匹配 + 各成员 chain_code」，排在 chain_code 兜底前，没命中的照旧去落地；能力门不过整组不注入，原因进 `route_note` 在后台显示。节点批量修改加 `route_groups_add/remove`（同组既加又移 422）。后台：批量修改「路由组」一项（加入/移出），链式组编辑弹窗加路由组下拉与开关，卡片显示所选组与未生效原因。
+- 门禁：Go 1.26.10 node 包 PASS 1385 / FAIL 0 / SKIP 0（真 PG），golangci-lint 通过；前端 lint、typecheck、vitest 226 文件 2560 条全过。PG 用例撤掉功能即红（原会话验证）。
+- 回滚：关开关即回原链式；迁移 Down 删两列。
+- 未验证：本机起面板看入口文档 JSON；入口节点端是否都报 `rule_sets_v1`；上线后按 node-change-protocol 试点 1 个链式组（真实客户端验解锁出口与普通网站走落地）。
+
 ## 2026-12-01 节点端 2026.12.01-2501b37c（含限速 json.Number 修复）发版并升级（用户「发版吧」「这边继续吧」；另一窗口原话「全部升级一下节点端」），线上改动
 - 构建：本地 main `2501b37c0`，serial 1796115478，amd64 `2c82b744…`、arm64 `53ef947b…`；vet 过、签名验证过；构建前 pdnd kernel 全量测试 rc=0（另一窗口曾见一次 FAIL，重跑未复现，判为偶发）。脚本 `ops-local/build-pdnd-1201b.sh`。换进面板机分发目录，换前备份 `pdnd-dist.bak-20261201b-022b05b2`。
 - 金丝雀美国测试机 `upgrade.sh` OK；tifa1 主实例 `upgrade.sh` OK，6 台加入机器经 Komari 逐台升（sha 校验、`.prev`、safe-change 1200 秒保险、真实客户端 204 6/6 后撤保险；10 秒下载 108–129 MB），脚本 `ops-local/node-upgrade/join-1201/run-1201b.sh`。7 台都报新版。

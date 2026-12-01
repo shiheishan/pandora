@@ -1,4 +1,5 @@
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
+import { routeGroups } from './route-groups.ts'
 
 // ---------------------------------------------------------------------------
 // 入口链式组（镜像 node/handler/chain.go + service/chain.go）：
@@ -31,6 +32,8 @@ interface Group {
   entry_node_id: string
   link_protocol: 'ss2022' | 'reality'
   enabled: boolean
+  route_group_id: string | null
+  route_enabled: boolean
   row_version: number
   members: Member[]
   next_code: number
@@ -45,7 +48,9 @@ const nextId = (p: string) => `${p}-0000-4000-8000-${String(++seq).padStart(12, 
 const view = (g: Group): Json => {
   const { next_code: _n, ...rest } = g
   void _n
-  return { ...rest, members: [...g.members].sort((a, b) => a.sort_order - b.sort_order || a.code - b.code) } as unknown as Json
+  // 组被删后照 Go 的 ON DELETE SET NULL 显示为没选；假后端不算配置文档，route_note 恒空
+  const route_group_id = g.route_group_id && routeGroups.some((r) => r.id === g.route_group_id) ? g.route_group_id : null
+  return { ...rest, route_group_id, route_enabled: route_group_id ? g.route_enabled : false, route_note: '', members: [...g.members].sort((a, b) => a.sort_order - b.sort_order || a.code - b.code) } as unknown as Json
 }
 
 const strict = (body: Record<string, unknown> | null, allowed: string[]): MockResult | null => {
@@ -72,7 +77,7 @@ export const chainGroupsModule: MockModule = {
         if (groups.some((g) => g.name === name)) return err(409, 'conflict', '链式组名称已被使用')
         if (groups.some((g) => g.entry_node_id === entry)) return err(409, 'conflict', '这个入口节点已有链式组')
         const now = new Date().toISOString()
-        const g: Group = { id: nextId('c0a1'), name, entry_node_id: entry, link_protocol: protocol, enabled: body!.enabled !== false, row_version: 1, members: [], next_code: 1, created_at: now, updated_at: now }
+        const g: Group = { id: nextId('c0a1'), name, entry_node_id: entry, link_protocol: protocol, enabled: body!.enabled !== false, route_group_id: null, route_enabled: false, row_version: 1, members: [], next_code: 1, created_at: now, updated_at: now }
         groups.push(g)
         return { status: 201, body: view(g) }
       }),
@@ -85,15 +90,27 @@ export const chainGroupsModule: MockModule = {
       const g = groups.find((x) => x.id === ctx.params.id)
       if (!g) return reply(ctx, notFound())
       const body = await ctx.body()
-      const bad = strict(body, ['row_version', 'name', 'link_protocol', 'enabled'])
+      const bad = strict(body, ['row_version', 'name', 'link_protocol', 'enabled', 'route_group_id', 'route_enabled'])
       if (bad) return reply(ctx, bad)
       if (body!.row_version !== g.row_version) return reply(ctx, err(409, 'conflict', '别人刚改过，请载入最新'))
       if (typeof body!.name === 'string') {
         const name = body!.name.trim()
         if (!name) return reply(ctx, invalid({ name: '名称必填' }))
         if (groups.some((o) => o !== g && o.name === name)) return reply(ctx, err(409, 'conflict', '链式组名称已被使用'))
-        g.name = name
       }
+      // 路由组与开关（同 Go applyChainRoutePatch：组要存在，开着必须选了组；先校验再写）
+      let routeGroup = g.route_group_id
+      if ('route_group_id' in body!) {
+        const v = body!.route_group_id
+        if (v !== null && typeof v !== 'string') return reply(ctx, invalid({ route_group_id: '路由组不存在' }))
+        if (typeof v === 'string' && !routeGroups.some((r) => r.id === v)) return reply(ctx, invalid({ route_group_id: '路由组不存在' }))
+        routeGroup = v
+      }
+      const routeOn = typeof body!.route_enabled === 'boolean' ? body!.route_enabled : g.route_enabled
+      if (routeOn && !routeGroup) return reply(ctx, invalid({ route_enabled: '先选路由组再打开' }))
+      if (typeof body!.name === 'string') g.name = body!.name.trim()
+      g.route_group_id = routeGroup
+      g.route_enabled = routeOn
       if (typeof body!.enabled === 'boolean') g.enabled = body!.enabled
       g.row_version += 1
       g.updated_at = new Date().toISOString()
