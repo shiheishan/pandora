@@ -1,7 +1,7 @@
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn, Chip, cx } from '../../kit'
+import { Chip, cx } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { devicesText, KIND_NAME, planTraffic, priceFor, usePlans, validityText, type Plan } from '../common/catalog'
 import { useHoldings } from '../common/holdings'
@@ -45,9 +45,9 @@ export function ChangePick({ id }: { id: string }) {
         title="这一份现在不能换套餐"
         description="已经停用的套餐不能换，可以另买一份。"
         action={
-          <Btn href={href('/plans')} tone="soft">
+          <Button href={href('/plans')} variant="secondary">
             去选购
-          </Btn>
+          </Button>
         }
       />
     )
@@ -115,9 +115,9 @@ function Option({ sub, row, plan, current }: { sub: Subscription; row: QuoteRow;
           {row.period_end && ` · 从今天起算，到 ${day(row.period_end)}`}
         </span>
       </div>
-      <Btn size="sm" tone={tag === 'bigger' ? 'primary' : 'soft'} href={href('/checkout', { change: sub.id, plan: plan.id })} id={`btn-change-${plan.id}`}>
+      <Button size="sm" variant={tag === 'bigger' ? 'primary' : 'secondary'} href={href('/checkout', { change: sub.id, plan: plan.id })} id={`btn-change-${plan.id}`}>
         换成{plan.name}
-      </Btn>
+      </Button>
     </div>
   )
 }

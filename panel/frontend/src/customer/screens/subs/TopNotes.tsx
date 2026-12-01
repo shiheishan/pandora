@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Modal } from '../../../ui'
 import { formatMoney, formatRelativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
-import { Note, Sheet } from '../../kit'
+import { Note } from '../../kit'
 import { useAnnouncements, type Announcement } from '../common/announcements'
 import { expiryNote, orderTitle, useOpenOrders } from '../common/orders'
 import css from './Subs.module.css'
@@ -57,7 +58,7 @@ export function TopNotes() {
           </Note>
         ))}
       </div>
-      <Sheet
+      <Modal showClose size={440}
         open={reading !== null}
         onClose={() => setReading(null)}
         title={reading?.title ?? ''}
@@ -66,7 +67,7 @@ export function TopNotes() {
           公告{reading?.published_at ? ` · ${formatRelativeTime(reading.published_at)}` : ''}
         </p>
         <p className={css.annBody}>{reading?.body}</p>
-      </Sheet>
+      </Modal>
     </>
   )
 }

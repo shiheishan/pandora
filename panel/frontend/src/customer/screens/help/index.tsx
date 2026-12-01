@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, QueryView } from '../../../ui'
-import { Btn, Icon } from '../../kit'
+import { Button, Empty, QueryView } from '../../../ui'
+import { Icon } from '../../kit'
 import { parseGuideDevice, thisDevice, UPDATE_GUIDE_PARAM } from '../common/app-update'
 import { formatDate } from '../common/traffic'
 import type { CustomerScreenProps } from '../index'
@@ -53,17 +53,17 @@ export default function Help({ rest }: CustomerScreenProps) {
                 <div className={css.empty}>
                   <b>没有找到相关文章</b>
                   换个关键词试试，或直接提交工单。
-                  <Btn size="sm" href={href('/tickets/new')}>
+                  <Button variant="primary" size="sm" href={href('/tickets/new')}>
                     提交工单
-                  </Btn>
+                  </Button>
                 </div>
               ) : (
                 <div className={css.empty}>
                   <b>还没有帮助文章</b>
                   遇到问题可以直接提交工单，客服会尽快回复。
-                  <Btn size="sm" href={href('/tickets/new')}>
+                  <Button variant="primary" size="sm" href={href('/tickets/new')}>
                     提交工单
-                  </Btn>
+                  </Button>
                 </div>
               )
             }
@@ -133,9 +133,9 @@ function Article({ slug }: { slug: string }) {
 
 function NewTicketButton() {
   return (
-    <Btn size="sm" href={href('/tickets/new')}>
+    <Button variant="primary" size="sm" href={href('/tickets/new')}>
       提交工单
-    </Btn>
+    </Button>
   )
 }
 
@@ -166,9 +166,9 @@ function ArticleBody({ page }: { page: ContentPage & { body: string } }) {
         )
       )}
       <div className={css.fb}>
-        <Btn tone="soft" size="sm" href={href('/tickets/new')}>
+        <Button variant="secondary" size="sm" href={href('/tickets/new')}>
           仍未解决，提交工单
-        </Btn>
+        </Button>
       </div>
     </>
   )

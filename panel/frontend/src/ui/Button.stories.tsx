@@ -1,6 +1,6 @@
 import { Add01Icon, Delete02Icon, MoreHorizontalIcon } from '@hugeicons-pro/core-stroke-rounded'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { expect, fn } from 'storybook/test'
 import { Button, IconButton } from './Button'
 
 const meta = {
@@ -8,7 +8,7 @@ const meta = {
   component: Button,
   args: { children: '复制订阅地址', onClick: fn() },
   argTypes: {
-    variant: { control: 'inline-radio', options: ['primary', 'outline', 'secondary', 'ghost', 'danger', 'link'] },
+    variant: { control: 'inline-radio', options: ['primary', 'hot', 'outline', 'secondary', 'ghost', 'danger', 'link'] },
     size: { control: 'inline-radio', options: ['md', 'sm', 'xs', 'dialog'] },
   },
 } satisfies Meta<typeof Button>
@@ -31,6 +31,38 @@ export const 聚焦: Story = {
 }
 export const 超长文字: Story = { args: { children: '把这台服务器名下的全部节点迁到新机器并重新签发证书' } }
 export const 通栏: Story = { args: { variant: 'primary', block: true, children: '立即支付 ¥89.00' } }
+/** 用户端每屏最主要的一个动作（原 kit Btn 的 hot） */
+export const 横向渐变: Story = { args: { variant: 'hot', children: '添加到 App' } }
+
+/** 给 href 渲染成链接，外观与按钮相同；页面跳转用它，不用按钮加 onClick 改地址 */
+export const 链接按钮: Story = {
+  render: () => (
+    <div style={{ display: 'flex', gap: 8 }}>
+      <Button href="#/plans" variant="primary">去选购</Button>
+      <Button href="#/help">看帮助</Button>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const link = canvas.getByRole('link', { name: '去选购' })
+    await expect(link.tagName).toBe('A')
+    await expect(link).toHaveAttribute('href', '#/plans')
+    await expect(canvas.queryByRole('button')).toBeNull()
+  },
+}
+
+/** grow：横排里平分整行（钱包「充值 / 兑换卡」） */
+export const 平分: Story = {
+  render: () => (
+    <div style={{ display: 'flex', gap: 10, width: 320 }}>
+      <Button variant="hot" grow>充值</Button>
+      <Button grow>兑换卡</Button>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const [a, b] = canvas.getAllByRole('button').map((el) => el.getBoundingClientRect().width)
+    await expect(Math.abs(a! - b!)).toBeLessThan(1)
+  },
+}
 
 export const 尺寸: Story = {
   render: (args) => (

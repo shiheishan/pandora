@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
+
 import { useBalance } from '../../queries'
 import { LoadError } from '../common/Blocks'
 import { usePlans } from '../common/catalog'
@@ -71,9 +71,9 @@ export function Done({ orderId }: { orderId: string }) {
           title="套餐已停售，没有开通"
           description={`${archivedRefundText(o.surcharge_kept)}，可以用来买别的套餐。`}
           action={
-            <Btn href={href('/wallet')} tone="soft">
+            <Button href={href('/wallet')} variant="secondary">
               去钱包看看
-            </Btn>
+            </Button>
           }
         />
       </div>
@@ -88,9 +88,9 @@ export function Done({ orderId }: { orderId: string }) {
           title={closed ? '这单没有付成' : timedOut ? '还没收到付款结果' : '正在确认付款结果…'}
           description={closed ? '订单已经取消了，没有扣钱。' : timedOut ? '如果已经付了，过一会儿在订单里看看；30 分钟内没付会自动取消，不会扣钱。' : '付完一般几秒就到，这一页会自己更新。'}
           action={
-            <Btn href={href(closed ? '/subs' : `/orders/${orderId}`)} tone="soft">
+            <Button href={href(closed ? '/subs' : `/orders/${orderId}`)} variant="secondary">
               {closed ? '回到我的套餐' : '去订单里看看'}
-            </Btn>
+            </Button>
           }
         />
       </div>

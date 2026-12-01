@@ -1,18 +1,6 @@
 import { href } from '../../../core/router'
-import { useToast } from '../../../ui'
-import {
-  Bar,
-  BigNumber,
-  Btn,
-  Chip,
-  Eyebrow,
-  Hero,
-  Meta,
-  Row,
-  Rows,
-  SectionTitle,
-  Sticker,
-} from '../../kit'
+import { Button, useToast } from '../../../ui'
+import { Bar, BigNumber, Chip, Eyebrow, Hero, Meta, Row, Rows, SectionTitle, Sticker } from '../../kit'
 import {
   changeHint,
   eyebrowText,
@@ -145,9 +133,9 @@ export function Copy(props: {
                   {tip.text}
                 </span>
                 {reset?.open && (
-                  <Btn tone="soft" size="sm" href={href('/checkout', { reset: sub.id })}>
+                  <Button variant="secondary" size="sm" href={href('/checkout', { reset: sub.id })}>
                     重置 · {reset.price}
-                  </Btn>
+                  </Button>
                 )}
                 {sub.changeable && (
                   <a className={css.tipGo} href={href(`/subs/${sub.id}/change`)}>
@@ -162,32 +150,32 @@ export function Copy(props: {
               <span>
                 近 24 小时有 {leak} 个地方在用，超过 {sub.device_limit} 台的上限，可能泄露了。
               </span>
-              <Btn tone="danger" size="sm" onClick={() => actions.onRotate(sub)}>
+              <Button variant="danger" size="sm" onClick={() => actions.onRotate(sub)}>
                 换新链接
-              </Btn>
+              </Button>
             </div>
           )}
           {showNameNudge && (
             <div className={css.nudge}>
               <span>起个名字，好分清是谁的</span>
-              <Btn tone="soft" size="sm" onClick={() => actions.onRename(sub)}>
+              <Button variant="secondary" size="sm" onClick={() => actions.onRename(sub)}>
                 起名字
-              </Btn>
+              </Button>
             </div>
           )}
           <div className={css.heroFoot}>
-            <Btn tone="hot" grow disabled={!link?.url} onClick={() => actions.onImport(sub)}>
+            <Button variant="hot" grow disabled={!link?.url} onClick={() => actions.onImport(sub)}>
               添加到 App
-            </Btn>
+            </Button>
             {renewBtnText && (
-              <Btn tone="soft" href={href('/checkout', { renew: sub.id })}>
+              <Button variant="secondary" href={href('/checkout', { renew: sub.id })}>
                 {renewBtnText}
-              </Btn>
+              </Button>
             )}
             {sub.plan_kind === 'one_time' && sub.stackable && (
-              <Btn tone="soft" href={href('/checkout', { stack: sub.id })}>
+              <Button variant="secondary" href={href('/checkout', { stack: sub.id })}>
                 再买同款，叠加上去
-              </Btn>
+              </Button>
             )}
           </div>
         </Hero>
@@ -206,39 +194,39 @@ export function Copy(props: {
           {showNameNudge && (
             <div className={css.nudge}>
               <span>起个名字，好分清是谁的</span>
-              <Btn tone="soft" size="sm" onClick={() => actions.onRename(sub)}>
+              <Button variant="secondary" size="sm" onClick={() => actions.onRename(sub)}>
                 起名字
-              </Btn>
+              </Button>
             </div>
           )}
           <div className={css.heroFoot}>
             {renewBtnText && (
-              <Btn tone="hot" grow href={href('/checkout', { renew: sub.id })}>
+              <Button variant="hot" grow href={href('/checkout', { renew: sub.id })}>
                 {renewBtnText}
-              </Btn>
+              </Button>
             )}
             {sub.plan_kind === 'one_time' && sub.stackable && (
-              <Btn
-                tone={renewBtnText ? 'soft' : 'hot'}
+              <Button
+                variant={renewBtnText ? 'secondary' : 'hot'}
                 grow={!renewBtnText}
                 href={href('/checkout', { stack: sub.id })}
               >
                 再买同款，叠加上去
-              </Btn>
+              </Button>
             )}
             {sub.changeable && (
-              <Btn
-                tone="soft"
+              <Button
+                variant="secondary"
                 href={href(`/subs/${sub.id}/change`)}
                 className={css.twoLine}
               >
                 <span>换个套餐</span>
                 <small>换成别的，马上恢复</small>
-              </Btn>
+              </Button>
             )}
-            <Btn tone="soft" href={href('/subs/new')}>
+            <Button variant="secondary" href={href('/subs/new')}>
               另买一份
-            </Btn>
+            </Button>
           </div>
         </Hero>
       )}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Skeleton, useToast } from '../../../ui'
+import { Button, Modal, Skeleton, useToast } from '../../../ui'
 import { quickLoginLink } from '../../entry-links'
-import { Btn, LinkChip, Sheet, cx } from '../../kit'
+import { LinkChip, cx } from '../../kit'
 import { copyText } from '../common/clients'
 import { QrCode } from '../common/qr'
 import css from './Account.module.css'
@@ -77,14 +77,14 @@ export function QuickLoginSheet({
   }
 
   return (
-    <Sheet
+    <Modal showClose size={440}
       open={open}
       onClose={onClose}
       title="在新设备上登录"
       actions={
-        <Btn tone="soft" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose}>
           完成
-        </Btn>
+        </Button>
       }
     >
       <p className={css.sheetLead}>用新设备的相机扫这个码，或者把链接发到新设备上打开，就能直接登录。</p>
@@ -95,17 +95,17 @@ export function QuickLoginSheet({
         {!link && !pending && failed && (
           <div className={css.qrCenter}>
             <span>{failed}</span>
-            <Btn size="sm" onClick={generate}>
+            <Button variant="primary" size="sm" onClick={generate}>
               重试
-            </Btn>
+            </Button>
           </div>
         )}
         {expired && (
           <div className={css.qrOver}>
             <b>已失效</b>
-            <Btn size="sm" busy={pending} onClick={generate}>
+            <Button variant="primary" size="sm" busy={pending} onClick={generate}>
               重新生成
-            </Btn>
+            </Button>
           </div>
         )}
       </div>
@@ -132,6 +132,6 @@ export function QuickLoginSheet({
       )}
 
       <p className={css.qlWarn}>只发给自己的设备：拿到这个链接的人能直接登录你的账号。</p>
-    </Sheet>
+    </Modal>
   )
 }

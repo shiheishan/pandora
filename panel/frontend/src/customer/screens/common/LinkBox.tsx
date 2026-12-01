@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { useToast } from '../../../ui'
-import { Btn, LinkChip } from '../../kit'
+import { Button, useToast } from '../../../ui'
+import { LinkChip } from '../../kit'
 import { copyText } from './clients'
 import css from './LinkBox.module.css'
 import type { Naming } from './purchase'
@@ -47,9 +47,9 @@ export function LinkBox({
             </button>
           }
         />
-        <Btn tone="hot" grow disabled={!url} onClick={onImport}>
+        <Button variant="hot" grow disabled={!url} onClick={onImport}>
           添加到 App
-        </Btn>
+        </Button>
       </div>
       <p className={css.sub}>
         App 里显示为：<b>{sub.client_name}</b>

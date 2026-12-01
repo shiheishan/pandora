@@ -1,4 +1,4 @@
-import { Icon, Avatar, Chip, Num, Btn, Rows, Row } from '../../kit'
+import { Icon, Avatar, Chip, Num, Rows, Row } from '../../kit'
 import {
   useCustomerMe,
   displayName,
@@ -11,7 +11,7 @@ import { href } from '../../../core/router'
 import { useTheme, setTheme } from '../../../core/theme'
 import { formatMoney } from '../../../core/format'
 import { signOut, useRuntime } from '../../../shell/runtime'
-import { Segmented } from '../../../ui'
+import { Button, Segmented } from '../../../ui'
 import css from './Me.module.css'
 
 // 手机「我的」页（#/me）：资料卡、三格快捷入口、邀请横幅、帮助与账号安全、外观、退出登录。
@@ -99,9 +99,9 @@ export default function Me() {
         />
       </Rows>
 
-      <Btn tone="soft" full className={css.out} onClick={() => void signOut(runtime)}>
+      <Button variant="secondary" block className={css.out} onClick={() => void signOut(runtime)}>
         退出登录
-      </Btn>
+      </Button>
     </>
   )
 }

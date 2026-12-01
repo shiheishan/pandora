@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
+
 import { LoadError } from '../common/Blocks'
 import { usePaymentMethods } from '../common/catalog'
 import { isPayable, PAID_STATUSES, useCancelOrder, useOrder } from '../common/orders'
@@ -54,13 +54,13 @@ export function Pay({ orderId }: { orderId: string }) {
           description={!method ? '稍后再试，或者在确认页打开余额付。' : lapsed ? '取消它（不会扣钱），再重新下单就行。' : '可能已经超过 30 分钟自动取消了，没有扣钱。回去重新确认一次就行。'}
           action={
             lapsed ? (
-              <Btn busy={cancel.isPending} onClick={() => cancel.mutate(orderId, { onSuccess: () => navigate('/plans', { replace: true }) })}>
+              <Button variant="primary" busy={cancel.isPending} onClick={() => cancel.mutate(orderId, { onSuccess: () => navigate('/plans', { replace: true }) })}>
                 取消这张单，重新下单
-              </Btn>
+              </Button>
             ) : (
-              <Btn href={href('/subs')} tone="soft">
+              <Button href={href('/subs')} variant="secondary">
                 回到我的套餐
-              </Btn>
+              </Button>
             )
           }
         />

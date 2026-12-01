@@ -1,9 +1,9 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { formatMoney } from '../../../core/format'
-import { Input, QueryView } from '../../../ui'
+import { Button, Input, Modal, QueryView } from '../../../ui'
 import { usePageHead } from '../../head'
 import { useBalance } from '../../queries'
-import { Btn, Eyebrow, Num, Row, Rows, SectionTitle, Sheet } from '../../kit'
+import { Eyebrow, Num, Row, Rows, SectionTitle } from '../../kit'
 import { priceFor, usePlans } from '../common/catalog'
 import { Callout, ChoiceList, flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
@@ -87,7 +87,7 @@ export function RedeemSheet({
   }
 
   return (
-    <Sheet open={open} onClose={handleClose} title={title} dismissible={!redeem.isPending}>
+    <Modal showClose size={440} open={open} onClose={handleClose} title={title} dismissible={!redeem.isPending}>
       {open && (
         <RedeemBody
           code={code}
@@ -104,7 +104,7 @@ export function RedeemSheet({
           onDone={onDone}
         />
       )}
-    </Sheet>
+    </Modal>
   )
 }
 
@@ -211,9 +211,9 @@ function RedeemBody({
             {error}
           </p>
         )}
-        <Btn tone="hot" full className={css.go} busy={preview.isPending} disabled={!normalized} onClick={lookup}>
+        <Button variant="hot" block className={css.go} busy={preview.isPending} disabled={!normalized} onClick={lookup}>
           兑换
-        </Btn>
+        </Button>
         <button type="button" className={css.link} onClick={toHistory}>
           兑换过的卡 ›
         </button>
@@ -234,9 +234,9 @@ function RedeemBody({
       ) : simple ? (
         <>
           <Callout id="redeem-sentence">{simple.sentence}</Callout>
-          <Btn tone="hot" full className={css.go} busy={redeem.isPending} onClick={go} id="btn-redeem-go">
+          <Button variant="hot" block className={css.go} busy={redeem.isPending} onClick={go} id="btn-redeem-go">
             {simple.verb}
-          </Btn>
+          </Button>
         </>
       ) : (
         <>
@@ -249,9 +249,9 @@ function RedeemBody({
             />
           )}
           {selected && <Callout id="redeem-sentence">{selected.sentence}</Callout>}
-          <Btn
-            tone="hot"
-            full
+          <Button
+            variant="hot"
+            block
             className={css.go}
             busy={redeem.isPending}
             disabled={!selected}
@@ -259,7 +259,7 @@ function RedeemBody({
             id="btn-redeem-go"
           >
             {selected ? selected.verb : '先选一种用法'}
-          </Btn>
+          </Button>
         </>
       )}
       {panelError && (

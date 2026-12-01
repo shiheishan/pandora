@@ -1,7 +1,7 @@
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Bar, BigNumber, Btn, Meta, Row, Rows, cx } from '../../kit'
+import { Bar, BigNumber, Meta, Row, Rows, cx } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { gb, gbParts, planTraffic, usePlans } from '../common/catalog'
 import { useHoldings } from '../common/holdings'
@@ -27,9 +27,9 @@ export function Traffic({ id }: { id: string }) {
         title="这一份现在不在用"
         description="重置流量、换更大的套餐都要在一份在用的套餐上办。已过期的先续费，就能接着用。"
         action={
-          <Btn href={href('/subs')} tone="soft">
+          <Button href={href('/subs')} variant="secondary">
             回到我的套餐
-          </Btn>
+          </Button>
         }
       />
     )

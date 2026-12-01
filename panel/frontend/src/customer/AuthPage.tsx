@@ -16,7 +16,7 @@ import { MailLinkLoginForm } from './MailLinkLogin'
 import { PasswordResetForm } from './PasswordReset'
 import { useAppearance, useSignupConfig, useSiteConfig } from './site-queries'
 import { SiteBrand } from './SiteBrand'
-import { Btn } from './kit/Btn'
+import { Button } from '../ui/Button'
 import { Icon } from './kit/Icon'
 
 type View = 'login' | 'reg' | 'forgot' | 'mail' | 'quick'
@@ -297,25 +297,25 @@ function LoginForm({
             {captchaError}
           </p>
         )}
-        <Btn type="submit" full busy={busy} className={css.submit}>
+        <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
           登录
-        </Btn>
+        </Button>
       </form>
       {/* 次级登录方式放在登录按钮下面，各自是带返回的子页 */}
       <div className={css.or}>也可以</div>
       <div className={css.alt}>
         {mailOn && (
-          <Btn tone="soft" full className={css.altBtn} onClick={onMail}>
+          <Button variant="secondary" block className={css.altBtn} onClick={onMail}>
             <Icon name="mail" size={18} />
             用邮件里的链接登录
             <small>不用密码</small>
-          </Btn>
+          </Button>
         )}
-        <Btn tone="soft" full className={css.altBtn} onClick={onQuick}>
+        <Button variant="secondary" block className={css.altBtn} onClick={onQuick}>
           <Icon name="phone" size={18} />
           用已登录的设备登录
           <small>扫码或粘贴链接</small>
-        </Btn>
+        </Button>
       </div>
     </>
   )
@@ -557,12 +557,12 @@ function RegisterForm({
             </p>
           )}
           <div className={css.acts}>
-            <Btn tone="soft" onClick={() => setStarted(null)} disabled={busy}>
+            <Button variant="secondary" onClick={() => setStarted(null)} disabled={busy}>
               上一步
-            </Btn>
-            <Btn type="submit" grow busy={busy}>
+            </Button>
+            <Button variant="primary" type="submit" grow busy={busy}>
               完成注册
-            </Btn>
+            </Button>
           </div>
         </form>
       </>
@@ -608,9 +608,9 @@ function RegisterForm({
             {formError}
           </p>
         )}
-        <Btn type="submit" full busy={busy} className={css.submit}>
+        <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
           注册
-        </Btn>
+        </Button>
       </form>
     )
   }
@@ -647,9 +647,9 @@ function RegisterForm({
             {formError}
           </p>
         )}
-        <Btn type="submit" full busy={busy} className={css.submit}>
+        <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
           发送验证码
-        </Btn>
+        </Button>
       </form>
     </>
   )
@@ -703,9 +703,9 @@ function QuickLoginForm({ initialError, onBack }: { initialError: string | null;
           onChange={(e) => setValue(e.target.value)}
           error={error ?? undefined}
         />
-        <Btn type="submit" full busy={busy} className={css.submit}>
+        <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
           登录
-        </Btn>
+        </Button>
       </form>
     </>
   )

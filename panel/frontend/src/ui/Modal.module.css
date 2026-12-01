@@ -111,6 +111,31 @@
   font-weight: var(--fw-semibold);
 }
 
+/* 圆形关闭按钮（showClose，用户端弹层样稿 .x） */
+.close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color var(--motion-dur-fast) var(--motion-ease-standard);
+}
+
+.close:hover {
+  color: var(--text);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .subtitle {
   color: var(--text-2);
   font-size: var(--fs-caption);

@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { href, navigate } from '../../../core/router'
 import { isApiError } from '../../../core/api'
-import { Skeleton } from '../../../ui'
+import { Button, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
+
 import { LoadError } from '../common/Blocks'
 import type { Plan } from '../common/catalog'
 import { ChoiceList } from '../common/Flow'
@@ -34,7 +34,7 @@ export function LandingChooser({ planId, plan, h, price }: { planId: string; pla
       return (
         <div className={css.card}>
           <p>{err.message}</p>
-          <Btn href={href('/plans')} tone="soft">去选购</Btn>
+          <Button href={href('/plans')} variant="secondary">去选购</Button>
         </div>
       )
     }
@@ -73,7 +73,7 @@ export function LandingChooser({ planId, plan, h, price }: { planId: string; pla
       />
       {choice.usable.length === 0 && (
         <div className={css.landAct}>
-          <Btn href={href('/subs')} tone="soft">去我的套餐</Btn>
+          <Button href={href('/subs')} variant="secondary">去我的套餐</Button>
         </div>
       )}
     </div>

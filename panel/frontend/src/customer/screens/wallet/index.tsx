@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Empty, QueryView, Skeleton } from '../../../ui'
-import { Btn, BigNumber, GroupHeader, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
+import { Button, Empty, QueryView, Skeleton } from '../../../ui'
+import { BigNumber, GroupHeader, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
 import { useBalance } from '../../queries'
 import type { CustomerScreenProps } from '../index'
 import { GiftHistory, RedeemResult, RedeemSheet, type RedeemDone } from './Redeem'
@@ -52,8 +52,8 @@ function BalanceHero({ onTopup, onRedeem }: { onTopup: () => void; onRedeem: () 
       )}
       <Meta size="sm">买套餐、续费都能用，结账时自动先用。不能提现。</Meta>
       <div className={css.acts}>
-        <Btn tone="hot" grow onClick={onTopup}>充值</Btn>
-        <Btn tone="soft" grow onClick={onRedeem}>兑换卡</Btn>
+        <Button variant="hot" grow onClick={onTopup}>充值</Button>
+        <Button variant="secondary" grow onClick={onRedeem}>兑换卡</Button>
       </div>
     </Hero>
   )

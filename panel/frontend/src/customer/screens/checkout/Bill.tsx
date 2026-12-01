@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { href } from '../../../core/router'
-import { Input, Switch, useToast } from '../../../ui'
-import { Btn } from '../../kit'
+import { Button, Input, Switch, useToast } from '../../../ui'
+
 import { methodKey, type PaymentMethod } from '../common/catalog'
 import { PayMethodPicker, pickMethod } from '../common/PayFlow'
 import { money } from '../common/purchase'
@@ -127,9 +127,9 @@ export function Bill({
         </>
       )}
       {refusal && <Refusal refusal={refusal} onCleared={onRefusalCleared} />}
-      <Btn tone="hot" full className={css.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
+      <Button variant="hot" block className={css.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
         {blocked ?? pay.button}
-      </Btn>
+      </Button>
       {pay.tooSmall && (
         <a className={css.walletLink} href={href('/wallet')}>
           去钱包充值（充 ¥1 就够），充完回来再点 →
@@ -183,19 +183,19 @@ export function CouponBox({
           className={css.upper}
         />
         {applied ? (
-          <Btn
-            tone="soft"
+          <Button
+            variant="secondary"
             onClick={() => {
               onInput('')
               onApply('')
             }}
           >
             不用了
-          </Btn>
+          </Button>
         ) : (
-          <Btn tone="soft" onClick={() => onApply(input.trim().toUpperCase())} disabled={!input.trim()}>
+          <Button variant="secondary" onClick={() => onApply(input.trim().toUpperCase())} disabled={!input.trim()}>
             使用
-          </Btn>
+          </Button>
         )}
       </div>
       {applied && row && (row.coupon_error ? <p className={css.bad}>{row.coupon_error}</p> : row.discount > 0 ? <p className={css.good}>已用优惠码 {applied}，省 {money(row.discount)}</p> : null)}
@@ -220,8 +220,8 @@ export function Refusal({ refusal, onCleared }: { refusal: RefusalInfo; onCleare
       {refusal.text}
       {refusal.kind === 'order_pending' && refusal.orderId && (
         <div className={css.refuseActions}>
-          <Btn
-            tone="soft"
+          <Button
+            variant="secondary"
             size="sm"
             busy={cancel.isPending}
             // 用 mutateAsync 而不是 mutate 的回调：取消成功会让报价重新拉取，报价阶段的这个提示框随之卸载，
@@ -237,11 +237,11 @@ export function Refusal({ refusal, onCleared }: { refusal: RefusalInfo; onCleare
             }
           >
             取消它
-          </Btn>
+          </Button>
           {!lapsed && (
-            <Btn tone="soft" size="sm" href={href(`/orders/${refusal.orderId}`)}>
+            <Button variant="secondary" size="sm" href={href(`/orders/${refusal.orderId}`)}>
               去付款
-            </Btn>
+            </Button>
           )}
         </div>
       )}

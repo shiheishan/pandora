@@ -1,4 +1,5 @@
-import { Btn, Chip, Num } from '../../kit'
+import { Button } from '../../../ui'
+import { Chip, Num } from '../../kit'
 import {
   gbParts,
   headlinePrice,
@@ -70,15 +71,15 @@ export function OnceList({ plans, h }: OnceListProps) {
               <Num className={css.pNum}>{price ? moneyShort(price.unit_amount) : '—'}</Num>
             </div>
             <div className={css.onA}>
-              <Btn
+              <Button
                 size="sm"
-                full
+                block
                 href={v.href}
-                tone={v.current ? 'hot' : v.primary ? 'primary' : 'soft'}
+                variant={v.current ? 'hot' : v.primary ? 'primary' : 'secondary'}
                 id={`btn-plan-${plan.id}`}
               >
                 {v.label}
-              </Btn>
+              </Button>
               {v.note && <p className={css.next}>{v.note}</p>}
             </div>
           </section>

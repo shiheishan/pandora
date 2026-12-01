@@ -29,6 +29,7 @@ globs:
   - Toast 容器是 popover，每条提示都要重新推到顶层，否则会被已打开的 dialog 盖住
 - 10-16 新增的共用组件：`FilterTabs`（radiogroup + 可移动 tabindex）、`Toolbar` / `SearchField`、`Table` 的排序与表尾、`Modal` 的定宽与头体底结构；`Select` 的纯逻辑（方向键、首字母、定位）在 `ui/select-logic.ts`，配单测，组件只管摆放与事件
 - av4 新增 / 改接口的组件：`IconButton`（`label` 必填，同时是 aria-label 与 title）、`Switch` 的 `tone="danger"`、`Card` 的 `subtitle` / `footer`（头 48 高带底线、底栏带顶线，不再 `overflow: hidden`，免得裁掉菜单）、`Table` 的 `boxed` / `rowClassName`、`Menu` 条目的 `icon` 与 `kind: 'choice'`（一行小分段单选，选项是 menuitemradio，点了不收起）与 `placement="top"`；后台专用的页面级组件不进 ui，放 `admin/kit/`（见 screens-admin.md）
+- D3 把用户端 kit 的 `Btn`、`Sheet` 并进 ui，两端只有一套：`Button` 加了 `href`（渲染 `<a>`，没有 busy 与 disabled）、`variant="hot"`（品牌三色横向渐变，用户端每屏最主要的动作）、`grow`（横排平分）和 `min-height` 兜底；`Modal` 加了 `showClose`（标题行最右的圆形 ×，`dismissible` 为 false 时不显示）。`cx` 只有 `ui/cx.ts` 一份，两端 kit 从这里转出
 - `Table` 的行高只由密度令牌给：单行 `--row-h`，`rowLines={2}` 时 `--row-h-2`（D2），页面不改行高
 - `NodeChip`（D2）：「名称 · 协议」，档位单独一个 `Tag`；协议显示名由调用方给（对照表在后台页面层，ui 不反向依赖）
 - `Table` 的 `expanded`（10-21）：`{ keys, render }`，`keys` 里的行下面多一行占满整宽的细节（`.detailRow`，与所属行同底色），所属行加 `.open` 与 `aria-expanded`；配合 `onRowClick` 切换，展开集合由页面持有（审计日志在用）。

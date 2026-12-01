@@ -1,8 +1,8 @@
 import { isApiError } from '../../../core/api'
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn, Chip } from '../../kit'
+import { Chip } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { protocolLabel, rateLabel } from '../common/clients'
 import { useHoldings } from '../common/holdings'
@@ -23,9 +23,9 @@ export function Detail({ id }: { id: string }) {
         title="找不到这一份"
         description="可能已经停用了。"
         action={
-          <Btn href={href('/subs')} tone="soft">
+          <Button href={href('/subs')} variant="secondary">
             回到我的套餐
-          </Btn>
+          </Button>
         }
       />
     )

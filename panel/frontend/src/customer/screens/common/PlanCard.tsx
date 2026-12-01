@@ -206,7 +206,7 @@ export interface PlanCardProps {
   badge?: { text: string; tone: 'soft' | 'solid' } | null
   /** 正在用的这一款：换底色（样稿 .plan.pop） */
   current?: boolean
-  /** 按钮（调用方传 kit 的 Btn，href 链接） */
+  /** 按钮（调用方传 ui 的 Button，href 链接） */
   action: ReactNode
   /** 按钮下的小字（样稿 .next） */
   note?: ReactNode

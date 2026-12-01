@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
-import { Empty, QueryView, Segmented, Skeleton, useToast } from '../../../ui'
-import { BigNumber, Btn, Eyebrow, LinkChip, Meta, Num, Row, Rows, cx } from '../../kit'
+import { Button, Empty, QueryView, Segmented, Skeleton, useToast } from '../../../ui'
+import { BigNumber, Eyebrow, LinkChip, Meta, Num, Row, Rows, cx } from '../../kit'
 import { useAppearance, useCommission, useSiteConfig, type Commission } from '../../queries'
 import { LoadError } from '../common/Blocks'
 import { copyText } from '../common/clients'
@@ -114,12 +114,12 @@ function InviteCard({ summary }: { summary: Commission['summary'] | undefined })
       ) : (
         <div className={css.linkRow}>
           <LinkChip code={link || '········'} className={css.linkChip} />
-          <Btn tone="hot" disabled={!code} onClick={() => void copy(link, '邀请链接')}>
+          <Button variant="hot" disabled={!code} onClick={() => void copy(link, '邀请链接')}>
             复制邀请链接
-          </Btn>
-          <Btn tone="soft" disabled={!code} onClick={() => code && void copy(code, '邀请码')}>
+          </Button>
+          <Button variant="secondary" disabled={!code} onClick={() => code && void copy(code, '邀请码')}>
             邀请码 <code className={css.code}>{code ?? '········'}</code>
-          </Btn>
+          </Button>
         </div>
       )}
       {(closed || usage) && (
@@ -189,13 +189,13 @@ function CommissionCard() {
         )}
         {note && <p className={css.note}>{note}</p>}
         <div className={css.acts}>
-          <Btn tone="hot" disabled={summary.available <= 0} onClick={() => setSheet('transfer')}>
+          <Button variant="hot" disabled={summary.available <= 0} onClick={() => setSheet('transfer')}>
             转入余额
-          </Btn>
+          </Button>
           {!closed && (
-            <Btn tone="soft" disabled={withdrawBlock(summary) !== null} onClick={() => setSheet('withdraw')}>
+            <Button variant="secondary" disabled={withdrawBlock(summary) !== null} onClick={() => setSheet('withdraw')}>
               申请提现
-            </Btn>
+            </Button>
           )}
         </div>
       </section>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Btn, Chip, Num, cx } from '../../kit'
+import { Button } from '../../../ui'
+import { Chip, Num, cx } from '../../kit'
 import { headlinePrice, periodOf, periodUnit, planTraffic, type Plan } from '../common/catalog'
 import type { Holdings } from '../common/holdings'
 import { PlanAltPrices, PlanFacts } from '../common/PlanCard'
@@ -71,14 +72,14 @@ export function PickList({ plans, h, className }: PickListProps) {
               <PlanFacts plan={v.shown} skip={['traffic', 'devices']} />
               {v.nextUsage && <p className={css.nextUsage}>{v.nextUsage}</p>}
               <div className={css.act}>
-                <Btn
-                  full
+                <Button
+                  block
                   href={v.href}
-                  tone={v.current ? 'hot' : v.primary ? 'primary' : 'soft'}
+                  variant={v.current ? 'hot' : v.primary ? 'primary' : 'secondary'}
                   id={`btn-pick-${plan.id}`}
                 >
                   {v.cta}
-                </Btn>
+                </Button>
               </div>
               {v.note && <p className={css.next}>{v.note}</p>}
             </div>

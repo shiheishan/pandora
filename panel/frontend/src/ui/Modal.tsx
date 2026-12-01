@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from './Button'
 import { cx } from './cx'
+import { IconClose } from './icons'
 import css from './Modal.module.css'
 import { Frozen, useModalDialog } from './useModalDialog'
 
@@ -15,8 +16,10 @@ export interface ModalProps {
   eyebrow?: ReactNode
   /** 标题下的一行灰字说明 */
   subtitle?: ReactNode
-  /** 标题行右侧（如状态标签、关闭按钮） */
+  /** 标题行右侧（如状态标签） */
   headExtra?: ReactNode
+  /** 标题行最右一个圆形关闭按钮（用户端弹层，原 kit 的 Sheet）；dismissible 为 false 时不显示 */
+  showClose?: boolean
   /** 底部右侧操作：次操作在前、主操作在后（size="dialog" 的 Button） */
   actions?: ReactNode
   /** 底部左侧（如危险的文字按钮「作废」「删除」） */
@@ -49,6 +52,7 @@ export function Modal({
   eyebrow,
   subtitle,
   headExtra,
+  showClose = false,
   actions,
   footerStart,
   size = 400,
@@ -80,6 +84,11 @@ export function Modal({
                   {title}
                 </h2>
                 {headExtra}
+                {showClose && dismissible && (
+                  <button type="button" className={css.close} aria-label="关闭" onClick={onClose}>
+                    <IconClose size={16} />
+                  </button>
+                )}
               </div>
               {subtitle != null && <div className={css.subtitle}>{subtitle}</div>}
             </div>

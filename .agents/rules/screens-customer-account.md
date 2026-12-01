@@ -5,7 +5,7 @@ globs:
 
 # 用户端 · 账号安全
 
-- 版式（10-16 样稿 `#p-security`）：单列分区，从上到下 个人信息卡 → 登录（密码、在新设备上登录两行）→ 登录的设备 → Telegram → 通知方式 → 退出登录。改密码、快捷登录、Telegram 绑定、设备下线都在弹层（kit `Sheet`）里；解除 Telegram 用 `ui/ConfirmModal`。
+- 版式（10-16 样稿 `#p-security`）：单列分区，从上到下 个人信息卡 → 登录（密码、在新设备上登录两行）→ 登录的设备 → Telegram → 通知方式 → 退出登录。改密码、快捷登录、Telegram 绑定、设备下线都在弹层（`ui/Modal showClose`）里；解除 Telegram 用 `ui/ConfirmModal`。
 - 快捷登录（保留规则 1）：只在已登录设备签发、60 秒、一次性；点「在新设备上登录」即打开弹层并签发一次（同一会话再签发时旧令牌作废，所以「重新生成」直接再调）。弹层画 `common/qr.ts` 的 `QrCode`（真编码 `quickLoginLink(token)`，链接格式与登录页识别同源，都在 `customer/entry-links.ts`）、倒计时条、链接与复制、「只发给自己的设备」提醒，过期盖遮罩、链接变灰。倒计时按响应的 `expires_in` 走，不受本机时钟偏差影响。关掉弹层令牌不作废（没有撤销接口），60 秒内仍可用。
 - 改密码弹层的两个密码框用共用的 `ui/PasswordInput`（右侧眼睛按钮切换显示明文，缺省隐藏，状态不落 localStorage），autoComplete 照旧 `current-password` / `new-password`。
 - 改密码时当前密码错回 401：请求带 `passwordCheck`，错误落到「当前密码」框，不能当作会话失效登出；本地预检与后端 `crypto.ValidatePassword` 同规则（≥ 8 字符、≤ 256 字节、字母与数字）。成功后保留当前会话、其余下线。

@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { navigate, useHashLocation } from '../../../core/router'
-import { Empty, Segmented, Skeleton, type SegmentedOption } from '../../../ui'
+import { Button, Empty, Segmented, type SegmentedOption, Skeleton } from '../../../ui'
 import { PageHeadAside } from '../../head'
-import { Btn } from '../../kit'
+
 import { LoadError, Slot } from '../common/Blocks'
 import { listable, usePlans, type PlanKind } from '../common/catalog'
 import { useHoldings, type Holdings } from '../common/holdings'
@@ -80,13 +80,13 @@ export default function Plans() {
                   current={v.current}
                   factsNote={v.nextUsage}
                   action={
-                    <Btn
+                    <Button
                       href={v.href}
-                      tone={v.current ? 'hot' : v.primary ? 'primary' : 'soft'}
+                      variant={v.current ? 'hot' : v.primary ? 'primary' : 'secondary'}
                       id={`btn-plan-${plan.id}`}
                     >
                       {v.cta}
-                    </Btn>
+                    </Button>
                   }
                   note={v.note}
                 />

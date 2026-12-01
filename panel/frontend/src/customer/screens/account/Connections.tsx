@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
-import { ConfirmModal, QueryView, Switch, useToast } from '../../../ui'
-import { Btn, Icon } from '../../kit'
+import { Button, ConfirmModal, QueryView, Switch, useToast } from '../../../ui'
+import { Icon } from '../../kit'
 import { usePreferences, useSetPreference, useTelegram, useUnbindTelegram } from './api'
 import css from './Connections.module.css'
 import { PREF_CHANNELS, PREF_ROWS, type PrefChannel } from './model'
@@ -70,8 +70,8 @@ export function TelegramCard() {
                   解除绑定
                 </button>
               ) : enabled ? (
-                <Btn
-                  tone="soft"
+                <Button
+                  variant="secondary"
                   size="sm"
                   busy={bind.pending && !open}
                   onClick={() => {
@@ -80,7 +80,7 @@ export function TelegramCard() {
                   }}
                 >
                   绑定
-                </Btn>
+                </Button>
               ) : null}
             </div>
 

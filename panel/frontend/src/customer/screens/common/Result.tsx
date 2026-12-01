@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
+import { Button } from '../../../ui'
 import { href } from '../../../core/router'
-import { Btn, IconDisc } from '../../kit'
+import { IconDisc } from '../../kit'
 import css from './Result.module.css'
 
 // ---------------------------------------------------------------------------
@@ -55,9 +56,9 @@ export function ResultView({ info }: { info: ResultInfo }) {
         )}
         {info.changeable && <p className={css.again}>↺ {info.changeable}</p>}
       </div>
-      <Btn href={href('/subs')} full id="btn-done">
+      <Button variant="primary" href={href('/subs')} block id="btn-done">
         回到我的套餐
-      </Btn>
+      </Button>
     </div>
   )
 }

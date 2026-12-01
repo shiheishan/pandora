@@ -1,7 +1,7 @@
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
+
 import { LoadError } from '../common/Blocks'
 import { devicesText, headlinePrice, usePlans, type Plan } from '../common/catalog'
 import { Callout, flowCss } from '../common/Flow'
@@ -38,9 +38,9 @@ function NewPlanCard({ plan, held, site }: { plan: Plan; held: readonly Subscrip
       site={site}
       badge={badge}
       action={
-        <Btn href={href('/checkout', { new: plan.id })} tone={plan.recommended ? 'primary' : 'soft'} full id={`btn-new-${plan.id}`}>
+        <Button href={href('/checkout', { new: plan.id })} variant={plan.recommended ? 'primary' : 'secondary'} block id={`btn-new-${plan.id}`}>
           买这个
-        </Btn>
+        </Button>
       }
       note={note}
     />

@@ -1,8 +1,8 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
 import { href } from '../../../core/router'
-import { ConfirmModal, QueryView, Tag, TextArea, useToast } from '../../../ui'
-import { Btn } from '../../kit'
+import { Button, ConfirmModal, QueryView, Tag, TextArea, useToast } from '../../../ui'
+
 import { endsIntent, useIntentKey } from '../common/intent'
 import { useCloseTicket, useReplyTicket, useTicket, useWithdrawTicket, type TicketDetail } from './api'
 import { authorLabel, canClose, canWithdraw, messageText, messageTime, REPLY_MAX, ticketStatus } from './model'
@@ -69,14 +69,14 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
         </div>
         <div className={css.acts}>
           {canWithdraw(ticket) && (
-            <Btn tone="soft" size="sm" onClick={() => setConfirm('withdraw')}>
+            <Button variant="secondary" size="sm" onClick={() => setConfirm('withdraw')}>
               撤回
-            </Btn>
+            </Button>
           )}
           {canClose(ticket) && (
-            <Btn tone="soft" size="sm" onClick={() => setConfirm('close')}>
+            <Button variant="secondary" size="sm" onClick={() => setConfirm('close')}>
               问题已解决
-            </Btn>
+            </Button>
           )}
         </div>
       </header>
@@ -206,9 +206,9 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
         }}
         onKeyDown={onKeyDown}
       />
-      <Btn busy={reply.isPending} disabled={!text.trim()} onClick={send}>
+      <Button variant="primary" busy={reply.isPending} disabled={!text.trim()} onClick={send}>
         发送
-      </Btn>
+      </Button>
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { Input } from '../ui/Input'
 import { useCaptcha } from '../ui/Captcha'
 import captchaCss from '../ui/Captcha.module.css'
 import css from './AuthPage.module.css'
-import { Btn } from './kit/Btn'
+import { Button } from '../ui/Button'
 import { Icon } from './kit/Icon'
 import { useAppearance, useSignupConfig } from './site-queries'
 
@@ -119,9 +119,9 @@ export function MailLinkLoginForm({
               {captchaError}
             </p>
           )}
-          <Btn type="submit" full busy={busy} className={css.submit}>
+          <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
             发送登录链接
-          </Btn>
+          </Button>
         </form>
       </>
     )
@@ -149,9 +149,9 @@ export function MailLinkLoginForm({
             {error}
           </p>
         )}
-        <Btn type="submit" tone="soft" full busy={busy} disabled={cool > 0} className={css.submit}>
+        <Button type="submit" variant="secondary" block busy={busy} disabled={cool > 0} className={css.submit}>
           {cool > 0 ? `${cool} 秒后可以重发` : '重新发送'}
-        </Btn>
+        </Button>
       </form>
       <div className={css.links}>
         <button type="button" className={css.linkBtn} onClick={changeEmail}>

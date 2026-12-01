@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
-import { QueryView, Tag, useToast } from '../../../ui'
-import { Btn, Icon, Row, Rows, Sheet } from '../../kit'
+import { Button, Modal, QueryView, Tag, useToast } from '../../../ui'
+import { Icon, Row, Rows } from '../../kit'
 import css from './Account.module.css'
 import { useRevokeOtherSessions, useRevokeSession, useSessions, type Session } from './api'
 import { deviceKind, deviceName, lastSeenLabel, loginAtLabel, sortSessions } from './model'
@@ -144,18 +144,18 @@ function RevokeConfirmSheet({
   }
 
   return (
-    <Sheet
+    <Modal showClose size={440}
       open={open}
       onClose={onClose}
       title="让这台设备下线？"
       actions={
         <>
-          <Btn tone="soft" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             取消
-          </Btn>
-          <Btn tone="danger" busy={revoke.isPending} onClick={go}>
+          </Button>
+          <Button variant="danger" busy={revoke.isPending} onClick={go}>
             下线
-          </Btn>
+          </Button>
         </>
       }
     >
@@ -173,6 +173,6 @@ function RevokeConfirmSheet({
         <li>那台设备再打开这里，要重新登录</li>
         <li className={css.keep}>已经添加到 App 里的套餐照常能用，不用重新添加</li>
       </ul>
-    </Sheet>
+    </Modal>
   )
 }

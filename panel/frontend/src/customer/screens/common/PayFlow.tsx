@@ -6,8 +6,8 @@ import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { useBalance } from '../../queries'
 import { useApi } from '../../../shell/runtime'
-import { Skeleton, useToast } from '../../../ui'
-import { Btn, cx, Icon, Num, Sheet } from '../../kit'
+import { Button, Modal, Skeleton, useToast } from '../../../ui'
+import { cx, Icon, Num } from '../../kit'
 import { methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type PaymentMethod } from './catalog'
 import { detectDevice } from './clients'
 import { feeLine, minLine, surchargeNote } from './fee'
@@ -116,7 +116,7 @@ export function PaymentModal({
   const [paidHere, setPaidHere] = useState<string | null>(null)
   const title = !state ? '' : (state.phase === 'confirm' && confirm.paid) || paidHere === stateOrder(state) ? '支付成功' : TITLES[state.phase]
   return (
-    <Sheet open={state !== null} onClose={close} title={title}>
+    <Modal showClose size={440} open={state !== null} onClose={close} title={title}>
       {state?.phase === 'choose' && <Choose state={state} onPick={(method) => setPicked({ orderId: state.orderId, method })} onLater={close} />}
       {state?.phase === 'redirect' &&
         (paidHere === state.orderId ? (
@@ -138,7 +138,7 @@ export function PaymentModal({
         ))}
       {state?.phase === 'done' && <Done orderId={state.orderId} onClose={close} />}
       {state?.phase === 'confirm' && <Confirming confirm={confirm} onClose={close} />}
-    </Sheet>
+    </Modal>
   )
 }
 
@@ -301,9 +301,9 @@ function Choose({ state, onPick, onLater }: { state: Extract<PayState, { phase: 
       {noUsable && (
         <p className={css.hint}>这张单的金额低于现在所有付款方式的最低额，在线付不了；可以取消这张单，再重新下单。</p>
       )}
-      <Btn tone="hot" full disabled={!method} onClick={() => method && onPick(method)}>
+      <Button variant="hot" block disabled={!method} onClick={() => method && onPick(method)}>
         去支付 <Num>{formatMoney(method?.total ?? state.amount)}</Num>
-      </Btn>
+      </Button>
       {order.data && <SwitchToBalance order={order.data} onLeave={onLater} />}
       <button type="button" className={css.later} onClick={onLater}>
         稍后支付
@@ -329,8 +329,8 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
       <p>
         余额还有 <b><Num>{formatMoney(left)}</Num></b>。想用余额付：先取消这张单（不扣钱，用过的优惠码退回），再按现在的价格回到确认页，余额自动用上。
       </p>
-      <Btn
-        tone="soft"
+      <Button
+        variant="secondary"
         size="sm"
         busy={cancel.isPending}
         onClick={() =>
@@ -345,7 +345,7 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
         }
       >
         取消这张单，改用余额付
-      </Btn>
+      </Button>
     </div>
   )
 }
@@ -518,36 +518,36 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
             {error}
           </div>
           {!closed && !unsupported && !final && (
-            <Btn tone="primary" full onClick={retryPay} busy={pay.isPending}>
+            <Button variant="primary" block onClick={retryPay} busy={pay.isPending}>
               重试
-            </Btn>
+            </Button>
           )}
           {isPaymentLapsed(pay.error) && (
-            <Btn tone="primary" full busy={cancel.isPending} onClick={() => cancel.mutate(orderId, { onSuccess: () => (afterCancel ? afterCancel() : onLater?.()) })}>
+            <Button variant="primary" block busy={cancel.isPending} onClick={() => cancel.mutate(orderId, { onSuccess: () => (afterCancel ? afterCancel() : onLater?.()) })}>
               {lapsedCancelLabel(pay.error)}
-            </Btn>
+            </Button>
           )}
           {archived && (
-            <Btn tone="primary" full onClick={toWallet}>
+            <Button variant="primary" block onClick={toWallet}>
               去钱包看看
-            </Btn>
+            </Button>
           )}
         </>
       ) : !redirect ? (
         <div className={css.hint}>正在准备付款…</div>
       ) : onChain ? (
         <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+          <Button href={redirect} variant="hot" block onClick={() => setOpened(true)} id="btn-open-pay">
             打开{method.label}收银台
-          </Btn>
+          </Button>
           <p className={css.hint}>收银台上有收款地址和二维码，用你的钱包扫码或转账付款。</p>
           {after}
         </>
       ) : phone ? (
         <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+          <Button href={redirect} variant="hot" block onClick={() => setOpened(true)} id="btn-open-pay">
             打开{method.label}付款
-          </Btn>
+          </Button>
           {after}
           <details className={css.others}>
             <summary>用另一台手机扫码</summary>
@@ -568,17 +568,17 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         </>
       ) : (
         <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+          <Button href={redirect} variant="hot" block onClick={() => setOpened(true)} id="btn-open-pay">
             打开{method.label}付款页
-          </Btn>
+          </Button>
           <p className={css.hint}>付款页上有二维码，用手机{method.label}扫一下。</p>
           {after}
         </>
       )}
       {!closed && (
-        <Btn tone="soft" full onClick={check} busy={query.isPending} id="btn-paid">
+        <Button variant="secondary" block onClick={check} busy={query.isPending} id="btn-paid">
           我已付款
-        </Btn>
+        </Button>
       )}
       {outcome && (
         <div className={outcome.kind === 'failed' ? css.error : css.hint} role="status">
@@ -586,9 +586,9 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         </div>
       )}
       {outcome?.wallet && !archived && (
-        <Btn tone="primary" full onClick={toWallet}>
+        <Button variant="primary" block onClick={toWallet}>
           去钱包看看
-        </Btn>
+        </Button>
       )}
       {onOtherMethod && !closed && (
         <button type="button" className={css.later} onClick={onOtherMethod}>
@@ -640,9 +640,9 @@ function SuccessBody({ order, loading, onClose }: { order: OrderDetail | undefin
         ✓
       </div>
       <div className={css.note}>{loading ? <Skeleton width={160} height={16} /> : order ? paySuccessText(order) : '订单已完成'}</div>
-      <Btn
-        tone="primary"
-        full
+      <Button
+        variant="primary"
+        block
         data-autofocus
         onClick={() => {
           onClose()
@@ -650,7 +650,7 @@ function SuccessBody({ order, loading, onClose }: { order: OrderDetail | undefin
         }}
       >
         完成
-      </Btn>
+      </Button>
     </div>
   )
 }
@@ -708,20 +708,20 @@ function Confirming({ confirm, onClose }: { confirm: ReturnType<typeof useConfir
           订单 {order.data.order_no} · {formatMoney(order.data.payable_amount)}
         </div>
       )}
-      <Btn tone="soft" full onClick={onClose} data-autofocus>
+      <Button variant="secondary" block onClick={onClose} data-autofocus>
         {message ? '查看订单' : '稍后查看'}
-      </Btn>
+      </Button>
       {order.data && isPlanArchivedRefund(order.data) && (
-        <Btn
-          tone="soft"
-          full
+        <Button
+          variant="secondary"
+          block
           onClick={() => {
             onClose()
             navigate('/wallet')
           }}
         >
           去钱包看看
-        </Btn>
+        </Button>
       )}
     </div>
   )

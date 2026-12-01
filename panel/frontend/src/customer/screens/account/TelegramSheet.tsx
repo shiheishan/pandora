@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { z } from 'zod'
 import { isApiError } from '../../../core/api'
-import { Skeleton, useToast } from '../../../ui'
-import { Btn, Icon, LinkChip, Sheet, cx } from '../../kit'
+import { Button, Modal, Skeleton, useToast } from '../../../ui'
+import { Icon, LinkChip, cx } from '../../kit'
 import { copyText } from '../common/clients'
 import { QrCode } from '../common/qr'
 import { bindCodeSchema, useBindCode, useTelegram } from './api'
@@ -92,7 +92,7 @@ export function TelegramSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="绑定 Telegram" size={560}>
+    <Modal showClose open={open} onClose={onClose} title="绑定 Telegram" size={560}>
       {done ? (
         <div className={css.done}>
           <div className={css.doneIcon}>
@@ -101,9 +101,9 @@ export function TelegramSheet({
           <b>{telegram.data?.username ? `已绑定 @${telegram.data.username}` : '已绑定 Telegram'}</b>
           <p>到期、流量和工单回复的提醒会发到这个 Telegram。哪些要发，在下面的「通知方式」里选。</p>
           <div className={css.doneBtn}>
-            <Btn full onClick={onClose}>
+            <Button variant="primary" block onClick={onClose}>
               完成
-            </Btn>
+            </Button>
           </div>
         </div>
       ) : (
@@ -142,9 +142,9 @@ export function TelegramSheet({
               {gone && (
                 <div className={css.qrOver}>
                   <b>已过期</b>
-                  <Btn size="sm" busy={pending} onClick={request}>
+                  <Button variant="primary" size="sm" busy={pending} onClick={request}>
                     重新获取
-                  </Btn>
+                  </Button>
                 </div>
               )}
             </div>
@@ -152,18 +152,18 @@ export function TelegramSheet({
 
           <div className={css.mainBtn}>
             {gone || !code ? (
-              <Btn full busy={pending} onClick={request}>
+              <Button variant="primary" block busy={pending} onClick={request}>
                 重新获取
-              </Btn>
+              </Button>
             ) : (
-              <Btn
-                full
+              <Button variant="primary"
+                block
                 href={telegramDeepLink(code.bot_username, code.code)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 打开 Telegram
-              </Btn>
+              </Button>
             )}
           </div>
 
@@ -202,6 +202,6 @@ export function TelegramSheet({
           )}
         </div>
       )}
-    </Sheet>
+    </Modal>
   )
 }

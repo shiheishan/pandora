@@ -1,5 +1,5 @@
-import { Btn, Rows, Row, SectionTitle } from '../../kit'
-import { Empty, Skeleton, Tag, useToast } from '../../../ui'
+import { Rows, Row, SectionTitle } from '../../kit'
+import { Button, Empty, Skeleton, Tag, useToast } from '../../../ui'
 import { LoadError } from '../common/Blocks'
 import { copyText } from '../common/clients'
 import { shortDate } from '../common/traffic'
@@ -67,7 +67,7 @@ export function InviteCodesCard() {
               title={<Tag tone={c.status === 'active' ? 'ok' : 'neutral'}>{codeStatusLabel(c.status)}</Tag>}
               sub={`注册 ${c.invited} 人 · 访问 ${c.visits} 次`}
               value={<span className={css.date}>{shortDate(c.created_at)} 生成</span>}
-              end={c.status === 'active' ? <Btn tone="soft" size="sm" onClick={() => void copyLink(c.code)}>复制链接</Btn> : undefined}
+              end={c.status === 'active' ? <Button variant="secondary" size="sm" onClick={() => void copyLink(c.code)}>复制链接</Button> : undefined}
               className={c.status === 'active' ? undefined : css.off}
             />
           ))}

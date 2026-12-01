@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
-import { Input } from '../../../ui'
-import { Btn, cx, Num, Sheet } from '../../kit'
+import { Button, Input, Modal } from '../../../ui'
+import { cx, Num } from '../../kit'
 import { methodKey, usableMethods, usePaymentMethods } from '../common/catalog'
 import { endsIntent, recallPayable, useIntentKey, usePlacedOrder } from '../common/intent'
 import { useOrderPayable } from '../common/orders'
@@ -65,7 +65,7 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <>
-      <Sheet open={open && pay === null} onClose={onClose} title="充值" dismissible={!topup.isPending}>
+      <Modal showClose size={440} open={open && pay === null} onClose={onClose} title="充值" dismissible={!topup.isPending}>
         <div className={css.topup}>
           <div className={css.amtShow} aria-live="polite">
             <Num className={css.amtCur}>¥</Num>
@@ -119,11 +119,11 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
             </p>
           )}
           <PayMethodPicker methods={methods} selected={method} onSelect={(m) => setMethodChoice(methodKey(m))} amount={amountCents} />
-          <Btn tone="hot" full busy={topup.isPending || reopening} disabled={!method} onClick={() => void recharge()}>
+          <Button variant="hot" block busy={topup.isPending || reopening} disabled={!method} onClick={() => void recharge()}>
             {belowMin ? `至少充 ${yuan(floor)}` : 'error' in parsed ? '充值' : <>充值 <Num>{formatMoney(parsed.cents)}</Num></>}
-          </Btn>
+          </Button>
         </div>
-      </Sheet>
+      </Modal>
       <PaymentModal
         state={pay}
         onClose={() => {

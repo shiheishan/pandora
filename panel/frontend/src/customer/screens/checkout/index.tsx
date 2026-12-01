@@ -1,7 +1,7 @@
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Button, Empty, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
+
 import type { CustomerScreenProps } from '../index'
 import { LoadError } from '../common/Blocks'
 import { usePlans } from '../common/catalog'
@@ -70,7 +70,7 @@ function Problem({ kind }: { kind: ProblemKind }) {
     <Empty
       title={title}
       description={description}
-      action={<Btn href={href('/plans')} tone="soft">去选购</Btn>}
+      action={<Button href={href('/plans')} variant="secondary">去选购</Button>}
     />
   )
 }

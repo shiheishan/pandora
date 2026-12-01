@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Input, useToast } from '../../../ui'
-import { Btn, Sheet } from '../../kit'
+import { Button, Input, Modal, useToast } from '../../../ui'
+
 import { nameIdeas, profileName, type Naming } from '../common/purchase'
 import type { Subscription } from '../common/subscriptions'
 import { useRename } from './api'
@@ -18,24 +18,24 @@ const FORM_ID = 'rename-form'
 export function RenameSheet({ sub, all, naming, site, onClose }: { sub: Subscription | null; all: readonly Subscription[]; naming: Naming; site: string; onClose: () => void }) {
   const rename = useRename()
   return (
-    <Sheet
+    <Modal showClose size={440}
       open={sub !== null}
       onClose={onClose}
       title={sub?.label ? '改个名字' : '给这份起个名字'}
       dismissible={!rename.isPending}
       actions={
         <>
-          <Btn tone="soft" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             取消
-          </Btn>
-          <Btn type="submit" form={FORM_ID} busy={rename.isPending}>
+          </Button>
+          <Button variant="primary" type="submit" form={FORM_ID} busy={rename.isPending}>
             保存
-          </Btn>
+          </Button>
         </>
       }
     >
       {sub && <RenameForm key={sub.id} sub={sub} all={all} naming={naming} site={site} rename={rename} onClose={onClose} />}
-    </Sheet>
+    </Modal>
   )
 }
 

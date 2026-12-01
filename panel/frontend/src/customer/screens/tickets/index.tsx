@@ -1,6 +1,6 @@
 import { href, useHashLocation } from '../../../core/router'
-import { QueryView, Skeleton, Tag } from '../../../ui'
-import { Btn, Icon, cx } from '../../kit'
+import { Button, QueryView, Skeleton, Tag } from '../../../ui'
+import { Icon, cx } from '../../kit'
 import type { CustomerScreenProps } from '../index'
 import { useCategories, useTickets, type TicketRow } from './api'
 import { listTime, ticketRoute, ticketStatus } from './model'
@@ -19,9 +19,9 @@ export default function Tickets({ rest }: CustomerScreenProps) {
   return (
     <div className={css.tk} data-view={route.kind === 'list' ? 'list' : 'detail'}>
       <div className={css.side}>
-        <Btn full href={href('/tickets/new')}>
+        <Button variant="primary" block href={href('/tickets/new')}>
           ＋ 提交新工单
-        </Btn>
+        </Button>
         <div className={css.list}>
           <QueryView
             query={tickets}

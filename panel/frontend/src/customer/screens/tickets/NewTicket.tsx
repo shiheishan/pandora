@@ -1,8 +1,8 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
 import { href, navigate } from '../../../core/router'
-import { Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
-import { Btn } from '../../kit'
+import { Button, Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
+
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
 import { useCategories, useCreateTicket, useRecentOrders } from './api'
@@ -129,9 +129,9 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
           <span className={css.faint}>
             至少 10 个字 · {[...body.trim()].length} / 5000
           </span>
-          <Btn tone="hot" busy={create.isPending} onClick={submit}>
+          <Button variant="hot" busy={create.isPending} onClick={submit}>
             提交
-          </Btn>
+          </Button>
         </div>
       </div>
     </article>

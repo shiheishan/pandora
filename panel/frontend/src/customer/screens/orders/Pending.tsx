@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatMoney } from '../../../core/format'
-import { ConfirmModal, Tag, useToast } from '../../../ui'
-import { Btn, cx, GroupHeader, Num } from '../../kit'
+import { Button, ConfirmModal, Tag, useToast } from '../../../ui'
+import { cx, GroupHeader, Num } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from '../common/order-query'
 import type { PayState } from '../common/PayFlow'
@@ -70,9 +70,9 @@ export function PaymentRefresh({
     }
   }
   return (
-    <Btn tone="soft" size={size ?? 'md'} busy={query.isPending} onClick={() => void run()}>
+    <Button variant="secondary" size={size ?? 'md'} busy={query.isPending} onClick={() => void run()}>
       {query.isPending ? '正在向支付渠道查询…' : '我已支付，刷新状态'}
-    </Btn>
+    </Button>
   )
 }
 
@@ -130,11 +130,11 @@ export function PendingOrders({ onPay }: { onPay: (s: PayState) => void }) {
             <Num className={css.pendAmt}>{formatMoney(o.payable_amount)}</Num>
           </div>
           <div className={cx(css.pendActs, o.has_payment_intent && css.pendActsTwo)}>
-            <Btn
+            <Button variant="primary"
               onClick={() => onPay({ phase: 'choose', orderId: o.id, orderNo: o.order_no, amount: o.payable_amount })}
             >
               去支付
-            </Btn>
+            </Button>
             {o.has_payment_intent && (
               <PaymentRefresh orderId={o.id} onOutcome={(r) => setOutcomes((m) => ({ ...m, [o.id]: r }))} />
             )}

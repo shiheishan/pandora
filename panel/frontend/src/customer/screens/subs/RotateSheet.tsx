@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
+import { Button, Modal } from '../../../ui'
 import { navigate } from '../../../core/router'
-import { Btn, Sheet } from '../../kit'
+
 import { Callout, flowCss } from '../common/Flow'
 import type { Naming } from '../common/purchase'
 import { useRotateLink, type Subscription } from '../common/subscriptions'
@@ -33,19 +34,19 @@ export function RotateSheet({ sub, held, naming, onClose }: { sub: Subscription 
   }
 
   return (
-    <Sheet
+    <Modal showClose size={440}
       open={sub !== null}
       onClose={onClose}
       title="换一个新链接？"
       dismissible={!rotate.isPending}
       actions={
         <>
-          <Btn tone="soft" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             不换了
-          </Btn>
-          <Btn tone="danger" busy={rotate.isPending} disabled={wait !== null} onClick={go} id="btn-rotate-go">
+          </Button>
+          <Button variant="danger" busy={rotate.isPending} disabled={wait !== null} onClick={go} id="btn-rotate-go">
             {wait ?? '换新链接'}
-          </Btn>
+          </Button>
         </>
       }
     >
@@ -63,6 +64,6 @@ export function RotateSheet({ sub, held, naming, onClose }: { sub: Subscription 
           {failed && <p className={flowCss.errorBox}>{failed}</p>}
         </div>
       )}
-    </Sheet>
+    </Modal>
   )
 }

@@ -1,6 +1,6 @@
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
-import { Btn, Eyebrow, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
+import { Button, Empty, Skeleton } from '../../../ui'
+import { Eyebrow, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
 import { usePageHead } from '../../head'
 import type { CustomerScreenProps } from '../index'
 import { LoadError, Slot } from '../common/Blocks'
@@ -111,9 +111,9 @@ function MySubs() {
             </li>
           </ol>
           <div className={css.heroFoot}>
-            <Btn tone="hot" grow href={href('/plans')}>
+            <Button variant="hot" grow href={href('/plans')}>
               去选购
-            </Btn>
+            </Button>
           </div>
         </Hero>
       ) : (
@@ -167,9 +167,9 @@ function Rotated({ id }: { id: string }) {
         title="找不到这一份"
         description="可能已经停用了。"
         action={
-          <Btn href={href('/subs')} tone="soft">
+          <Button href={href('/subs')} variant="secondary">
             回到我的套餐
-          </Btn>
+          </Button>
         }
       />
     )

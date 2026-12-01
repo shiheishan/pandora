@@ -1,6 +1,7 @@
 // 后台页面专用组件套件（样稿 dev/prototype/admin-v4.html）。页面只从这里 import（'../../kit'）。
 // 接口与用法见 .agents/rules/screens-admin.md「kit 组件」。只导出页面用到的；props 类型页面要用时再加。
-export { cx } from './cx'
+// 拼 className 与 ui 同一个（D3 删了套件里自带的那份）；页面只从套件取
+export { cx } from '../../ui/cx'
 export { DetailPage } from './DetailPage'
 export { EmptyArt } from './EmptyArt'
 export { Avatar, KvList, KvRow, SectionTitle, SideFact, SideFacts, StatusDot, type StatusTone } from './Facts'

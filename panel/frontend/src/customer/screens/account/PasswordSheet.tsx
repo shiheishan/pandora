@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { PasswordInput, useToast } from '../../../ui'
-import { Btn, Sheet } from '../../kit'
+import { Button, Modal, PasswordInput, useToast } from '../../../ui'
+
 import { useCustomerMe } from '../../queries'
 import css from './Account.module.css'
 import { useChangePassword } from './api'
@@ -44,18 +44,18 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
   }
 
   return (
-    <Sheet
+    <Modal showClose size={440}
       open={open}
       onClose={close}
       title="修改密码"
       actions={
         <>
-          <Btn tone="soft" onClick={close}>
+          <Button variant="secondary" onClick={close}>
             取消
-          </Btn>
-          <Btn tone="hot" type="submit" form="pw-form" busy={change.isPending}>
+          </Button>
+          <Button variant="hot" type="submit" form="pw-form" busy={change.isPending}>
             更新密码
-          </Btn>
+          </Button>
         </>
       }
     >
@@ -84,6 +84,6 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
           </p>
         )}
       </form>
-    </Sheet>
+    </Modal>
   )
 }

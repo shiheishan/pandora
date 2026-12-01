@@ -2,8 +2,8 @@ import { useId, useState } from 'react'
 import { ApiError } from '../../../core/api'
 import { formatMoney } from '../../../core/format'
 import { isUSDTMethod, payoutAccountHint, withdrawMethodLabel } from '../../../core/withdraw-methods'
-import { Input, useToast } from '../../../ui'
-import { Btn, Num, Sheet } from '../../kit'
+import { Button, Input, Modal, useToast } from '../../../ui'
+import { Num } from '../../kit'
 import type { Commission } from '../../queries'
 import { useRequestWithdrawal, useTransferCommission } from './api'
 import { endsIntent, useIntentKey } from '../common/intent'
@@ -42,19 +42,19 @@ export function TransferSheet({ open, onClose, summary }: { open: boolean; onClo
   }
 
   return (
-    <Sheet
+    <Modal showClose size={440}
       open={open}
       onClose={close}
       title="转入余额"
       dismissible={!transfer.isPending}
       actions={
         <>
-          <Btn tone="soft" onClick={close}>
+          <Button variant="secondary" onClick={close}>
             再想想
-          </Btn>
-          <Btn tone="hot" busy={transfer.isPending} onClick={() => void doTransfer()}>
+          </Button>
+          <Button variant="hot" busy={transfer.isPending} onClick={() => void doTransfer()}>
             转入余额
-          </Btn>
+          </Button>
         </>
       }
     >
@@ -68,7 +68,7 @@ export function TransferSheet({ open, onClose, summary }: { open: boolean; onClo
           {error}
         </p>
       )}
-    </Sheet>
+    </Modal>
   )
 }
 
@@ -130,17 +130,17 @@ export function WithdrawSheet({ open, onClose, summary }: { open: boolean; onClo
   const block = withdrawBlock(summary)
   if (block) {
     return (
-      <Sheet open={open} onClose={onClose} title="申请提现" dismissible={!withdraw.isPending}>
+      <Modal showClose size={440} open={open} onClose={onClose} title="申请提现" dismissible={!withdraw.isPending}>
         <p className={css.shP}>{block}</p>
-        <Btn tone="soft" full className={css.submit} onClick={onClose}>
+        <Button variant="secondary" block className={css.submit} onClick={onClose}>
           知道了
-        </Btn>
-      </Sheet>
+        </Button>
+      </Modal>
     )
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="申请提现" dismissible={!withdraw.isPending}>
+    <Modal showClose size={440} open={open} onClose={onClose} title="申请提现" dismissible={!withdraw.isPending}>
       <div className={css.fldHead}>
         <label htmlFor={amountId}>金额（元）</label>
         <button type="button" className={css.all} onClick={() => setAmount(yuanText(summary.available).replaceAll(',', ''))}>
@@ -190,9 +190,9 @@ export function WithdrawSheet({ open, onClose, summary }: { open: boolean; onClo
           {errors.form}
         </p>
       )}
-      <Btn tone="hot" full busy={withdraw.isPending} className={css.submit} onClick={submitWithdraw}>
+      <Button variant="hot" block busy={withdraw.isPending} className={css.submit} onClick={submitWithdraw}>
         申请提现{cents !== null && <> <Num>{formatMoney(cents)}</Num></>}
-      </Btn>
-    </Sheet>
+      </Button>
+    </Modal>
   )
 }

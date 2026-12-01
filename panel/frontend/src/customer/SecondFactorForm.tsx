@@ -5,7 +5,7 @@ import { codeProblem, normalizeCode, SECOND_FACTOR_PATH, type SecondFactorChalle
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
 import css from './AuthPage.module.css'
-import { Btn } from './kit/Btn'
+import { Button } from '../ui/Button'
 import { Icon } from './kit/Icon'
 
 const tokenSchema = z.object({ access_token: z.string().min(1) })
@@ -83,9 +83,9 @@ export default function SecondFactorForm({ challenge, onBack }: { challenge: Sec
           }}
           error={error ?? undefined}
         />
-        <Btn type="submit" full busy={busy} className={css.submit}>
+        <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
           验证并登录
-        </Btn>
+        </Button>
       </form>
       <div className={css.links}>
         <button type="button" className={css.linkBtn} onClick={switchMode}>

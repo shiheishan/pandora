@@ -1,6 +1,7 @@
 import { type KeyboardEvent } from 'react'
+import { Button } from '../../../ui'
 import { href, navigate } from '../../../core/router'
-import { Btn, cx, Icon, IconDisc } from '../../kit'
+import { cx, Icon, IconDisc } from '../../kit'
 import { APP_UPDATE, guideApps, PROFILE_NAME_HINT, UPDATE_FALLBACK, UPDATE_GUIDE_PARAM, thisDevice, type GuideText } from '../common/app-update'
 import { DEVICE_SAY, DEVICES, type Device } from '../common/clients'
 import css from './Help.module.css'
@@ -95,9 +96,9 @@ export function UpdateGuide({ device }: { device: Device }) {
       <p className={cx(css.p, css.fallback)}>{UPDATE_FALLBACK}</p>
       <div className={css.fb}>
         <span>还是不行？</span>
-        <Btn tone="soft" size="sm" href={href('/tickets/new')}>
+        <Button variant="secondary" size="sm" href={href('/tickets/new')}>
           提交工单
-        </Btn>
+        </Button>
       </div>
     </article>
   )

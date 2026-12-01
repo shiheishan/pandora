@@ -13,8 +13,8 @@ globs:
 - 外框（`Shell.tsx`）已经画好：左侧窄导航 / 手机底部标签栏、顶部 Logo、内容列（720，`pages.ts` 的 `WIDE_PAGES` 是 1040）、页标题 h1、「‹ 返回」、进场动效、点阵底纹。页面**不要**再包 `.col`、不画 h1、不画 Logo。
   - 标题与返回：`usePageHead(标题, 返回落点)`（`customer/head.tsx`）。
   - 标题行右侧的控件（样稿 `.h-row`，如选购页的「按时间 / 一次性」）：`<PageHeadAside>…</PageHeadAside>`（`customer/head.tsx`，经 createPortal 放进外框的插槽）；不要经 usePageHead 传 ReactNode。
-- 按钮：页面一律用 kit 的 `Btn`（能渲染成链接，有 hot 色）。`ui/Button` 经角色令牌在用户端里与 `Btn` 同样外观，只在 ui 组件内部出现（`ConfirmModal`、`QueryView` 的重试、`Pager`）或必须用 ui 组件的地方。
-- 弹层：kit 的 `Sheet`（= `ui/Modal` + 右上角圆形 ×）。只要「确认 / 取消」两个按钮的简单确认用 `ui/ConfirmModal`。不自己造弹层，不用 `position: fixed` 的 div 冒充。
+- 按钮：两端只有一个按钮 `ui/Button`（D3 把原 kit 的 `Btn` 并了进来，用户端不再有自己的按钮组件）。外观由角色令牌给成样稿的 `.btn`：`variant` primary 竖向渐变（默认 secondary，页面主按钮要写 `variant="primary"`）、hot 横向三色渐变（每屏最主要的一个动作，如「添加到 App」「充值」）、secondary 白底浅投影（样稿 `.soft`）、danger 实心红；`size` md 50 高、sm 38 高；`block` 通栏、`grow` 横排里平分；给 `href` 渲染 `<a>`（页面跳转用链接），否则 `<button type="button">`；`busy` 时禁用并转圈。
+- 弹层：`ui/Modal` 加 `showClose`（右上角圆形 ×，原 kit 的 `Sheet`），`size` 一般 440。只要「确认 / 取消」两个按钮的简单确认用 `ui/ConfirmModal`。不自己造弹层，不用 `position: fixed` 的 div 冒充。
 - 分段控件（样稿 `.seg`）：`ui/Segmented`（radiogroup，方向键可用）。`size="md"` = `.seg`，`size="sm"` = `.me-theme`；角色令牌已把它变成样稿的样子。选项里要带计数（样稿订单页 `.seg em`）就把 label 写成 ReactNode。
 - 输入框、下拉、开关、复选：`ui/Input` / `TextArea` / `Select` / `Switch` / `Checkbox`，表单字段 `ui` 的 `Field` 写法照旧。用户端里输入框 50 高、圆角 14、页面底色（角色令牌）。
 - 底部提示：`ui/useToast`（959 以下自动抬到标签栏上方）。加载、出错、空：`ui/QueryView`、`ui/Skeleton`、`ui/Empty`。
@@ -26,7 +26,6 @@ globs:
 |---|---|---|
 | `Icon({ name, size=20, className, label })` | `svg.i` | Hugeicons 描边 1.7。`name` 是下面的语义名；没有 `label` 时 aria-hidden，有则 `role="img"` |
 | `ICONS`、`type IconName` | `#i-*` | 语义名 → Hugeicons 组件的表（`kit/icons.ts`） |
-| `Btn({ tone='primary', size='md', grow, full, href?, busy?, … })` | `.btn` `.hot` `.soft` `.danger` `.sm` `.grow` `.full` | tone：primary 竖向渐变（默认）、hot 横向渐变（每屏最主要的一个动作，如「添加到 App」「充值」）、soft 白底、danger 红。给 `href` 渲染 `<a>`，否则 `<button type="button">`；`busy` 时禁用并转圈。md 50 高、sm 38 高 |
 | `Hero({ tone='live', pill, pillTone, as, … })` | `.hero` `.hero.off` `.hero.empty` `.pill` `.pill.bad` `.balance` | 主卡：我的套餐每份一张（`as="article"`，浏览器测试按 article 找卡片）、钱包余额卡同款。off = 已到期，empty = 没有套餐。**不带外边距**，页面给 |
 | `Eyebrow` | `.eyebrow` | 档位名上方的小字（站点名 · 档位） |
 | `Sticker({ as='div', size='lg' })` | `.tag` | 档位名白底贴纸（正文字体 900）。卡片标题要能被读屏当标题时 `as="h2"`；md 是确认页 `.ck-item .tag` 的 20px |
@@ -42,8 +41,7 @@ globs:
 | `Chip({ tone='soft' })` | `.chip` `.chip.rec` | 档位名小胶囊（菜单头、「我的」资料卡）；solid = 推荐 |
 | `Avatar({ name, size='sm', solid })` | `.avatar` `.acct .avatar` `.me-card .avatar` | 首字头像 34 / 48 / 52 |
 | `Num({ as })` | `.num` | 加粗、收紧字距的数字（正文字体）：金额、流量、尾号 |
-| `Sheet({ open, onClose, title, actions, size=440, dismissible })` | `.sheet` `.sh-card` `.sh-top` `.x` | 弹层，原生 `<dialog>`；遮罩模糊、圆角 26、手机（< 640）贴底；`actions` 放 `Btn`，用户端里平分整行 |
-| `cx(...)` | | 拼 className |
+| `cx(...)` | | 拼 className（从 `ui/cx` 转出） |
 
 套件之外、样稿里只有一个页面用的类（`.copies`、`.low-tip`、`.plans`、`.pend`、`.tk`、`.au-*` …）写在各页面自己的 module.css 里；第二个页面也要用时再提进 kit，并改本文件。
 
@@ -74,7 +72,7 @@ key Key01 · desk Computer · phone SmartPhone01 · send Telegram · mail Mail01
 | `rgba(255,255,255,a)`（半透明白底） | `color-mix(in srgb, var(--surface) a×100%, transparent)` |
 | `--tw` / `--serif-zh` / `--sans` | 都用 `--font-ui`（展示字体已删） |
 | 按钮 `--btn` / `--btn-border` / `--btn-glow` | 角色令牌 `--button-primary-bg` / `--button-primary-border` / `--button-primary-shadow` |
-| `--hot`、`--bar` | 写在 `kit/Btn.module.css`、`kit/Hero.module.css` 里（品牌三色渐变） |
+| `--hot`、`--bar` | 写在 `ui/Button.module.css` 的 `.hot`、`kit/Hero.module.css` 里（品牌三色渐变） |
 | `body` 点阵底纹 | 角色令牌 `--page-bg`（外框 `.app` 已用） |
 
 - 不写死色值：样稿里写死的 `#fff` 一律 `--surface`，深色模式才成立。语义绿 `#e4f1e8 / #23603c`（已支付、成功）用 `--ok-soft / --ok`。

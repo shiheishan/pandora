@@ -7,7 +7,7 @@ import { PasswordInput } from '../ui/PasswordInput'
 import { useCaptcha } from '../ui/Captcha'
 import captchaCss from '../ui/Captcha.module.css'
 import css from './AuthPage.module.css'
-import { Btn } from './kit/Btn'
+import { Button } from '../ui/Button'
 import { Icon } from './kit/Icon'
 import { useSignupConfig } from './site-queries'
 
@@ -129,9 +129,9 @@ export function PasswordResetForm({ onDone, onCancel }: { onDone: (email: string
                 {errors.captcha}
               </p>
             )}
-            <Btn type="submit" full busy={busy} className={css.submit}>
+            <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
               发送验证码
-            </Btn>
+            </Button>
           </form>
         </>
       ) : (
@@ -160,9 +160,9 @@ export function PasswordResetForm({ onDone, onCancel }: { onDone: (email: string
               onChange={(e) => setPassword(e.target.value)}
               error={errors.password}
             />
-            <Btn type="submit" full busy={busy} className={css.submit}>
+            <Button variant="primary" type="submit" block busy={busy} className={css.submit}>
               重设密码
-            </Btn>
+            </Button>
           </form>
         </>
       )}

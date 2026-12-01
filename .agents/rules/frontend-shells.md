@@ -9,7 +9,7 @@ globs:
 ## 后台（src/admin）
 
 - 首屏分包（10-20，后台与用户端同口径）：两边 `App.tsx` 都不静态 import `Shell`，经各自的 `ShellLoader.tsx` 懒加载。它是 `shell/ShellLoader.tsx` 的 `createShellLoader(load, 文案)` 的薄封装：整页边界，分包取不到时提示刷新（`shell/chunk-error.ts` 判定）；`main.tsx` 有登录标志（`tokens.hasSessionHint()`）时调 `preloadShell()` 预取。外框的「改写成规范地址」effect 改写前先核对 `window.location.hash`：这次渲染的地址已过时就不改，免得外框晚挂上时拿旧地址把刚跳的新地址盖掉（10-20 CI 的 C3 就是这样挂的）
-  - 登录前就会加载的文件直接 import 具体组件文件（`../ui/Toast`、`../ui/Button`、`./kit/Btn`），不经 `../ui`、`./kit` 汇总出口。页面照旧从汇总出口 import
+  - 登录前就会加载的文件直接 import 具体组件文件（`../ui/Toast`、`../ui/Button`），不经 `../ui`、`./kit` 汇总出口。页面照旧从汇总出口 import
     - 后台：`main.tsx`、`App.tsx`、`LoginPage.tsx`、`ShellLoader.tsx`、`site-name.ts`。不 import `screens/**` 与 `site.ts`（它带内容页 schema）
     - 用户端：`main.tsx`、`App.tsx`、`AuthPage.tsx`、`MailLinkLogin.tsx`、`PasswordReset.tsx`、`SiteBrand.tsx`、`site-queries.ts`、`appearance.ts`、`entry-links.ts`、`home.ts`（登录页要的三个匿名接口 site-config、signup-config、appearance 在 `site-queries.ts`；`queries.ts` 带着订阅、佣金、订单的全字段 schema，只给外框与页面，`queries.ts` 原样转出 `useAppearance`、`useSiteConfig` 给页面用）
     - 两边共用：`shell/runtime.tsx`、`shell/ShellLoader.tsx`，以及 `core/api.ts`、`core/second-factor.ts`、`ui/Captcha.tsx`

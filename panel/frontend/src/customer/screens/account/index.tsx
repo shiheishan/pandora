@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { signOut, useRuntime } from '../../../shell/runtime'
-import { QueryView } from '../../../ui'
-import { Avatar, Btn, Row, Rows, SectionTitle } from '../../kit'
+import { Button, QueryView } from '../../../ui'
+import { Avatar, Row, Rows, SectionTitle } from '../../kit'
 import { displayName, useCustomerMe } from '../../queries'
 import { formatDate } from '../common/traffic'
 import css from './Account.module.css'
@@ -71,14 +71,14 @@ export default function Account() {
       <SectionTitle>通知方式</SectionTitle>
       <NotificationPrefsCard />
 
-      <Btn
-        tone="soft"
-        full
+      <Button
+        variant="secondary"
+        block
         className={css.logout}
         onClick={() => void signOut(runtime)}
       >
         退出登录
-      </Btn>
+      </Button>
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
       <QuickLoginSheet open={qlOpen} onClose={() => setQlOpen(false)} quick={quick} />

@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type KeyboardEvent } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Empty, Input, Skeleton } from '../../../ui'
+import { Button, Empty, Input, Skeleton } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn, Icon, Sticker } from '../../kit'
+import { Icon, Sticker } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { methodKey, usableMethods, usePaymentMethods, type Plan } from '../common/catalog'
 import { Callout } from '../common/Flow'
@@ -79,12 +79,12 @@ export function ConfirmForm({ target, h, plans, requested }: { target: Target; h
           bare
           title="不能再开一份了"
           description={quote.error.message}
-          action={<Btn href={href('/subs')} tone="soft">去我的套餐</Btn>}
+          action={<Button href={href('/subs')} variant="secondary">去我的套餐</Button>}
         />
       ) : quote.isError ? (
         <LoadError error={quote.error} onRetry={() => void quote.refetch()} what="价格" />
       ) : quote.data.quotes.length === 0 ? (
-        <Empty bare title="暂时没有可买的时长" description="稍后再来看看，或者选别的套餐。" action={<Btn href={href('/plans')} tone="soft">去选购</Btn>} />
+        <Empty bare title="暂时没有可买的时长" description="稍后再来看看，或者选别的套餐。" action={<Button href={href('/plans')} variant="secondary">去选购</Button>} />
       ) : (
         <Priced
           key={coupon ?? ''}

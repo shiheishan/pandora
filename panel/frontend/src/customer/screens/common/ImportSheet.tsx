@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useToast } from '../../../ui'
-import { Btn, Sheet } from '../../kit'
+import { Button, Modal, useToast } from '../../../ui'
+
 import { appLink, CLIENTS, copyText, DEVICE_SAY, DEVICES, detectDevice, guessDeviceFromName, shareMessage, type ClientApp, type Device } from './clients'
 import { Chips, ChoiceList, flowCss } from './Flow'
 import css from './ImportSheet.module.css'
@@ -22,9 +22,9 @@ export interface ImportTarget {
 
 export function ImportSheet({ target, naming, onClose }: { target: ImportTarget | null; naming: Naming; onClose: () => void }) {
   return (
-    <Sheet open={target !== null} onClose={onClose} title={target ? `把${naming.multi ? `「${naming.sn(target.sub)}」` : '这份'}添加到 App` : ''}>
+    <Modal showClose size={440} open={target !== null} onClose={onClose} title={target ? `把${naming.multi ? `「${naming.sn(target.sub)}」` : '这份'}添加到 App` : ''}>
       {target && <ImportBody key={target.sub.id} target={target} naming={naming} onClose={onClose} />}
-    </Sheet>
+    </Modal>
   )
 }
 
@@ -89,7 +89,7 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
           {app.note && <small>{app.note}</small>}
         </span>
         {link ? (
-          <Btn
+          <Button variant="primary"
             size="sm"
             href={link}
             onClick={() => {
@@ -98,11 +98,11 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
             }}
           >
             添加
-          </Btn>
+          </Button>
         ) : (
-          <Btn size="sm" tone="soft" onClick={() => void copy(app)}>
+          <Button size="sm" variant="secondary" onClick={() => void copy(app)}>
             复制链接
-          </Btn>
+          </Button>
         )}
       </div>
     )
@@ -136,9 +136,9 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
         <summary>其他 App（{apps.rest.length} 个）</summary>
         {apps.rest.map(row)}
       </details>
-      <Btn full tone="soft" onClick={() => void copy()}>
+      <Button block variant="secondary" onClick={() => void copy()}>
         没有这些 App？复制链接，手动粘贴
-      </Btn>
+      </Button>
       <button type="button" className={flowCss.altButton} onClick={onOther}>
         ← 其实是要添加到别的设备
       </button>
@@ -177,14 +177,14 @@ function Other({ sub, url, onHere }: { sub: Subscription; url: string; onHere: (
             <div className={flowCss.faint}>已复制，直接转发给对方这段话：</div>
             <p>{message}</p>
           </div>
-          <Btn full tone="soft" onClick={() => void copy(true)}>
+          <Button block variant="secondary" onClick={() => void copy(true)}>
             再复制一次这段话
-          </Btn>
+          </Button>
         </>
       ) : (
-        <Btn full onClick={() => void copy(false)}>
+        <Button variant="primary" block onClick={() => void copy(false)}>
           复制链接和说明，发给对方
-        </Btn>
+        </Button>
       )}
       <p className={flowCss.warnBox}>这条链接谁拿到谁能用，只发给本人。发错了可以在我的套餐里「换新链接」。</p>
       <details className={css.more}>

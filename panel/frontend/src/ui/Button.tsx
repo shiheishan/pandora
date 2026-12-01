@@ -1,49 +1,83 @@
-import { forwardRef, type ButtonHTMLAttributes } from 'react'
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cx } from './cx'
 import css from './Button.module.css'
 
 // ---------------------------------------------------------------------------
-// variant 按规范「按钮」一行：
-//   primary   实心强调色（用户端朱砂、后台墨色），每个视图最多一个
-//   outline   强调色描边，用户端需要第二个强调时用
-//   secondary 白底描边，最常见的次按钮
+// 两端唯一的按钮（D3 把用户端 kit 的 Btn 并进来）。variant：
+//   primary   实心品牌色（用户端竖向渐变），每个视图最多一个
+//   hot       横向三色渐变，用户端每屏最主要的一个动作（「添加到 App」「充值」）；后台不用
+//   outline   强调色描边
+//   secondary 白底（后台描边；用户端无边框带浅投影，即原 Btn 的 soft），最常见的次按钮
 //   ghost     无底无框的弱操作（「稍后支付」）
-//   danger 危险操作（用户端实心红；后台红描边白底，悬停浅红，见角色令牌 --button-danger-*）
+//   danger    危险操作（用户端实心红、后台红字红框，见角色令牌 --button-danger-*）
 //   link      文字链接样式的按钮（后台「查看详情」）
 // size 对应角色令牌的三档高度：md = --h-control，sm = --h-control-sm，xs = --h-control-xs；
-// dialog 是弹窗底部按钮（用户端 36、后台 32），由 Modal / Drawer 的操作区使用。
+// dialog 是弹窗底部按钮，由 Modal / Drawer 的操作区使用。
+// 给 href 渲染成 <a>（页面跳转用链接，不用按钮加 onClick 改地址），外观相同；链接没有 busy 与 disabled。
 // ---------------------------------------------------------------------------
-export type ButtonVariant = 'primary' | 'outline' | 'secondary' | 'ghost' | 'danger' | 'link'
+export type ButtonVariant = 'primary' | 'hot' | 'outline' | 'secondary' | 'ghost' | 'danger' | 'link'
 export type ButtonSize = 'md' | 'sm' | 'xs' | 'dialog'
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonLook {
   variant?: ButtonVariant
   size?: ButtonSize
-  /** 进行中：禁用并显示转圈，屏幕阅读器读到 aria-busy */
-  busy?: boolean
-  /** 窄屏弹窗里的按钮通栏 */
+  /** 通栏（宽 100%） */
   block?: boolean
+  /** 在横排里平分剩余宽度（flex: 1） */
+  grow?: boolean
   /** 文字前的图标（样稿里「新建」的加号、详情页头操作的图标），15px */
   icon?: IconSvgElement
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', busy = false, block = false, icon, disabled, type = 'button', className, children, ...rest },
-  ref,
-) {
+export interface ButtonProps extends ButtonLook, ButtonHTMLAttributes<HTMLButtonElement> {
+  href?: undefined
+  /** 进行中：禁用并显示转圈，屏幕阅读器读到 aria-busy */
+  busy?: boolean
+}
+
+export interface ButtonLinkProps extends ButtonLook, AnchorHTMLAttributes<HTMLAnchorElement> {
+  href: string
+}
+
+function lookClass({ variant = 'secondary', size = 'md', block = false, grow = false }: ButtonLook, busy: boolean, className?: string) {
+  return cx(css.button, css[variant], css[size], block && css.block, grow && css.grow, busy && css.busy, className)
+}
+
+function Inner({ icon, busy, children }: { icon?: IconSvgElement; busy: boolean; children: ReactNode }) {
   return (
-    <button
-      ref={ref}
-      type={type}
-      disabled={disabled || busy}
-      aria-busy={busy || undefined}
-      className={cx(css.button, css[variant], css[size], block && css.block, busy && css.busy, className)}
-      {...rest}
-    >
+    <>
       {busy && <span className={css.spinner} aria-hidden="true" />}
       {icon && !busy && <HugeiconsIcon icon={icon} size={15} strokeWidth={1.6} aria-hidden="true" />}
       {children}
+    </>
+  )
+}
+
+export const Button = forwardRef<HTMLButtonElement | HTMLAnchorElement, ButtonProps | ButtonLinkProps>(function Button(props, ref) {
+  if (props.href !== undefined) {
+    const { variant, size, block, grow, icon, className, children, ...rest } = props
+    return (
+      <a ref={ref as Ref<HTMLAnchorElement>} className={lookClass({ variant, size, block, grow }, false, className)} {...rest}>
+        <Inner icon={icon} busy={false}>
+          {children}
+        </Inner>
+      </a>
+    )
+  }
+  const { variant, size, block, grow, icon, busy = false, disabled, type = 'button', className, children, ...rest } = props
+  return (
+    <button
+      ref={ref as Ref<HTMLButtonElement>}
+      type={type}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      className={lookClass({ variant, size, block, grow }, busy, className)}
+      {...rest}
+    >
+      <Inner icon={icon} busy={busy}>
+        {children}
+      </Inner>
     </button>
   )
 })

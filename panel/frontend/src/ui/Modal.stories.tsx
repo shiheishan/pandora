@@ -32,6 +32,21 @@ export const 带说明: Story = { args: { subtitle: '支持 Clash、sing-box 与
 export const 宽: Story = { args: { size: 640, divided: true } }
 export const 进行中不能关: Story = { args: { dismissible: false } }
 export const 手机宽度: Story = { globals: { viewport: { value: 'mobile1', isRotated: false } } }
+/** 用户端弹层：标题行右侧圆形 ×（原 kit 的 Sheet）；进行中不能关时不显示 */
+export const 圆形关闭: Story = {
+  args: { showClose: true, size: 440 },
+  play: async ({ args, canvasElement }) => {
+    const dialog = within(canvasElement.ownerDocument.body)
+    await userEvent.click(dialog.getByRole('button', { name: '关闭' }))
+    await expect(args.onClose).toHaveBeenCalledTimes(1)
+  },
+}
+export const 圆形关闭进行中: Story = {
+  args: { showClose: true, size: 440, dismissible: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement.ownerDocument.body).queryByRole('button', { name: '关闭' })).toBeNull()
+  },
+}
 
 /** 可撤销或不危险的确认用 ConfirmModal；不可撤销的用 DangerConfirm */
 export const 普通确认: Story = {

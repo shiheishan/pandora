@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { Empty, QueryView, Segmented, Skeleton, Tag } from '../../../ui'
-import { Btn, cx, GroupHeader, Icon, IconDisc, type IconName, Num, Rows } from '../../kit'
+import { Button, Empty, QueryView, Segmented, Skeleton, Tag } from '../../../ui'
+import { cx, GroupHeader, Icon, IconDisc, type IconName, Num, Rows } from '../../kit'
 import {
   groupByMonth,
   orderTitle,
@@ -88,7 +88,7 @@ function OrderList({
           </span>
           <b>还没有订单</b>
           <p>买套餐或充值余额后，记录都会出现在这里。</p>
-          <Btn href={href('/plans')}>去选购套餐</Btn>
+          <Button variant="primary" href={href('/plans')}>去选购套餐</Button>
         </div>
       ) : (
         <>
