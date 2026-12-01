@@ -182,10 +182,16 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeListenIPUnsupportedMsg}
 				continue
 			}
-			// 节点总带宽：旧节点端要么忽略（照旧不限），要么严格入站整份拒收，同样设门
+			// 节点总带宽：旧节点端要么忽略、要么严格入站整份拒收。与跳跃端口一样降级——去掉这个键照常下发（不限），
+			// 不跳过：跳过会让全部机器停掉这个入站（12-01 tifa1 一台新六台旧，加上限后整个节点下线）
 			if !s.featureSupported(serverID, FeatureBandwidthLimit) && docUsesBandwidthLimit(d.JSON) {
-				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeBandwidthUnsupportedMsg}
-				continue
+				stripped, err := stripBandwidthLimit(d.JSON)
+				if err != nil {
+					return nil, nil, err
+				}
+				d.JSON = stripped
+				sum := sha256.Sum256(stripped)
+				d.SHA256 = hex.EncodeToString(sum[:])
 			}
 			kept = append(kept, d)
 		}

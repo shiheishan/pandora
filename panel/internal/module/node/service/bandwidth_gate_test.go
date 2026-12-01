@@ -14,3 +14,17 @@ func TestDocUsesBandwidthLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestStripBandwidthLimit(t *testing.T) {
+	in := []byte(`{"server_port":443,"bandwidth_limit_mbps":300}`)
+	out, err := stripBandwidthLimit(in)
+	if err != nil || docUsesBandwidthLimit(out) || string(out) != `{"server_port":443}` {
+		t.Fatalf("去键结果 %s，err=%v", out, err)
+	}
+	if !docUsesBandwidthLimit(in) {
+		t.Fatal("不应改入参")
+	}
+	if _, err := stripBandwidthLimit([]byte(`不是 JSON`)); err == nil {
+		t.Fatal("解析不了应报错")
+	}
+}
