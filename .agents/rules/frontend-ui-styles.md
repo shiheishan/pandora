@@ -15,6 +15,9 @@ globs:
   - 字号只用 `--fs-*`，不写刻度外的值（13.5、12.5 这类）。页面里写死的 px 字号由 D3 的 lint 收
   - 圆角一条刻度：tag 6、sm 8、md 10、lg 12、xl 16、pill 999；组件只用 `--radius-control`（md）、`--radius-card`（lg）、`--dialog-radius`（xl）
   - 动效：时长与缓动只用 `--motion-*`（press 80、fast 140、base 220 / 140、slow 300 / 140、spring 550 / 140；紧凑全部 ≤ 150ms、没有回弹）；弹簧 `--motion-ease-spring` 是 Motion Plus `generate_css_easing` 生成的 `linear()`（perceptual 0.3s、bounce 0.25）。`prefers-reduced-motion: reduce` 在 tokens.css 里把位移、缩放、回弹归零、时长降到 120ms（`REDUCED_MOTION`），组件不各自判断。长按确认时长 `HOLD_CONFIRM_MS`（1200）在 `design-tokens.ts`，CSS 是 `--motion-dur-hold`
+  - 组件上的微反馈（D2）：按下 press + `scale: var(--motion-scale-press)`、松开按弹簧回弹；悬停、聚焦、页签、勾选只过渡颜色（fast）；开关滑块用弹簧；Modal / Drawer 进场面板位移 `--motion-shift`（抽屉 ×3）、遮罩淡入，关闭时 `<dialog>` 经 `transition-behavior: allow-discrete` 淡出（内容在 `open=false` 时照旧卸载，所以退场只有遮罩）；Menu / Select 下拉 fast；Toast 进出 base（退场是同一个 `rise` 倒放、延迟到 `Toast.tsx` 删掉它之前播，全在 CSS 里：后台首屏 JS 预算 `panel/web/app_test.go` 只剩几十字节，登录路径上的组件加微反馈不加 JS，也不新起关键帧名——CSS Modules 会把每个关键帧名写进 JS 的类名表）。新组件照这几档写，不写毫秒数和曲线
+  - JS 里要知道「减少动态效果」的（长按进度、Motion）只经 `ui/reduced-motion.ts` 的 `useReducedMotion()`，不另写 `matchMedia`；`ReducedMotionOverride` 只给 Storybook 工具栏「动效」开关用（它同时在 `<html data-sb-reduced-motion>` 下把令牌换成 `REDUCED_MOTION`）
+  - Motion（`motion` 包，版本写死）唯一出口 `ui/motion.tsx`：`MotionProvider`（LazyMotion strict，特性包 `ui/motion-features.ts` 动态 import；MotionConfig 跟 `useReducedMotion`）、`m`、`Presence`（不收 `popLayout`：它运行时插 `<style>`，被 CSP 拦）、`SPRING`（取 `design-tokens.ts` 的 `MOTION_SPRING`，与 `--motion-ease-spring` 同一组参数，改一处要用同参数重生成另一处）。不经 `ui/index.ts` 转出。只许 `customer/Shell.tsx`、`customer/screens/**` 与 ui 的 story 引；守卫是 `eslint.config.js` 的 `no-restricted-imports` 和 `vite.config.ts` 的 `motionGuard`（后台产物、用户端入口块及其同步依赖里出现 Motion 模块就构建失败，用例在 `tests/theme-boot.test.ts`）
   - 组件里不写入口或密度分支。确实要入口选择器时用 `:root[data-app='…']`，现有一处：`Toast.module.css` 的用户端窄屏上移
   - 用户端也在用的组件（Skeleton、Toast、Empty、QueryView、Input、Tag、Segmented、ConfirmModal、Switch、Select、Modal、Button、CountBadge）只经角色令牌改外观
 - 颜色两端同一套：后台不再另有颜色覆盖（D1 删了 `html[data-app='admin']` 的 37 键与 `ADMIN_OVERRIDES` / `ADMIN_RADIUS`）。品牌色两端都是森林绿 `--brand`，后台只在主按钮、选中态、链接与焦点用它；文字色在所有浅底（含 `--surface-3`、各 `-soft`）上 ≥ 4.5:1，Storybook 的无障碍检查不给任何 story 关对比度一条
@@ -26,6 +29,8 @@ globs:
   - Toast 容器是 popover，每条提示都要重新推到顶层，否则会被已打开的 dialog 盖住
 - 10-16 新增的共用组件：`FilterTabs`（radiogroup + 可移动 tabindex）、`Toolbar` / `SearchField`、`Table` 的排序与表尾、`Modal` 的定宽与头体底结构；`Select` 的纯逻辑（方向键、首字母、定位）在 `ui/select-logic.ts`，配单测，组件只管摆放与事件
 - av4 新增 / 改接口的组件：`IconButton`（`label` 必填，同时是 aria-label 与 title）、`Switch` 的 `tone="danger"`、`Card` 的 `subtitle` / `footer`（头 48 高带底线、底栏带顶线，不再 `overflow: hidden`，免得裁掉菜单）、`Table` 的 `boxed` / `rowClassName`、`Menu` 条目的 `icon` 与 `kind: 'choice'`（一行小分段单选，选项是 menuitemradio，点了不收起）与 `placement="top"`；后台专用的页面级组件不进 ui，放 `admin/kit/`（见 screens-admin.md）
+- `Table` 的行高只由密度令牌给：单行 `--row-h`，`rowLines={2}` 时 `--row-h-2`（D2），页面不改行高
+- `NodeChip`（D2）：「名称 · 协议」，档位单独一个 `Tag`；协议显示名由调用方给（对照表在后台页面层，ui 不反向依赖）
 - `Table` 的 `expanded`（10-21）：`{ keys, render }`，`keys` 里的行下面多一行占满整宽的细节（`.detailRow`，与所属行同底色），所属行加 `.open` 与 `aria-expanded`；配合 `onRowClick` 切换，展开集合由页面持有（审计日志在用）。
 - `Tabs`（10-21）：页签栏放不下横向滚动时，能往右滚就右边缘渐隐、能往左滚就左边缘渐隐（`data-fade-left` / `data-fade-right` + `mask-image`，ResizeObserver 与 scroll 事件更新）；选中的页签在可视区外时只横向滚页签栏（不用 `scrollIntoView`，它会连带滚整页）。
 - `PasswordInput`（10-21）：密码框右侧眼睛按钮切换明文，状态在 `usePasswordReveal`（点按钮不抢焦点、换类型后光标与选区留在原处，Tab 能到、Enter / 空格切换），不落 localStorage；Props 是 `Omit<InputProps, 'type'>`，`autoComplete` 由调用方照旧传。登录、注册、找回、改密、重新验证的密码框都用它；后台登录页保留自己的样式，只复用 `usePasswordReveal`；SMTP 口令、机器人令牌等配置框不用。
@@ -42,4 +47,4 @@ globs:
   - 用户端的展示字体（Courier Prime、Noto Serif SC）已删，不加回来；数字、金额、档位名都用正文字体
   - 正文字体走角色令牌 `--font-ui`（`roles.css`），两端都是 Geist 加系统中文字体 `--font-sans`（D1 删了用户端的 `--font-system`）
 - 外框与组件只用 960 与 640 两个断点，写作 `max-width: 959px` / `639px`
-- 令牌与组件的验收在 Storybook 里做（`npm run storybook`、`npm run test-storybook`）；showcase 已删（D2），不加回来
+- 令牌与组件的验收在 Storybook 里做（`npm run storybook`、`npm run test-storybook`）；showcase 已删（D2），不加回来。工具栏四个开关：密度、主题、品牌色、动效（跟随系统 / 减少动效）；「设计规范/密度对照」「设计规范/动效」的交互测试钉住行高、控件高度、字号随密度变，以及减少动效时令牌降级、弹窗与 Motion 列表没有位移（各带一个没开减少动效的对照）

@@ -30,5 +30,6 @@ export { DangerConfirm, type DangerConfirmProps, type DangerRisk } from './Dange
 export { HoldButton, type HoldButtonProps } from './HoldButton'
 export { Flag, Region, type FlagProps, type RegionProps } from './Region'
 export { Status, type StatusProps, type StatusTone } from './Status'
+export { NodeChip, type NodeChipProps } from './NodeChip'
 export { Truncate, type TruncateProps } from './Truncate'
 export { Bytes, EmptyValue, Money, Percent, Time, type BytesProps, type MoneyProps, type PercentProps, type TimeProps } from './Values'
