@@ -259,6 +259,109 @@ func TestChainRouteGroupPG(t *testing.T) {
 		t.Fatalf("落地 2 不选后只剩路由组 1：%v", got)
 	}
 
+	// 各落地勾选组内规则（迁移 00182）：路由组 1 两条规则，两个落地都选它
+	setRouting(RoutingInput{
+		Outbounds: []RoutingOutbound{ssOut},
+		Routes: []RoutingRule{
+			{Priority: 10, Matcher: json.RawMessage(`{"domain_suffix":["netflix.com"]}`), OutboundTag: "nf", Enabled: true},
+			{Priority: 20, Matcher: json.RawMessage(`{"domain_suffix":["ads.example.com"]}`), OutboundTag: "block", Enabled: true},
+		},
+	})
+	if _, err := pick(m2.ID, &rg.ID); err != nil {
+		t.Fatal(err)
+	}
+	gr, err := e.svc.GetGroupRouting(ctx, rg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyOf := map[string]string{}
+	for _, r := range gr.Routes {
+		keyOf[r.OutboundTag] = RouteRuleKey(r.OutboundTag, r.Matcher)
+	}
+	turnOff := func(mid uuid.UUID, keys []string) (ChainMember, error) {
+		t.Helper()
+		cur, err := e.svc.GetChainGroup(ctx, gid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range cur.Members {
+			if m.ID == mid {
+				return e.svc.PatchChainMember(ctx, mid, ChainMemberPatch{RowVersion: m.RowVersion, RouteRulesOff: &keys})
+			}
+		}
+		t.Fatalf("组里没有成员 %s", mid)
+		return ChainMember{}, nil
+	}
+	ruleCodes := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, r := range docOf()["routes"].([]any) {
+			if _, isChain := r.(map[string]any)["matcher"].(map[string]any)["chain_code"].([]any); isChain {
+				out[r.(map[string]any)["outbound"].(string)] = codesOf(r)
+			}
+		}
+		return out
+	}
+	both, _ := json.Marshal([]int{m1.Code, m2.Code})
+	if got := ruleCodes(); got["cr-nf"] != string(both) || got["block"] != string(both) {
+		t.Fatalf("默认全开，两条规则都带两个落地：%v", got)
+	}
+	// 落地 2 关掉 Netflix：这条只剩落地 1，广告规则仍是两个
+	if m, err := turnOff(m2.ID, []string{keyOf["nf"]}); err != nil || len(m.RouteRulesOff) != 1 {
+		t.Fatalf("关规则失败：%v %+v", err, m)
+	}
+	if got := ruleCodes(); got["cr-nf"] != string(only1) || got["block"] != string(both) {
+		t.Fatalf("落地 2 关掉 Netflix 后不对：%v", got)
+	}
+	// 路由组整体重存（顺序变、内容不变）：键不变，关掉的仍生效
+	setRouting(RoutingInput{
+		Outbounds: []RoutingOutbound{ssOut},
+		Routes: []RoutingRule{
+			{Priority: 5, Matcher: json.RawMessage(`{ "domain_suffix" : [ "ads.example.com" ] }`), OutboundTag: "block", Enabled: true},
+			{Priority: 10, Matcher: json.RawMessage(`{"domain_suffix":["netflix.com"]}`), OutboundTag: "nf", Enabled: true},
+		},
+	})
+	if got := ruleCodes(); got["cr-nf"] != string(only1) || got["block"] != string(both) {
+		t.Fatalf("重存后关掉的规则应照旧关着：%v", got)
+	}
+	// 两个落地都关掉 Netflix：这条不注入
+	if _, err := turnOff(m1.ID, []string{keyOf["nf"]}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ruleCodes(); got["cr-nf"] != "" || got["block"] != string(both) {
+		t.Fatalf("都关掉的规则不该注入：%v", got)
+	}
+	// 全部规则都关：路由组整个不注入
+	if _, err := turnOff(m1.ID, []string{keyOf["nf"], keyOf["block"]}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := turnOff(m2.ID, []string{keyOf["block"], keyOf["nf"], keyOf["nf"]}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(docOf()); !bytes.Equal(got, plainJSON) {
+		t.Fatalf("规则全关应回原链式：%s", got)
+	}
+	// 不属于所选路由组的键、乱写的键：422
+	for _, bad := range [][]string{{"0123456789abcdef"}, {"not-a-key"}} {
+		if _, err := turnOff(m1.ID, bad); !isValidation(err) {
+			t.Fatalf("非法规则键 %v 应 422：%v", bad, err)
+		}
+	}
+	// 换路由组：关掉的清空；没选路由组时不能关规则
+	if m, err := pick(m2.ID, &rg2.ID); err != nil || len(m.RouteRulesOff) != 0 {
+		t.Fatalf("换路由组应清空关掉的规则：%v %+v", err, m)
+	}
+	if _, err := pick(m2.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := turnOff(m2.ID, []string{keyOf["nf"]}); !isValidation(err) {
+		t.Fatalf("没选路由组时关规则应 422：%v", err)
+	}
+	// 落地 1 恢复全开，后面的步骤照旧
+	if _, err := turnOff(m1.ID, []string{}); err != nil {
+		t.Fatal(err)
+	}
+
 	// 关掉开关：回原链式
 	if _, err := patch(ChainGroupPatch{RouteEnabled: &off}); err != nil {
 		t.Fatal(err)

@@ -59,7 +59,9 @@ type ChainMember struct {
 	SortOrder         int
 	// RouteGroupID 是这个落地选的路由组；空 = 不开路由。
 	RouteGroupID *uuid.UUID
-	RowVersion   int64
+	// RouteRulesOff 是这个落地关掉的所选路由组规则键（chain_route_rules.go）；空 = 全开。
+	RouteRulesOff []string
+	RowVersion    int64
 }
 
 // ChainGroupInput 是新建链式组的输入；Enabled 为 nil 取 true，LinkProtocol 空取 ss2022。
@@ -101,6 +103,8 @@ type ChainMemberPatch struct {
 	Enabled           *bool
 	// RouteGroup 的 Set 且 Value 为 nil 表示不选路由组（这个落地不开路由）。
 	RouteGroup OptionalUUID
+	// RouteRulesOff 非 nil 时整体替换关掉的规则键（须属于所选路由组的启用规则）；换路由组且没给时清空。
+	RouteRulesOff *[]string
 }
 
 func chainVersionConflict(current int64) error {
@@ -160,7 +164,8 @@ func chainMemberFromModel(m model.ChainMember) ChainMember {
 	return ChainMember{
 		ID: m.ID, GroupID: m.GroupID, Code: m.Code, LandingNodeID: m.LandingNodeID,
 		LinkNodeID: m.LinkNodeID, LinkPort: m.LinkPort, Name: m.Name,
-		TrafficRateFactor: m.TrafficRateFactor, Enabled: m.Enabled, SortOrder: m.SortOrder, RouteGroupID: m.RouteGroupID, RowVersion: m.RowVersion,
+		TrafficRateFactor: m.TrafficRateFactor, Enabled: m.Enabled, SortOrder: m.SortOrder, RouteGroupID: m.RouteGroupID,
+		RouteRulesOff: splitRulesOff(m.RouteRulesOff), RowVersion: m.RowVersion,
 	}
 }
 
@@ -494,7 +499,7 @@ func (s *Service) AddChainMember(ctx context.Context, groupID uuid.UUID, in Chai
 	return chainMemberFromModel(created), nil
 }
 
-// PatchChainMember 改成员的名字、倍率、启停、路由组。
+// PatchChainMember 改成员的名字、倍率、启停、路由组、关掉的规则。
 func (s *Service) PatchChainMember(ctx context.Context, id uuid.UUID, in ChainMemberPatch) (ChainMember, error) {
 	if in.RowVersion <= 0 {
 		return ChainMember{}, inventoryInvalid("row_version", nodeRowVersionHint)
@@ -542,6 +547,16 @@ func (s *Service) PatchChainMember(ctx context.Context, id uuid.UUID, in ChainMe
 				return err
 			}
 			upd.RouteGroupID = in.RouteGroup.Value
+			if !sameUUIDPtr(cur.RouteGroupID, upd.RouteGroupID) {
+				upd.RouteRulesOff = "" // 换了路由组：旧组的规则键作废，新组全开
+			}
+		}
+		if in.RouteRulesOff != nil {
+			off, err := s.normalizeRulesOff(ctx, upd.RouteGroupID, *in.RouteRulesOff)
+			if err != nil {
+				return err
+			}
+			upd.RouteRulesOff = off
 		}
 		ok, err := s.repo.UpdateChainMember(ctx, id, in.RowVersion, &upd)
 		if err != nil {
@@ -556,12 +571,12 @@ func (s *Service) PatchChainMember(ctx context.Context, id uuid.UUID, in ChainMe
 		}
 		if err := s.audit.Write(ctx, auditsvc.Event{
 			Action: "node.chain_member_update", ResourceType: "chain_group", ResourceID: &cur.GroupID,
-			Data: map[string]any{"code": cur.Code, "enabled": upd.Enabled, "traffic_rate_factor": upd.TrafficRateFactor.String(), "route_group_id": upd.RouteGroupID},
+			Data: map[string]any{"code": cur.Code, "enabled": upd.Enabled, "traffic_rate_factor": upd.TrafficRateFactor.String(), "route_group_id": upd.RouteGroupID, "route_rules_off": splitRulesOff(upd.RouteRulesOff)},
 		}); err != nil {
 			return err
 		}
 		s.MarkLinesChanged(ctx)
-		if cur.Enabled != upd.Enabled || !sameUUIDPtr(cur.RouteGroupID, upd.RouteGroupID) {
+		if cur.Enabled != upd.Enabled || !sameUUIDPtr(cur.RouteGroupID, upd.RouteGroupID) || cur.RouteRulesOff != upd.RouteRulesOff {
 			s.MarkConfigChanged(ctx)
 		}
 		return nil

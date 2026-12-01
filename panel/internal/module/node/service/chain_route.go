@@ -4,7 +4,8 @@ package service
 // 组的路由总开关打开时，入口节点文档里按成员选的路由组分别注入（没选的落地不注入，照旧全走落地）：
 //   - 路由组的出站改名 <前缀><原名> 后接在出站末尾（第一个路由组前缀 cr-，之后 cr2-、cr3-；规则与出站组成员里引用到的同步改名），
 //     不与入口已有出站同名；
-//   - 路由组每条启用规则复制一份，matcher 加 chain_code = 选了这个路由组的成员编号（节点端同一条规则各条件是「且」），
+//   - 路由组每条启用规则复制一份，matcher 加 chain_code = 选了这个路由组、且没关掉这条规则的成员编号（节点端同一条规则各条件是「且」；
+//     迁移 00182 起各落地可关掉所选路由组里的个别规则，见 chain_route_rules.go；全部落地都关掉的规则不注入，没有规则可注入的路由组整个不注入），
 //     排在链式兜底规则（chain_code → 落地）前面：命中走路由组的出站，没命中照旧去落地；
 //   - 规则里的 geoip / geosite 照常改写成 rule_set 引用并并进 rule_sets；
 //   - 探测判为故障的出口不注入，指向它的规则也不注入（命中的流量照旧去落地），恢复后自动注回（route_exit_health.go）。
@@ -85,10 +86,17 @@ func (s *Service) chainRouteGroups(ctx context.Context, entries map[uuid.UUID][]
 	return out, nil
 }
 
-// chainRouteSections 把路由组翻成要注入的出站与规则，出站改名为 prefix+原名，规则只匹配 codes 这些落地。
+// chainRouteMember 是选了某个路由组的一个落地：编号与它关掉的规则键。
+type chainRouteMember struct {
+	code int
+	off  map[string]bool
+}
+
+// chainRouteSections 把路由组翻成要注入的出站与规则，出站改名为 prefix+原名，每条规则只匹配没关掉它的落地；
+// 一条规则也没注入时出站也不注入（全返回空）。
 // existing 是入口文档（含链式出站与先注入的别的路由组出站）已有的出站名；
 // 规则引用的出站既不是本组的、也不在 existing 里时返回错误（节点端会整份拒收）。
-func chainRouteSections(g chainRouteGroup, prefix string, codes []int, existing map[string]bool, resolve ruleSetResolver) (outs, routes []any, used map[string]RuleSetData, err error) {
+func chainRouteSections(g chainRouteGroup, prefix string, members []chainRouteMember, existing map[string]bool, resolve ruleSetResolver) (outs, routes []any, used map[string]RuleSetData, err error) {
 	down, groupMembers, err := chainRouteDown(g)
 	if err != nil {
 		return nil, nil, nil, err
@@ -134,13 +142,19 @@ func chainRouteSections(g chainRouteGroup, prefix string, codes []int, existing 
 		outs = append(outs, map[string]any{"tag": rename[o.Tag], "type": o.Type, "settings": settings})
 	}
 	used = map[string]RuleSetData{}
-	codeList := make([]any, len(codes))
-	for i, c := range codes {
-		codeList[i] = c
-	}
 	for _, r := range g.routes {
 		if down[r.OutboundTag] {
 			continue // 出口故障：这条不注入，命中的流量照旧去落地
+		}
+		key := RouteRuleKey(r.OutboundTag, []byte(r.Matcher))
+		var codeList []any
+		for _, m := range members {
+			if !m.off[key] {
+				codeList = append(codeList, m.code)
+			}
+		}
+		if len(codeList) == 0 {
+			continue // 选这个路由组的落地都关掉了这条
 		}
 		var matcher map[string]any
 		if err := json.Unmarshal([]byte(r.Matcher), &matcher); err != nil || matcher == nil {
@@ -159,6 +173,9 @@ func chainRouteSections(g chainRouteGroup, prefix string, codes []int, existing 
 			item["audit"] = *r.AuditID
 		}
 		routes = append(routes, item)
+	}
+	if len(routes) == 0 {
+		return nil, nil, nil, nil
 	}
 	return outs, routes, used, nil
 }

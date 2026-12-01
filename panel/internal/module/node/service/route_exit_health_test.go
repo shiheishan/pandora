@@ -32,7 +32,7 @@ func TestChainRouteSectionsSkipsDownExits(t *testing.T) {
 		routes: []model.NodeRoute{rt("us"), rt("hk"), rt("mix"), rt("only"), rt("outer")},
 		down:   map[string]bool{"us": true},
 	}
-	outs, routes, _, err := chainRouteSections(g, "cr-", []int{1}, map[string]bool{}, nil)
+	outs, routes, _, err := chainRouteSections(g, "cr-", []chainRouteMember{{code: 1}}, map[string]bool{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestChainRouteSectionsSkipsDownExits(t *testing.T) {
 	}
 
 	g.down = nil
-	outs, routes, _, err = chainRouteSections(g, "cr-", []int{1}, map[string]bool{}, nil)
+	outs, routes, _, err = chainRouteSections(g, "cr-", []chainRouteMember{{code: 1}}, map[string]bool{}, nil)
 	if err != nil || len(outs) != 5 || len(routes) != 5 {
 		t.Fatalf("没有故障时应全部注入：%d %d %v", len(outs), len(routes), err)
 	}

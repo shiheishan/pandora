@@ -21,6 +21,8 @@ export const chainMemberSchema = z.object({
   sort_order: z.number(),
   /** 这个落地选的路由组（00181）；null = 不开路由，全走落地 */
   route_group_id: z.string().nullable(),
+  /** 这个落地关掉的所选路由组规则键（00182，键见 group routing 的 routes[].key）；空 = 全开 */
+  route_rules_off: z.array(z.string()),
   row_version: z.number(),
 })
 export type ChainMember = z.output<typeof chainMemberSchema>
@@ -62,10 +64,16 @@ export function memberLabel(m: ChainMember, landingName: string | undefined): st
   return m.name?.trim() || landingName || '（落地节点已删除）'
 }
 
-/** 编辑框里一个落地的路由组选择与原值的差异，组成成员 PATCH 字段；没变返回空对象（'' = 不选） */
-export function memberRoutePatch(m: Pick<ChainMember, 'route_group_id'>, groupId: string): { route_group_id?: string | null } {
+/**
+ * 编辑框里一个落地的路由组选择、关掉的规则与原值的差异，组成成员 PATCH 字段；没变返回空对象（'' = 不选）。
+ * 换路由组时后端会清空关掉的规则，所以只在新组里有关掉的才带上；不选路由组时不带。
+ */
+export function memberRoutePatch(m: Pick<ChainMember, 'route_group_id' | 'route_rules_off'>, groupId: string, off: readonly string[] = []): { route_group_id?: string | null; route_rules_off?: string[] } {
   const next = groupId || null
-  return next === m.route_group_id ? {} : { route_group_id: next }
+  const keys = next ? [...new Set(off)].sort() : []
+  if (next !== m.route_group_id) return keys.length > 0 ? { route_group_id: next, route_rules_off: keys } : { route_group_id: next }
+  if (!next || keys.join(',') === [...m.route_rules_off].sort().join(',')) return {}
+  return { route_rules_off: keys }
 }
 
 /** 组卡片上的路由摘要：启用落地按所选路由组计数（按首次出现的顺序），没选的另计；名字取不到写「（已删除）」 */

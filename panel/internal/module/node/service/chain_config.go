@@ -106,15 +106,15 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 // 跳过它（选它的落地照旧原链式），原因并进 note，别的路由组照常注入。
 func applyChainRouteGroups(doc NodeConfigDoc, rows []repo.ChainEntryRow, env chainRouteEnv) (NodeConfigDoc, string, error) {
 	var order []uuid.UUID
-	codesBy := map[uuid.UUID][]int{}
+	membersBy := map[uuid.UUID][]chainRouteMember{}
 	for _, r := range rows {
 		if r.RouteGroupID == nil {
 			continue
 		}
-		if _, seen := codesBy[*r.RouteGroupID]; !seen {
+		if _, seen := membersBy[*r.RouteGroupID]; !seen {
 			order = append(order, *r.RouteGroupID)
 		}
-		codesBy[*r.RouteGroupID] = append(codesBy[*r.RouteGroupID], r.Code)
+		membersBy[*r.RouteGroupID] = append(membersBy[*r.RouteGroupID], chainRouteMember{code: r.Code, off: rulesOffSet(r.RouteRulesOff)})
 	}
 	var notes []string
 	injected := 0
@@ -127,10 +127,13 @@ func applyChainRouteGroups(doc NodeConfigDoc, rows []repo.ChainEntryRow, env cha
 		if err := json.Unmarshal(doc.JSON, &cfg); err != nil {
 			return NodeConfigDoc{}, "", err
 		}
-		rOuts, rRoutes, used, rerr := chainRouteSections(g, chainRoutePrefix(injected), codesBy[gid], docOutboundTags(cfg), env.resolve)
+		rOuts, rRoutes, used, rerr := chainRouteSections(g, chainRoutePrefix(injected), membersBy[gid], docOutboundTags(cfg), env.resolve)
 		if rerr != nil {
 			notes = append(notes, chainRouteNote(rerr))
 			continue
+		}
+		if len(rRoutes) == 0 {
+			continue // 规则都被各落地关掉了：这个路由组不注入
 		}
 		routed, err := chainDoc(doc, rOuts, rRoutes, nil, used)
 		if err != nil {

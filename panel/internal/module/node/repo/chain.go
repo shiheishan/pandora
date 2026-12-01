@@ -38,7 +38,7 @@ func chainErr(err error) error { return chainErrs.Map(err) }
 
 const chainGroupColumns = "id, name, entry_node_id, link_protocol, next_code, enabled, route_enabled, row_version, created_at, updated_at"
 
-const chainMemberColumns = "id, group_id, code, landing_node_id, link_node_id, link_port, name, traffic_rate_factor, enabled, sort_order, route_group_id, row_version, created_at, updated_at"
+const chainMemberColumns = "id, group_id, code, landing_node_id, link_node_id, link_port, name, traffic_rate_factor, enabled, sort_order, route_group_id, array_to_string(route_rules_off, ',') AS route_rules_off, row_version, created_at, updated_at"
 
 // ChainGroups 列出全部链式组，按创建先后。
 func (r *Repo) ChainGroups(ctx context.Context) ([]model.ChainGroup, error) {
@@ -193,11 +193,13 @@ func (r *Repo) InsertChainMember(ctx context.Context, m *model.ChainMember) erro
 	return nil
 }
 
-// UpdateChainMember 修改成员的名字、倍率、启停、排序、路由组并推进 row_version。
+// UpdateChainMember 修改成员的名字、倍率、启停、排序、路由组、关掉的规则并推进 row_version。
+// RouteRulesOff 是逗号分隔的规则键（service 已校验只含十六进制）。
 func (r *Repo) UpdateChainMember(ctx context.Context, id uuid.UUID, expected int64, m *model.ChainMember) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE chain_members SET name = ?, traffic_rate_factor = ?, enabled = ?, sort_order = ?, route_group_id = ?,
+		route_rules_off = string_to_array(?, ',')::text[],
 		row_version = row_version + 1, updated_at = now() WHERE id = ? AND row_version = ?`,
-		m.Name, m.TrafficRateFactor, m.Enabled, m.SortOrder, m.RouteGroupID, id, expected)
+		m.Name, m.TrafficRateFactor, m.Enabled, m.SortOrder, m.RouteGroupID, m.RouteRulesOff, id, expected)
 	if res.Error != nil {
 		return false, chainErr(res.Error)
 	}
@@ -294,7 +296,8 @@ func (r *Repo) ChainLinkedMembersByLanding(ctx context.Context, landingNodeID uu
 func (r *Repo) ChainLinkedMembersByServer(ctx context.Context, serverID uuid.UUID) ([]model.ChainMember, error) {
 	var out []model.ChainMember
 	err := r.d.Conn(ctx).Raw(`SELECT cm.id, cm.group_id, cm.code, cm.landing_node_id, cm.link_node_id, cm.link_port, cm.name,
-		cm.traffic_rate_factor, cm.enabled, cm.sort_order, cm.row_version, cm.created_at, cm.updated_at
+		cm.traffic_rate_factor, cm.enabled, cm.sort_order, cm.route_group_id, array_to_string(cm.route_rules_off, ',') AS route_rules_off,
+		cm.row_version, cm.created_at, cm.updated_at
 		FROM chain_members cm JOIN nodes ln ON ln.id = cm.landing_node_id
 		WHERE ln.server_id = ? AND cm.link_node_id IS NOT NULL FOR UPDATE OF cm`, serverID).Scan(&out).Error
 	return out, err
@@ -310,6 +313,8 @@ type ChainEntryRow struct {
 	Host        string    `gorm:"column:host"`
 	// RouteGroupID 是这个成员选的路由组，只在组的路由总开关打开时非空（迁移 00181）。
 	RouteGroupID *uuid.UUID `gorm:"column:route_group_id"`
+	// RouteRulesOff 是这个成员关掉的所选路由组规则键，逗号分隔（迁移 00182）；空 = 全开。
+	RouteRulesOff string `gorm:"column:route_rules_off"`
 }
 
 // ChainEntries 读这些入口节点的链式组成员（组与成员都启用、链路已开通且链路节点未删除），按入口、编号排序。
@@ -319,7 +324,8 @@ func (r *Repo) ChainEntries(ctx context.Context, entryNodeIDs []uuid.UUID) ([]Ch
 	}
 	var out []ChainEntryRow
 	err := r.d.Conn(ctx).Raw(`SELECT g.entry_node_id, g.id AS group_id, cm.code, cm.link_node_id, cm.link_port, coalesce(ln.server_host, '') AS host,
-		CASE WHEN g.route_enabled THEN cm.route_group_id END AS route_group_id
+		CASE WHEN g.route_enabled THEN cm.route_group_id END AS route_group_id,
+		array_to_string(cm.route_rules_off, ',') AS route_rules_off
 		FROM chain_groups g
 		JOIN chain_members cm ON cm.group_id = g.id
 		JOIN nodes ln ON ln.id = cm.link_node_id AND ln.deleted_at IS NULL

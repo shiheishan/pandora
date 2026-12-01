@@ -26,6 +26,7 @@ type chainMemberResponse struct {
 	Enabled           bool       `json:"enabled"`
 	SortOrder         int        `json:"sort_order"`
 	RouteGroupID      *uuid.UUID `json:"route_group_id"`
+	RouteRulesOff     []string   `json:"route_rules_off"`
 	RowVersion        int64      `json:"row_version"`
 }
 
@@ -84,6 +85,7 @@ type chainMemberPatchRequest struct {
 	TrafficRateFactor *float64      `json:"traffic_rate_factor"`
 	Enabled           *bool         `json:"enabled"`
 	RouteGroupID      nodeOptString `json:"route_group_id"`
+	RouteRulesOff     *[]string     `json:"route_rules_off"`
 }
 
 type chainReorderRequest struct {
@@ -98,7 +100,7 @@ func chainMemberFrom(m service.ChainMember) chainMemberResponse {
 	return chainMemberResponse{
 		ID: m.ID, Code: m.Code, LandingNodeID: m.LandingNodeID, LinkNodeID: m.LinkNodeID, LinkPort: m.LinkPort,
 		Name: m.Name, TrafficRateFactor: m.TrafficRateFactor.InexactFloat64(), Enabled: m.Enabled,
-		SortOrder: m.SortOrder, RouteGroupID: m.RouteGroupID, RowVersion: m.RowVersion,
+		SortOrder: m.SortOrder, RouteGroupID: m.RouteGroupID, RouteRulesOff: m.RouteRulesOff, RowVersion: m.RowVersion,
 	}
 }
 
@@ -254,6 +256,7 @@ func (h *Handler) patchChainMember(c *gin.Context) {
 		TrafficRateFactor: chainRate(req.TrafficRateFactor),
 		Enabled:           req.Enabled,
 		RouteGroup:        route,
+		RouteRulesOff:     req.RouteRulesOff,
 	})
 	if err != nil {
 		httpx.Fail(c, err)

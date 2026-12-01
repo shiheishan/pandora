@@ -52,9 +52,11 @@ type ChainMember struct {
 	SortOrder         int             `gorm:"column:sort_order"`
 	// RouteGroupID 是这个落地选的路由组（迁移 00181，删路由组时置空）；空 = 不开路由，照旧全走落地。
 	RouteGroupID *uuid.UUID `gorm:"column:route_group_id;type:uuid"`
-	RowVersion   int64      `gorm:"column:row_version;default:1"`
-	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
-	UpdatedAt    time.Time  `gorm:"column:updated_at;autoUpdateTime"`
+	// RouteRulesOff 是这个落地关掉的所选路由组规则键（迁移 00182，库里 text[]），读出时由 repo 拼成逗号分隔；空 = 全开。
+	RouteRulesOff string    `gorm:"column:route_rules_off;->"`
+	RowVersion    int64     `gorm:"column:row_version;default:1"`
+	CreatedAt     time.Time `gorm:"column:created_at;autoCreateTime"`
+	UpdatedAt     time.Time `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。
