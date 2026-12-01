@@ -19,6 +19,7 @@
   - Pro 包走私有源 `npm.collectui.pro`，令牌叫 `HUGEICONS_NPM_TOKEN`：CI 与发版是仓库密钥，只在装依赖那一步经 `NODE_AUTH_TOKEN` 传入；Amp 的 orb 里是同名的项目 secret，`.agents/setup` 在 `~/.npmrc` 里写变量引用（令牌本身不落盘）。令牌失效只会让装依赖失败，已发的包不受影响
   - `package.json` 里版本全部精确锁定，不写 `^` 或 `~`
   - 装依赖只走 `npm ci`（`panel/Makefile` 的 `frontend-check` / `frontend-embed`）
+  - `overrides` 只有一条（12-01，D2）：`@storybook/react-vite` 10.6.9 锁的 `@joshwooding/vite-plugin-react-docgen-typescript` ^0.7.0 经 glob 13 带进有漏洞的 minimatch 10（GHSA-g3hv-75wg-m249），改成 0.9.1（改用 tinyglobby、不再依赖 glob）。这个插件只在 `reactDocgen: 'react-docgen-typescript'` 时才被加载，我们用的是 `react-docgen`，所以不影响 Storybook 的构建。上游的 react-vite 放开到 0.9 后删掉这条
 - typescript 停在 6.0.x：typescript-eslint 8 的 peer 要求是 `<6.1.0`（见 `package-lock.json`）
 - 只在开发期存在的东西不能进产物：showcase 的 mode 在 build 时会被拒绝，`dev/` 假后端只在 serve 时挂上。守卫：`tests/theme-boot.test.ts`
 - 死代码由 knip 钉住（`npm run lint` = eslint + knip，配置 `knip.jsonc`）：没人用的文件、导出、类型、依赖都报，只给测试用的不算没人用。新加入口（新的 vite mode、node 直接跑的脚本、被 spawn 的文件）要加进 `entry`，否则它和它引的东西全报未使用；误报写进忽略项并注明理由
