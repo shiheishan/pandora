@@ -4,17 +4,18 @@
  * 由后端按设置下发（来源表在 panel/internal/app/customer_csp.go，用户端与后台入口页都经 webapp.WithExtraSources 注入），前端不改 CSP。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { z } from 'zod'
+// 登录前就加载：只用 zod/mini（见 core/api.ts 开头）
+import * as z from 'zod/mini'
 import { currentTheme } from '../core/theme'
 import css from './Captcha.module.css'
 
 /** 用户端 signup-config 与后台 login-config 里的 captcha 字段（没开为 null） */
-export const captchaConfigSchema = z
-  .object({
+export const captchaConfigSchema = z.nullable(
+  z.object({
     provider: z.enum(['recaptcha_v2', 'recaptcha_v3', 'turnstile']),
-    site_key: z.string().min(1),
-  })
-  .nullable()
+    site_key: z.string().check(z.minLength(1)),
+  }),
+)
 
 export type CaptchaConfig = NonNullable<z.output<typeof captchaConfigSchema>>
 

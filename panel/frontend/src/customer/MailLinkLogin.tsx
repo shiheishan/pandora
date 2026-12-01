@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isApiError, type ApiClient } from '../core/api'
 import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
 import type { TokenStore } from '../core/token'
@@ -10,10 +10,10 @@ import captchaCss from '../ui/Captcha.module.css'
 import css from './AuthPage.module.css'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
-import { useAppearance, useSignupConfig } from './queries'
+import { useAppearance, useSignupConfig } from './site-queries'
 
 const startSchema = z.object({ ok: z.literal(true), message: z.string() })
-const loginSchema = loginResultSchema(z.object({ access_token: z.string().min(1) }))
+const loginSchema = loginResultSchema(z.object({ access_token: z.string().check(z.minLength(1)) }))
 
 const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
 

@@ -1,6 +1,6 @@
 import { cx } from './kit/cx'
 import { customerBranding } from './appearance'
-import { useAppearance } from './queries'
+import { useAppearance } from './site-queries'
 import css from './SiteBrand.module.css'
 
 export function SiteBrand({ size, className, withTagline = false }: { size: number; className?: string; withTagline?: boolean }) {

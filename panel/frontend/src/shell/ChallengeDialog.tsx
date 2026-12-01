@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isApiError } from '../core/api'
 import { Button } from '../ui/Button'
 import { captchaConfigSchema, useCaptcha } from '../ui/Captcha'

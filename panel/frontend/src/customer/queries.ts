@@ -1,35 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../shell/runtime'
-import { captchaConfigSchema } from '../ui/Captcha'
 
-export const siteConfigSchema = z.object({
-  registration_mode: z.enum(['closed', 'invite_only', 'open']),
-  email_verification: z.boolean(),
-  /** 找回密码开没开：没配邮件服务时为 false，用户端隐藏「忘记密码」 */
-  password_reset: z.boolean(),
-})
-
-export const signupConfigSchema = z.object({
-  captcha: captchaConfigSchema,
-  email_suffixes: z.array(z.string()),
-  mail_link_login: z.boolean(),
-})
-
-export const appearanceSchema = z.object({
-  site_name: z.string().catch('Pandora'),
-  theme: z
-    .object({
-      tokens: z
-        .object({ light: z.record(z.string(), z.string()).optional(), dark: z.record(z.string(), z.string()).optional() })
-        .partial()
-        .catch({}),
-      branding: z.object({ tagline: z.string().optional() }).catch({}),
-    })
-    .nullable(),
-  slots: z.record(z.string(), z.string()).catch({}),
-})
-export type Appearance = z.output<typeof appearanceSchema>
+// 登录页也要用的三个匿名接口在 site-queries.ts（zod/mini，登录前就加载）；页面照旧从这里取
+export { useAppearance, useSiteConfig, type Appearance } from './site-queries'
 
 // GET v1/me 全字段：外框只用用户名与邮箱，账号安全页的「个人信息」读 user_id / created_at，同键一份
 export const meSchema = z.object({
@@ -45,34 +19,6 @@ export const balanceSchema = z.object({
   history: z.array(z.object({ kind: z.string(), delta: z.number().int(), memo: z.string(), at: z.string() })),
 })
 export const notificationsSchema = z.object({ unread: z.number() })
-
-// 匿名接口：登录页也要用
-export function useSiteConfig() {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['customer', 'site-config'],
-    queryFn: ({ signal }) => api.get('v1/site-config', siteConfigSchema, { auth: false, signal }),
-    staleTime: 5 * 60_000,
-  })
-}
-
-export function useSignupConfig() {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['customer', 'signup-config'],
-    queryFn: ({ signal }) => api.get('v1/signup-config', signupConfigSchema, { auth: false, signal }),
-    staleTime: 5 * 60_000,
-  })
-}
-
-export function useAppearance() {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['customer', 'appearance'],
-    queryFn: ({ signal }) => api.get('v1/appearance', appearanceSchema, { auth: false, signal }),
-    staleTime: 5 * 60_000,
-  })
-}
 
 export function useCustomerMe() {
   const api = useApi()

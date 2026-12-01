@@ -1,4 +1,5 @@
-import { z } from 'zod'
+// 登录前就加载：只用 zod/mini（见 core/api.ts 开头）
+import * as z from 'zod/mini'
 
 // ---------------------------------------------------------------------------
 // 两步验证登录的第二步：后台与用户端登录页共用的形状与纯函数（照 Go auth/handler/two_factor.go）。
@@ -11,13 +12,13 @@ export const SECOND_FACTOR_PATH = 'v1/auth/login/second-factor'
 /** 口令登录、邮件链接登录第一步通过、账号开了两步验证时的响应：没有令牌、不下发 cookie */
 const secondFactorSchema = z.object({
   two_factor_required: z.literal(true),
-  challenge: z.string().min(1),
-  expires_in: z.number().int().positive(),
+  challenge: z.string().check(z.minLength(1)),
+  expires_in: z.int().check(z.positive()),
 })
 export type SecondFactorChallenge = z.output<typeof secondFactorSchema>
 
 /** 登录类接口的响应：还差动态码，或直接发令牌（tokens 是各入口原来的令牌 schema） */
-export function loginResultSchema<T extends z.ZodType>(tokens: T) {
+export function loginResultSchema<T extends z.core.$ZodType>(tokens: T) {
   return z.union([secondFactorSchema, tokens])
 }
 

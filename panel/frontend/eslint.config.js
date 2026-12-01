@@ -46,6 +46,30 @@ export default defineConfig(
       ],
     },
   },
+  // 登录前就加载的文件只许用 zod/mini（D3，12-01）：完整版 zod 进了入口块就是约 70 KB，后台首屏预算（panel/web/app_test.go）会被吃光。
+  // 清单与 .agents/rules/frontend-shells.md「首屏分包」的登录前文件一致；Motion 的两条照抄上一块（同一条规则后写的整条覆盖前面的）。
+  {
+    files: [
+      'src/core/api.ts',
+      'src/core/second-factor.ts',
+      'src/ui/Captcha.tsx',
+      'src/shell/ChallengeDialog.tsx',
+      'src/admin/{main,App,LoginPage,login-form,ShellLoader,site-name}.{ts,tsx}',
+      'src/customer/{main,App,AuthPage,MailLinkLogin,PasswordReset,SiteBrand,Captcha,site-queries,appearance,entry-links,home}.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'zod', message: '登录前就加载的文件只用 zod/mini（import * as z from \'zod/mini\'），完整版 zod 会整个进入口块。' }],
+          patterns: [
+            { regex: '^(motion|framer-motion|motion-dom)(/.*)?$', message: '只经 ui/motion 用 Motion（LazyMotion + m），不直接引 motion 包。' },
+            { regex: '(^|/)ui/motion(-features)?$|^\\./motion(-features)?$', message: 'Motion 只给登录后的用户端页面用（customer/Shell.tsx、customer/screens/**）；后台与公开页只用 CSS 动效令牌。' },
+          ],
+        },
+      ],
+    },
+  },
   {
     files: ['src/customer/Shell.tsx', 'src/customer/screens/**/*.{ts,tsx}', 'src/ui/*.stories.tsx'],
     rules: {

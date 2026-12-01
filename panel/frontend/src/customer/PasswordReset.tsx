@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isApiError } from '../core/api'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
@@ -9,7 +9,7 @@ import captchaCss from '../ui/Captcha.module.css'
 import css from './AuthPage.module.css'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
-import { useSignupConfig } from './queries'
+import { useSignupConfig } from './site-queries'
 
 // ---------------------------------------------------------------------------
 // 找回密码（契约 POST v1/auth/password-reset/start、/complete；用户 2026-10-07 定：邮件验证码，
@@ -19,7 +19,7 @@ import { useSignupConfig } from './queries'
 const startSchema = z.object({
   expires_at: z.string(),
   message: z.string(),
-  dev_code: z.string().optional(),
+  dev_code: z.optional(z.string()),
 })
 const completeSchema = z.object({ ok: z.literal(true) })
 

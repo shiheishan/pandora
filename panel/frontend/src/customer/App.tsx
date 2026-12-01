@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isApiError } from '../core/api'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import type { SecondFactorChallenge } from '../core/second-factor'

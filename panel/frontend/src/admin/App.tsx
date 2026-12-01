@@ -1,16 +1,21 @@
+import { lazy, Suspense } from 'react'
 import { RuntimeProvider, useSession, type AppRuntime } from '../shell/runtime'
 import { SessionPending } from '../shell/SessionGate'
 import { LoginPage } from './LoginPage'
-import { InterceptedDialog } from '../shell/InterceptedDialog'
-import { ChallengeDialog } from '../shell/ChallengeDialog'
 import { ShellLoader } from './ShellLoader'
+
+// 两个常驻弹窗平时不出现，懒加载（同用户端 App.tsx）：它们带着 Modal、按钮与挑战表单，不进后台入口块
+const LazyInterceptedDialog = lazy(() => import('../shell/InterceptedDialog').then(({ InterceptedDialog: Component }) => ({ default: Component })))
+const LazyChallengeDialog = lazy(() => import('../shell/ChallengeDialog').then(({ ChallengeDialog: Component }) => ({ default: Component })))
 
 export function App({ runtime }: { runtime: AppRuntime }) {
   return (
     <RuntimeProvider runtime={runtime}>
       <Root />
-      <InterceptedDialog controller={runtime.interception} />
-      <ChallengeDialog controller={runtime.challenge} />
+      <Suspense fallback={null}>
+        <LazyInterceptedDialog controller={runtime.interception} />
+        <LazyChallengeDialog controller={runtime.challenge} />
+      </Suspense>
     </RuntimeProvider>
   )
 }

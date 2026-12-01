@@ -1,10 +1,11 @@
-import { z } from 'zod'
+// 登录前就加载：只用 zod/mini（见 core/api.ts 开头）
+import * as z from 'zod/mini'
 import { isApiError } from '../core/api'
 import { failureText } from '../core/error-ref'
 
 /** 后台登录成功的响应（口令登录与两步验证第二步同形）：后台不分权限，不带权限码 */
 export const loginTokenSchema = z.object({
-  access_token: z.string().min(1),
+  access_token: z.string().check(z.minLength(1)),
   token_type: z.literal('Bearer'),
   expires_in: z.number(),
   user_id: z.string(),

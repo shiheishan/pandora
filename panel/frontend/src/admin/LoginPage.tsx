@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight02Icon, Shield01Icon, ViewIcon, ViewOffSlashIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
 import { Logo } from '../shell/Logo'
 import { useRuntime } from '../shell/runtime'

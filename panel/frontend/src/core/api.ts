@@ -1,5 +1,8 @@
-import type { ZodType } from 'zod'
-import { z } from 'zod'
+// 登录前就加载的文件（本文件、登录表单、两步验证、人机验证、挑战弹窗）只用 zod/mini：它和完整版 zod 共用 zod/v4/core，
+// 但不带链式方法与 JSON Schema 那一套，后台入口块因此少约 70 KB（D3，12-01）。登录后的页面照旧用完整版，
+// schema 两边可以互相嵌套，这里的泛型按 core 的 $ZodType 收，完整版的 schema 也能传进来。
+import * as z from 'zod/mini'
+type ZodType = z.core.$ZodType
 import type { TokenStore } from './token'
 
 // CSP 没有 unsafe-eval：zod 默认会用 new Function 探测能否 JIT，异常虽被吞掉，
@@ -101,10 +104,10 @@ const envelopeSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
-    fields: z.record(z.string(), z.string()).optional(),
-    request_id: z.string().optional(),
-    retryable: z.boolean().optional(),
-    retry_after: z.number().int().positive().optional(),
+    fields: z.optional(z.record(z.string(), z.string())),
+    request_id: z.optional(z.string()),
+    retryable: z.optional(z.boolean()),
+    retry_after: z.optional(z.int().check(z.positive())),
   }),
 })
 
@@ -179,7 +182,7 @@ async function readError(res: Response): Promise<ApiError> {
   }
   let parsed: z.infer<typeof envelopeSchema> | null = null
   try {
-    const result = envelopeSchema.safeParse(JSON.parse(text))
+    const result = z.safeParse(envelopeSchema, JSON.parse(text))
     if (result.success) parsed = result.data
   } catch {
     // 不是 JSON
@@ -333,7 +336,7 @@ export interface ApiClient {
 export const noContent = z.undefined()
 
 const tokenResponseSchema = z.object({
-  access_token: z.string().min(1),
+  access_token: z.string().check(z.minLength(1)),
   token_type: z.literal('Bearer'),
   expires_in: z.number(),
 })
@@ -488,7 +491,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     } catch (cause) {
       throw new ApiError({ status: res.status, code: 'invalid_response', message: '服务器返回的数据无法解析', cause })
     }
-    const result = schema.safeParse(value)
+    const result = z.safeParse(schema, value)
     if (!result.success) {
       throw new ApiError({
         status: res.status,

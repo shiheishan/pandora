@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useTheme, type Theme } from '../core/theme'
 import { darkBrandTokens } from '../styles/brand-palette'
 import { COLOR_TOKENS } from '../styles/design-tokens'
-import { useAppearance, type Appearance } from './queries'
+import { useAppearance, type Appearance } from './site-queries'
 
 // ---------------------------------------------------------------------------
 // 后台可以新建主题并切换生效的那一套（推翻了 5.A「只保留默认主题」）：用户端每次加载取生效主题，

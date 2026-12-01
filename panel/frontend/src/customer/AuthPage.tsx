@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isApiError, type ApiClient } from '../core/api'
 import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
 import type { TokenStore } from '../core/token'
@@ -14,7 +14,7 @@ import { CAPTCHA_STALE, type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import captchaCss from '../ui/Captcha.module.css'
 import { MailLinkLoginForm } from './MailLinkLogin'
 import { PasswordResetForm } from './PasswordReset'
-import { useAppearance, useSignupConfig, useSiteConfig } from './queries'
+import { useAppearance, useSignupConfig, useSiteConfig } from './site-queries'
 import { SiteBrand } from './SiteBrand'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
@@ -29,12 +29,12 @@ type Factor = { challenge: SecondFactorChallenge; via: 'password' | 'mail' }
 
 const MAIL_FACTOR_EXPIRED = '验证已超时。邮件里的登录链接只能用一次，请重新获取'
 
-const tokenSchema = z.object({ access_token: z.string().min(1) })
+const tokenSchema = z.object({ access_token: z.string().check(z.minLength(1)) })
 const loginSchema = loginResultSchema(tokenSchema)
 const registerStartSchema = z.object({
   registration_token: z.string(),
   verification_required: z.boolean(),
-  dev_code: z.string().optional(),
+  dev_code: z.optional(z.string()),
 })
 const registerCompleteSchema = z.object({ user_id: z.string(), email: z.string() })
 
