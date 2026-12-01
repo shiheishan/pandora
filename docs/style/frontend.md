@@ -19,7 +19,6 @@
 | `admin/` | 后台入口：外框文件在顶层，页面在 `screens/<模块>/`，后台专用组件在 `kit/` | `frontend-shells.md`、`screens-admin.md`、`screens-admin-<区>.md` |
 | `customer/` | 用户端入口：外框文件在顶层，页面在 `screens/<页面>/`，多个页面共用的在 `screens/common/`，视觉套件在 `kit/` | `frontend-shells.md`、`customer-kit.md`、`screens-customer*.md` |
 | `styles/` | 令牌（`tokens.css`、`roles.css`、`design-tokens.ts`）、字体、全局基础样式 | `frontend-ui-styles.md` |
-| `showcase/` | 令牌与组件的验收页（`npm run dev:showcase`），只在开发期存在。**待落地（D2）**：由 Storybook 取代并删除 | `frontend-ui-styles.md` |
 
 目录外还有：开发期假后端 `dev/mock/`（`frontend-mock.md`）、样稿 `dev/prototype/`（后台 `admin-v4.html`、用户端 `customer-v5.html`）、vitest 用例 `tests/`、浏览器用例 `tests/browser/`（`frontend-browser-e2e.md`）、对真实网关的冒烟 `tests/smoke/`（`frontend-smoke.md`）。
 
