@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"testing"
@@ -23,6 +24,10 @@ func TestNodeBandwidthMbps(t *testing.T) {
 		{raw: 1.5, want: 0},
 		{raw: float64(nodeBandwidthMaxMbps + 1), want: 0},
 		{raw: "300", want: 0},
+		// 面板下发的文档按 UseNumber 解码（node/server_config.go），线上走的是这一种
+		{raw: json.Number("132"), want: 132},
+		{raw: json.Number("1.5"), want: 0},
+		{raw: json.Number("0"), want: 0},
 	} {
 		cfg := &core.InboundConfig{Raw: map[string]any{}}
 		if tc.raw != nil {

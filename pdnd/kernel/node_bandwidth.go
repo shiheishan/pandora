@@ -5,6 +5,7 @@ import (
 	"net"
 
 	"github.com/aegispanel/nodeagent/core"
+	"github.com/aegispanel/nodeagent/internal/confnum"
 	"golang.org/x/time/rate"
 )
 
@@ -29,22 +30,25 @@ import (
 const nodeBandwidthMaxMbps = 100_000
 
 // nodeBandwidthMbps 取面板配置文档里的 bandwidth_limit_mbps；没给、不是 1 到上限的整数都当不限（0）。
-// JSON 解码出来的数是 float64。
 func nodeBandwidthMbps(cfg *core.InboundConfig) int {
 	if cfg == nil {
 		return 0
 	}
-	switch v := cfg.Raw["bandwidth_limit_mbps"].(type) {
-	case float64:
-		if v >= 1 && v <= nodeBandwidthMaxMbps && v == float64(int(v)) {
-			return int(v)
-		}
-	case int:
-		if v >= 1 && v <= nodeBandwidthMaxMbps {
-			return v
-		}
+	return envelopeLimit(cfg.Raw["bandwidth_limit_mbps"], nodeBandwidthMaxMbps)
+}
+
+// envelopeLimit 读配置文档顶层的限速类整数（1 到 max），其余一律当不限（0）。
+// 面板下发的文档按 UseNumber 解码，数字是 json.Number；落盘缓存是 float64；测试里是 int——都经 confnum 归一。
+// 面板只下发数字，字符串不认，免得把写错的配置当成生效。
+func envelopeLimit(raw any, max int) int {
+	if _, text := raw.(string); text {
+		return 0
 	}
-	return 0
+	n, ok := confnum.Int(raw)
+	if !ok || n < 1 || n > max {
+		return 0
+	}
+	return n
 }
 
 // newNodeBandwidth 按入站配置建总带宽令牌桶；不限时返回 nil。

@@ -43,20 +43,10 @@ func (c *NativeCore) shareLimiters(adapter Adapter, cfg *core.InboundConfig) {
 }
 
 // nodeSpeedCapKbps 取面板配置文档里的节点级限速 speed_limit_kbps（每用户上限，kbps）；
-// 没给、不是正整数都当不限（0）。JSON 解码出来的数是 float64。
+// 没给、不是 1 到 10000000 的整数都当不限（0）；数字形态见 envelopeLimit。
 func nodeSpeedCapKbps(cfg *core.InboundConfig) int {
 	if cfg == nil {
 		return 0
 	}
-	switch v := cfg.Raw["speed_limit_kbps"].(type) {
-	case float64:
-		if v >= 1 && v <= 10_000_000 {
-			return int(v)
-		}
-	case int:
-		if v >= 1 && v <= 10_000_000 {
-			return v
-		}
-	}
-	return 0
+	return envelopeLimit(cfg.Raw["speed_limit_kbps"], 10_000_000)
 }

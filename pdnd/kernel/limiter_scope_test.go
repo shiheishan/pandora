@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/aegispanel/nodeagent/core"
@@ -59,6 +60,8 @@ func TestNodeSpeedCapKbps(t *testing.T) {
 		{mk(float64(-5)), 0},
 		{mk(float64(20_000_000)), 0},
 		{mk("100"), 0},
+		{mk(json.Number("8000")), 8000},
+		{mk(json.Number("2.5")), 0},
 	}
 	for i, c := range cases {
 		if got := nodeSpeedCapKbps(c.cfg); got != c.want {
