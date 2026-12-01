@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-12-01 路由组「流媒体解锁」扩到解锁服务支持的全部服务（用户「解锁支持的服务都要用上」），线上改动
+- 来源：解锁服务的 Xboard-Node 配置生成器（全选 58 项：Netflix、ChatGPT、Copilot、Claude、Gemini、TikTok、Disney+、Prime Video、HBO、港台日韩美各地流媒体、Wikipedia 等），用假 UUID 生成后转换：`domain:` → `domain_suffix`、`full:` → `domain`、`geosite:` 照用；1 条 regexp 不支持，跳过（ChatGPT 的 webpubsub 子域）。转换结果 `C:/Users/AUAS/ego/nfu-20261201/routing.json`（密码为占位符）。
+- 分法照服务商推荐：跨国类走美国（用户前定），港澳 → hk、台 → tw、日 → jp、韩 → kr、北美与其他 → us。**英国出口实测不通**（本账号没有欧洲出口），BBC 规则和该出口删掉，BBC 照旧走落地。最终 5 个出站、17 条规则（路由组 rv 5），链式组 `route_note` 为空（引用的 geosite 分类都解析出来了）。
+- 验收（30 分钟保险，真实客户端「日本极速01」三轮）：出口 IP 仍是落地；ChatGPT / Claude 解锁地区 US（ChatGPT 每轮在 US/TW/JP 之间变，是服务商内部分流）；Netflix 200/200、Disney+ 200、Gemini 200、巴哈姆特 200、wavve 200、hulu jp 200、TVB 308（正常跳首页）；10MB 3.28–3.78 MB/s，google 204 约 1.4 秒。abema 检查接口、BBC 走任何出口与落地都是 000，与规则无关。保险已撤，凭据与含密码的备份已删。
+- 回滚：关链式组开关；只回到早先「仅流媒体 + OpenAI」规则用 `~/ai/tmp/chainpilot/chainroute.py on`（会把组路由整份写回 1 条规则）。
+- 未验证：各服务真机播放 / 登录；abema、BBC 能否用；解锁服务 12-22 到期。
+
 ## 2026-12-01 geosite 跳转修复发布（用户「发布修复」）+ 链式组路由试点通过，开关保留开着
 - 发布：本地 main `a7663d7e4`（修复 `6ade13cc9`），build.sh 出包 `5ab11ff11badda32`（max_migration 180，无迁移），dry-run 后部署到 `<AT-PANEL>`，DEPLOY_OK 约 14:00 CET；serve/worker active，serve 日志 0 error。回滚 `.prev` = `39976db65871d009`（`f8a6d778b`）。
 - 发布前核对影响面：线上带 geosite 条件的路由只有试点那 1 条（组「流媒体解锁」，0 成员，开关当时关着），所以 geosite 首次加载对用户流量无变化。
