@@ -69,17 +69,20 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 	for _, want := range []string{
 		"cache-algorithm: arc",
 		"enhanced-mode: redir-host",
+		`nameserver: ["https://223.5.5.5/dns-query#DIRECT", "https://doh.pub/dns-query#DIRECT"]`,
 		`proxy-server-nameserver: ["https://223.5.5.5/dns-query#DIRECT", "https://doh.pub/dns-query#DIRECT"]`,
 		"default-nameserver:",
+		`'+.meituan.com'`,
+		`'+.dianping.com'`,
+		"DOMAIN-SUFFIX,sankuai.com,DIRECT",
+		"DOMAIN-SUFFIX,dpfile.com,DIRECT",
+		"DOMAIN-SUFFIX,maoyan.com,DIRECT",
 	} {
 		if !strings.Contains(body, want) {
-			t.Fatalf("DNS 缺 %q", want)
+			t.Fatalf("模板缺 %q", want)
 		}
 	}
-	// 不再有 nameserver 列表和 nameserver-policy（普通域名走系统 DNS，不干预）
-	if strings.Contains(body, "\n  nameserver:") {
-		t.Fatal("不该再有 nameserver 列表")
-	}
+	// 模板 A 不写 nameserver-policy（仅模板 B fake-ip 使用）
 	if strings.Contains(body, "nameserver-policy:") && !strings.Contains(body, "proxy-server-nameserver-policy:") {
 		t.Fatal("不该再有 nameserver-policy")
 	}
