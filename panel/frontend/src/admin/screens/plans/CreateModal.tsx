@@ -165,6 +165,15 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
               error={errors.max_devices}
               onChange={(e) => set({ devices: e.target.value })}
             />
+            <Input
+              label="连接数上限"
+              placeholder="留空为不限"
+              inputMode="numeric"
+              mono
+              value={form.conns}
+              error={errors.max_conns}
+              onChange={(e) => set({ conns: e.target.value })}
+            />
           </div>
         </section>
         <PoolSection form={form} pools={pools} error={errors.pool_ids} onPick={(id) => set({ poolIds: pickPool(id) })} />
@@ -217,7 +226,7 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
 }
 
 /** 422 里不属于任何输入框的错误键（kind、reference 等） */
-const KNOWN_KEYS = new Set(['name', 'description', 'traffic_reset', 'traffic_bytes', 'max_devices', 'pool_ids', 'reset.price', 'reset.limit', ...TIERS.map((t) => `tier.${t.key}`), 'unit_amount', 'validity_days'])
+const KNOWN_KEYS = new Set(['name', 'description', 'traffic_reset', 'traffic_bytes', 'max_devices', 'max_conns', 'pool_ids', 'reset.price', 'reset.limit', ...TIERS.map((t) => `tier.${t.key}`), 'unit_amount', 'validity_days'])
 
 // ---------------------------------------------------------------------------
 // 类型卡：radiogroup + 左右方向键切换

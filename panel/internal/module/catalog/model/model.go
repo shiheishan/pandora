@@ -54,6 +54,7 @@ type PlanVersion struct {
 	Status       string     `gorm:"column:status"`
 	FrozenAt     *time.Time `gorm:"column:frozen_at"`
 	MaxDevices   *int       `gorm:"column:max_devices"`
+	MaxConns     *int       `gorm:"column:max_conns"`
 	ThrottleKbps *int       `gorm:"column:throttle_kbps"`
 	RowVersion   int64      `gorm:"column:row_version;default:1"`
 	CreatedBy    *uuid.UUID `gorm:"column:created_by;type:uuid"`

@@ -42,6 +42,8 @@ export interface Version {
   published_at: string | null
   traffic_bytes: number | null
   max_devices: number | null
+  // 连接数上限（批 2a）：种子都不限，可缺省
+  max_conns?: number | null
   throttle_kbps: number | null
   created_by_email: string | null
   created_at: string
@@ -419,6 +421,7 @@ export function versionRow(v: Version) {
     published_at: v.published_at,
     traffic_bytes: v.traffic_bytes,
     max_devices: v.max_devices,
+    max_conns: v.max_conns ?? null,
     throttle_kbps: v.throttle_kbps,
     created_by_email: v.created_by_email,
     created_at: v.created_at,
@@ -455,6 +458,7 @@ export function listRow(p: Plan) {
     prices: activePrices,
     traffic_bytes: usageVersion?.traffic_bytes ?? null,
     max_devices: usageVersion?.max_devices ?? null,
+    max_conns: usageVersion?.max_conns ?? null,
     throttle_kbps: usageVersion?.throttle_kbps ?? null,
     version: cur?.version ?? null,
     draft_version: draft?.version ?? null,
@@ -543,7 +547,7 @@ export function prepareBasic(nameIn: unknown, descIn: unknown, fields: Record<st
   return { name, description }
 }
 
-export function validateUsage(inUsage: { traffic_bytes?: unknown; max_devices?: unknown; throttle_kbps?: unknown }, fields: Record<string, string>) {
+export function validateUsage(inUsage: { traffic_bytes?: unknown; max_devices?: unknown; max_conns?: unknown; throttle_kbps?: unknown }, fields: Record<string, string>) {
   if (inUsage.traffic_bytes !== undefined && inUsage.traffic_bytes !== null) {
     const tb = inUsage.traffic_bytes
     if (!isInt(tb) || tb <= 0 || tb > maxTrafficBytes) {
@@ -554,6 +558,12 @@ export function validateUsage(inUsage: { traffic_bytes?: unknown; max_devices?: 
     const md = inUsage.max_devices
     if (!isInt(md) || md <= 0 || md > maxInt32) {
       fields.max_devices = '必须为正整数；不限设备请留空'
+    }
+  }
+  if (inUsage.max_conns !== undefined && inUsage.max_conns !== null) {
+    const mc = inUsage.max_conns
+    if (!isInt(mc) || mc <= 0 || mc > maxInt32) {
+      fields.max_conns = '必须为正整数；不限连接数请留空'
     }
   }
   if (inUsage.throttle_kbps !== undefined && inUsage.throttle_kbps !== null) {

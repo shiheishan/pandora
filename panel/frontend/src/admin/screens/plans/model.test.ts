@@ -83,6 +83,7 @@ const version = (over: Partial<VersionRow> = {}): VersionRow => ({
   published_at: '2026-01-03T12:00:00',
   traffic_bytes: 10 * GiB,
   max_devices: 3,
+  max_conns: null,
   throttle_kbps: null,
   created_by_email: 'admin@example.com',
   created_at: '2026-01-02T12:00:00',
@@ -105,6 +106,7 @@ const planRow = (over: Partial<PlanRow> = {}): PlanRow => ({
   prices: [price()],
   traffic_bytes: 10 * GiB,
   max_devices: 3,
+  max_conns: null,
   throttle_kbps: null,
   version: 1,
   draft_version: null,
@@ -406,18 +408,20 @@ describe('basic', () => {
 describe('usage', () => {
   it('takes draft values when a draft exists', () => {
     const p = planDetail({ versions: [version({ id: 'v2', version: 2, status: 'draft', published_at: null, traffic_bytes: 5 * GiB, max_devices: 9, throttle_kbps: 1024 })] })
-    expect(usageForm(p)).toEqual({ gb: '5', devices: '9', mbps: '1.024' })
-    expect(usageForm(planDetail())).toEqual({ gb: '10', devices: '3', mbps: '' })
+    expect(usageForm(p)).toEqual({ gb: '5', devices: '9', conns: '', mbps: '1.024' })
+    expect(usageForm(planDetail())).toEqual({ gb: '10', devices: '3', conns: '', mbps: '' })
   })
 
   it('validates with backend field keys', () => {
-    expect(usageProblems({ gb: 'abc', devices: '0', mbps: '' })).toEqual({
+    expect(usageProblems({ gb: 'abc', devices: '0', conns: '', mbps: '' })).toEqual({
       traffic_bytes: '填正整数，或留空为不限',
       max_devices: '填正整数，或留空为不限',
     })
-    expect(usageProblems({ gb: '', devices: '', mbps: 'x' })).toEqual({ throttle_kbps: '填正整数，或留空为不限速' })
-    expect(usageProblems({ gb: '1048577', devices: '', mbps: '' })).toEqual({ traffic_bytes: '填正整数，或留空为不限' })
-    expect(usageProblems({ gb: '100', devices: '5', mbps: '50' })).toEqual({})
+    expect(usageProblems({ gb: '', devices: '', conns: '', mbps: 'x' })).toEqual({ throttle_kbps: '填正整数，或留空为不限速' })
+    expect(usageProblems({ gb: '1048577', devices: '', conns: '', mbps: '' })).toEqual({ traffic_bytes: '填正整数，或留空为不限' })
+    expect(usageProblems({ gb: '100', devices: '5', conns: '', mbps: '50' })).toEqual({})
+    expect(usageProblems({ gb: '', devices: '', conns: '0', mbps: '' })).toEqual({ max_conns: '填正整数，或留空为不限' })
+    expect(usageProblems({ gb: '', devices: '', conns: '256', mbps: '' })).toEqual({})
   })
 })
 
@@ -500,7 +504,7 @@ describe('editForm / editDirty', () => {
     expect(f.name).toBe('标准套餐')
     expect(f.description).toBe('说明')
     expect(f.tiers).toEqual({ 'month:1': '25', 'month:3': '', 'month:6': '', 'year:1': '', 'year:2': '', 'year:3': '' })
-    expect(f.usage).toEqual({ gb: '10', devices: '3', mbps: '' })
+    expect(f.usage).toEqual({ gb: '10', devices: '3', conns: '', mbps: '' })
     expect(f.poolIds).toEqual(['pool-a'])
     expect(f.boosts).toEqual([{ gb: '5', price: '3' }])
     expect(f.publish).toBe(false)
@@ -554,7 +558,7 @@ describe('editProblems', () => {
 describe('editBody', () => {
   it('订阅套餐：六档全发（null = 不卖），用量换算成字节与 kbps，带 row_version', () => {
     const p = planDetail()
-    const f = { ...editForm(p), usage: { gb: '20', devices: '', mbps: '50' }, reset: { on: true, price: '2.5', limit: '' }, boosts: [{ gb: '10', price: '5.5' }] }
+    const f = { ...editForm(p), usage: { gb: '20', devices: '', conns: '', mbps: '50' }, reset: { on: true, price: '2.5', limit: '' }, boosts: [{ gb: '10', price: '5.5' }] }
     expect(editBody(f, p)).toEqual({
       expected_row_version: 7,
       visibility: 'public',
@@ -568,6 +572,7 @@ describe('editBody', () => {
       reset: { price: 250, limit: null },
       traffic_bytes: 20 * GiB,
       max_devices: null,
+      max_conns: null,
       throttle_kbps: 50000,
       pool_ids: ['pool-a'],
       boosts: [{ traffic_bytes: 10 * GiB, price: 550 }],
@@ -686,6 +691,7 @@ describe('create', () => {
       description: null,
       traffic_bytes: 10 * GiB,
       max_devices: 3,
+      max_conns: null,
       throttle_kbps: null,
       pool_ids: ['pool-a'],
       reset: { price: 300, limit: 5 },

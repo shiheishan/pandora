@@ -101,7 +101,7 @@ func newUpgrader(cfg *config, env upgradeEnv, binarySHA string, log *slog.Logger
 func sessionFeatures(up node.Upgrader) []string {
 	features := []string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense, panel.FeatureHy2Hop,
 		panel.FeatureProtoHY3, panel.FeatureProtoFless, panel.FeatureProtoFraw, panel.FeatureFrawMedia, panel.FeatureRuleSets, panel.FeatureSniff,
-		panel.FeatureAudit, panel.FeatureOutboundGroup, panel.FeatureSendThrough, panel.FeatureListenIP}
+		panel.FeatureAudit, panel.FeatureOutboundGroup, panel.FeatureSendThrough, panel.FeatureListenIP, panel.FeatureConnLimit, panel.FeatureBandwidthLimit, panel.FeatureSSUoT}
 	if up != nil {
 		features = append(features, panel.FeatureUpgrade)
 	}

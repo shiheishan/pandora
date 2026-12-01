@@ -9,7 +9,7 @@ import (
 // 面板配置文档把 server_port、listen_ip、protocol 与分流键摊在顶层（node/config_apply.go 整份当 Raw），
 // fless、fraw 的严格白名单必须放行这些编排键，同时仍拒绝订阅专用键与别的未知键。
 func TestStrictAdaptersAcceptPanelConfigEnvelope(t *testing.T) {
-	envelope := map[string]any{"server_port": 443, "listen_ip": "192.0.2.10", "protocol": "x", "outbounds": []any{}, "routes": []any{}, "final": "direct"}
+	envelope := map[string]any{"server_port": 443, "listen_ip": "192.0.2.10", "bandwidth_limit_mbps": 300, "protocol": "x", "outbounds": []any{}, "routes": []any{}, "final": "direct"}
 
 	fless, _, _ := anyTLSRealityRaw(t, "decoy.example.test:443")
 	fless["wire_version"] = 1

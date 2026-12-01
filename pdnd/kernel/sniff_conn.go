@@ -54,7 +54,9 @@ type sniffConn struct {
 	// ctx 与入站的 ctx 脱开取消，Close 时取消，正在进行的拨号随之中止。
 	ctx    context.Context
 	cancel context.CancelFunc
-	ready  chan struct{} // 拨号有了结果（成功、失败或已关闭）时关闭
+	// release 还连接数名额（批 2a，可为 nil，可重复调）：上游建成后随租约还，没建成时在这里还。
+	release func()
+	ready   chan struct{} // 拨号有了结果（成功、失败或已关闭）时关闭
 
 	mu      sync.Mutex
 	buf     []byte
@@ -67,9 +69,10 @@ type sniffConn struct {
 	rd, wd time.Time
 }
 
-func newSniffConn(ctx context.Context, plane *routedDataPlane, rt *Runtime, meta route.Meta, dest M.Socksaddr) *sniffConn {
+func newSniffConn(ctx context.Context, plane *routedDataPlane, rt *Runtime, meta route.Meta, dest M.Socksaddr, release func()) *sniffConn {
 	c := &sniffConn{plane: plane, rt: rt, meta: meta, dest: dest, ready: make(chan struct{})}
 	c.ctx, c.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	c.release = release
 	c.mu.Lock()
 	c.timer = time.AfterFunc(SniffTimeout(), c.onTimeout)
 	c.mu.Unlock()
@@ -119,6 +122,7 @@ func (c *sniffConn) dialLocked(r sniff.Result) {
 		c.up = up
 	} else {
 		c.err = base.MarkConnError(base.ConnErrUpstream, err)
+		c.giveBack()
 	}
 	c.settled = true
 	close(c.ready)
@@ -196,6 +200,7 @@ func (c *sniffConn) Close() error {
 		c.err = net.ErrClosed
 		c.settled = true
 		close(c.ready)
+		c.giveBack()
 	}
 	c.mu.Unlock()
 	if up != nil {
@@ -261,3 +266,10 @@ func (c *sniffConn) SetWriteDeadline(t time.Time) error {
 // 交出上游，转发中途就能切回 splice。拨号前返回 nil。
 func (c *sniffConn) DirectRead() net.Conn  { return c.upstream() }
 func (c *sniffConn) DirectWrite() net.Conn { return c.upstream() }
+
+// giveBack 在上游没建成时还连接数名额。
+func (c *sniffConn) giveBack() {
+	if c.release != nil {
+		c.release()
+	}
+}

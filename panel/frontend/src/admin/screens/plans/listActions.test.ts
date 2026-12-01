@@ -31,6 +31,7 @@ const row = (over: Partial<PlanRow> = {}): PlanRow => ({
   prices: [price()],
   traffic_bytes: 200 * GiB,
   max_devices: 3,
+  max_conns: null,
   throttle_kbps: null,
   version: 2,
   draft_version: null,

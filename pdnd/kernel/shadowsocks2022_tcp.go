@@ -15,6 +15,7 @@ import (
 	"time"
 
 	M "github.com/sagernet/sing/common/metadata"
+	"github.com/sagernet/sing/common/uot"
 
 	"github.com/aegispanel/nodeagent/core"
 	"github.com/aegispanel/nodeagent/route"
@@ -68,6 +69,13 @@ func (a *ss2022Adapter) serveConn(ctx context.Context, conn net.Conn) error {
 		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "shadowsocks-2022", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr})
 	}
 	sourceIP, _ := netip.ParseAddr(ip)
+	if isUOTDestination(destination.Host) {
+		// UDP over TCP（批 5a），同经典 Shadowsocks（shadowsocks.go）。
+		return serveUOT(ctx, stream, destination.Host == uot.MagicAddress, route.Meta{Protocol: "shadowsocks-2022", SourceIP: sourceIP, UserID: user.ID}, user, sess, uotStreamEnv{
+			protocol: "shadowsocks-2022", plane: a.plane, quota: &a.muxUDP, limiters: &a.limiters,
+			report: func(err error) { a.connErr.conn(StageSession, conn, err) },
+		})
+	}
 	var sourcePort uint16
 	if _, p, e := net.SplitHostPort(conn.RemoteAddr().String()); e == nil {
 		if n, e := strconv.ParseUint(p, 10, 16); e == nil {

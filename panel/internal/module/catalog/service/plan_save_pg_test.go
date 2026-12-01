@@ -38,7 +38,7 @@ func saveFrom(d PlanDetail) PlanSave {
 			AllowUpgrade:     d.AllowUpgrade,
 			Recommended:      d.Recommended,
 		},
-		Usage:   UsageInput{TrafficBytes: d.TrafficBytes, MaxDevices: d.MaxDevices, ThrottleKbps: d.ThrottleKbps},
+		Usage:   UsageInput{TrafficBytes: d.TrafficBytes, MaxDevices: d.MaxDevices, MaxConns: d.MaxConns, ThrottleKbps: d.ThrottleKbps},
 		PoolIDs: d.PoolIDs,
 		Boosts:  d.Boosts,
 	}
@@ -86,8 +86,8 @@ func TestSavePlanWritesChangedBlocksAndPublishesUsage(t *testing.T) {
 	price := dyuan("12.50")
 	in.Tiers = []TierChange{{BillingInterval: IntervalMonth, IntervalCount: 1, UnitAmount: &price}}
 	traffic := int64(30 << 30)
-	devices := 4
-	in.Usage = UsageInput{TrafficBytes: &traffic, MaxDevices: &devices}
+	devices, conns := 4, 128
+	in.Usage = UsageInput{TrafficBytes: &traffic, MaxDevices: &devices, MaxConns: &conns}
 	res, err := e.svc.SavePlan(ctx, p.ID, in)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +104,9 @@ func TestSavePlanWritesChangedBlocksAndPublishesUsage(t *testing.T) {
 	}
 	if d.TrafficBytes == nil || *d.TrafficBytes != traffic || d.MaxDevices == nil || *d.MaxDevices != 4 {
 		t.Fatalf("usage=%v %v", d.TrafficBytes, d.MaxDevices)
+	}
+	if d.MaxConns == nil || *d.MaxConns != 128 {
+		t.Fatalf("连接数上限=%v，期望 128", d.MaxConns)
 	}
 	// 基本信息、价格、用量、发布各加一
 	if d.RowVersion != p.RowVersion+4 {

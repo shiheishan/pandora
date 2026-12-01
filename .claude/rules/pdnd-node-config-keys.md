@@ -17,6 +17,7 @@ paths:
 |---|---|---|
 | `server_port` | 整数 1–65535，必填 | 入站端口。 |
 | `listen_ip` | 字符串，可选 | 入站监听的本机 IP（批 3c，节点协议表单高级参数，所有协议通用）：IP 字面量，拒组播、带 zone；空、通配或缺省 = 全部地址。属入站键，改了重建入站；要节点报 `listen_ip_v1`，面板据此设门；面板另不收通配写法。 |
+| `bandwidth_limit_mbps` | 整数，可选 | 节点总带宽上限（批 2b，节点协议表单高级参数，所有协议通用）：1–100000 Mbps，这个入站全部上游连接共用一个令牌桶、上下行合计，与按用户限速叠加；缺省或不合法 = 不限。属入站键，改了重建入站；要节点报 `bandwidth_limit_v1`，面板据此设门。 |
 | `outbounds` | 数组，可选 | 每项 `tag`、`type`（字符串，必填）、`settings`（对象，可选，按出站类型解析）。`type: group` 是出站组（批 3a，要节点报 `outbound_group_v1`）：settings 只认 `members`（1–16 个同份配置里的普通出站或 `direct`，不能是 block、不能是组）、`strategy`（`fallback` 默认 / `hash` 按用户号 rendezvous 固定）、`probe_url`（只收 http，默认 cp.cloudflare.com/generate_204）、`probe_interval_s`（5–600 整数，默认 30）；成员非法整表拒绝。任意非组、非拦截出站的 settings 可带 `send_through`（批 3c，源 IP，要节点报 `send_through_v1`，面板据此设门）：`direct` 出站的 socket 绑这个 IP，socks / http / shadowsocks 连上游那一跳从它发出；IP 字面量，拒通配、组播、带 zone，非法整表拒绝。 |
 | `routes` | 数组，可选 | 每项 `outbound`（必填，引用 outbounds 的 tag）、`matcher`（对象，可选）。匹配器键见 `pdnd/route/rule.go`；`app_protocol`（嗅探出的应用层协议，批 1d-1）要节点报 `sniff_v1`，面板据此设门。`audit`（正整数，可选，批 1e）是审计编号：命中这条规则的连接按（订阅, 编号）计次数，经 `audit_v1` 上报；负数整表拒绝。 |
 | `final` | 字符串，可选 | 没命中规则时走的出站。outbounds / routes / final 都不给 = 没配分流（直出）；给了空的 = 清空已有规则。 |
@@ -40,7 +41,7 @@ paths:
   - mkcp：`kcp_settings` 对象（`mtu`、`tti`、`uplink_capacity`、`downlink_capacity`、`congestion`、`read_buffer_size`、
     `write_buffer_size`、`seed`、`header.type`、`mask` / `mask_password`，或 mask 数组每项的 `type` 与 `settings.password`）。
 - TLS 证书：`cert_mode` 为 `acme` 时要 `cert_identifier`（面板算好的证书名字，域名或 IP，已规整），不许带 `cert_path` / `key_path`；
-  否则（`file` 或缺省）`tls`（布尔）为真时要 `cert_path`、`key_path`（节点机上的文件路径）。检查与取证书在 `kernel/inbound_cert.go`，规整口径
+  否则（`file` 或缺省）`tls`（布尔）为真时要 `cert_path`、`key_path`（节点机上的文件路径）。检查与取证书在 `kernel/inbound_cert.go`；file 证书握手时每 60 秒最多查一次两个文件的修改时间与大小，变了重新加载，失败保留旧证书只记日志（批 4，`inbound_cert_reload.go`）。规整口径
   `core.NormalizeCertIdentifier` 与面板 `protocol.NormalizeCertIdentifier` 必须一致。vless / vmess 的普通 TLS（`tls=true`）面板已开放 acme 与 file 两种来源（vless 的 TLS 只在 tcp / ws / httpupgrade / grpc / mkcp 上，`vless.go` Validate 拒绝 xhttp；xhttp-h3 的证书只手填）。
 - `security`：vless 是 none / reality（TLS 用 `tls` 键）；trojan 是 tls / reality；anytls 缺省是证书 TLS、`reality` 时走 REALITY（不要证书，不许同时 `tls=true`）；vmess 里是加密方式。
 - REALITY（`security: reality`）：`dest`、`server_names`、`private_key`、`short_ids`、`max_time_diff`、`xver`。

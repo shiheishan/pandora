@@ -56,6 +56,9 @@ paths:
 - 各适配器内嵌一份 `online_devices.go` 的 `onlineDevices`（零值可用），不要再各写 `map[用户]map[IP]struct{}`。按设备键记引用计数：同一设备多条连接只占一个名额，计数到 0 才离线；设备上限按不同设备数判。
 - 设备键是 `core.DeviceKey`（用户 10-09 定）：IPv4 与 IPv4 映射地址按单个地址，IPv6 按 /64 网段（写成 `2001:db8:1:2::/64`）。OnlineIPs 上报的就是设备键；面板取哈希前再按同一口径归一（`panel/internal/module/node/service/online.go` 的 `deviceKey`），新旧节点混跑也不多算。两边各有一张用例表（pdnd `core/device_key_test.go` 与面板 `panel/internal/module/node/service/metrics_test.go` 的 `TestDeviceKey`），不互相读，改口径要两边一起改。mieru 的 `core/counter.OnlineTracker` 也用它。
 - 写法固定为 `if !a.online.enter(user, ip) { 拒绝 }` 紧跟 `defer a.online.leave(user, ip)`，异常退出也经 defer 撤销。新增协议要进接线用例：TCP 进 `online_devices_wiring_test.go`（同 IP 两条关一条仍在线、全关才离线、别的设备占满名额时被拒），有 UDP 路径的再进 `online_devices_wiring_udp_test.go`。
+- 连接数上限（批 2a，`kernel/conn_quota.go`）：数每个用户在统一出口同时打开的上游连接（TCP 连接与 UDP 会话合计），按面板范围一份（`connQuotaFor(tag)`，同限速器）。只在 `routedDataPlane.DialTCP` / `ListenUDP` 占名额，适配器不改；归还挂出站租约的关闭钩子（`outbound.WithCloseHook`），不要为计数包连接（会挡住 splice 与 UDP 批量收发）；拨号失败当场还，嗅探懒拨号连接经 `giveBack` 还。上限来自 `core.User.ConnLimit`，经 AddUsers / UpsertUsers / 装入站时的名单 `setUsers`。守卫 `conn_quota_test.go`。
+- 节点总带宽（批 2b，`kernel/node_bandwidth.go`）：配置文档顶层 `bandwidth_limit_mbps` 给这个入站一个共用令牌桶，`routedDataPlane` 把拨出的上游 TCP 连接（`limitTCP`）与 UDP 会话（`limitUDP`）包一层，上下行合计，与按用户限速叠加。没配时原样返回，不要改成无条件包装（会挡住 splice 与 UDP 批量收发）。守卫 `node_bandwidth_test.go`。
+- Shadowsocks UoT（批 5a，`kernel/uot_serve.go`）：经典与 2022 的 TCP 请求目标是 sing UoT 魔术地址（v2 `sp.v2.udp-over-tcp.arpa`、旧版 v1）时进 `serveUOT`（AnyTLS 的 `handleUOT` 也改成调它），名额用入站的 `muxUDP`；`parseSSDestination` 只对魔术地址放行端口 0（客户端就写 0），UDP 包路径仍拒端口 0。守卫 `ss_uot_test.go`。
 - 例外：mieru 用 `core/counter.OnlineTracker`（最后活跃时间 + 5 分钟 TTL，不按连接计数）；ShadowTLS 委托内层适配器。
 
 ## 协议实现约定

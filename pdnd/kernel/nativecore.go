@@ -10,8 +10,11 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/time/rate"
+
 	"github.com/aegispanel/nodeagent/access"
 	"github.com/aegispanel/nodeagent/core"
+	"github.com/aegispanel/nodeagent/outbound"
 	"github.com/aegispanel/nodeagent/route"
 	M "github.com/sagernet/sing/common/metadata"
 )
@@ -54,6 +57,8 @@ type NativeCore struct {
 	// limiters 按面板作用域（tag 前缀）共用的按用户限速桶：同一面板的各入站共用一份，
 	// 用户同时连多个入站也只有一个桶。由 mu 保护，见 limiter_scope.go。
 	limiters map[string]*core.SpeedLimiters
+	// quotas 按面板作用域共用的按用户上游连接名额（批 2a，conn_quota.go）。由 mu 保护。
+	quotas map[string]*connQuota
 }
 
 type nativeInbound struct {
@@ -74,6 +79,10 @@ type routedDataPlane struct {
 	rec *access.Recorder
 	// audits 是内核的审计计数表（审计规则命中时记一次，见 audit_hits.go）。
 	audits *auditStore
+	// quota 是本面板作用域的按用户上游连接名额（conn_quota.go）。
+	quota *connQuota
+	// bw 是这个入站的总带宽令牌桶（node_bandwidth.go），nil = 不限。
+	bw *rate.Limiter
 }
 
 // recordAccess 在连接建立处记一笔访问：只做一次非阻塞入队，账号未知（UserID 为 0）不记。
@@ -120,12 +129,24 @@ func (p *routedDataPlane) DialTCP(ctx context.Context, meta route.Meta, destinat
 	if r == nil {
 		return nil, fmt.Errorf("入站路由 runtime 尚未就绪")
 	}
+	release, ok := p.quota.acquire(meta.UserID)
+	if !ok {
+		return nil, errConnLimit
+	}
+	// 名额随上游连接的租约归还（outbound.WithCloseHook），拨号失败当场还。
+	ctx = outbound.WithCloseHook(ctx, release)
 	// 规则用得上嗅探信息时先嗅探再拨号（sniff_conn.go），访问留证在拨号时记。
 	if r.engine.NeedsSniff(meta) {
-		return newSniffConn(ctx, p, r, meta, destination), nil
+		return limitTCP(newSniffConn(ctx, p, r, meta, destination, release), p.bw), nil
 	}
 	conn, err := r.DialTCP(ctx, meta, destination)
 	p.recordAccess(r, meta, destination, err != nil)
+	if err != nil && release != nil {
+		release()
+	}
+	if err == nil {
+		conn = limitTCP(conn, p.bw)
+	}
 	return conn, base.MarkConnError(base.ConnErrUpstream, err)
 }
 
@@ -136,12 +157,23 @@ func (p *routedDataPlane) ListenUDP(ctx context.Context, meta route.Meta, destin
 	if r == nil {
 		return nil, fmt.Errorf("入站路由 runtime 尚未就绪")
 	}
+	release, ok := p.quota.acquire(meta.UserID)
+	if !ok {
+		return nil, errConnLimit
+	}
+	ctx = outbound.WithCloseHook(ctx, release)
 	// UDP 同样按需嗅探 QUIC（sniff_packet.go），访问留证在建上游时记。
 	if r.engine.NeedsSniff(meta) {
-		return newSniffPacketConn(ctx, p, r, meta, destination), nil
+		return limitUDP(newSniffPacketConn(ctx, p, r, meta, destination, release), p.bw), nil
 	}
 	conn, err := r.ListenUDP(ctx, meta, destination)
 	p.recordAccess(r, meta, destination, err != nil)
+	if err != nil && release != nil {
+		release()
+	}
+	if err == nil {
+		conn = limitUDP(conn, p.bw)
+	}
 	return conn, base.MarkConnError(base.ConnErrUpstream, err)
 }
 
@@ -298,6 +330,7 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 	// 名单装不上（某个用户凭据格式不对之类）不挡入站本身：与原先「装完入站再
 	// 同步用户」失败时一样，入站照起、名单留给下一轮同步，错误单独交回。
 	usersErr := preloadUsers(adapter, users)
+	c.connQuotaFor(cfg.Tag).setUsers(users)
 	// Compile the complete routing generation before touching the old listener.
 	// A malformed route must not turn a configuration update into an outage.
 	runtime, err := Build(routing)
@@ -352,7 +385,7 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 		c.stashRetiredTraffic(cfg.Tag, previous)
 	}
 
-	plane := &routedDataPlane{current: runtime, tag: cfg.Tag, rec: c.access, audits: &c.audits}
+	plane := &routedDataPlane{current: runtime, tag: cfg.Tag, rec: c.access, audits: &c.audits, quota: c.connQuotaFor(cfg.Tag), bw: newNodeBandwidth(cfg)}
 	if err := adapter.Start(ctx, spec, c.adapterHooks(plane)); err != nil {
 		_ = runtime.Close()
 		_ = adapter.Close()
@@ -448,7 +481,7 @@ func (c *NativeCore) restoreInbound(ctx context.Context, previous *nativeInbound
 		_ = adapter.Close()
 		return nil, err
 	}
-	plane := &routedDataPlane{current: runtime, tag: spec.Config.Tag, rec: c.access, audits: &c.audits}
+	plane := &routedDataPlane{current: runtime, tag: spec.Config.Tag, rec: c.access, audits: &c.audits, quota: c.connQuotaFor(spec.Config.Tag), bw: newNodeBandwidth(&spec.Config)}
 	if err := adapter.Start(ctx, spec, c.adapterHooks(plane)); err != nil {
 		_ = runtime.Close()
 		_ = adapter.Close()
@@ -495,6 +528,7 @@ func (c *NativeCore) AddUsers(tag string, users []core.User) error {
 	}
 	err = in.adapter.AddUsers(users)
 	in.mu.RUnlock()
+	in.plane.quota.setUsers(users)
 	if err != nil {
 		return err
 	}
@@ -513,6 +547,7 @@ func (c *NativeCore) UpsertUsers(tag string, users []core.User) error {
 	}
 	err = in.adapter.UpsertUsers(users)
 	in.mu.RUnlock()
+	in.plane.quota.setUsers(users)
 	return err
 }
 

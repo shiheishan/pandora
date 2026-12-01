@@ -182,6 +182,11 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeListenIPUnsupportedMsg}
 				continue
 			}
+			// 节点总带宽：旧节点端要么忽略（照旧不限），要么严格入站整份拒收，同样设门
+			if !s.featureSupported(serverID, FeatureBandwidthLimit) && docUsesBandwidthLimit(d.JSON) {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeBandwidthUnsupportedMsg}
+				continue
+			}
 			kept = append(kept, d)
 		}
 		out[serverID] = kept

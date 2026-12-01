@@ -2973,7 +2973,9 @@ type User struct {
 	// 限速 kbps，0 表示不限。
 	SpeedLimitKbps uint32 `protobuf:"varint,3,opt,name=speed_limit_kbps,json=speedLimitKbps,proto3" json:"speed_limit_kbps,omitempty"`
 	// 设备数上限，0 表示不限。
-	DeviceLimit   uint32 `protobuf:"varint,4,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"`
+	DeviceLimit uint32 `protobuf:"varint,4,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"`
+	// 同时打开的上游连接数上限（TCP 连接与 UDP 会话合计，按节点算），0 表示不限。
+	ConnLimit     uint32 `protobuf:"varint,5,opt,name=conn_limit,json=connLimit,proto3" json:"conn_limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3032,6 +3034,13 @@ func (x *User) GetSpeedLimitKbps() uint32 {
 func (x *User) GetDeviceLimit() uint32 {
 	if x != nil {
 		return x.DeviceLimit
+	}
+	return 0
+}
+
+func (x *User) GetConnLimit() uint32 {
+	if x != nil {
+		return x.ConnLimit
 	}
 	return 0
 }
@@ -4904,12 +4913,14 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\n" +
 	"to_version\x18\x03 \x01(\tR\ttoVersion\x121\n" +
 	"\bupserted\x18\x04 \x03(\v2\x15.pandora.node.v1.UserR\bupserted\x12!\n" +
-	"\fremoved_uids\x18\x05 \x03(\x03R\vremovedUids\"y\n" +
+	"\fremoved_uids\x18\x05 \x03(\x03R\vremovedUids\"\x98\x01\n" +
 	"\x04User\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x03R\x03uid\x12\x12\n" +
 	"\x04uuid\x18\x02 \x01(\tR\x04uuid\x12(\n" +
 	"\x10speed_limit_kbps\x18\x03 \x01(\rR\x0espeedLimitKbps\x12!\n" +
-	"\fdevice_limit\x18\x04 \x01(\rR\vdeviceLimit\")\n" +
+	"\fdevice_limit\x18\x04 \x01(\rR\vdeviceLimit\x12\x1d\n" +
+	"\n" +
+	"conn_limit\x18\x05 \x01(\rR\tconnLimit\")\n" +
 	"\n" +
 	"TrafficAck\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId\"W\n" +

@@ -190,6 +190,10 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 			speed = clampUint32(*sub.ThrottleOverride)
 		}
 		u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, SpeedLimitKbps: speed, DeviceLimit: devices}
+		if v.MaxConns != nil {
+			// 连接数上限只来自套餐版本，管理员订阅不套（同限速）
+			u.ConnLimit = clampUint32(*v.MaxConns)
+		}
 		entries[sub.ID] = u
 		if sub.GrantOnly {
 			// 订阅已过期、只因独立节点授权在名单里：只并进授权节点（withGrantedUsers），不进套餐绑的池

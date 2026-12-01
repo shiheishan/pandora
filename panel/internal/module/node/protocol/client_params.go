@@ -87,8 +87,14 @@ var clientParams = map[string][]clientParam{
 	"vless":       muxClientParams,
 	"vmess":       muxClientParams,
 	"trojan":      muxClientParams,
-	"shadowsocks": muxClientParams,
+	"shadowsocks": append(slices.Clone(muxClientParams), ssUoTClientParam),
 }
+
+// ssUoTClientParam 是 Shadowsocks 的 UDP over TCP（升级计划批 5a）：客户端把 UDP 包装进 TCP 连接发，
+// 适合 UDP 被限速或丢包的网络。节点端 pdnd 认 sing UoT（能力 ss_uot_v1），节点端不支持时面板在线路里去掉这项
+// （node/service/ss_uot_gate.go），客户端照常走原生 UDP。
+var ssUoTClientParam = clientParam{Key: "client_udp_over_tcp", Label: "UDP over TCP（客户端）", Kind: clientParamBool,
+	Hint: "只进订阅：Clash Meta、sing-box 客户端把 UDP 包在 TCP 里发，适合运营商限 UDP 的网络；代价是游戏、语音延迟略高。节点端版本不支持时自动不下发。"}
 
 // StripClientParams 删掉配置文档里的客户端参数：它们只给订阅用，不该下发到节点。
 func StripClientParams(doc map[string]any) {

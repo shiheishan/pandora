@@ -66,6 +66,7 @@ type cachedUser struct {
 	UUID        string `json:"uuid"`
 	SpeedLimit  int    `json:"speed_limit"`
 	DeviceLimit int    `json:"device_limit"`
+	ConnLimit   int    `json:"conn_limit,omitempty"`
 }
 
 type cachedUsersFile struct {
@@ -137,7 +138,7 @@ func (c *nodeCache) loadConfig() (*nodev1.NodeConfig, error) {
 func (c *nodeCache) saveUsers(version string, users map[int64]core.User) error {
 	out := make([]cachedUser, 0, len(users))
 	for _, u := range users {
-		out = append(out, cachedUser{ID: u.ID, UUID: u.UUID, SpeedLimit: u.SpeedLimit, DeviceLimit: u.DeviceLimit})
+		out = append(out, cachedUser{ID: u.ID, UUID: u.UUID, SpeedLimit: u.SpeedLimit, DeviceLimit: u.DeviceLimit, ConnLimit: u.ConnLimit})
 	}
 	return writeJSON(c.dir, c.usersPath(), cachedUsersFile{
 		Format: cacheFormat, NodeID: c.nodeID, Version: version, Users: out, SavedAt: time.Now().UTC(),
@@ -155,7 +156,7 @@ func (c *nodeCache) loadUsers() (version string, users []core.User, err error) {
 	}
 	users = make([]core.User, 0, len(f.Users))
 	for _, u := range f.Users {
-		users = append(users, core.User{ID: u.ID, UUID: u.UUID, SpeedLimit: u.SpeedLimit, DeviceLimit: u.DeviceLimit})
+		users = append(users, core.User{ID: u.ID, UUID: u.UUID, SpeedLimit: u.SpeedLimit, DeviceLimit: u.DeviceLimit, ConnLimit: u.ConnLimit})
 	}
 	return f.Version, users, nil
 }

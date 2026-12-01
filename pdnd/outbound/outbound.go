@@ -295,7 +295,7 @@ func (s *Set) DialTCP(ctx context.Context, tag string, destination M.Socksaddr) 
 		release()
 		return nil, err
 	}
-	return &leasedConn{Conn: conn, release: release}, nil
+	return &leasedConn{Conn: conn, release: withCloseHook(ctx, release)}, nil
 }
 
 func (s *Set) ListenUDP(ctx context.Context, tag string, destination M.Socksaddr) (net.PacketConn, error) {
@@ -308,7 +308,7 @@ func (s *Set) ListenUDP(ctx context.Context, tag string, destination M.Socksaddr
 		release()
 		return nil, err
 	}
-	return &leasedPacketConn{PacketConn: conn, release: release}, nil
+	return &leasedPacketConn{PacketConn: conn, release: withCloseHook(ctx, release)}, nil
 }
 
 type leasedConn struct {

@@ -437,6 +437,8 @@ message User {
   uint32 speed_limit_kbps = 3;
   // 设备数上限，0 表示不限。
   uint32 device_limit = 4;
+  // 同时打开的上游连接数上限（TCP 连接与 UDP 会话合计，按节点算），0 表示不限。
+  uint32 conn_limit = 5;
 }
 
 // TrafficAck 在流量落库提交后才发。

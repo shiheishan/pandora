@@ -37,7 +37,9 @@ type sniffPacketConn struct {
 	// ctx 与入站的 ctx 脱开取消（出站的 ctx 只管建立），Close 时取消，正在建的上游随之中止。
 	ctx    context.Context
 	cancel context.CancelFunc
-	ready  chan struct{} // 上游有了结果（成功、失败或已关闭）时关闭
+	// release 还连接数名额（批 2a，可为 nil，可重复调）：上游建成后随租约还，没建成时在这里还。
+	release func()
+	ready   chan struct{} // 上游有了结果（成功、失败或已关闭）时关闭
 
 	mu      sync.Mutex
 	sniffer sniff.QUICSniffer
@@ -53,9 +55,10 @@ type sniffPacketConn struct {
 	kick   chan struct{}
 }
 
-func newSniffPacketConn(ctx context.Context, plane *routedDataPlane, rt *Runtime, meta route.Meta, dest M.Socksaddr) *sniffPacketConn {
+func newSniffPacketConn(ctx context.Context, plane *routedDataPlane, rt *Runtime, meta route.Meta, dest M.Socksaddr, release func()) *sniffPacketConn {
 	c := &sniffPacketConn{plane: plane, rt: rt, meta: meta, dest: dest, ready: make(chan struct{}), kick: make(chan struct{})}
 	c.ctx, c.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	c.release = release
 	c.mu.Lock()
 	c.timer = time.AfterFunc(SniffTimeout(), c.onTimeout)
 	c.mu.Unlock()
@@ -103,6 +106,7 @@ func (c *sniffPacketConn) listenLocked(r sniff.Result) {
 		c.up = up
 	} else {
 		c.err = base.MarkConnError(base.ConnErrUpstream, err)
+		c.giveBack()
 	}
 	c.settled = true
 	close(c.ready)
@@ -187,6 +191,7 @@ func (c *sniffPacketConn) Close() error {
 		c.err = net.ErrClosed
 		c.settled = true
 		close(c.ready)
+		c.giveBack()
 	}
 	c.mu.Unlock()
 	if up != nil {
@@ -251,4 +256,11 @@ func sniffedUpstream(conn net.PacketConn) (net.PacketConn, error) {
 		return conn, nil
 	}
 	return s.await()
+}
+
+// giveBack 在上游没建成时还连接数名额。
+func (c *sniffPacketConn) giveBack() {
+	if c.release != nil {
+		c.release()
+	}
 }

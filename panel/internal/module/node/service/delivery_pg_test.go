@@ -125,6 +125,32 @@ func TestRosterThrottleOverridePG(t *testing.T) {
 	}
 }
 
+// 连接数上限（批 2a）只来自套餐版本的 max_conns，随名单下发；没配的为 0（不限）。
+func TestRosterConnLimitPG(t *testing.T) {
+	e, ctx := newDeliveryEnv(t)
+	f := seedDeliveryFixture(t, ctx, e)
+	connOf := func() uint32 {
+		t.Helper()
+		rosters, err := e.svc.Rosters(ctx, []uuid.UUID{f.s1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r1, _ := rosterOf(rosters, f.s1, f.n1)
+		u, ok := hasUID(r1, f.uA.UID)
+		if !ok {
+			t.Fatalf("uid %d 不在名单里", f.uA.UID)
+		}
+		return u.ConnLimit
+	}
+	if got := connOf(); got != 0 {
+		t.Fatalf("没配连接数上限应为 0，得 %d", got)
+	}
+	e.mustExec(t, ctx, `UPDATE plan_versions SET max_conns = 64 WHERE id = ?`, f.v)
+	if got := connOf(); got != 64 {
+		t.Fatalf("连接数上限 %d，期望 64", got)
+	}
+}
+
 func TestRostersPG(t *testing.T) {
 	e, ctx := newDeliveryEnv(t)
 	f := seedDeliveryFixture(t, ctx, e)

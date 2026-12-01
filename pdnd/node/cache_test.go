@@ -26,7 +26,7 @@ func TestCacheRoundTripAndPermissions(t *testing.T) {
 	nc := portConfig(t, "n1", "vless", 20001)
 	nCache := c.node("n1")
 	must(t, nCache.saveConfig(nc))
-	must(t, nCache.saveUsers("u1-a", map[int64]core.User{1: {ID: 1, UUID: "a", SpeedLimit: 5, DeviceLimit: 2}}))
+	must(t, nCache.saveUsers("u1-a", map[int64]core.User{1: {ID: 1, UUID: "a", SpeedLimit: 5, DeviceLimit: 2, ConnLimit: 64}}))
 
 	order, err := c.loadOrder()
 	must(t, err)
@@ -38,7 +38,7 @@ func TestCacheRoundTripAndPermissions(t *testing.T) {
 	}
 	version, users, err := nCache.loadUsers()
 	must(t, err)
-	if version != "u1-a" || len(users) != 1 || users[0] != (core.User{ID: 1, UUID: "a", SpeedLimit: 5, DeviceLimit: 2}) {
+	if version != "u1-a" || len(users) != 1 || users[0] != (core.User{ID: 1, UUID: "a", SpeedLimit: 5, DeviceLimit: 2, ConnLimit: 64}) {
 		t.Fatalf("读回的名单 = %s %v", version, users)
 	}
 	for path, want := range map[string]os.FileMode{

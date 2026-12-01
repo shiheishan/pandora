@@ -46,6 +46,12 @@ func setClashClientParams(p map[string]any, nodeType string, cfg map[string]any)
 		}
 		p["smux"] = smux
 	}
+	// Shadowsocks 的 UDP over TCP：UDP 包装进 TCP 连接走（节点端 pdnd 认 sing UoT v2，能力 ss_uot_v1；
+	// 节点端不支持时面板在线路里就把这项去掉了，见 node/service/ss_uot_gate.go）。
+	if nodeType == "shadowsocks" && ssUDPOverTCP(cfg) {
+		p["udp-over-tcp"] = true
+		p["udp-over-tcp-version"] = 2
+	}
 	for _, cp := range clashClientParams[nodeType] {
 		raw, ok := cfg[cp.cfgKey]
 		if !ok {
@@ -68,7 +74,13 @@ func setClashClientParams(p map[string]any, nodeType string, cfg map[string]any)
 	}
 }
 
-// setSingboxAnyTLSIdle 把 AnyTLS 的空闲会话参数写进 sing-box 出站（时长字段是带单位的字符串）。
+// ssUDPOverTCP 报告 Shadowsocks 节点开了客户端 UDP over TCP（面板 client_udp_over_tcp）。
+func ssUDPOverTCP(cfg map[string]any) bool {
+	b, _ := cfg["client_udp_over_tcp"].(bool)
+	return b
+}
+
+// setSingboxAnyTLSIdle把 AnyTLS 的空闲会话参数写进 sing-box 出站（时长字段是带单位的字符串）。
 func setSingboxAnyTLSIdle(o map[string]any, cfg map[string]any) {
 	for key, field := range map[string]string{
 		"client_idle_session_check_interval": "idle_session_check_interval",

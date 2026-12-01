@@ -1,7 +1,8 @@
 package kernel
 
 // 入站证书的两种来源（配置文档 cert_mode，见 core/cert.go）：
-//   - file（缺省）：节点机上的 cert_path / key_path，入站启动时加载一次，换证书要重建入站；
+//   - file（缺省）：节点机上的 cert_path / key_path，入站启动时加载，之后握手时每 60 秒最多查一次文件，
+//     变了就重新加载（inbound_cert_reload.go，批 4），入站不用重建；
 //   - self：面板生成的自签证书，配置文档内联 cert_pem / key_pem，入站启动时解析一次；
 //   - acme：节点端自己申请（pdnd/certs），按 cert_identifier 从 core.CertSource 取。每次握手都取当前那张，
 //     续期换新后新握手立刻用上，已建立的连接不受影响，入站不用重建。
@@ -85,9 +86,9 @@ func inboundCertificate(raw map[string]any, src core.CertSource) (func(*tls.Clie
 		}
 		return func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &cert, nil }, nil
 	}
-	cert, err := tls.LoadX509KeyPair(strings.TrimSpace(base.RawString(raw, "cert_path")), strings.TrimSpace(base.RawString(raw, "key_path")))
+	fc, err := loadFileCert(strings.TrimSpace(base.RawString(raw, "cert_path")), strings.TrimSpace(base.RawString(raw, "key_path")))
 	if err != nil {
-		return nil, fmt.Errorf("TLS certificate: %w", err)
+		return nil, err
 	}
-	return func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &cert, nil }, nil
+	return fc.get, nil
 }

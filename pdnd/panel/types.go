@@ -66,6 +66,18 @@ const FeatureSendThrough = "send_through_v1"
 // 旧节点端非严格入站会忽略它、照旧监听全部地址，fless / fraw 这类严格入站会整份拒收，所以面板设门。
 const FeatureListenIP = "listen_ip_v1"
 
+// FeatureConnLimit 是 Hello 里「按名单 User.conn_limit 限制每用户同时打开的上游连接数」的能力名（批 2a）。
+// 旧节点端不认这个字段、照旧不限，不影响下发；面板只拿它在后台说明这台机器限不限。
+const FeatureConnLimit = "conn_limit_v1"
+
+// FeatureBandwidthLimit 是 Hello 里「认配置文档顶层 bandwidth_limit_mbps（入站全部上游连接共用的总带宽）」的能力名（批 2b）。
+// 旧节点端非严格入站会忽略它、照旧不限，fless / fraw 这类严格入站会整份拒收，所以面板设门。
+const FeatureBandwidthLimit = "bandwidth_limit_v1"
+
+// FeatureSSUoT 是 Hello 里「Shadowsocks（经典与 2022）认 sing UoT 魔术地址」的能力名（批 5a）。
+// 面板据此决定订阅里给不给 Shadowsocks 节点写客户端 udp-over-tcp；旧节点端不认，客户端开了 UDP 会全断。
+const FeatureSSUoT = "ss_uot_v1"
+
 // FeatureAudit 是 Hello / Welcome 里「能收发审计命中上报（AuditReport / AuditAck）、认 routes[].audit」的能力名（批 1e）。
 const FeatureAudit = "audit_v1"
 

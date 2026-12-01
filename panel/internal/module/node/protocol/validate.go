@@ -67,6 +67,10 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 	for key, msg := range takeListenIP(kernelShape) {
 		challengeFields[key] = msg
 	}
+	// 节点总带宽同样是编排层参数（批 2b），节点端 NativeCore 读。
+	for key, msg := range takeBandwidthLimit(kernelShape) {
+		challengeFields[key] = msg
+	}
 	for key, msg := range formFields {
 		challengeFields[key] = msg
 	}

@@ -260,7 +260,7 @@ func stableSchemas() []Schema {
 		}
 	}
 	for i := range out {
-		out[i] = withListenIP(withClientParams(withDNSChallenge(out[i])))
+		out[i] = withBandwidthLimit(withListenIP(withClientParams(withDNSChallenge(out[i]))))
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].NodeType < out[b].NodeType })
 	return out
