@@ -8,6 +8,11 @@
 
 ---
 
+## 2026-12-01 模板B fake-ip-filter 补美团/微信QQ/STUN 豁免发布（用户「第二版本也可以同步一下更新吗」「好」），已部署
+- 内容：提交 `022b05b24` 在模板 B（`clash_meta_fakeip.go`）的 `fake-ip-filter` 补齐美团系（`+.meituan.com`/`+.meituan.net`/`+.dianping.com`/`+.sankuai.com`）、微信/QQ 系（`+.qq.com`/`+.wechat.com`/`+.weixin.com`/`+.gtimg.com`/`+.qpic.cn`/`+.tencent.com`/`+.qcloud.com`/`+.myqcloud.com`）、STUN 与 `*.mcdn.bilivideo.cn`，避免以后后台切到 fake-ip 时国产长连 App 拿到假 IP 异常；此前模板 A 的 `sniffer.skip-domain` 和直连域名（含 `nameserver-policy`）已由 A/B 共用自动同步。
+- 发布：由 main 构建 `pandora-022b05b2`（SHA256 前 16 位 `c536bbda65006c98`），dry-run 预检通过后部署至 `<AT-PANEL>`，DEPLOY_OK，库 179 无新增迁移；回滚件 `.prev` = `bdf4e326a14ae0b7`（提交 `6c14bc4c6`）。
+- 验收：单测全过；live 订阅拉取 HTTP 200（85355 字节）。未验证：后台暂保持模板 A，切到模板 B 的真机复测待后续切换时验证。
+
 ## 2026-12-01 pdnd 批 2a/2b/4/5a 面板部分发布（用户「先发面板」），已部署
 - 内容：`cf17c9394`（连接数上限、节点总带宽、证书热换、SS UoT）+ 前端嵌入 `696f6c9c4`；发布提交 `6c14bc4c6`。新迁移 00179（plan_versions.max_conns 可空列）。新功能只对声明对应特性的节点生效，线上节点仍是 `2026.11.26-790d5148`，行为不变。
 - 发布：包是当天 03:24Z 已用 build.sh 构建好的同一提交（四项门禁、哈希与清单一致，未重建）；dry-run 后 deploy.sh 完成，库 178→179，升级前备份 `pre-upgrade-20261201-042559.dump`，新 `bdf4e326a14ae0b7`，回滚件 `.prev` = `60d63d0cae1d42aa`（提交 `47767d62f`）。停服约 1 分钟（备份占大头）。本机 ssh 中途断开，线上脚本照常跑完，事后核对结果。
