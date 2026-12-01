@@ -30,7 +30,7 @@
   border: 0;
   background: transparent;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-body);
   white-space: nowrap;
   cursor: pointer;
   flex: none;

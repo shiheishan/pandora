@@ -61,7 +61,7 @@
 
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dialog-title-size);
   font-weight: var(--fw-semibold);
   overflow-wrap: anywhere;
 }

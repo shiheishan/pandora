@@ -24,7 +24,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-body-sm);
   white-space: nowrap;
   cursor: pointer;
   flex: none;
@@ -48,7 +48,7 @@
 
 .count {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-micro);
   font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
 }
