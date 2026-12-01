@@ -8,6 +8,19 @@
 
 ---
 
+## 2026-12-01 补红果短剧/贴吧/米哈游/鸣潮/OPPO推送等国内直连域名发布（用户「好」），已部署
+- 内容：提交 `7fe20a5a5` 在 `clash_meta.go` 的 `clashMetaRulesTail`（A/B 模板共用，模板 B 的 `nameserver-policy` 自动同步）补齐 23 条高频国内直连域名：红果短剧/番茄系（`fqnovel.com`/`fqnovelpic.com`/`fqnovelvod.com`/`changdunovel.com`/`zijieapi.com`/`byteimg.com`/`ecombdapi.com`）、贴吧 `tiebapic.com`、米哈游国服（`mihoyo.com`/`yuanshen.com`/`miyoushe.com`/`bhsr.com`，刻意不加国际服 `hoyoverse.com`）、鸣潮国服（`kurogames.com`/`aki-game.com`）、芒果TV（`mgtv.com`/`hunantv.com`）、滴滴（`xiaojukeji.com`/`udache.com`）、手机厂商推送（`heytapmobi.com`/`vivo.com`/`honor.com`）、`wegame.com`、`163yun.com`。
+- 发布：由 main 构建 `pandora-7fe20a5a`（SHA256 前 16 位 `5fcbbfa7c9531e99`），dry-run 预检通过后部署至 `<AT-PANEL>`，DEPLOY_OK，库 179 无新增迁移；回滚件 `.prev` = `842c350bb5773b3c`（提交 `c7a1a0bbf`）。
+- 验收：render 单测与 Golden 全过；线上 live 订阅拉取已核对新增 23 条直连规则全部生效。
+
+## 2026-12-01 tifa1 其余 6 台加入机器升级节点端 2026.12.01-022b05b2（用户「tifa1 其余 6 台机器升级到新版节点端」），线上改动，已验收
+
+- 对象：服务器「bage香港10-2 tifa1」的 6 台加入机器（主实例上午已升）：bage香港5（77炸鸡3）、香港6（低价77）、香港7/8/9（仙逆1/2/3）、香港12（tifa3），原版本 `2026.11.05-b8bc1254`。这些机器同时跑别家机场的节点，只动 `pandora-native`。
+- 做法：面板在线升级只认主实例，加入机器只能上机做。经 Komari 逐台：从通信域名下载 amd64，按面板机分发清单核对 sha256 `147bac91…`，旧程序留 `/usr/local/bin/pandora-native.prev`，`safe-change` 1200 秒保险后重启、等 30 秒，再用真实客户端（面板机 mihomo、门户测试账号订阅的 SS2022 节点、server 改成这台机器的 IP）验收，过了才撤保险；香港5 先做金丝雀。脚本 `ops-local/node-upgrade/join-1201/`、`ops-local/limit-canary-1121/run-inst.sh`。
+- 结果：6 台都是 active、哈希对、重启后 40 秒内节点日志 error/panic 0；204 都是 6/6；10 秒下载（升前 → 升后）香港5 137→129 MB、香港6 112→112、香港7 109→118、香港9 114→118、香港12 41→108、香港8 113→116。面板 7 台实例都报新版、心跳新鲜。保险都已撤（rollback.sh 已删）。每台中断约几秒（重启）。
+- 回滚：哪台有问题，在那台上把 `pandora-native.prev` 换回并重启 `pandora-native`。
+- 未做：总带宽限速的真机测（现在这台服务器全部是新版，设上限才会真的生效，要动配置限真实用户速度，等用户定）。
+
 ## 2026-12-01 总带宽能力门降级与名单补发修复发布（用户「提交到 main」「发布并复测」），已部署、健康通过、业务通过
 
 - 发布 `c7a1a0bbf`（二进制 `842c350bb5773b3c`，约 06:02 CET，DEPLOY_OK，无迁移，库仍 179）；上一版 `022b05b24`（`c536bbda65006c98`）留 `pandora.prev`。发布后 serve.log 新增 error 0、readyz 200。
