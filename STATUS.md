@@ -1,15 +1,15 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史。每批改了什么、怎么验的在 `DEV-LEDGER.md`；更早的在 `ledger/archive/`（11-28 收口前的整页原样存在 `ledger/archive/STATUS-snapshot-2026-11-28.md`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-30 CET（订阅 GEOSITE 与 DOMAIN-WILDCARD 兼容修复发布；工单私聊回复修复连同 pdnd 批 1c–1e 面板部分发布（00178）；套餐页加「独立节点」筛选发布；巡检加「在役节点长时间零流量」发布；11-29 Antigravity 组排除香港节点发布；私有 DoH 认证失败在拉取日志标 format=doh 发布（00177）；Antigravity 独立分流发布并完成真实订阅与独立 mihomo 验收；空 UA / 链接预览拒收只对订阅拉取生效、不再误拦私有 DoH 发布；6776e9e8e 误拦私有 DoH 曾回滚；订阅链接预览与空 UA 只拒收记录、去掉订阅扫描预警、拦截报告关闭；订阅链接预览拒收；断路器与拒收只报卡在旧包的节点发布；安全中心「要看」只列在役服务器发布；Telegram 分话题、每日日报与机器人文案整理发布；节点隐藏撤销 409 修复发布；后台轻量化第 3 批「可逆操作带撤销」发布；套餐轻量化第 2 批发布；节点与服务器轻量化第 1 批发布；访问留证空字节修复发布；服务器与节点一键删除发布；七七云极速落地菲律宾/泰国/印尼换新机、新增马来西亚）
+> 最后更新：2026-12-01 CET（订阅模板A补国内DoH nameserver、跳过美团sniffer并补直连域名发布；11-30 订阅 GEOSITE 与 DOMAIN-WILDCARD 兼容修复发布；工单私聊回复修复连同 pdnd 批 1c–1e 面板部分发布（00178）；套餐页加「独立节点」筛选发布；巡检加「在役节点长时间零流量」发布；11-29 Antigravity 组排除香港节点发布；私有 DoH 认证失败在拉取日志标 format=doh 发布（00177）；Antigravity 独立分流发布并完成真实订阅与独立 mihomo 验收；空 UA / 链接预览拒收只对订阅拉取生效、不再误拦私有 DoH 发布；6776e9e8e 误拦私有 DoH 曾回滚；订阅链接预览与空 UA 只拒收记录、去掉订阅扫描预警、拦截报告关闭；订阅链接预览拒收；断路器与拒收只报卡在旧包的节点发布；安全中心「要看」只列在役服务器发布；Telegram 分话题、每日日报与机器人文案整理发布；节点隐藏撤销 409 修复发布；后台轻量化第 3 批「可逆操作带撤销」发布；套餐轻量化第 2 批发布；节点与服务器轻量化第 1 批发布；访问留证空字节修复发布；服务器与节点一键删除发布；七七云极速落地菲律宾/泰国/印尼换新机、新增马来西亚）
 
 ## 线上现状
 
 | 项 | 值 |
 |---|---|
-| 面板 | 提交 `f5bdd3af4`（订阅渲染移除 GEOSITE,anthropic 并将 DOMAIN-WILDCARD 降级为 DOMAIN-KEYWORD，连同前端产物嵌入），二进制 SHA256 前 16 位 `08c365adce875800`，11-30 约 19:01 CET 部署，DEPLOY_OK；live 订阅拉取验证 GEOSITE=0、DOMAIN-WILDCARD=0，PC 与 iOS 星拓真机均已确认正常。上一版是 `5c3e9140b`（`6133554b1669b9e7`，工单私聊回复修复连同 pdnd 批 1c–1e） |
+| 面板 | 提交 `47767d62f`（模板 A 显式写入国内 DoH `nameserver` 压住客户端注入 8.8.4.4/1.0.0.1，`sniffer.skip-domain` 跳过美团/点评/三快私有 Shark 协议，直连规则补 `sankuai.com`/`dpfile.com`/`maoyan.com`），二进制 SHA256 前 16 位 `60d63d0cae1d42aa`，12-01 约 04:17 CET 部署，DEPLOY_OK；live 订阅拉取已核对 `nameserver`、`skip-domain` 与新增直连域名生效，手机真机刷新订阅待复测。上一版是 `f5bdd3af4`（`08c365adce875800`，订阅 GEOSITE 与 DOMAIN-WILDCARD 兼容修复） |
 | 库版本 | 178（00178 分流规则审计：audit_names、node_routes.audit_id、audit_reports、audit_daily）；升级前备份 `/var/backups/pandora/pre-upgrade-20261130-154851.dump`，每日备份在 `/var/backups/pandora/` |
-| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `6133554b1669b9e7`（提交 `5c3e9140b`）；换回程序即可，无新增数据库迁移 |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `08c365adce875800`（提交 `f5bdd3af4`）；换回程序即可，无新增数据库迁移 |
 | 极速链式落地 | 菲律宾、泰国、印尼 11-28 换新机（原服务器顶替主实例），马来西亚新增（成员 30）；四条线经真实订阅验收出口正确。面板机 fail2ban `panel-auth` 曾封过新机 IP，用户 11-28 定节点 IP 暂不加白名单，再被封时按 IP 解封 |
 | 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.26-790d5148`（serial 1795636795，已签名）；在役 50 台都在这一版，此后 main 没有 pdnd 改动。上一版备份 `pdnd-dist.bak-20261126-prev` |
 | 封国内机房 | 策略「强制执行」（11-20 用户定）；节点 L4 全局仍是 monitor，只有「日本」权限组 enforce。腾讯云香港1–4 的出口被策略前缀盖住，11-26 登记 4 条 /32 人工豁免（备注「自家出口机」） |

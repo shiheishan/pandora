@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-01 订阅模板A补国内DoH nameserver、跳过美团sniffer并补直连域名发布（用户「好」「客户端应该也用阿里dns」），已部署
+- 现象：真机（安卓七七云 1.3.10）挂代理打开美团卡顿/没网。ADB 抓包日志实锤：模板 A 缺 `nameserver` 导致安卓内核自动注入 `8.8.4.4`/`1.0.0.1` 抢答把 `meituan.net` 解析成跨网超时 IP，且 `sniffer` 对美团 443 私有 Shark 协议反复嗅探失败报 EOF。
+- 修复：提交 `47767d62f` 在模板 A 显式写入国内 DoH `nameserver`（阿里 223.5.5.5 + 腾讯 doh.pub），`sniffer.skip-domain` 加入 `+.meituan.com`/`+.meituan.net`/`+.dianping.com`/`+.sankuai.com`，直连规则补 `dpfile.com`/`maoyan.com`/`sankuai.com`；同步改安卓客户端 `defaults.go` 默认 DNS 为阿里 223.5.5.5/223.6.6.6 + 119.29.29.29（待下次发安卓版带上）。
+- 发布：由 main 构建 `pandora-47767d62`（SHA256 前 16 位 `60d63d0cae1d42aa`），部署至 `<AT-PANEL>`，DEPLOY_OK，无新增数据库迁移；回滚件 `.prev` = `08c365adce875800`（提交 `f5bdd3af4`）。
+- 验收：线上真实订阅 live 输出已核对 `nameserver`、`skip-domain` 与新增直连规则生效；未验证：手机端更新订阅后美团实测日志待复测。
+
 ## 2026-11-30 订阅 GEOSITE 与 DOMAIN-WILDCARD 兼容修复发布（用户「发布」「推送」），已部署
 - 现象：工单 TK20261130-3MPLSGXS 反馈 Clash Verge Rev 报 unsupported rule type: DOMAIN-WILDCARD，iOS 星拓（Nextin）报 rules[49] GEOSITE,anthropic,Claude 缺少 local GeoSite MRS 失败。
 - 根因：Clash 订阅模板中残留了一行 GEOSITE,anthropic（已有完整域名/IP 规则列表无需 GEOSITE），且 Antigravity 规则输出使用了部分 Clash 内核不支持的 DOMAIN-WILDCARD。
