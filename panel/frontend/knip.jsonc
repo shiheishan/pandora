@@ -3,10 +3,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": [
-    // vite --mode admin / customer / showcase：root 是 src/<mode>，index.html 只引同目录的 main.tsx
+    // vite --mode admin / customer：root 是 src/<mode>，index.html 只引同目录的 main.tsx
     "src/admin/main.tsx",
     "src/customer/main.tsx",
-    "src/showcase/main.tsx",
     // vite.config.ts 用 readFileSync 读它、原样输出成经典脚本，不经 import
     "src/core/theme-boot.js",
     // 构建配置本身：serve 时挂 dev/mock-api.ts 假后端（dev/ 由它连带进来）
@@ -32,7 +31,7 @@
   // knip 把导出的 users 当成本地 users，于是报 `userStore = users` 是重复导出。两者实际是不同的值
   // （userStore 是用户数组，users 是 MockModule）；6.45.1 不报，最小复现同样只在 6.46 起出现
   "ignoreIssues": { "dev/mock/admin/users.ts": ["duplicates"] },
-  // vite.config.ts 按 mode 返回配置，缺省 mode 直接抛错（防 showcase 一类开发期 mode 进产物），
+  // vite.config.ts 按 mode 返回配置，不认识的 mode 直接抛错，
   // knip 的 vite / vitest 插件加载它必然失败；入口已在上面按 mode 列全，这两个插件关掉
   "vite": false,
   "vitest": false,

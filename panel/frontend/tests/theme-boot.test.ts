@@ -280,13 +280,9 @@ describe('theme-boot.js moves the pre-rename customer keys', () => {
 describe('vite config', () => {
   const config = viteConfig as (env: ConfigEnv) => UserConfig
 
-  it('refuses to build the dev-only showcase', () => {
-    expect(() => config({ mode: 'showcase', command: 'build' })).toThrow(/dev-only/)
-    expect(() => config({ mode: 'showcase', command: 'serve' })).not.toThrow()
-  })
-
-  it('refuses unknown modes', () => {
+  it('refuses unknown modes, including the deleted showcase', () => {
     expect(() => config({ mode: 'production', command: 'build' })).toThrow(/unknown mode/)
+    expect(() => config({ mode: 'showcase', command: 'serve' })).toThrow(/unknown mode/)
   })
 
   it('emits the boot script under assets/ with a content hash', () => {

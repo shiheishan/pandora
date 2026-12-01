@@ -11,14 +11,11 @@ import { mockApi } from './dev/mock-api.ts'
 // 一个工程两个入口，但必须分两次构建：一次多入口构建会把两个 index.html 放进
 // 同一个 outDir、共用一个 assets/，而网关各自只下发自己目录下的 / 与 /assets/*。
 // 所以 mode 即入口：root 指向 src/<app>，产物写到 dist/<app>。
-// showcase 是组件与令牌的演示页，只在 dev 下存在，构建时直接拒绝，保证进不了产物。
+// 组件与令牌的演示在 Storybook（.storybook/，自己的 Vite 配置），不经这里。
 // ---------------------------------------------------------------------------
 const APPS = ['admin', 'customer'] as const
-const DEV_ONLY = ['showcase'] as const
-type Entry = (typeof APPS)[number] | (typeof DEV_ONLY)[number]
 
 const isApp = (mode: string): mode is (typeof APPS)[number] => (APPS as readonly string[]).includes(mode)
-const isDevOnly = (mode: string): mode is (typeof DEV_ONLY)[number] => (DEV_ONLY as readonly string[]).includes(mode)
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 // ---------------------------------------------------------------------------
@@ -75,20 +72,17 @@ export default defineConfig(({ mode, command }) => {
       },
     }
   }
-  if (isDevOnly(mode) && command === 'build') {
-    throw new Error(`mode "${mode}" is dev-only and must never be built into the embedded bundle`)
+  if (!isApp(mode)) {
+    throw new Error(`unknown mode "${mode}": use --mode admin or --mode customer`)
   }
-  if (!isApp(mode) && !isDevOnly(mode)) {
-    throw new Error(`unknown mode "${mode}": use --mode admin, --mode customer or (dev only) --mode showcase`)
-  }
-  const entry: Entry = mode
+  const entry = mode
   const apiTarget = process.env.PANDORA_API
   return {
     root: here(`./src/${entry}`),
     // 后台挂在 nginx 高熵前缀后面，入口与资源一律相对引用
     base: './',
     publicDir: false,
-    plugins: [react(), themeBoot(), ...(command === 'serve' && isApp(entry) && !apiTarget ? [mockApi(entry)] : [])],
+    plugins: [react(), themeBoot(), ...(command === 'serve' && !apiTarget ? [mockApi(entry)] : [])],
     server: apiTarget ? { proxy: { '/v1': { target: apiTarget, changeOrigin: true } } } : undefined,
     build: {
       outDir: here(`./dist/${entry}`),

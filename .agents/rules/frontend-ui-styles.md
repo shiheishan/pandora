@@ -2,7 +2,7 @@
 globs:
   - "panel/frontend/src/ui/**"
   - "panel/frontend/src/styles/**"
-  - "panel/frontend/src/showcase/**"
+  - "panel/frontend/.storybook/**"
 ---
 
 # 面板前端：组件库与设计令牌
@@ -42,4 +42,4 @@ globs:
   - 用户端的展示字体（Courier Prime、Noto Serif SC）已删，不加回来；数字、金额、档位名都用正文字体
   - 正文字体走角色令牌 `--font-ui`（`roles.css`），两端都是 Geist 加系统中文字体 `--font-sans`（D1 删了用户端的 `--font-system`）
 - 外框与组件只用 960 与 640 两个断点，写作 `max-width: 959px` / `639px`
-- 令牌与组件的验收在 Storybook 里做（`npm run storybook`、`npm run test-storybook`）；showcase（`npm run dev:showcase`）等 D2 删
+- 令牌与组件的验收在 Storybook 里做（`npm run storybook`、`npm run test-storybook`）；showcase 已删（D2），不加回来
