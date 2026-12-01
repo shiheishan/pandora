@@ -52,7 +52,7 @@
   padding: 1px 5px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  font-size: 0.6875rem;
+  font-size: var(--fs-micro);
   color: var(--text-2);
 }
 
@@ -73,7 +73,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--shade) 60%, transparent);
   color: var(--on-brand);
-  font-size: 15px;
+  font-size: var(--fs-h3);
   line-height: 1;
   cursor: pointer;
 }
@@ -85,7 +85,7 @@
 
 .err {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--fs-body-sm);
   color: var(--danger);
   overflow-wrap: anywhere;
 }

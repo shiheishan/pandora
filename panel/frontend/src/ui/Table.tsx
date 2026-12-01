@@ -67,6 +67,8 @@ export interface TableProps<T> {
   overflowVisible?: boolean
   /** 用固定列宽布局：没写 width 的列吃掉剩余宽度，单元格里的不换行长串靠省略号收住，不再撑出页宽、不把别的列挤扁（用户列表这类首列是邮箱的表用） */
   fixedLayout?: boolean
+  /** 每行几行字：1（缺省）行高是 --row-h；格里是「主文字 + 下面一行灰字」时给 2，行高是 --row-h-2。行高只由密度令牌给，页面不另改 */
+  rowLines?: 1 | 2
   /** 给某一行加 className（如「当前选中」「已归档置灰」）；返回 undefined 不加 */
   rowClassName?: (row: T) => string | undefined
   /** 展开行：`keys` 里的行下面多一行占满整宽的细节（配合 `onRowClick` 切换）；行上带 aria-expanded */
@@ -92,6 +94,7 @@ export function Table<T>({
   boxed,
   overflowVisible,
   fixedLayout,
+  rowLines = 1,
   rowClassName,
   expanded,
 }: TableProps<T>) {
@@ -110,7 +113,7 @@ export function Table<T>({
   return (
     <div className={cn(css.root, boxed && css.boxed, overflowVisible && css.visible, footer != null && css.hasFooter)}>
       <div className={cn(css.scroll, overflowVisible && css.visible)}>
-        <table className={cn(css.table, columns.some((c) => c.hideOnMobile) && css.fitMobile, fixedLayout && css.fixedLayout)} aria-label={label} aria-busy={loading || undefined}>
+        <table className={cn(css.table, columns.some((c) => c.hideOnMobile) && css.fitMobile, fixedLayout && css.fixedLayout, rowLines === 2 && css.twoLine)} aria-label={label} aria-busy={loading || undefined}>
           <colgroup>
             {selection && <col className={css.pickCol} />}
             {columns.map((c) => (
