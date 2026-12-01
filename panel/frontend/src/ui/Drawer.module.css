@@ -10,11 +10,12 @@
   border: 0;
   background: transparent;
   color: var(--text);
+  /* 同 Modal：对齐写在基础规则上，退场时面板留在右侧 */
+  justify-content: flex-end;
 }
 
 .overlay[open] {
   display: flex;
-  justify-content: flex-end;
 }
 
 .overlay::backdrop {

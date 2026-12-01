@@ -11,11 +11,13 @@
   background: transparent;
   color: var(--text);
   overflow: auto;
+  /* 对齐写在没有 [open] 的基础规则上：关闭后 display 经 allow-discrete 留到退场结束，
+     对齐若只写在 [open] 上会立刻失效，面板在退场时被拉满高度、跳到左上角 */
+  place-items: center;
 }
 
 .overlay[open] {
   display: grid;
-  place-items: center;
 }
 
 .overlay::backdrop {

@@ -86,6 +86,7 @@ async function exitTransform(canvasElement: HTMLElement, kind: '弹窗' | '抽�
     return el!
   })
   for (const a of panel.getAnimations()) a.finish()
+  const opened = panel.getBoundingClientRect()
   // 用面板里的「关闭」：testing-library 的合成 Escape 不触发原生 <dialog> 的 cancel
   await userEvent.click(within(panel).getByRole('button', { name: '关闭' }))
   expect(canvasElement.querySelector('dialog[open]')).toBeNull()
@@ -93,6 +94,13 @@ async function exitTransform(canvasElement: HTMLElement, kind: '弹窗' | '抽�
   expect(panel.textContent).toContain(text)
   for (const a of panel.getAnimations()) a.finish()
   const transform = getComputedStyle(panel).transform
+  // 退场终点只差 transform 的位移：面板不能变大小、不能跳位置（对齐只写在 [open] 上时会被拉满、贴到左上角）
+  const { e: dx, f: dy } = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform)
+  const closed = panel.getBoundingClientRect()
+  expect(Math.round(closed.width)).toBe(Math.round(opened.width))
+  expect(Math.round(closed.height)).toBe(Math.round(opened.height))
+  expect(Math.round(closed.left - dx)).toBe(Math.round(opened.left))
+  expect(Math.round(closed.top - dy)).toBe(Math.round(opened.top))
   await waitFor(() => expect(canvasElement.querySelector('[data-dialog-panel]')).toBeNull(), { timeout: 2000 })
   return transform
 }
