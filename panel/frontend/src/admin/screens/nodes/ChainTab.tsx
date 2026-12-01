@@ -9,7 +9,7 @@ import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, ROUTE_EXIT_LABEL, type RouteExi
 import { ChainMemberList } from './ChainMembers'
 import x from './infra.module.css'
 import css from './nodes.module.css'
-import { ruleSummary } from './logic'
+import { ruleBrief } from './logic'
 import { useChainGroups, useFailure, useGroupRouting, useIntentKey, useInvalidateNodes, useNodes, useRouteGroups } from './queries'
 import { deletedResponse, okResponse, type NodeRow } from './schemas'
 
@@ -367,7 +367,7 @@ function RuleChecks({ groupId, off, disabled, onChange }: { groupId: string; off
     <div className={css.stack}>
       <div className={css.faint}>这个落地用哪些规则（不勾的走落地本身）：</div>
       {rules.map((r, i) => (
-        <Checkbox key={`${r.key}-${i}`} label={`${ruleSummary(r)} → ${r.outbound_tag}${r.note ? ` · ${r.note}` : ''}`} checked={!off.includes(r.key!)} disabled={disabled} onChange={(e) => toggle(r.key!, e.target.checked)} />
+        <Checkbox key={`${r.key}-${i}`} label={ruleBrief(r)} checked={!off.includes(r.key!)} disabled={disabled} onChange={(e) => toggle(r.key!, e.target.checked)} />
       ))}
     </div>
   )
