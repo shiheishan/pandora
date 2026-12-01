@@ -13,7 +13,7 @@
 - 门禁：真 PG node+migrations PASS 1390/FAIL 0/SKIP 0；变基到 4fe704ba 后前端 typecheck 0、链式相关 vitest 19 文件 301 过；deadcode、gofmt/vet/golangci-lint、两道 gitleaks 过；build.sh 前端逐文件一致。
 - 线上配置（经后台接口，备份 `<AT-PANEL>:/root/chain-backup-20261201-153303.json`）：建「香港/台湾/日本/新加坡/美国解锁」5 个路由组，规则由「流媒体解锁」拆出：跨国三条拆成 AI 段（OpenAI/Claude/Gemini/Copilot 走 nf-us）与流媒体段（走本地区出口），再加本地区专属规则；别的地区专属规则不放。新加坡出口 nf-sg 为新增。分配：编号 8–11→香港，2/13–15→日本，17–20→新加坡，21–25→美国，28→台湾；3/4/6/7/12/16/30 不选。迁移把原路由组抄给了全部成员，故分配前行为与发布前一致。
 - 真实客户端验收（门户测试账号订阅 + 本机 mihomo）：Netflix 跳转地区 香港01=hk、新加坡01=sg、日本01=jp、德国01=de；ChatGPT trace 三个地区落地都 loc=US，德国01 为落地 IP（DE）；abema 香港01 显示 HK（按用户定，不跨区）。
-- 发现：Claude trace 经 nf-us 时约一半走同一个 IPv6 地址（Cloudflare 判 JP），另一半 v4 loc=US；三个地区落地都出现，推测是 nfdns 美国出口自身双栈，与本次改动无关（发布前只测过一次 US，未统计）。未处理。
+- 发现：Claude trace 经 nf-us 时约一半走同一个 IPv6 地址（Cloudflare 判 JP），另一半 v4 loc=US；三个地区落地都出现，已核实是 nfdns 美国出口自己的出口：本机不经落地直连 nf-us 测 6 次 5 次是该 IPv6；先在本地解析成 IPv4 再发，6 次仍有 2 次是它；账号美国 A/B 同地址同端口，文档无 IPv4 选项。与本次改动无关。待用户定：Claude 改走自家美国落地，或先问 nfdns 客服。
 - 未验证：台湾极速 AI、美国落地未单测；5 个出口 worker 探测均为 ok（15:45 CET）；真实用户刷新后的表现。
 
 ## 2026-12-01 计划：链式组路由改为按落地各选路由组（用户「给什么地区就用什么解锁出口，香港就香港，不在地区的默认不开路由」，选「落地各选路由组」「AI 照旧走美国」）
