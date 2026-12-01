@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-12-01 发布：链式组路由的解锁出口自动兜底（2f022615），演练通过
+- 部署：提交 `2f0226159`，二进制 SHA256 前 16 位 `6aa894bb4a9d5cd6`，DEPLOY_OK，库 180（无迁移）；回滚件 `/opt/pandora/bin/pandora.prev` = `5ab11ff11badda32`。worker 每分钟跑 `node:route_exit_probe`，单次约 0.7 秒。
+- 门禁：node 包 go test PASS 1382/FAIL 0/SKIP 0（真 PG），gofmt/vet/golangci-lint、deadcode 过；前端 typecheck/lint、admin vitest 1289 过；变异检查：关掉规则过滤后两条新用例变红。
+- 演练（路由组「流媒体解锁」nf-us 出口临时改错端口）：约 2 分 45 秒后 worker 记「解锁出口故障」，后台显示 nf-us 故障（connection refused）；真实客户端 日本极速01 期间 Claude/ChatGPT trace loc=JP（走落地），Gemini、巴哈 200。改回后真实客户端 Claude/ChatGPT trace 回到 loc=US、Netflix 200。
+- 注意：后台改路由组出站会换出站 ID，状态从「探测中」重新算（探测中照常注入）。
+- 未验证：持续多日故障的表现；非 shadowsocks 出口（只标「不探测」）；没做告警推送。
+
 ## 2026-12-01 计划：链式组路由的解锁出口自动兜底（用户「做兜底呗，解锁故障自动回滚，等解锁恢复又打开」，选「B 做进产品，按出口切」）
 - 目标：面板 worker 每分钟经出口本身真连一次（shadowsocks 出口握手后取 generate_204）；连续 3 次失败判故障，只停注入指向它的规则（命中流量回落落地），连续 2 次成功恢复注入。状态变了推配置纪元，入口节点自动换文档。后台链式组卡片显示各出口状态。
 - 范围：只管链式组开着路由时注入的路由组出站；状态放 Redis（读不到当全部正常，照旧注入）；只探测 shadowsocks（与节点端同一个库 sing-shadowsocks2），别的类型标「不探测」照旧注入。
