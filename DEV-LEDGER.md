@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-01 链式组路由试点（用户「试点一个」）：卡在 geosite 数据从没拉到，已关回；修复已提交未发布
+- 用户定：解锁出口用美国（第三方 SS 解锁服务），命中范围流媒体 + OpenAI（geosite netflix、disney、openai），其余照旧走落地。
+- 线上做了：建路由组「流媒体解锁」（0 个成员，出站 `nf-us` + 1 条 geosite 规则），链式组「极速链式测试」指向它并开开关（设了 30 分钟自动关的保险）。`route_note` 立即报「面板还没有 geosite 数据」，能力门不过所以整组没注入，入口照旧走原链式，用户流量没变。随即关开关（rv 5），撤保险，删凭据；路由组留着，不影响任何节点。
+- 改前基线（日本极速01，真实客户端）：出口为落地 IP，chatgpt trace loc=JP，Netflix 301/301，Disney+ 200，10MB 3.59 MB/s。开启后未测（没生效）。
+- 根因：worker 日志 `geosite 刷新失败 … 取校验和: 数据源返回 HTTP 302`。拉取用的 safehttp 客户端一律不跟随跳转，GitHub `releases/latest/download` 固定先 302 到资源域名，所以 geosite 上线以来**从没拉到过**；节点私有路由、路由组里的 geosite 条件同样一直不生效（推测，没逐个核对）。
+- 修复（工作区提交，**未发布**）：geosite 缺省客户端换成自己的跳转策略 `geoSiteRedirect`：只跟 https、最多 5 次；拨号仍走 safehttp 的防 SSRF 检查。从面板机 `curl -L` 实测跟 2 次跳转后 200。门禁：Go 1.26.10 node/service PASS 697 / FAIL 0 / SKIP 0（真 PG），gofmt、vet、golangci-lint 过。
+- 下一步：用户授权发布后，等 worker 下一轮（最多 6 小时，或手动触发 `node:geosite_refresh`）日志出现「geosite 已更新」，再按原方案重开开关并用真实客户端验收（chatgpt trace 应变美国、ipify 仍是落地）。
+
 ## 2026-12-01 路由组批量绑定 + 链式组选路由组（用户定「只换命中的」；「合入并发布」），已部署、健康通过，业务试点未做
 - 内容：迁移 00180 给 `chain_groups` 加 `route_group_id`（删组置空）与 `route_enabled`；入口配置文档开关开着时并入该路由组出站（`cr-` 前缀）并把每条规则复制成「原匹配 + 各成员 chain_code」，排在 chain_code 兜底前，没命中的照旧去落地；能力门不过整组不注入，原因进 `route_note` 在后台显示。节点批量修改加 `route_groups_add/remove`（同组既加又移 422）。后台：批量修改「路由组」一项（加入/移出），链式组编辑弹窗加路由组下拉与开关，卡片显示所选组与未生效原因。
 - 门禁：Go 1.26.10 node 包 PASS 1385 / FAIL 0 / SKIP 0（真 PG），golangci-lint 通过；前端 lint、typecheck、vitest 226 文件 2560 条全过。PG 用例撤掉功能即红（原会话验证）。
