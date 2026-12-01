@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-01 节点端 2026.12.01-2501b37c（含限速 json.Number 修复）发版并升级（用户「发版吧」「这边继续吧」；另一窗口原话「全部升级一下节点端」），线上改动
+- 构建：本地 main `2501b37c0`，serial 1796115478，amd64 `2c82b744…`、arm64 `53ef947b…`；vet 过、签名验证过；构建前 pdnd kernel 全量测试 rc=0（另一窗口曾见一次 FAIL，重跑未复现，判为偶发）。脚本 `ops-local/build-pdnd-1201b.sh`。换进面板机分发目录，换前备份 `pdnd-dist.bak-20261201b-022b05b2`。
+- 金丝雀美国测试机 `upgrade.sh` OK；tifa1 主实例 `upgrade.sh` OK，6 台加入机器经 Komari 逐台升（sha 校验、`.prev`、safe-change 1200 秒保险、真实客户端 204 6/6 后撤保险；10 秒下载 108–129 MB），脚本 `ops-local/node-upgrade/join-1201/run-1201b.sh`。7 台都报新版。
+- **tifa1 总带宽真测通过**：基线 316.5 Mbps → 设 126 Mbps 等 30 秒，两轮都 105.8 Mbps（4 流均分约 50 MB/15 秒）→ 恢复原配置（与改前一致）后 290.5 Mbps。节点 active，近 4 分钟认证失败 / error 0。偏低 16% 推测是桶按上下行合计且同节点真实用户也在用。面板机临时文件已删。
+- 其余机器放量（`upgrade.sh run --all`，按在线订阅数从少到多，约 09:10–09:57 CET）：33 台 OK（有 Reality 探测节点的升前升后测速都在 70% 线以上），跳过 16 台仍是 790d5148：Komari 定位不到 10（aws-sg-01、阿里四国、韩国双ISP、华为曼谷、hkt1/hkt2-vv、台湾家宽1），面板 not_ready 3（加拿大ISP、英国家宽、菲律宾ISP01，名下无在役节点），升前探测不稳 3（日本家宽sonet、66-韩国原生、香港hkt独立1；不是升级造成）。库里在线实例 43 台新版。别家服务器的 4 台加入机器仍是 b8bc1254，没动。
+- 未验证：跳过的 16 台怎么补（面板一键升级没有 Komari 保险）；其余节点设总带宽的效果；限速比设定值低 16% 的原因。
+- 回滚：分发目录换回备份；单台把 `/usr/local/bin/pandora-native.prev` 换回并重启。
+
 ## 2026-12-01 补红果短剧/贴吧/米哈游/鸣潮/OPPO推送等国内直连域名发布（用户「好」），已部署
 - 内容：提交 `7fe20a5a5` 在 `clash_meta.go` 的 `clashMetaRulesTail`（A/B 模板共用，模板 B 的 `nameserver-policy` 自动同步）补齐 23 条高频国内直连域名：红果短剧/番茄系（`fqnovel.com`/`fqnovelpic.com`/`fqnovelvod.com`/`changdunovel.com`/`zijieapi.com`/`byteimg.com`/`ecombdapi.com`）、贴吧 `tiebapic.com`、米哈游国服（`mihoyo.com`/`yuanshen.com`/`miyoushe.com`/`bhsr.com`，刻意不加国际服 `hoyoverse.com`）、鸣潮国服（`kurogames.com`/`aki-game.com`）、芒果TV（`mgtv.com`/`hunantv.com`）、滴滴（`xiaojukeji.com`/`udache.com`）、手机厂商推送（`heytapmobi.com`/`vivo.com`/`honor.com`）、`wegame.com`、`163yun.com`。
 - 发布：由 main 构建 `pandora-7fe20a5a`（SHA256 前 16 位 `5fcbbfa7c9531e99`），dry-run 预检通过后部署至 `<AT-PANEL>`，DEPLOY_OK，库 179 无新增迁移；回滚件 `.prev` = `842c350bb5773b3c`（提交 `c7a1a0bbf`）。
