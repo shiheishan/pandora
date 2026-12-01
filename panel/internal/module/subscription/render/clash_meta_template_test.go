@@ -77,6 +77,10 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 		"DOMAIN-SUFFIX,sankuai.com,DIRECT",
 		"DOMAIN-SUFFIX,dpfile.com,DIRECT",
 		"DOMAIN-SUFFIX,maoyan.com,DIRECT",
+		"DOMAIN-SUFFIX,fqnovel.com,DIRECT",
+		"DOMAIN-SUFFIX,zijieapi.com,DIRECT",
+		"DOMAIN-SUFFIX,mihoyo.com,DIRECT",
+		"DOMAIN-SUFFIX,kurogames.com,DIRECT",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("模板缺 %q", want)
