@@ -44,6 +44,7 @@ globs:
   - 不要在页面或 query 层另加写请求的重试
 - 后台写操作只要登录，没有再输一次口令的步骤（11-30 定，不加回来）；破坏性操作靠页面上的确认弹窗
 - 401 会清掉发请求时用的那枚令牌并登出。口令校验接口（后台改密、用户端改密）必须传 `passwordCheck: true`，否则口令输错会把人踢回登录页
+- 出错时给人看的文字只经 `core/error-ref.ts`（两个入口同一套）：读失败 `QueryView` 带 `errorRef`（request_id 末 8 位）；写失败 `failureText(错误, 兜底)`：`ApiError.message` 原样，5xx 末尾接「（排障编号 xxxxxxxx）」，不是 ApiError 的用兜底文字。后台经 `admin/actions.ts` 的 `useFailure`，用户端直接 `toast(failureText(e, '…'), 'danger')`；不直接显示 `e.message`（D3，12-01）
 - 非 JSON 响应（CSV 导出等）走 `api.requestRaw`，不要裸 `fetch`，否则会丢掉 Bearer、幂等键和 401 刷新重放
   - 幂等重放的响应不带 `Content-Disposition`，文件名用 `core/download.ts` 的 `filenameFromDisposition` 回退
 - SSE 只能经 `api.openStream` 用 fetch 流读，不能用 `EventSource`：认证只有 Bearer 头，`EventSource` 带不上

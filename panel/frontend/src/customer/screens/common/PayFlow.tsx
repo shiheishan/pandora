@@ -17,6 +17,7 @@ import { archivedRefundText, isPlanArchivedRefund, orderTitle, PAID_STATUSES, re
 import { afterOrderCheck, payFailureAction, PAY_IN_PROGRESS_MAX_RETRIES } from './payRetry'
 import { QrCode } from './qr'
 import { formatDate } from './traffic'
+import { failureText } from '../../../core/error-ref'
 
 export type PayState =
   /** 下单成功、待外部支付：弹窗一打开就发起 pay 并跳收银台 */
@@ -340,7 +341,7 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
               navigate('/checkout', { query: rebuy })
             },
             // 单已被付掉、网络断等：留在原处说一声，不吞掉
-            (e: unknown) => toast((e instanceof Error && e.message) || '没取消成，请稍后再试', 'danger'),
+            (e: unknown) => toast(failureText(e, '没取消成，请稍后再试'), 'danger'),
           )
         }
       >

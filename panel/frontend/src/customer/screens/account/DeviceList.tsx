@@ -5,6 +5,7 @@ import { Icon, Row, Rows } from '../../kit'
 import css from './Account.module.css'
 import { useRevokeOtherSessions, useRevokeSession, useSessions, type Session } from './api'
 import { deviceKind, deviceName, lastSeenLabel, loginAtLabel, sortSessions } from './model'
+import { failureText } from '../../../core/error-ref'
 
 export function DeviceList({ onChangePassword }: { onChangePassword: () => void }) {
   const sessions = useSessions()
@@ -79,7 +80,7 @@ export function DeviceList({ onChangePassword }: { onChangePassword: () => void 
                       onClick={() =>
                         revokeOthers.mutate(undefined, {
                           onSuccess: (r) => toast(r.revoked > 0 ? `其他 ${r.revoked} 台设备已下线` : '没有别的设备登录着'),
-                          onError: (e) => toast(e.message || '操作失败，请稍后重试', 'danger'),
+                          onError: (e) => toast(failureText(e, '操作失败，请稍后重试'), 'danger'),
                         })
                       }
                     >
@@ -137,7 +138,7 @@ function RevokeConfirmSheet({
         if (isApiError(e, 'not_found')) {
           toast('这个会话已经下线')
         } else {
-          toast(e.message || '操作失败，请稍后重试', 'danger')
+          toast(failureText(e, '操作失败，请稍后重试'), 'danger')
         }
       },
     })

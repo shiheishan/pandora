@@ -6,6 +6,7 @@ import { shortDate } from '../common/traffic'
 import { useMarkAllRead, useMarkRead, useNotifications, type Notification } from './api'
 import css from './Messages.module.css'
 import { groupByDay, messageTab, notificationIcon, notificationTarget, noticeTime, type MessageTab } from './model'
+import { failureText } from '../../../core/error-ref'
 
 export default function Messages() {
   const { query } = useHashLocation()
@@ -53,7 +54,7 @@ function ReadAll({ unread }: { unread: number }) {
       onClick={() =>
         readAll.mutate(undefined, {
           onSuccess: () => toast('已全部标为已读'),
-          onError: (e) => toast(e.message || '操作失败，请稍后重试', 'danger'),
+          onError: (e) => toast(failureText(e, '操作失败，请稍后重试'), 'danger'),
         })
       }
     >
