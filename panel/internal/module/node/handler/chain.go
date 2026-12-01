@@ -37,10 +37,19 @@ type chainGroupResponse struct {
 	RouteGroupID *uuid.UUID            `json:"route_group_id"`
 	RouteEnabled bool                  `json:"route_enabled"`
 	RouteNote    string                `json:"route_note"`
+	RouteExits   []routeExitResponse   `json:"route_exits"`
 	RowVersion   int64                 `json:"row_version"`
 	Members      []chainMemberResponse `json:"members"`
 	CreatedAt    time.Time             `json:"created_at"`
 	UpdatedAt    time.Time             `json:"updated_at"`
+}
+
+// routeExitResponse 是一个解锁出口的探测状态：state 为 ok / down / pending / unprobed。
+type routeExitResponse struct {
+	Tag   string     `json:"tag"`
+	State string     `json:"state"`
+	Since *time.Time `json:"since"`
+	Error string     `json:"error"`
 }
 
 type chainGroupsResponse struct {
@@ -98,7 +107,11 @@ func chainGroupFrom(g service.ChainGroup) chainGroupResponse {
 		ID: g.ID, Name: g.Name, EntryNodeID: g.EntryNodeID, LinkProtocol: g.LinkProtocol, Enabled: g.Enabled,
 		RouteGroupID: g.RouteGroupID, RouteEnabled: g.RouteEnabled, RouteNote: g.RouteNote,
 		RowVersion: g.RowVersion, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
-		Members: make([]chainMemberResponse, len(g.Members)),
+		Members:    make([]chainMemberResponse, len(g.Members)),
+		RouteExits: make([]routeExitResponse, len(g.RouteExits)),
+	}
+	for i, e := range g.RouteExits {
+		out.RouteExits[i] = routeExitResponse{Tag: e.Tag, State: e.State, Since: e.Since, Error: e.Error}
 	}
 	for i, m := range g.Members {
 		out.Members[i] = chainMemberFrom(m)

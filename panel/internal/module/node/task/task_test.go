@@ -55,6 +55,7 @@ func (f *fakeSvc) CompactHistory(_ context.Context) (service.CompactResult, erro
 }
 
 func (f *fakeSvc) RefreshGeoSite(_ context.Context) (bool, error) { return false, nil }
+func (f *fakeSvc) ProbeRouteExits(_ context.Context) error        { return nil }
 
 func (f *fakeSvc) RefreshIPLists(_ context.Context) (int, error) {
 	f.listRefreshes++
@@ -127,8 +128,12 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
 	// 独立节点授权到期（node:grant_expire）2026-11-12 随授权迁到 subscription 的任务；节点防御的五个 2026-11-12 随防御迁到 security 的任务
-	if len(ps) != 9 {
-		t.Fatalf("periodic: got %d want 9", len(ps))
+	if len(ps) != 10 {
+		t.Fatalf("periodic: got %d want 10", len(ps))
+	}
+	// 解锁出口探测每分钟一次（连续 3 次失败才判故障，故障约 3 分钟内生效）
+	if i := slices.IndexFunc(ps, func(p jobs.Periodic) bool { return p.Type == TypeRouteExitProbe }); i < 0 || ps[i].Cronspec != "@every 1m" {
+		t.Fatalf("route exit probe periodic missing or wrong: %d", i)
 	}
 	// geosite 域名表与前缀名单同节奏（每 6 小时，先比校验和，没变不下载）
 	if i := slices.IndexFunc(ps, func(p jobs.Periodic) bool { return p.Type == TypeGeoSiteRefresh }); i < 0 || ps[i].Cronspec != "@every 6h" {

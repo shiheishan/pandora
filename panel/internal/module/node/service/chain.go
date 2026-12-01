@@ -38,10 +38,12 @@ type ChainGroup struct {
 	RouteGroupID *uuid.UUID
 	RouteEnabled bool
 	RouteNote    string
-	RowVersion   int64
-	Members      []ChainMember
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// RouteExits 是所选路由组各出口的探测状态（开关开着才填，route_exit_health.go）
+	RouteExits []RouteExitStatus
+	RowVersion int64
+	Members    []ChainMember
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // ChainMember 是组内一个落地。

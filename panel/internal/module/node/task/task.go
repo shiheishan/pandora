@@ -37,6 +37,9 @@ const TypeIPListsRefresh = "node:iplists_refresh"
 // TypeGeoSiteRefresh 是 v2fly 域名表（分流 geosite 条件）刷新任务类型：上游每天发布几次，先比校验和，没变不下载。
 const TypeGeoSiteRefresh = "node:geosite_refresh"
 
+// TypeRouteExitProbe 是链式组路由解锁出口的探测任务类型：每分钟真连一次，连续失败停注入、恢复后注回。
+const TypeRouteExitProbe = "node:route_exit_probe"
+
 // TypeCompact 是节点历史数据分级压缩任务类型：指标降采样、流量留档清原文、节点 × 订阅小时汇总按日合并（保留期不变，越旧留得越稀）。
 const TypeCompact = "node:compact"
 
@@ -62,6 +65,8 @@ type Service interface {
 	RefreshIPLists(ctx context.Context) (int, error)
 	// RefreshGeoSite：拉一次 v2fly 域名表，校验合格才替换生效版并推进配置纪元；返回是否换了数据。
 	RefreshGeoSite(ctx context.Context) (bool, error)
+	// ProbeRouteExits：探测链式组路由用到的解锁出口，状态翻转时推进配置纪元。
+	ProbeRouteExits(ctx context.Context) error
 	// CompactHistory：跑一轮历史数据分级压缩，返回各步处理的行数；可重复执行。
 	CompactHistory(ctx context.Context) (service.CompactResult, error)
 }
@@ -87,6 +92,7 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeIPIntelRefresh, m.ipIntelRefresh)
 	mux.HandleFunc(TypeIPListsRefresh, m.ipListsRefresh)
 	mux.HandleFunc(TypeGeoSiteRefresh, m.geoSiteRefresh)
+	mux.HandleFunc(TypeRouteExitProbe, m.routeExitProbe)
 	mux.HandleFunc(TypeCompact, m.compact)
 }
 
@@ -188,6 +194,15 @@ func (m *Module) Periodic() []jobs.Periodic {
 			},
 		},
 		{
+			Cronspec: "@every 1m",
+			Type:     TypeRouteExitProbe,
+			Opts: []asynq.Option{
+				asynq.MaxRetry(0),
+				asynq.Timeout(40 * time.Second),
+				asynq.Unique(50 * time.Second),
+			},
+		},
+		{
 			// 排在保留期清理（03:44）之后：先删过期的，再压剩下的
 			Cronspec: "14 4 * * *",
 			Type:     TypeCompact,
@@ -285,6 +300,13 @@ func (m *Module) ipListsRefresh(ctx context.Context, _ *asynq.Task) error {
 func (m *Module) geoSiteRefresh(ctx context.Context, _ *asynq.Task) error {
 	if _, err := m.svc.RefreshGeoSite(ctx); err != nil {
 		return fmt.Errorf("geosite 域名表刷新: %w", err)
+	}
+	return nil
+}
+
+func (m *Module) routeExitProbe(ctx context.Context, _ *asynq.Task) error {
+	if err := m.svc.ProbeRouteExits(ctx); err != nil {
+		return fmt.Errorf("解锁出口探测: %w", err)
 	}
 	return nil
 }

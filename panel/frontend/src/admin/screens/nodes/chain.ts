@@ -23,6 +23,17 @@ export const chainMemberSchema = z.object({
 })
 export type ChainMember = z.output<typeof chainMemberSchema>
 
+/** 解锁出口状态：ok 正常、down 故障、pending 等待首次探测、unprobed 不探测（非 shadowsocks） */
+export const routeExitSchema = z.object({
+  tag: z.string(),
+  state: z.enum(['ok', 'down', 'pending', 'unprobed']),
+  since: z.string().nullable(),
+  error: z.string(),
+})
+export type RouteExit = z.output<typeof routeExitSchema>
+
+export const ROUTE_EXIT_LABEL: Record<RouteExit['state'], string> = { ok: '正常', down: '故障', pending: '探测中', unprobed: '不探测' }
+
 export const chainGroupSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -34,6 +45,8 @@ export const chainGroupSchema = z.object({
   route_enabled: z.boolean(),
   /** 开关开着但没生效的原因（如入口节点端不支持规则集）；空 = 正常 */
   route_note: z.string(),
+  /** 所选路由组各出口的探测状态（开关开着才有）：故障的出口规则暂停注入，命中流量走落地，恢复后自动注回 */
+  route_exits: z.array(routeExitSchema),
   row_version: z.number(),
   members: z.array(chainMemberSchema),
   created_at: z.string(),

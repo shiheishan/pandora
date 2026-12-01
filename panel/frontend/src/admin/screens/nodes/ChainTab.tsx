@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
-import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, chainGroupSchema, chainRoutePatch, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
+import { formatDateTime } from '../../../core/format'
+import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, ROUTE_EXIT_LABEL, type RouteExit, chainGroupSchema, chainRoutePatch, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
 import { ChainMemberList } from './ChainMembers'
 import x from './infra.module.css'
 import css from './nodes.module.css'
@@ -78,6 +79,7 @@ export function ChainTab() {
                 <div className={x.cs}>入口：{nodeById.get(g.entry_node_id)?.name ?? '（入口节点已删除）'}</div>
                 {g.route_enabled && <div className={x.cs}>路由组：{routeGroupName.get(g.route_group_id ?? '') ?? '（已删除）'} · 命中规则的流量走它的出站</div>}
                 {g.route_note && <div className={x.note}>{g.route_note}</div>}
+                {g.route_exits.length > 0 && <RouteExits exits={g.route_exits} />}
                 <Members group={g} nodeById={nodeById} allNodes={nodes.data?.nodes ?? []} entryIds={new Set(list.map((o) => o.entry_node_id))} />
                 <div className={x.cf}>
                   <span className={css.spacer} />
@@ -335,5 +337,30 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
         <div className={css.faint}>关掉开关就恢复原来的链式；路由组的规则和出站在「路由」里改。</div>
       </div>
     </Modal>
+  )
+}
+
+const EXIT_TONE: Record<RouteExit['state'], 'ok' | 'danger' | 'neutral'> = { ok: 'ok', down: 'danger', pending: 'neutral', unprobed: 'neutral' }
+
+/** 解锁出口状态：故障的出口规则暂停、走落地，恢复后自动注回 */
+function RouteExits({ exits }: { exits: RouteExit[] }) {
+  const down = exits.filter((e) => e.state === 'down')
+  return (
+    <div className={x.cs}>
+      解锁出口：
+      {exits.map((e) => (
+        <span key={e.tag} title={e.error || undefined}>
+          {' '}
+          <Tag tone={EXIT_TONE[e.state]}>
+            {e.tag} {ROUTE_EXIT_LABEL[e.state]}
+          </Tag>
+        </span>
+      ))}
+      {down.length > 0 && (
+        <div className={x.note}>
+          {down.map((e) => `${e.tag} 自 ${e.since ? formatDateTime(e.since) : '—'} 故障${e.error ? `（${e.error}）` : ''}`).join('；')}：指向它的规则已暂停，命中的流量走落地，恢复后自动打开。
+        </div>
+      )}
+    </div>
   )
 }

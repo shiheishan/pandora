@@ -4,7 +4,8 @@ package service
 //   - 路由组的出站改名 cr-<原名> 后接在出站末尾（规则与出站组成员里引用到的同步改名），不与入口已有出站同名；
 //   - 路由组每条启用规则复制一份，matcher 加 chain_code = 本组全部成员编号（节点端同一条规则各条件是「且」），
 //     排在链式兜底规则（chain_code → 落地）前面：命中走路由组的出站，没命中照旧去落地；
-//   - 规则里的 geoip / geosite 照常改写成 rule_set 引用并并进 rule_sets。
+//   - 规则里的 geoip / geosite 照常改写成 rule_set 引用并并进 rule_sets；
+//   - 探测判为故障的出口不注入，指向它的规则也不注入（命中的流量照旧去落地），恢复后自动注回（route_exit_health.go）。
 // 注入后的文档过不了这台服务器的能力门（如节点端不支持规则集、出站组）或引用了入口上不存在的出站时，
 // 不注入、照旧原链式，并把原因记进 notes 给后台看——不能因为选了路由组让入口节点整个停掉。
 // 普通节点绑路由组仍走 nodeRoutingLayers / mergeRouting，与这里无关。
@@ -29,6 +30,8 @@ const chainRouteTagPrefix = "cr-"
 type chainRouteGroup struct {
 	outbounds []model.NodeOutbound
 	routes    []model.NodeRoute
+	// down 是探测判为故障的出口（原 tag，route_exit_health.go）：不注入它们，指向它们的规则也不注入
+	down map[string]bool
 }
 
 // chainRouteEnv 是给入口文档注入路由组要用的东西：组数据、规则集解析、这台服务器的能力门。
@@ -57,9 +60,16 @@ func (s *Service) chainRouteGroups(ctx context.Context, entries map[uuid.UUID][]
 	for _, id := range ids {
 		out[id] = chainRouteGroup{}
 	}
+	states := s.routeExitStates(ctx)
 	for _, o := range outs {
 		g := out[*o.GroupID]
 		g.outbounds = append(g.outbounds, o)
+		if routeExitProbed(o) && states[o.ID].Down {
+			if g.down == nil {
+				g.down = map[string]bool{}
+			}
+			g.down[o.Tag] = true
+		}
 		out[*o.GroupID] = g
 	}
 	for _, r := range routes {
@@ -73,8 +83,15 @@ func (s *Service) chainRouteGroups(ctx context.Context, entries map[uuid.UUID][]
 // chainRouteSections 把路由组翻成要注入的出站与规则。existing 是入口文档（含链式出站）已有的出站名；
 // 规则引用的出站既不是本组的、也不在 existing 里时返回错误（节点端会整份拒收）。
 func chainRouteSections(g chainRouteGroup, codes []int, existing map[string]bool, resolve ruleSetResolver) (outs, routes []any, used map[string]RuleSetData, err error) {
+	down, groupMembers, err := chainRouteDown(g)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	rename := make(map[string]string, len(g.outbounds))
 	for _, o := range g.outbounds {
+		if down[o.Tag] {
+			continue
+		}
 		rename[o.Tag] = chainRouteTagPrefix + o.Tag
 		if existing[rename[o.Tag]] {
 			return nil, nil, nil, fmt.Errorf("入口节点已有出站 %s，与路由组出站改名后的名字相同", rename[o.Tag])
@@ -90,19 +107,23 @@ func chainRouteSections(g chainRouteGroup, codes []int, existing map[string]bool
 		return "", fmt.Errorf("路由组引用的出站 %s 在入口节点上不存在", tag)
 	}
 	for _, o := range g.outbounds {
+		if down[o.Tag] {
+			continue
+		}
 		var settings map[string]any
 		if err := json.Unmarshal([]byte(o.Settings), &settings); err != nil {
 			return nil, nil, nil, fmt.Errorf("路由组出站 %s 的 settings 解码失败: %w", o.Tag, err)
 		}
 		if o.Type == outboundGroupType {
-			members, _ := settings["members"].([]any)
-			for i, m := range members {
-				if tag, ok := m.(string); ok {
-					if members[i], err = ref(tag); err != nil {
-						return nil, nil, nil, err
-					}
+			members := make([]any, 0, len(groupMembers[o.Tag]))
+			for _, tag := range groupMembers[o.Tag] {
+				t, err := ref(tag)
+				if err != nil {
+					return nil, nil, nil, err
 				}
+				members = append(members, t)
 			}
+			settings["members"] = members
 		}
 		outs = append(outs, map[string]any{"tag": rename[o.Tag], "type": o.Type, "settings": settings})
 	}
@@ -112,6 +133,9 @@ func chainRouteSections(g chainRouteGroup, codes []int, existing map[string]bool
 		codeList[i] = c
 	}
 	for _, r := range g.routes {
+		if down[r.OutboundTag] {
+			continue // 出口故障：这条不注入，命中的流量照旧去落地
+		}
 		var matcher map[string]any
 		if err := json.Unmarshal([]byte(r.Matcher), &matcher); err != nil || matcher == nil {
 			return nil, nil, nil, fmt.Errorf("路由组规则的 matcher 不是对象")
@@ -131,6 +155,49 @@ func chainRouteSections(g chainRouteGroup, codes []int, existing map[string]bool
 		routes = append(routes, item)
 	}
 	return outs, routes, used, nil
+}
+
+// chainRouteDown 算出要跳过的出口：探测故障的，加上成员全故障的出站组（组套组时一直传到不再变）。
+// 同时返回每个出站组剔除故障成员后的成员名单（原 tag）。
+func chainRouteDown(g chainRouteGroup) (map[string]bool, map[string][]string, error) {
+	down := make(map[string]bool, len(g.down))
+	for t := range g.down {
+		down[t] = true
+	}
+	all := map[string][]string{}
+	for _, o := range g.outbounds {
+		if o.Type != outboundGroupType {
+			continue
+		}
+		var st struct {
+			Members []string `json:"members"`
+		}
+		if err := json.Unmarshal([]byte(o.Settings), &st); err != nil {
+			return nil, nil, fmt.Errorf("路由组出站组 %s 的成员解码失败: %w", o.Tag, err)
+		}
+		all[o.Tag] = st.Members
+	}
+	kept := map[string][]string{}
+	for changed := true; changed; {
+		changed = false
+		for tag, members := range all {
+			if down[tag] {
+				continue
+			}
+			live := make([]string, 0, len(members))
+			for _, m := range members {
+				if !down[m] {
+					live = append(live, m)
+				}
+			}
+			kept[tag] = live
+			if len(live) == 0 && len(members) > 0 {
+				down[tag] = true
+				changed = true
+			}
+		}
+	}
+	return down, kept, nil
 }
 
 // docOutboundTags 取文档 outbounds 里的出站名。
@@ -254,6 +321,35 @@ func (s *Service) fillChainRouteNotes(ctx context.Context, groups []ChainGroup) 
 			continue
 		}
 		g.RouteNote = notes[g.EntryNodeID]
+	}
+	return s.fillChainRouteExits(ctx, groups)
+}
+
+// fillChainRouteExits 给开关开着的组填所选路由组各出口的探测状态。
+func (s *Service) fillChainRouteExits(ctx context.Context, groups []ChainGroup) error {
+	var ids []uuid.UUID
+	for _, g := range groups {
+		if g.Enabled && g.RouteEnabled && g.RouteGroupID != nil && !slices.Contains(ids, *g.RouteGroupID) {
+			ids = append(ids, *g.RouteGroupID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	outs, _, err := s.repo.RouteGroupsEnabledRouting(ctx, ids)
+	if err != nil {
+		return err
+	}
+	byGroup := map[uuid.UUID][]model.NodeOutbound{}
+	for _, o := range outs {
+		byGroup[*o.GroupID] = append(byGroup[*o.GroupID], o)
+	}
+	states := s.routeExitStates(ctx)
+	for i := range groups {
+		g := &groups[i]
+		if g.Enabled && g.RouteEnabled && g.RouteGroupID != nil {
+			g.RouteExits = routeExitView(byGroup[*g.RouteGroupID], states)
+		}
 	}
 	return nil
 }

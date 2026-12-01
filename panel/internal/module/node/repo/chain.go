@@ -400,6 +400,15 @@ func (r *Repo) ChainGroupsRoutingVia(ctx context.Context, routeGroupID uuid.UUID
 	return n, err
 }
 
+// RoutedChainRouteGroupIDs 读启用中、打开了路由开关的链式组选的路由组（去重）；解锁出口探测据此挑出口。
+func (r *Repo) RoutedChainRouteGroupIDs(ctx context.Context) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.d.Conn(ctx).Raw(
+		`SELECT DISTINCT route_group_id FROM chain_groups WHERE route_enabled AND enabled AND route_group_id IS NOT NULL ORDER BY 1`,
+	).Scan(&ids).Error
+	return ids, err
+}
+
 // EntryServerIDs 读一批入口节点所在的服务器（未删除、已绑服务器的才有）：节点 id → 服务器 id。
 func (r *Repo) EntryServerIDs(ctx context.Context, nodeIDs []uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
 	out := map[uuid.UUID]uuid.UUID{}
