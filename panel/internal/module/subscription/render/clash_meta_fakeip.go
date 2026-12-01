@@ -20,9 +20,12 @@ import (
 // 境外 DoH：用 IP 写地址，经节点选择出去（不用国内 DNS 解析境外域名，也不让本地运营商看到）。
 const clashMetaForeignDoH = `["https://1.1.1.1/dns-query#节点选择", "https://8.8.8.8/dns-query#节点选择"]`
 
-// fake-ip 不接管的域名：局域网、时间同步、各系统的联网检测（返回假地址会让系统判成没网）。
+// fake-ip 不接管的域名：局域网、时间同步、各系统联网检测、STUN、以及拿到假 IP 易异常的国产长连 App（美团、微信/QQ、B站 MCDN）。
 const clashMetaFakeIPFilter = `["*.lan", "*.local", "time.*.com", "time.*.gov", "time.*.edu.cn", "ntp.*.com", "+.pool.ntp.org", ` +
-	`"+.msftconnecttest.com", "+.msftncsi.com", "captive.apple.com", "connectivitycheck.gstatic.com", "connectivitycheck.android.com"]`
+	`"+.msftconnecttest.com", "+.msftncsi.com", "captive.apple.com", "connectivitycheck.gstatic.com", "connectivitycheck.android.com", ` +
+	`"+.stun.*.*", "+.stun.*.*.*", "*.mcdn.bilivideo.cn", ` +
+	`"+.meituan.com", "+.meituan.net", "+.dianping.com", "+.sankuai.com", ` +
+	`"+.qq.com", "+.wechat.com", "+.weixin.com", "+.gtimg.com", "+.qpic.cn", "+.tencent.com", "+.qcloud.com", "+.myqcloud.com"]`
 
 // clashMetaFakeIPDNSCore 在 init 里拼好：国内直连域名（与规则里的 DIRECT 域名后缀同一份）走国内 DoH，其余走境外 DoH。
 var clashMetaFakeIPDNSCore = buildFakeIPDNSCore()
