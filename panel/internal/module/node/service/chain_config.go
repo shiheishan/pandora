@@ -58,7 +58,6 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 			continue
 		}
 		members := make([]any, 0, len(rows))
-		codes := make([]int, 0, len(rows))
 		outs := make([]any, 0, len(rows))
 		routes := make([]any, 0, len(rows))
 		var failed error
@@ -70,7 +69,6 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 			}
 			tag := "chain-" + strconv.Itoa(r.Code)
 			members = append(members, map[string]any{"code": r.Code})
-			codes = append(codes, r.Code)
 			outs = append(outs, map[string]any{"tag": tag, "type": "shadowsocks", "settings": map[string]any{
 				"server": r.Host, "server_port": r.LinkPort, "method": chainLinkCipher, "password": pw,
 			}})
@@ -92,36 +90,63 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 			return nil, nil, err
 		}
 		docs[i] = plain
-		gid := rows[0].RouteGroupID
-		if gid == nil {
+		routed, note, err := applyChainRouteGroups(plain, rows, env)
+		if err != nil {
+			return nil, nil, err
+		}
+		docs[i] = routed
+		if note != "" {
+			notes[docs[i].NodeID] = note
+		}
+	}
+	return bad, notes, nil
+}
+
+// applyChainRouteGroups 按成员选的路由组逐个注入（按成员编号首次出现的顺序）；某个路由组注入失败或过不了能力门时
+// 跳过它（选它的落地照旧原链式），原因并进 note，别的路由组照常注入。
+func applyChainRouteGroups(doc NodeConfigDoc, rows []repo.ChainEntryRow, env chainRouteEnv) (NodeConfigDoc, string, error) {
+	var order []uuid.UUID
+	codesBy := map[uuid.UUID][]int{}
+	for _, r := range rows {
+		if r.RouteGroupID == nil {
 			continue
 		}
-		g, ok := env.groups[*gid]
+		if _, seen := codesBy[*r.RouteGroupID]; !seen {
+			order = append(order, *r.RouteGroupID)
+		}
+		codesBy[*r.RouteGroupID] = append(codesBy[*r.RouteGroupID], r.Code)
+	}
+	var notes []string
+	injected := 0
+	for _, gid := range order {
+		g, ok := env.groups[gid]
 		if !ok {
 			continue // 组在两次读之间被删了：外键已置空，按没选处理
 		}
 		var cfg map[string]json.RawMessage
-		if err := json.Unmarshal(plain.JSON, &cfg); err != nil {
-			return nil, nil, err
+		if err := json.Unmarshal(doc.JSON, &cfg); err != nil {
+			return NodeConfigDoc{}, "", err
 		}
-		rOuts, rRoutes, used, rerr := chainRouteSections(g, codes, docOutboundTags(cfg), env.resolve)
+		rOuts, rRoutes, used, rerr := chainRouteSections(g, chainRoutePrefix(injected), codesBy[gid], docOutboundTags(cfg), env.resolve)
 		if rerr != nil {
-			notes[docs[i].NodeID] = chainRouteNote(rerr)
+			notes = append(notes, chainRouteNote(rerr))
 			continue
 		}
-		routed, err := chainDoc(docs[i], rOuts, rRoutes, nil, used)
+		routed, err := chainDoc(doc, rOuts, rRoutes, nil, used)
 		if err != nil {
-			return nil, nil, err
+			return NodeConfigDoc{}, "", err
 		}
 		if env.gate != nil {
 			if reason := env.gate(routed); reason != "" {
-				notes[docs[i].NodeID] = chainRouteNotePrefix + reason
+				notes = append(notes, chainRouteNotePrefix+reason)
 				continue
 			}
 		}
-		docs[i] = routed
+		doc = routed
+		injected++
 	}
-	return bad, notes, nil
+	slices.Sort(notes)
+	return doc, strings.Join(slices.Compact(notes), "；"), nil
 }
 
 // chainDoc 在文档上接出站（接在已有出站后面）与规则（放在已有规则前面），chain 非空时写 chain 段，

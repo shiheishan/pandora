@@ -1,13 +1,15 @@
 package service
 
-// 链式组选路由组（迁移 00180，2026-12-01 用户定「只换命中的」）：组的路由开关打开时，入口节点文档里
-//   - 路由组的出站改名 cr-<原名> 后接在出站末尾（规则与出站组成员里引用到的同步改名），不与入口已有出站同名；
-//   - 路由组每条启用规则复制一份，matcher 加 chain_code = 本组全部成员编号（节点端同一条规则各条件是「且」），
+// 链式组的路由组（迁移 00180，2026-12-01 用户定「只换命中的」；迁移 00181 起选在各落地上，用户定「给什么地区就用什么解锁出口」）：
+// 组的路由总开关打开时，入口节点文档里按成员选的路由组分别注入（没选的落地不注入，照旧全走落地）：
+//   - 路由组的出站改名 <前缀><原名> 后接在出站末尾（第一个路由组前缀 cr-，之后 cr2-、cr3-；规则与出站组成员里引用到的同步改名），
+//     不与入口已有出站同名；
+//   - 路由组每条启用规则复制一份，matcher 加 chain_code = 选了这个路由组的成员编号（节点端同一条规则各条件是「且」），
 //     排在链式兜底规则（chain_code → 落地）前面：命中走路由组的出站，没命中照旧去落地；
 //   - 规则里的 geoip / geosite 照常改写成 rule_set 引用并并进 rule_sets；
 //   - 探测判为故障的出口不注入，指向它的规则也不注入（命中的流量照旧去落地），恢复后自动注回（route_exit_health.go）。
-// 注入后的文档过不了这台服务器的能力门（如节点端不支持规则集、出站组）或引用了入口上不存在的出站时，
-// 不注入、照旧原链式，并把原因记进 notes 给后台看——不能因为选了路由组让入口节点整个停掉。
+// 某个路由组注入后的文档过不了这台服务器的能力门（如节点端不支持规则集、出站组）或引用了入口上不存在的出站时，
+// 这个路由组不注入（选它的落地照旧原链式，别的路由组不受影响），并把原因记进 notes 给后台看——不能因为选了路由组让入口节点整个停掉。
 // 普通节点绑路由组仍走 nodeRoutingLayers / mergeRouting，与这里无关。
 
 import (
@@ -16,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -45,8 +48,10 @@ type chainRouteEnv struct {
 func (s *Service) chainRouteGroups(ctx context.Context, entries map[uuid.UUID][]repo.ChainEntryRow) (map[uuid.UUID]chainRouteGroup, error) {
 	var ids []uuid.UUID
 	for _, rows := range entries {
-		if len(rows) > 0 && rows[0].RouteGroupID != nil && !slices.Contains(ids, *rows[0].RouteGroupID) {
-			ids = append(ids, *rows[0].RouteGroupID)
+		for _, r := range rows {
+			if r.RouteGroupID != nil && !slices.Contains(ids, *r.RouteGroupID) {
+				ids = append(ids, *r.RouteGroupID)
+			}
 		}
 	}
 	out := map[uuid.UUID]chainRouteGroup{}
@@ -80,9 +85,10 @@ func (s *Service) chainRouteGroups(ctx context.Context, entries map[uuid.UUID][]
 	return out, nil
 }
 
-// chainRouteSections 把路由组翻成要注入的出站与规则。existing 是入口文档（含链式出站）已有的出站名；
+// chainRouteSections 把路由组翻成要注入的出站与规则，出站改名为 prefix+原名，规则只匹配 codes 这些落地。
+// existing 是入口文档（含链式出站与先注入的别的路由组出站）已有的出站名；
 // 规则引用的出站既不是本组的、也不在 existing 里时返回错误（节点端会整份拒收）。
-func chainRouteSections(g chainRouteGroup, codes []int, existing map[string]bool, resolve ruleSetResolver) (outs, routes []any, used map[string]RuleSetData, err error) {
+func chainRouteSections(g chainRouteGroup, prefix string, codes []int, existing map[string]bool, resolve ruleSetResolver) (outs, routes []any, used map[string]RuleSetData, err error) {
 	down, groupMembers, err := chainRouteDown(g)
 	if err != nil {
 		return nil, nil, nil, err
@@ -92,7 +98,7 @@ func chainRouteSections(g chainRouteGroup, codes []int, existing map[string]bool
 		if down[o.Tag] {
 			continue
 		}
-		rename[o.Tag] = chainRouteTagPrefix + o.Tag
+		rename[o.Tag] = prefix + o.Tag
 		if existing[rename[o.Tag]] {
 			return nil, nil, nil, fmt.Errorf("入口节点已有出站 %s，与路由组出站改名后的名字相同", rename[o.Tag])
 		}
@@ -261,30 +267,70 @@ func chainRouteNote(err error) string {
 	return chainRouteNotePrefix + err.Error()
 }
 
-// applyChainRoutePatch 把改组输入里的路由组与开关写进 upd：选的组要存在（锁住，防同时删除），开关打开时必须选了组。
+// chainRoutePrefix 是入口文档里第 i 个（从 0 起）注入的路由组的出站改名前缀：第一个 cr-，之后 cr2-、cr3-……
+// 不同落地选不同路由组时各自的出站不重名。
+func chainRoutePrefix(i int) string {
+	if i == 0 {
+		return chainRouteTagPrefix
+	}
+	return "cr" + strconv.Itoa(i+1) + "-"
+}
+
+// applyChainRoutePatch 把改组输入里的路由总开关写进 upd：打开时组里要有落地选了路由组。
 func (s *Service) applyChainRoutePatch(ctx context.Context, upd *model.ChainGroup, in ChainGroupPatch) error {
-	if in.RouteGroup.Set {
-		if v := in.RouteGroup.Value; v != nil {
-			if err := s.repo.LockRouteGroups(ctx, []uuid.UUID{*v}); err != nil {
-				return err
-			}
-			ids, err := s.repo.ExistingRouteGroupIDs(ctx, []uuid.UUID{*v})
-			if err != nil {
-				return err
-			}
-			if len(ids) == 0 {
-				return inventoryInvalid("route_group_id", "路由组不存在")
-			}
+	if in.RouteEnabled == nil {
+		return nil
+	}
+	if *in.RouteEnabled && !upd.RouteEnabled {
+		members, err := s.repo.ChainMembersByGroup(ctx, upd.ID)
+		if err != nil {
+			return err
 		}
-		upd.RouteGroupID = in.RouteGroup.Value
+		if !slices.ContainsFunc(members, func(m model.ChainMember) bool { return m.RouteGroupID != nil }) {
+			return inventoryInvalid("route_enabled", "先给落地选路由组再打开")
+		}
 	}
-	if in.RouteEnabled != nil {
-		upd.RouteEnabled = *in.RouteEnabled
+	upd.RouteEnabled = *in.RouteEnabled
+	return nil
+}
+
+// checkRouteGroupExists 核对成员要选的路由组存在（锁住，防同时删除）；nil 表示不选，不用查。
+func (s *Service) checkRouteGroupExists(ctx context.Context, id *uuid.UUID) error {
+	if id == nil {
+		return nil
 	}
-	if upd.RouteEnabled && upd.RouteGroupID == nil {
-		return inventoryInvalid("route_enabled", "先选路由组再打开")
+	if err := s.repo.LockRouteGroups(ctx, []uuid.UUID{*id}); err != nil {
+		return err
+	}
+	ids, err := s.repo.ExistingRouteGroupIDs(ctx, []uuid.UUID{*id})
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return inventoryInvalid("route_group_id", "路由组不存在")
 	}
 	return nil
+}
+
+func sameUUIDPtr(a, b *uuid.UUID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// chainRouteGroupIDs 是组里启用成员选的路由组（去重、按成员顺序）；组停用或总开关关着时为空。
+func chainRouteGroupIDs(g ChainGroup) []uuid.UUID {
+	if !g.Enabled || !g.RouteEnabled {
+		return nil
+	}
+	var ids []uuid.UUID
+	for _, m := range g.Members {
+		if m.Enabled && m.RouteGroupID != nil && !slices.Contains(ids, *m.RouteGroupID) {
+			ids = append(ids, *m.RouteGroupID)
+		}
+	}
+	return ids
 }
 
 // fillChainRouteNotes 给开关开着的组填「为什么没生效」：按入口所在服务器现算一遍配置文档（与下发同一条路径）。
@@ -292,7 +338,7 @@ func (s *Service) applyChainRoutePatch(ctx context.Context, upd *model.ChainGrou
 func (s *Service) fillChainRouteNotes(ctx context.Context, groups []ChainGroup) error {
 	var entries []uuid.UUID
 	for _, g := range groups {
-		if g.Enabled && g.RouteEnabled && g.RouteGroupID != nil {
+		if len(chainRouteGroupIDs(g)) > 0 {
 			entries = append(entries, g.EntryNodeID)
 		}
 	}
@@ -313,7 +359,7 @@ func (s *Service) fillChainRouteNotes(ctx context.Context, groups []ChainGroup) 
 	}
 	for i := range groups {
 		g := &groups[i]
-		if !g.Enabled || !g.RouteEnabled || g.RouteGroupID == nil {
+		if len(chainRouteGroupIDs(*g)) == 0 {
 			continue
 		}
 		if sk, ok := skips[g.EntryNodeID]; ok {
@@ -325,12 +371,14 @@ func (s *Service) fillChainRouteNotes(ctx context.Context, groups []ChainGroup) 
 	return s.fillChainRouteExits(ctx, groups)
 }
 
-// fillChainRouteExits 给开关开着的组填所选路由组各出口的探测状态。
+// fillChainRouteExits 给开关开着的组填成员所选路由组各出口的探测状态：几个路由组里同名的出口合成一行，取最坏的状态。
 func (s *Service) fillChainRouteExits(ctx context.Context, groups []ChainGroup) error {
 	var ids []uuid.UUID
 	for _, g := range groups {
-		if g.Enabled && g.RouteEnabled && g.RouteGroupID != nil && !slices.Contains(ids, *g.RouteGroupID) {
-			ids = append(ids, *g.RouteGroupID)
+		for _, id := range chainRouteGroupIDs(g) {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
 		}
 	}
 	if len(ids) == 0 {
@@ -347,11 +395,30 @@ func (s *Service) fillChainRouteExits(ctx context.Context, groups []ChainGroup) 
 	states := s.routeExitStates(ctx)
 	for i := range groups {
 		g := &groups[i]
-		if g.Enabled && g.RouteEnabled && g.RouteGroupID != nil {
-			g.RouteExits = routeExitView(byGroup[*g.RouteGroupID], states)
+		var merged []RouteExitStatus
+		for _, id := range chainRouteGroupIDs(*g) {
+			merged = mergeRouteExits(merged, routeExitView(byGroup[id], states))
 		}
+		g.RouteExits = merged
 	}
 	return nil
+}
+
+// routeExitRank 是合并同名出口时的轻重：故障 > 探测中 > 正常 > 不探测。
+var routeExitRank = map[string]int{"down": 3, "pending": 2, "ok": 1, "unprobed": 0}
+
+// mergeRouteExits 把 add 并进 list：同名的留更坏的那个，新名字接在后面。
+func mergeRouteExits(list, add []RouteExitStatus) []RouteExitStatus {
+	for _, x := range add {
+		i := slices.IndexFunc(list, func(y RouteExitStatus) bool { return y.Tag == x.Tag })
+		switch {
+		case i < 0:
+			list = append(list, x)
+		case routeExitRank[x.State] > routeExitRank[list[i].State]:
+			list[i] = x
+		}
+	}
+	return list
 }
 
 // markChainRouteUsers 在路由组的出站、规则变了或组被删时调：有链式组开着路由用这个组，就推配置纪元（入口文档跟着变）。

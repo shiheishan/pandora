@@ -28,12 +28,11 @@ type ChainGroup struct {
 	LinkProtocol string    `gorm:"column:link_protocol"`
 	NextCode     int       `gorm:"column:next_code"`
 	Enabled      bool      `gorm:"column:enabled"`
-	// RouteGroupID 是选的路由组（迁移 00180，删组时置空）；RouteEnabled 打开且组还在才生效。
-	RouteGroupID *uuid.UUID `gorm:"column:route_group_id;type:uuid"`
-	RouteEnabled bool       `gorm:"column:route_enabled"`
-	RowVersion   int64      `gorm:"column:row_version;default:1"`
-	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
-	UpdatedAt    time.Time  `gorm:"column:updated_at;autoUpdateTime"`
+	// RouteEnabled 是路由总开关（迁移 00180）：打开时各成员选的路由组才生效（迁移 00181 起路由组选在成员上）。
+	RouteEnabled bool      `gorm:"column:route_enabled"`
+	RowVersion   int64     `gorm:"column:row_version;default:1"`
+	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime"`
+	UpdatedAt    time.Time `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。
@@ -51,9 +50,11 @@ type ChainMember struct {
 	TrafficRateFactor decimal.Decimal `gorm:"column:traffic_rate_factor;type:numeric(6,2)"`
 	Enabled           bool            `gorm:"column:enabled"`
 	SortOrder         int             `gorm:"column:sort_order"`
-	RowVersion        int64           `gorm:"column:row_version;default:1"`
-	CreatedAt         time.Time       `gorm:"column:created_at;autoCreateTime"`
-	UpdatedAt         time.Time       `gorm:"column:updated_at;autoUpdateTime"`
+	// RouteGroupID 是这个落地选的路由组（迁移 00181，删路由组时置空）；空 = 不开路由，照旧全走落地。
+	RouteGroupID *uuid.UUID `gorm:"column:route_group_id;type:uuid"`
+	RowVersion   int64      `gorm:"column:row_version;default:1"`
+	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
+	UpdatedAt    time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。

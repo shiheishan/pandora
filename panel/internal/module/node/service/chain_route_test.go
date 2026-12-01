@@ -21,7 +21,7 @@ func TestChainRouteSections(t *testing.T) {
 	resolve := func(kind, value string) (RuleSetData, error) {
 		return RuleSetData{SHA256: kind + value}, nil
 	}
-	outs, routes, used, err := chainRouteSections(g, []int{3, 5}, map[string]bool{"chain-3": true}, resolve)
+	outs, routes, used, err := chainRouteSections(g, "cr-", []int{3, 5}, map[string]bool{"chain-3": true}, resolve)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,12 +31,12 @@ func TestChainRouteSections(t *testing.T) {
 		t.Fatalf("注入内容不对：%s used=%v", b, used)
 	}
 
-	if _, _, _, err := chainRouteSections(g, []int{3}, map[string]bool{"cr-nf": true}, resolve); err == nil {
+	if _, _, _, err := chainRouteSections(g, "cr-", []int{3}, map[string]bool{"cr-nf": true}, resolve); err == nil {
 		t.Fatal("改名后撞名应报错")
 	}
 	bad := g
 	bad.routes = []model.NodeRoute{{GroupID: &gid, Matcher: `{}`, OutboundTag: "ghost"}}
-	if _, _, _, err := chainRouteSections(bad, []int{3}, map[string]bool{}, resolve); err == nil || !strings.Contains(err.Error(), "ghost") {
+	if _, _, _, err := chainRouteSections(bad, "cr-", []int{3}, map[string]bool{}, resolve); err == nil || !strings.Contains(err.Error(), "ghost") {
 		t.Fatalf("引用不存在的出站应报错：%v", err)
 	}
 

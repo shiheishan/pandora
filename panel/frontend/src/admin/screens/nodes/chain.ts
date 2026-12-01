@@ -19,6 +19,8 @@ export const chainMemberSchema = z.object({
   traffic_rate_factor: z.number(),
   enabled: z.boolean(),
   sort_order: z.number(),
+  /** 这个落地选的路由组（00181）；null = 不开路由，全走落地 */
+  route_group_id: z.string().nullable(),
   row_version: z.number(),
 })
 export type ChainMember = z.output<typeof chainMemberSchema>
@@ -40,12 +42,11 @@ export const chainGroupSchema = z.object({
   entry_node_id: z.string(),
   link_protocol: z.enum(CHAIN_LINK_PROTOCOLS),
   enabled: z.boolean(),
-  /** 选的路由组（00180）；开关打开后命中该组规则的流量改走它的出站，没命中照旧去落地 */
-  route_group_id: z.string().nullable(),
+  /** 路由总开关：打开后各落地按自己选的路由组走解锁出口，没选的落地照旧全走落地 */
   route_enabled: z.boolean(),
   /** 开关开着但没生效的原因（如入口节点端不支持规则集）；空 = 正常 */
   route_note: z.string(),
-  /** 所选路由组各出口的探测状态（开关开着才有）：故障的出口规则暂停注入，命中流量走落地，恢复后自动注回 */
+  /** 各落地所选路由组的出口探测状态（同名出口合成一行，取最坏）（开关开着才有）：故障的出口规则暂停注入，命中流量走落地，恢复后自动注回 */
   route_exits: z.array(routeExitSchema),
   row_version: z.number(),
   members: z.array(chainMemberSchema),
@@ -61,13 +62,24 @@ export function memberLabel(m: ChainMember, landingName: string | undefined): st
   return m.name?.trim() || landingName || '（落地节点已删除）'
 }
 
-/** 编辑框里路由组设置与原值的差异，组成 PATCH 字段；没变返回空对象（开关开着必须选了组，后端同口径校验） */
-export function chainRoutePatch(g: Pick<ChainGroup, 'route_group_id' | 'route_enabled'>, groupId: string, enabled: boolean): { route_group_id?: string | null; route_enabled?: boolean } {
-  const out: { route_group_id?: string | null; route_enabled?: boolean } = {}
+/** 编辑框里一个落地的路由组选择与原值的差异，组成成员 PATCH 字段；没变返回空对象（'' = 不选） */
+export function memberRoutePatch(m: Pick<ChainMember, 'route_group_id'>, groupId: string): { route_group_id?: string | null } {
   const next = groupId || null
-  if (next !== g.route_group_id) out.route_group_id = next
-  if (enabled !== g.route_enabled) out.route_enabled = enabled
-  return out
+  return next === m.route_group_id ? {} : { route_group_id: next }
+}
+
+/** 组卡片上的路由摘要：启用落地按所选路由组计数（按首次出现的顺序），没选的另计；名字取不到写「（已删除）」 */
+export function routeSummary(members: readonly ChainMember[], groupName: (id: string) => string | undefined): string {
+  const counts = new Map<string, number>()
+  let none = 0
+  for (const m of members) {
+    if (!m.enabled) continue
+    if (m.route_group_id) counts.set(m.route_group_id, (counts.get(m.route_group_id) ?? 0) + 1)
+    else none++
+  }
+  const parts = [...counts].map(([id, n]) => `${groupName(id) ?? '（已删除）'} ${n}`)
+  if (none > 0) parts.push(`未选 ${none}（全走落地）`)
+  return parts.join(' · ')
 }
 
 /** 倍率输入：正数，最多两位小数；返回 null 表示不合法 */

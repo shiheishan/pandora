@@ -47,6 +47,7 @@ paths:
 - 内置出站 `direct` / `block` 保存时经 `canonicalRouteTag` 规范成小写；自定义 tag 大小写敏感。
 - 写路由用 `refuseNewDangling`：只拒本次新造成的悬空引用（`service/routing_write.go`）。
 - 单个节点的文档生成失败只跳过该节点，同批其余服务器与节点照发；不要改回整批失败。ERROR 只在下发路径记（`ServerConfigs`）；只读路径（节点列表、`ConfigLaggingCount`）调 `serverConfigsWithSkips` 不记日志：列表把这些节点显示为 failed，落后计数算上它们。
+- 链式组路由按落地选（迁移 00181，2026-12-01 用户定「给什么地区就用什么解锁出口，不在地区的默认不开路由」）：路由组在 `chain_members.route_group_id`（删路由组置空），组上只留总开关 `route_enabled`（从关到开要至少一个落地选了路由组）。`applyChainRouteGroups`（`service/chain_config.go`）按成员编号首次出现的顺序逐个注入，各路由组规则的 chain_code 只含选了它的落地；出站前缀第一个注入成功的 `cr-`，之后 `cr2-`、`cr3-`（`chainRoutePrefix`）；某个路由组出错或过不了能力门只跳过它，原因并进组的 `route_note`。守卫 `TestChainRouteGroupPG`。
 - 链式组路由的解锁出口兜底（`service/route_exit_health.go`、`route_exit_probe.go`，2026-12-01 用户定「按出口切」）：任务 `node:route_exit_probe` 每分钟经 shadowsocks 出口取 generate_204（只连公网），连续 3 次失败判故障、2 次成功恢复，状态在 Redis `node:route_exit_health`（读不到当全部正常），翻转时推配置纪元；`chainRouteSections` 跳过故障出口及指向它的规则、出站组剔除故障成员。非 shadowsocks 出口不探测。守卫 `route_exit_health_test.go`、`TestRouteExitFallbackPG`。
 - 2022 节点的 iPSK 不存库，派生只有 `service/ss2022.go` 的 `applySS2022ServerPSK`；配置文档与订阅线路都在 `protocol.KernelConfig` 之后调它（细则见 `module-node-inventory.md`）。
 

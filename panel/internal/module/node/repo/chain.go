@@ -36,9 +36,9 @@ var chainErrs = db.ConstraintErrors{
 
 func chainErr(err error) error { return chainErrs.Map(err) }
 
-const chainGroupColumns = "id, name, entry_node_id, link_protocol, next_code, enabled, route_group_id, route_enabled, row_version, created_at, updated_at"
+const chainGroupColumns = "id, name, entry_node_id, link_protocol, next_code, enabled, route_enabled, row_version, created_at, updated_at"
 
-const chainMemberColumns = "id, group_id, code, landing_node_id, link_node_id, link_port, name, traffic_rate_factor, enabled, sort_order, row_version, created_at, updated_at"
+const chainMemberColumns = "id, group_id, code, landing_node_id, link_node_id, link_port, name, traffic_rate_factor, enabled, sort_order, route_group_id, row_version, created_at, updated_at"
 
 // ChainGroups 列出全部链式组，按创建先后。
 func (r *Repo) ChainGroups(ctx context.Context) ([]model.ChainGroup, error) {
@@ -99,12 +99,12 @@ func (r *Repo) InsertChainGroup(ctx context.Context, g *model.ChainGroup) error 
 	return nil
 }
 
-// UpdateChainGroup 修改组名、链路协议、启停、路由组与路由开关并推进 row_version，返回是否命中一行。
+// UpdateChainGroup 修改组名、链路协议、启停与路由总开关并推进 row_version，返回是否命中一行。
 func (r *Repo) UpdateChainGroup(ctx context.Context, id uuid.UUID, expected int64, g *model.ChainGroup) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE chain_groups SET name = ?, link_protocol = ?, enabled = ?,
-		route_group_id = ?, route_enabled = ?,
+		route_enabled = ?,
 		row_version = row_version + 1, updated_at = now() WHERE id = ? AND row_version = ?`,
-		g.Name, g.LinkProtocol, g.Enabled, g.RouteGroupID, g.RouteEnabled, id, expected)
+		g.Name, g.LinkProtocol, g.Enabled, g.RouteEnabled, id, expected)
 	if res.Error != nil {
 		return false, chainErr(res.Error)
 	}
@@ -193,11 +193,11 @@ func (r *Repo) InsertChainMember(ctx context.Context, m *model.ChainMember) erro
 	return nil
 }
 
-// UpdateChainMember 修改成员的名字、倍率、启停、排序并推进 row_version。
+// UpdateChainMember 修改成员的名字、倍率、启停、排序、路由组并推进 row_version。
 func (r *Repo) UpdateChainMember(ctx context.Context, id uuid.UUID, expected int64, m *model.ChainMember) (bool, error) {
-	res := r.d.Conn(ctx).Exec(`UPDATE chain_members SET name = ?, traffic_rate_factor = ?, enabled = ?, sort_order = ?,
+	res := r.d.Conn(ctx).Exec(`UPDATE chain_members SET name = ?, traffic_rate_factor = ?, enabled = ?, sort_order = ?, route_group_id = ?,
 		row_version = row_version + 1, updated_at = now() WHERE id = ? AND row_version = ?`,
-		m.Name, m.TrafficRateFactor, m.Enabled, m.SortOrder, id, expected)
+		m.Name, m.TrafficRateFactor, m.Enabled, m.SortOrder, m.RouteGroupID, id, expected)
 	if res.Error != nil {
 		return false, chainErr(res.Error)
 	}
@@ -308,7 +308,7 @@ type ChainEntryRow struct {
 	LinkNodeID  uuid.UUID `gorm:"column:link_node_id"`
 	LinkPort    int       `gorm:"column:link_port"`
 	Host        string    `gorm:"column:host"`
-	// RouteGroupID 只在组的路由开关打开时非空（迁移 00180）。
+	// RouteGroupID 是这个成员选的路由组，只在组的路由总开关打开时非空（迁移 00181）。
 	RouteGroupID *uuid.UUID `gorm:"column:route_group_id"`
 }
 
@@ -319,7 +319,7 @@ func (r *Repo) ChainEntries(ctx context.Context, entryNodeIDs []uuid.UUID) ([]Ch
 	}
 	var out []ChainEntryRow
 	err := r.d.Conn(ctx).Raw(`SELECT g.entry_node_id, g.id AS group_id, cm.code, cm.link_node_id, cm.link_port, coalesce(ln.server_host, '') AS host,
-		CASE WHEN g.route_enabled THEN g.route_group_id END AS route_group_id
+		CASE WHEN g.route_enabled THEN cm.route_group_id END AS route_group_id
 		FROM chain_groups g
 		JOIN chain_members cm ON cm.group_id = g.id
 		JOIN nodes ln ON ln.id = cm.link_node_id AND ln.deleted_at IS NULL
@@ -391,20 +391,22 @@ func (r *Repo) RouteGroupsEnabledRouting(ctx context.Context, groupIDs []uuid.UU
 	return outs, routes, nil
 }
 
-// ChainGroupsRoutingVia 数启用中、打开了路由开关、选的是这个路由组的链式组（改组路由或删组时据此决定要不要推配置纪元）。
+// ChainGroupsRoutingVia 数启用中、打开了路由总开关的链式组里选了这个路由组的启用成员（改组路由或删组时据此决定要不要推配置纪元）。
 func (r *Repo) ChainGroupsRoutingVia(ctx context.Context, routeGroupID uuid.UUID) (int64, error) {
 	var n int64
 	err := r.d.Conn(ctx).Raw(
-		`SELECT count(*) FROM chain_groups WHERE route_group_id = ? AND route_enabled AND enabled`, routeGroupID,
+		`SELECT count(*) FROM chain_members cm JOIN chain_groups g ON g.id = cm.group_id
+		 WHERE cm.route_group_id = ? AND cm.enabled AND g.route_enabled AND g.enabled`, routeGroupID,
 	).Scan(&n).Error
 	return n, err
 }
 
-// RoutedChainRouteGroupIDs 读启用中、打开了路由开关的链式组选的路由组（去重）；解锁出口探测据此挑出口。
+// RoutedChainRouteGroupIDs 读启用中、打开了路由总开关的链式组里启用成员选的路由组（去重）；解锁出口探测据此挑出口。
 func (r *Repo) RoutedChainRouteGroupIDs(ctx context.Context) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	err := r.d.Conn(ctx).Raw(
-		`SELECT DISTINCT route_group_id FROM chain_groups WHERE route_enabled AND enabled AND route_group_id IS NOT NULL ORDER BY 1`,
+		`SELECT DISTINCT cm.route_group_id FROM chain_members cm JOIN chain_groups g ON g.id = cm.group_id
+		 WHERE cm.enabled AND cm.route_group_id IS NOT NULL AND g.route_enabled AND g.enabled ORDER BY 1`,
 	).Scan(&ids).Error
 	return ids, err
 }

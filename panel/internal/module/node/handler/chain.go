@@ -25,6 +25,7 @@ type chainMemberResponse struct {
 	TrafficRateFactor float64    `json:"traffic_rate_factor"`
 	Enabled           bool       `json:"enabled"`
 	SortOrder         int        `json:"sort_order"`
+	RouteGroupID      *uuid.UUID `json:"route_group_id"`
 	RowVersion        int64      `json:"row_version"`
 }
 
@@ -34,7 +35,6 @@ type chainGroupResponse struct {
 	EntryNodeID  uuid.UUID             `json:"entry_node_id"`
 	LinkProtocol string                `json:"link_protocol"`
 	Enabled      bool                  `json:"enabled"`
-	RouteGroupID *uuid.UUID            `json:"route_group_id"`
 	RouteEnabled bool                  `json:"route_enabled"`
 	RouteNote    string                `json:"route_note"`
 	RouteExits   []routeExitResponse   `json:"route_exits"`
@@ -64,12 +64,11 @@ type chainGroupCreateRequest struct {
 }
 
 type chainGroupPatchRequest struct {
-	RowVersion   int64         `json:"row_version"`
-	Name         *string       `json:"name"`
-	LinkProtocol *string       `json:"link_protocol"`
-	Enabled      *bool         `json:"enabled"`
-	RouteGroupID nodeOptString `json:"route_group_id"`
-	RouteEnabled *bool         `json:"route_enabled"`
+	RowVersion   int64   `json:"row_version"`
+	Name         *string `json:"name"`
+	LinkProtocol *string `json:"link_protocol"`
+	Enabled      *bool   `json:"enabled"`
+	RouteEnabled *bool   `json:"route_enabled"`
 }
 
 type chainMemberAddRequest struct {
@@ -84,6 +83,7 @@ type chainMemberPatchRequest struct {
 	Name              nodeOptString `json:"name"`
 	TrafficRateFactor *float64      `json:"traffic_rate_factor"`
 	Enabled           *bool         `json:"enabled"`
+	RouteGroupID      nodeOptString `json:"route_group_id"`
 }
 
 type chainReorderRequest struct {
@@ -98,14 +98,14 @@ func chainMemberFrom(m service.ChainMember) chainMemberResponse {
 	return chainMemberResponse{
 		ID: m.ID, Code: m.Code, LandingNodeID: m.LandingNodeID, LinkNodeID: m.LinkNodeID, LinkPort: m.LinkPort,
 		Name: m.Name, TrafficRateFactor: m.TrafficRateFactor.InexactFloat64(), Enabled: m.Enabled,
-		SortOrder: m.SortOrder, RowVersion: m.RowVersion,
+		SortOrder: m.SortOrder, RouteGroupID: m.RouteGroupID, RowVersion: m.RowVersion,
 	}
 }
 
 func chainGroupFrom(g service.ChainGroup) chainGroupResponse {
 	out := chainGroupResponse{
 		ID: g.ID, Name: g.Name, EntryNodeID: g.EntryNodeID, LinkProtocol: g.LinkProtocol, Enabled: g.Enabled,
-		RouteGroupID: g.RouteGroupID, RouteEnabled: g.RouteEnabled, RouteNote: g.RouteNote,
+		RouteEnabled: g.RouteEnabled, RouteNote: g.RouteNote,
 		RowVersion: g.RowVersion, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
 		Members:    make([]chainMemberResponse, len(g.Members)),
 		RouteExits: make([]routeExitResponse, len(g.RouteExits)),
@@ -182,14 +182,9 @@ func (h *Handler) patchChainGroup(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	route, err := chainRouteGroupPatch(req.RouteGroupID)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
 	g, err := h.svc.PatchChainGroup(c.Request.Context(), id, service.ChainGroupPatch{
 		RowVersion: req.RowVersion, Name: req.Name, LinkProtocol: req.LinkProtocol, Enabled: req.Enabled,
-		RouteGroup: route, RouteEnabled: req.RouteEnabled,
+		RouteEnabled: req.RouteEnabled,
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -248,11 +243,17 @@ func (h *Handler) patchChainMember(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	route, err := chainRouteGroupPatch(req.RouteGroupID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	m, err := h.svc.PatchChainMember(c.Request.Context(), id, service.ChainMemberPatch{
 		RowVersion:        req.RowVersion,
 		Name:              service.OptionalString{Set: req.Name.Set, Value: req.Name.Value},
 		TrafficRateFactor: chainRate(req.TrafficRateFactor),
 		Enabled:           req.Enabled,
+		RouteGroup:        route,
 	})
 	if err != nil {
 		httpx.Fail(c, err)

@@ -1,7 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
-import { chainGroupSchema, chainGroupsResponse, chainMemberSchema, chainRoutePatch } from '../src/admin/screens/nodes/chain'
+import { chainGroupSchema, chainGroupsResponse, chainMemberSchema, memberRoutePatch, routeSummary } from '../src/admin/screens/nodes/chain'
 import { routeGroupsResponse } from '../src/admin/screens/nodes/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
@@ -68,22 +68,29 @@ describe('mock api · admin chain groups', () => {
     expect((await call('PUT', '/v1/servers/s1/role', { role: 'bogus' })).status).toBe(422)
   })
 
-  it('selects a route group and refuses to switch routing on without one', async () => {
+  it('lets each landing pick a route group and refuses to switch routing on without any', async () => {
     const g = chainGroupSchema.parse(await (await call('POST', '/v1/chain-groups', { name: '路由测试', entry_node_id: 'entry-rt' }, true)).json())
-    expect([g.route_group_id, g.route_enabled, g.route_note]).toEqual([null, false, ''])
-    expect(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, route_enabled: true })).json()).toMatchObject({ error: { fields: { route_enabled: '先选路由组再打开' } } })
-    expect((await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, route_group_id: 'missing' })).status).toBe(422)
+    expect([g.route_enabled, g.route_note]).toEqual([false, ''])
+    const m = chainMemberSchema.parse(await (await call('POST', `/v1/chain-groups/${g.id}/members`, { landing_node_id: 'landing-rt' }, true)).json())
+    expect(m.route_group_id).toBeNull()
+    expect(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, route_enabled: true })).json()).toMatchObject({ error: { fields: { route_enabled: '先给落地选路由组再打开' } } })
+    expect((await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, route_group_id: null })).status).toBe(400)
+    expect((await call('PATCH', `/v1/chain-members/${m.id}`, { row_version: m.row_version, route_group_id: 'missing' })).status).toBe(422)
     const rg = routeGroupsResponse.parse(await (await call('GET', '/v1/route-groups')).json()).groups[0]!
-    const on = chainGroupSchema.parse(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, name: '路由测试2', route_group_id: rg.id, route_enabled: true })).json())
-    expect([on.name, on.route_group_id, on.route_enabled]).toEqual(['路由测试2', rg.id, true])
+    const picked = chainMemberSchema.parse(await (await call('PATCH', `/v1/chain-members/${m.id}`, { row_version: m.row_version, route_group_id: rg.id })).json())
+    expect(picked.route_group_id).toBe(rg.id)
+    const on = chainGroupSchema.parse(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: g.row_version, name: '路由测试2', route_enabled: true })).json())
+    expect([on.name, on.route_enabled, on.members[0]!.route_group_id]).toEqual(['路由测试2', true, rg.id])
     const off = chainGroupSchema.parse(await (await call('PATCH', `/v1/chain-groups/${g.id}`, { row_version: on.row_version, route_enabled: false })).json())
-    expect([off.route_group_id, off.route_enabled]).toEqual([rg.id, false])
+    expect([off.route_enabled, off.members[0]!.route_group_id]).toEqual([false, rg.id])
   })
 
-  it('builds the smallest route patch', () => {
-    const g = { route_group_id: 'a', route_enabled: true }
-    expect(chainRoutePatch(g, 'a', true)).toEqual({})
-    expect(chainRoutePatch(g, '', false)).toEqual({ route_group_id: null, route_enabled: false })
-    expect(chainRoutePatch({ route_group_id: null, route_enabled: false }, 'b', true)).toEqual({ route_group_id: 'b', route_enabled: true })
+  it('builds the smallest member route patch and the card summary', () => {
+    expect(memberRoutePatch({ route_group_id: 'a' }, 'a')).toEqual({})
+    expect(memberRoutePatch({ route_group_id: 'a' }, '')).toEqual({ route_group_id: null })
+    expect(memberRoutePatch({ route_group_id: null }, 'b')).toEqual({ route_group_id: 'b' })
+    const mk = (id: string, rg: string | null, enabled = true) => chainMemberSchema.parse({ id, code: 1, landing_node_id: id, link_node_id: null, link_port: null, name: null, traffic_rate_factor: 1, enabled, sort_order: 0, route_group_id: rg, row_version: 1 })
+    const names: Record<string, string> = { hk: '香港', jp: '日本' }
+    expect(routeSummary([mk('1', 'hk'), mk('2', 'jp'), mk('3', 'hk'), mk('4', null), mk('5', 'jp', false), mk('6', 'gone')], (id) => names[id])).toBe('香港 2 · 日本 1 · （已删除） 1 · 未选 1（全走落地）')
   })
 })

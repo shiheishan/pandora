@@ -41,7 +41,8 @@ func TestRouteExitFallbackPG(t *testing.T) {
 	if err := e.row(ctx, `INSERT INTO chain_groups (name, entry_node_id) VALUES (?, ?) RETURNING id`, e.name("组"), entry.ID).Scan(&gid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.AddChainMember(ctx, gid, ChainMemberInput{LandingNodeID: l1.ID}); err != nil {
+	mem1, err := e.svc.AddChainMember(ctx, gid, ChainMemberInput{LandingNodeID: l1.ID})
+	if err != nil {
 		t.Fatal(err)
 	}
 	rg, err := e.svc.CreateRouteGroup(ctx, RouteGroupCreate{Name: e.name("解锁")})
@@ -63,12 +64,15 @@ func TestRouteExitFallbackPG(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.svc.PatchChainMember(ctx, mem1.ID, ChainMemberPatch{RowVersion: mem1.RowVersion, RouteGroup: OptionalUUID{Set: true, Value: &rg.ID}}); err != nil {
+		t.Fatal(err)
+	}
 	cur, err := e.svc.GetChainGroup(ctx, gid)
 	if err != nil {
 		t.Fatal(err)
 	}
 	on := true
-	if _, err := e.svc.PatchChainGroup(ctx, gid, ChainGroupPatch{RowVersion: cur.RowVersion, RouteGroup: OptionalUUID{Set: true, Value: &rg.ID}, RouteEnabled: &on}); err != nil {
+	if _, err := e.svc.PatchChainGroup(ctx, gid, ChainGroupPatch{RowVersion: cur.RowVersion, RouteEnabled: &on}); err != nil {
 		t.Fatal(err)
 	}
 
