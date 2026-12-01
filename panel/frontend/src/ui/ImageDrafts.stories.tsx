@@ -40,7 +40,8 @@ type Story = StoryObj<typeof meta>
 export const 上传成功: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: '添加一张示例图' }))
-    await waitFor(() => expect(canvasElement.querySelector('img')).not.toBeNull())
+    // 示例图要先在 canvas 上画出来再转 blob，CI 的慢机器上会超过 waitFor 缺省的 1 秒
+    await waitFor(() => expect(canvasElement.querySelector('img')).not.toBeNull(), { timeout: 3000 })
   },
 }
 
