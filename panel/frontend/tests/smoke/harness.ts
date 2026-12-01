@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ZodError, type ZodType } from 'zod'
+import { z } from 'zod'
 import { beforeAll, describe, it } from 'vitest'
 import { createApiClient, isApiError, type ApiClient, type QueryParams } from '../../src/core/api'
 import type { TokenStore } from '../../src/core/token'
@@ -149,7 +149,7 @@ export interface Row {
   /** 页面以 auth: false 调用（不带 Bearer） */
   auth?: false
   /** 页面在这个调用处用的 schema；raw / sse 行没有 */
-  schema?: ZodType
+  schema?: z.core.$ZodType
   kind?: 'json' | 'raw' | 'sse'
   /** 给了就跳过，写原因 */
   skip?: string
@@ -162,7 +162,7 @@ export interface Row {
 }
 
 /** 按 zod 问题路径从原始响应里取片段，报告里「真实响应片段」一栏就用它 */
-function excerpt(raw: string, error: ZodError): string {
+function excerpt(raw: string, error: z.core.$ZodError): string {
   let body: unknown
   try {
     body = JSON.parse(raw)
@@ -192,7 +192,8 @@ async function checkJson(api: ApiClient, app: App, row: Row): Promise<unknown> {
   try {
     return await api.get(row.path, row.schema!, { query: row.query, auth: row.auth })
   } catch (error) {
-    if (isApiError(error) && error.cause instanceof ZodError) {
+    // core/api.ts 用 zod/mini 的 z.safeParse 解析（登录路径瘦身，D3），错误是 core 的 $ZodError，不是 classic 的 ZodError
+    if (isApiError(error) && error.cause instanceof z.core.$ZodError) {
       const prefix = `${baseOf(app)}/${row.path}`
       const url = [...lastBody.keys()].reverse().find((u) => u.startsWith(prefix))
       throw new Error(`页面 schema 解析失败 GET ${row.path}（${row.at}）\n${excerpt(url ? lastBody.get(url)! : '', error.cause)}`, { cause: error })

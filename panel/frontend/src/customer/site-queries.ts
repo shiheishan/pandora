@@ -4,7 +4,7 @@ import * as z from 'zod/mini'
 import { useApi } from '../shell/runtime'
 import { captchaConfigSchema } from '../ui/Captcha'
 
-const siteConfigSchema = z.object({
+export const siteConfigSchema = z.object({
   registration_mode: z.enum(['closed', 'invite_only', 'open']),
   email_verification: z.boolean(),
   /** 找回密码开没开：没配邮件服务时为 false，用户端隐藏「忘记密码」 */
@@ -17,7 +17,7 @@ const signupConfigSchema = z.object({
   mail_link_login: z.boolean(),
 })
 
-const appearanceSchema = z.object({
+export const appearanceSchema = z.object({
   site_name: z.catch(z.string(), 'Pandora'),
   theme: z.nullable(
     z.object({

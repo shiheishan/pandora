@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { appearanceSchema, balanceSchema, commissionSchema, meSchema, notificationsSchema, siteConfigSchema, subscriptionsSchema } from '../../src/customer/queries'
+import { balanceSchema, commissionSchema, meSchema, notificationsSchema, subscriptionsSchema } from '../../src/customer/queries'
+import { appearanceSchema, siteConfigSchema } from '../../src/customer/site-queries'
 import { preferencesSchema, sessionSchema, telegramSchema } from '../../src/customer/screens/account/api'
 import { listSchema as announcementListSchema } from '../../src/customer/screens/common/announcements'
 import { paymentMethodSchema, plansSchema } from '../../src/customer/screens/common/catalog'
@@ -25,8 +26,8 @@ const notifications = {
 
 const rows: Row[] = [
   // ---- 外框 ----
-  { at: 'customer/queries.ts', path: 'v1/site-config', auth: false, schema: siteConfigSchema },
-  { at: 'customer/queries.ts', path: 'v1/appearance', auth: false, schema: appearanceSchema },
+  { at: 'customer/site-queries.ts', path: 'v1/site-config', auth: false, schema: siteConfigSchema },
+  { at: 'customer/site-queries.ts', path: 'v1/appearance', auth: false, schema: appearanceSchema },
   { at: 'customer/queries.ts', path: 'v1/me', schema: meSchema },
   { at: 'customer/queries.ts', path: 'v1/me/balance', schema: balanceSchema },
   { at: 'customer/queries.ts', path: 'v1/me/subscriptions', schema: subscriptionsSchema },
