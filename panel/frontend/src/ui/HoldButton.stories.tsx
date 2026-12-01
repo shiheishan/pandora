@@ -61,7 +61,7 @@ export const 失败: Story = {
   },
 }
 
-/** 减少动效（工具栏「减少动效」或系统设置）：进度不连续填充，按四段跳，上沿画出刻度 */
+/** 减少动效（工具栏「减少动效」或系统设置）：进度不连续填充，按四段跳，上沿实线在段间留缺口 */
 export const 减少动效: Story = { args: { previewProgress: 0.55 }, globals: { motion: 'reduce' } }
 
 export const 舒适密度大按钮: Story = { args: { size: 'md' }, globals: { density: 'comfortable' } }
@@ -144,7 +144,8 @@ export const 测试减少动效分段: Story = {
   play: async ({ canvas, canvasElement }) => {
     const b = button(canvas)
     const bar = () => canvasElement.querySelector<HTMLElement>('[class*="bar"]')!
-    expect(canvasElement.querySelectorAll('[class*="ticks"] > i')).toHaveLength(4)
+    // 分段的缺口画在不缩放的轨道上
+    expect(getComputedStyle(bar().parentElement!).maskImage).toContain('repeating-linear-gradient')
     press(b)
     await sleep(HOLD_CONFIRM_MS * 0.6)
     expect(bar().style.transform).toBe('scaleX(0.5)')
