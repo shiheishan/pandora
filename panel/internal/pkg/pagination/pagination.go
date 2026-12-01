@@ -1,4 +1,5 @@
 // Package pagination 解析列表查询的分页参数（limit、offset）。
+// 临时：只改面板的 PR，验证节点端整套被路径过滤跳过、不卡合并（测完关掉，不合入）
 package pagination
 
 import (
