@@ -37,6 +37,7 @@ const (
 	geoSiteMinCategories = 500
 	geoSiteMaxShrink     = 0.3
 	geoSiteUserAgent     = "pandora-panel-geosite/1"
+	geoSiteMaxRedirects  = 5
 )
 
 // geoSiteRT 是 geosite 数据的运行态，零值可用。refreshMu 串行化拉取；mu 保护已加载的数据。
@@ -57,9 +58,21 @@ func (g *geoSiteRT) client() (string, *http.Client) {
 	}
 	if c == nil {
 		base := safehttp.Client(false)
-		c = &http.Client{Transport: base.Transport, CheckRedirect: base.CheckRedirect, Timeout: ipListFetchTimeout}
+		c = &http.Client{Transport: base.Transport, CheckRedirect: geoSiteRedirect, Timeout: ipListFetchTimeout}
 	}
 	return url, c
+}
+
+// geoSiteRedirect 放行 GitHub 发布地址的跳转（releases/latest/download 固定先 302 到资源域名）：
+// 只跟 https、最多 geoSiteMaxRedirects 次；拨号仍走 safehttp 的防 SSRF 检查，跳到内网照样拦。
+func geoSiteRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= geoSiteMaxRedirects {
+		return fmt.Errorf("跳转超过 %d 次", geoSiteMaxRedirects)
+	}
+	if req.URL.Scheme != "https" {
+		return fmt.Errorf("跳转到非 https 地址（%s）", req.URL.Scheme)
+	}
+	return nil
 }
 
 // UseGeoSiteSource 换 dlc.dat 的地址与 HTTP 客户端（测试用；生产用缺省）。校验和文件地址是 dat 地址加 .sha256sum。

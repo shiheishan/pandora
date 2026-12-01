@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -147,5 +148,35 @@ func TestValidGeoSiteValue(t *testing.T) {
 	}
 	if err := validateMatcherValue("geosite", []any{"google", "bad value"}); err == nil {
 		t.Fatal("坏值应被拒绝")
+	}
+}
+
+// 生产缺省客户端要能跟 GitHub 的 302（11-17 上线后线上一直「取校验和: 数据源返回 HTTP 302」），但只跟 https、有次数上限。
+func TestGeoSiteDefaultClientFollowsHTTPSRedirect(t *testing.T) {
+	var g geoSiteRT
+	_, c := g.client()
+	if c.CheckRedirect == nil {
+		t.Fatal("缺省客户端没有跳转策略")
+	}
+	req := func(raw string) *http.Request {
+		r, err := http.NewRequest(http.MethodGet, raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	first := []*http.Request{req(geoSiteDatURL)}
+	if err := c.CheckRedirect(req("https://release-assets.githubusercontent.com/x/dlc.dat"), first); err != nil {
+		t.Fatalf("https 跳转应放行: %v", err)
+	}
+	if err := c.CheckRedirect(req("http://example.com/dlc.dat"), first); err == nil {
+		t.Fatal("跳到 http 应拒绝")
+	}
+	many := make([]*http.Request, geoSiteMaxRedirects)
+	for i := range many {
+		many[i] = req(geoSiteDatURL)
+	}
+	if err := c.CheckRedirect(req("https://example.com/dlc.dat"), many); err == nil {
+		t.Fatal("超过次数上限应拒绝")
 	}
 }
