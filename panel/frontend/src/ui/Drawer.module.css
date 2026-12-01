@@ -44,6 +44,16 @@
   }
 }
 
+/* 退场（D3）：同 Modal，面板滑回右侧；减少动效时只淡出 */
+.overlay:not([open]) {
+  pointer-events: none;
+}
+
+.overlay:not([open]) .panel {
+  transform: translateX(calc(var(--motion-shift) * 3));
+  transition: transform var(--motion-dur-slow) var(--motion-ease-in);
+}
+
 :root:has(.overlay[open]) {
   overflow: hidden;
 }

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { useState } from 'react'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from './Button'
+import { Drawer } from './Drawer'
 import { ConfirmModal, Modal } from './Modal'
 
 const meta = {
@@ -36,4 +38,80 @@ export const 普通确认: Story = {
   render: () => (
     <ConfirmModal open title="退出登录？" body="当前设备需要重新登录，订阅地址不受影响。" confirmLabel="退出" onCancel={fn()} onConfirm={fn()} />
   ),
+}
+
+// ---------------------------------------------------------------------------
+// 退场（D3）：关闭后面板留到过渡播完才卸载，弹窗沉回 --motion-shift、抽屉滑回 --motion-shift × 3，
+// 减少动效时只淡出。开关照页面的常见写法由「选中的对象」决定、关闭时清掉它，退场期间内容要冻结在关闭前。
+// ---------------------------------------------------------------------------
+function ExitDemo() {
+  const [node, setNode] = useState<string | null>(null)
+  const [server, setServer] = useState<string | null>(null)
+  return (
+    <div style={{ display: 'flex', gap: 8, padding: 16 }}>
+      <Button onClick={() => setNode('香港 01 · VLESS')}>打开弹窗</Button>
+      <Button onClick={() => setServer('203.0.113.7')}>打开抽屉</Button>
+      <Modal open={node !== null} onClose={() => setNode(null)} title="隐藏节点" actions={<Button size="dialog" onClick={() => setNode(null)}>关闭</Button>}>
+        {node && <span>{node} 会从订阅里消失，随时可以再显示。</span>}
+      </Modal>
+      <Drawer open={server !== null} onClose={() => setServer(null)} title="服务器详情">
+        {server && <span className="mono">{server}</span>}
+      </Drawer>
+    </div>
+  )
+}
+
+/** 关闭后：面板还在、内容还是关闭前的；读退场终点的 transform，再等它卸载 */
+async function exitTransform(canvasElement: HTMLElement, kind: '弹窗' | '抽屉', text: string) {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: `打开${kind}` }))
+  const panel = await waitFor(() => {
+    const el = canvasElement.querySelector<HTMLElement>('[data-dialog-panel]')
+    expect(el).not.toBeNull()
+    return el!
+  })
+  for (const a of panel.getAnimations()) a.finish()
+  // 用面板里的「关闭」：testing-library 的合成 Escape 不触发原生 <dialog> 的 cancel
+  await userEvent.click(within(panel).getByRole('button', { name: '关闭' }))
+  expect(canvasElement.querySelector('dialog[open]')).toBeNull()
+  expect(panel.isConnected).toBe(true)
+  expect(panel.textContent).toContain(text)
+  for (const a of panel.getAnimations()) a.finish()
+  const transform = getComputedStyle(panel).transform
+  await waitFor(() => expect(canvasElement.querySelector('[data-dialog-panel]')).toBeNull(), { timeout: 2000 })
+  return transform
+}
+
+const IDENTITY = ['none', 'matrix(1, 0, 0, 1, 0, 0)']
+
+export const 退场: Story = { render: () => <ExitDemo /> }
+
+/** 舒适：弹窗沉回 8px、抽屉滑回 24px */
+export const 测试退场舒适: Story = {
+  ...退场,
+  globals: { density: 'comfortable' },
+  play: async ({ canvasElement }) => {
+    expect(await exitTransform(canvasElement, '弹窗', '香港 01 · VLESS')).toBe('matrix(1, 0, 0, 1, 0, 8)')
+    expect(await exitTransform(canvasElement, '抽屉', '203.0.113.7')).toBe('matrix(1, 0, 0, 1, 24, 0)')
+  },
+}
+
+/** 紧凑：弹窗 4px、抽屉 12px */
+export const 测试退场紧凑: Story = {
+  ...退场,
+  globals: { density: 'compact' },
+  play: async ({ canvasElement }) => {
+    expect(await exitTransform(canvasElement, '弹窗', '香港 01 · VLESS')).toBe('matrix(1, 0, 0, 1, 0, 4)')
+    expect(await exitTransform(canvasElement, '抽屉', '203.0.113.7')).toBe('matrix(1, 0, 0, 1, 12, 0)')
+  },
+}
+
+/** 减少动效：退场只淡出、面板不位移，内容照样冻结到卸载 */
+export const 测试退场减少动效: Story = {
+  ...退场,
+  globals: { density: 'comfortable', motion: 'reduce' },
+  play: async ({ canvasElement }) => {
+    expect(IDENTITY).toContain(await exitTransform(canvasElement, '弹窗', '香港 01 · VLESS'))
+    expect(IDENTITY).toContain(await exitTransform(canvasElement, '抽屉', '203.0.113.7'))
+  },
 }

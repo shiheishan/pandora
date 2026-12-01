@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { Button } from './Button'
 import { cx } from './cx'
 import css from './Modal.module.css'
-import { useModalDialog } from './useModalDialog'
+import { Frozen, useModalDialog } from './useModalDialog'
 
 /** 弹窗宽度档位（设计稿）：sm=400、md=560、lg=720 是旧名字，等价于对应数字 */
 export type ModalWidth = 400 | 440 | 480 | 520 | 560 | 640 | 680 | 720 | 760
@@ -59,38 +59,40 @@ export function Modal({
   bodyClassName,
   children,
 }: ModalProps) {
-  const { ref, onCancel, onClick } = useModalDialog(open, onClose, dismissible)
+  const { ref, mounted, onCancel, onClick } = useModalDialog(open, onClose, dismissible)
   const titleId = useId()
   const px = `${resolveWidth(size)}px`
 
   return (
     <dialog ref={ref} className={css.overlay} aria-labelledby={titleId} onCancel={onCancel} onClick={onClick}>
-      {open && (
-        <div
-          data-dialog-panel=""
-          tabIndex={-1}
-          className={cx(css.panel, tall && css.tall, divided && css.divided, className)}
-          style={{ width: px }}
-        >
-          <div className={css.head}>
-            {eyebrow != null && <div className={css.eyebrow}>{eyebrow}</div>}
-            <div className={css.titleRow}>
-              <h2 id={titleId} className={css.title}>
-                {title}
-              </h2>
-              {headExtra}
+      {mounted && (
+        <Frozen frozen={!open}>
+          <div
+            data-dialog-panel=""
+            tabIndex={-1}
+            className={cx(css.panel, tall && css.tall, divided && css.divided, className)}
+            style={{ width: px }}
+          >
+            <div className={css.head}>
+              {eyebrow != null && <div className={css.eyebrow}>{eyebrow}</div>}
+              <div className={css.titleRow}>
+                <h2 id={titleId} className={css.title}>
+                  {title}
+                </h2>
+                {headExtra}
+              </div>
+              {subtitle != null && <div className={css.subtitle}>{subtitle}</div>}
             </div>
-            {subtitle != null && <div className={css.subtitle}>{subtitle}</div>}
+            {children != null && <div className={cx(css.body, bodyClassName)}>{children}</div>}
+            {(actions != null || footerStart != null) && (
+              <div className={css.foot}>
+                {footerStart}
+                <span className={css.grow} />
+                {actions}
+              </div>
+            )}
           </div>
-          {children != null && <div className={cx(css.body, bodyClassName)}>{children}</div>}
-          {(actions != null || footerStart != null) && (
-            <div className={css.foot}>
-              {footerStart}
-              <span className={css.grow} />
-              {actions}
-            </div>
-          )}
-        </div>
+        </Frozen>
       )}
     </dialog>
   )

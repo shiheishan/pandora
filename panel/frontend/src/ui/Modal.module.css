@@ -47,6 +47,17 @@
   }
 }
 
+/* 退场（D3）：内容留到过渡播完才卸载（useModalDialog），面板跟遮罩一起淡出并沉回进场的起点；
+   减少动效时 --motion-shift 为 0，只剩淡出。关闭后到卸载前不接受点击 */
+.overlay:not([open]) {
+  pointer-events: none;
+}
+
+.overlay:not([open]) .panel {
+  transform: translateY(var(--motion-shift));
+  transition: transform var(--motion-dur-slow) var(--motion-ease-in);
+}
+
 /* 弹窗开着时页面本身不滚动 */
 :root:has(.overlay[open]) {
   overflow: hidden;
@@ -185,6 +196,10 @@
 
   .grow {
     display: none;
+  }
+
+  .overlay:not([open]) .panel {
+    transform: translateY(calc(var(--motion-shift) * 3));
   }
 
   .foot > button {
