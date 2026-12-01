@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney, relativeTime, trimPercent } from '../../../core/format'
+import { formatDateTime, formatMoney, formatRelativeTime, trimPercent } from '../../../core/format'
 import { periodLabel } from '../plans/model'
 import type { PlanRow } from '../plans/schemas'
 import { ORDER_STATUS_VIEW, orderCycle, orderKindLabel, orderWhat, parseYuan, REASON_MIN, type Tone } from '../users/model'
@@ -598,11 +598,8 @@ export function rateLabel(rate: number | null): string {
   return rate === null ? '—' : `${(rate * 100).toFixed(1)}%`
 }
 
-/** relativeTime 给「N 分钟 / N 小时」时补「前」，「刚刚」与日期原样 */
-function ago(at: string, now: Date): string {
-  const rel = relativeTime(at, now)
-  return /^\d+ (分钟|小时)$/.test(rel) ? `${rel}前` : rel
-}
+/** 刚刚 / 3 分钟前 / 昨天 14:05 / 2026-11-20 14:05（显示规范的相对时间） */
+const ago = (at: string, now: Date): string => formatRelativeTime(at, now)
 
 /** 渠道名后的标签：收单状态 + 缺的配置；offline 没有标签 */
 export function providerTags(p: Provider): Array<{ label: string; tone: Tone }> {

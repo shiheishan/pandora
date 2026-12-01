@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatMoney, relativeTime } from '../../../core/format'
+import { formatMoney, formatRelativeTime } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { Button, Empty, Menu, Table, Tag, type MenuEntry } from '../../../ui'
 import { Callout, Row, RowList, SectionTitle } from '../../kit'
@@ -273,7 +273,7 @@ export function OrdersTab({
               hideOnMobile: true,
               header: '时间',
               width: '100px',
-              render: (o) => <span className={css.dim}>{relativeTime(o.created_at, now)}</span>,
+              render: (o) => <span className={css.dim}>{formatRelativeTime(o.created_at, now)}</span>,
             },
             {
               key: 'amount',

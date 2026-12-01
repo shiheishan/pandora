@@ -58,4 +58,4 @@ globs:
   - `Card({ title?, subtitle?, extra?, footer?, tint?, flush? })`：头 48 高带底线、`footer` 是带顶线的底栏（说明 + 保存按钮）；表格、行列表放进去用 `flush`
   - `Button` 的 `variant="danger"` 在后台是红字红框；图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
   - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
-- 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。
+- 金额只有人民币：`formatMoney(minor)` 只收一个参数（两参重载 D3 已删）。相对时间只用 `formatRelativeTime`（显示规范：刚刚、3 分钟前、昨天 14:05、3 天前，7 天外写完整日期），结果已带「前」「后」，页面不再补字；旧的 `relativeTime` 已删

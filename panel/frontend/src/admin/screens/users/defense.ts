@@ -71,7 +71,7 @@ export function defenseLevelTone(level: number): TagTone {
 }
 
 /** 还有多久到期：「37 分钟」「4 小时」「2 天」；已过或读不出时间写「已到期」。
- *  relativeTime 只往后看（写「多久以前」），封禁到期要往前看，所以单独一个。 */
+ *  formatRelativeTime 只往后看（写「多久以前」），封禁到期要往前看，所以单独一个。 */
 export function defenseUntilText(at: string, now: Date): string {
   const ms = new Date(at).getTime() - now.getTime()
   if (!Number.isFinite(ms) || ms <= 0) return '已到期'

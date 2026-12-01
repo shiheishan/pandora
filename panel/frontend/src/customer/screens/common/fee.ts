@@ -15,7 +15,7 @@ export function feeRule(m: Pick<PaymentMethod, 'fee_fixed' | 'fee_percent'>): st
   const hasPct = !Number.isNaN(pct) && pct !== 0
   const hasFixed = m.fee_fixed > 0
   const pctStr = hasPct ? `${trimPercent(m.fee_percent)}%` : ''
-  const fixedStr = hasFixed ? formatMoney(m.fee_fixed, 'CNY') : ''
+  const fixedStr = hasFixed ? formatMoney(m.fee_fixed) : ''
 
   if (hasPct && hasFixed) {
     return `手续费 ${pctStr} + ${fixedStr}`
@@ -35,7 +35,7 @@ export function feeRule(m: Pick<PaymentMethod, 'fee_fixed' | 'fee_percent'>): st
 export function feeLine(m: Pick<PaymentMethod, 'fee_fixed' | 'fee_percent' | 'fee' | 'total'>): string {
   if (m.fee !== undefined && m.total !== undefined) {
     if (m.fee > 0) {
-      return `手续费 ${formatMoney(m.fee, 'CNY')}，合计 ${formatMoney(m.total, 'CNY')}`
+      return `手续费 ${formatMoney(m.fee)}，合计 ${formatMoney(m.total)}`
     }
     return ''
   }
@@ -49,10 +49,10 @@ export function feeLine(m: Pick<PaymentMethod, 'fee_fixed' | 'fee_percent' | 'fe
 export function surchargeNote(surcharge: number, total: number): string {
   if (surcharge <= 0) return ''
   const orderAmount = total - surcharge
-  return `含手续费 ${formatMoney(surcharge, 'CNY')}，订单 ${formatMoney(orderAmount, 'CNY')}`
+  return `含手续费 ${formatMoney(surcharge)}，订单 ${formatMoney(orderAmount)}`
 }
 
 /** 应付低于该方式最低额时的单行提示 */
 export function minLine(m: Pick<PaymentMethod, 'min_amount'>): string {
-  return `这个付款方式最低 ${formatMoney(m.min_amount, 'CNY')}`
+  return `这个付款方式最低 ${formatMoney(m.min_amount)}`
 }

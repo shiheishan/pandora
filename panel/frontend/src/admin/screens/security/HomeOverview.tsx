@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCount, relativeTime } from '../../../core/format'
+import { formatCount, formatRelativeTime } from '../../../core/format'
 import { href, type RouteQuery } from '../../../core/router'
 import { Card, QueryView, Segmented } from '../../../ui'
 import { useNow } from '../../kit'
@@ -83,7 +83,7 @@ export function HomeOverview() {
                                 <a className={css.name} href={href('/security/todo/trace', { account: a.user_id })} title={`溯源 ${a.email || a.user_id}${a.tokens > 1 ? `（${a.tokens} 个链接被拦）` : ''}`}>
                                   {a.email || '已注销的账号'}
                                 </a>
-                                <span className={css.n} title={`最近一次 ${relativeTime(a.last, now)}`}>
+                                <span className={css.n} title={`最近一次 ${formatRelativeTime(a.last, now)}`}>
                                   {formatCount(a.hits)}
                                 </span>
                                 <span className={css.bar} aria-hidden="true">
@@ -106,7 +106,7 @@ export function HomeOverview() {
                                   {p.ip}
                                   {p.geo && <span className={css.geo}> · {p.geo}</span>}
                                 </a>
-                                <span className={css.n} title={`最近一次 ${relativeTime(p.last, now)}`}>
+                                <span className={css.n} title={`最近一次 ${formatRelativeTime(p.last, now)}`}>
                                   {formatCount(p.hits)}
                                 </span>
                                 <span className={css.bar} aria-hidden="true">

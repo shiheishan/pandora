@@ -65,7 +65,9 @@ describe('账号安全', () => {
     expect(lastSeenLabel('2026-09-25T11:59:30Z', now)).toBe('刚刚活跃')
     expect(lastSeenLabel('2026-09-25T11:40:00Z', now)).toBe('20 分钟前活跃')
     expect(lastSeenLabel('2026-09-25T09:00:00Z', now)).toBe('3 小时前活跃')
-    expect(lastSeenLabel('2026-09-20T09:00:00Z', now)).toMatch(/^\d{2}-\d{2} 活跃$/)
+    expect(lastSeenLabel('2026-09-21T12:00:00Z', now)).toBe('4 天前活跃')
+    // 超过 7 天写完整日期（显示规范），日期与「活跃」之间空一格
+    expect(lastSeenLabel('2026-09-10T09:00:00Z', now)).toMatch(/^2026-09-\d{2} \d{2}:\d{2} 活跃$/)
   })
 
   it('新密码：长度、字节上限、字母与数字，与后端同序', () => {

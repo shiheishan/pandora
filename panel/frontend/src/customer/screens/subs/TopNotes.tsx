@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatMoney, relativeTime } from '../../../core/format'
+import { formatMoney, formatRelativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Note, Sheet } from '../../kit'
 import { useAnnouncements, type Announcement } from '../common/announcements'
@@ -63,7 +63,7 @@ export function TopNotes() {
         title={reading?.title ?? ''}
       >
         <p className={css.eyebrowLine}>
-          公告{reading?.published_at ? ` · ${relativeTime(reading.published_at)}` : ''}
+          公告{reading?.published_at ? ` · ${formatRelativeTime(reading.published_at)}` : ''}
         </p>
         <p className={css.annBody}>{reading?.body}</p>
       </Sheet>

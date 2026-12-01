@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { Button, Card, QueryView, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { Callout } from '../../kit'
 import { gateSummary } from './exempt'
@@ -130,7 +130,7 @@ function GreylistCard({ g, onEdit }: { g: Greylist; onEdit: () => void }) {
       },
     },
     { key: 'rows', header: 'IPv4 / IPv6 段', align: 'right', mono: true, hideOnMobile: true, render: (l) => `${formatCount(l.rows4)} / ${formatCount(l.rows6)}` },
-    { key: 'ok', header: '最近成功', hideOnMobile: true, render: (l) => (l.last_success_at ? <span title={relativeTime(l.last_success_at)}>{formatDateTime(l.last_success_at)}</span> : '—') },
+    { key: 'ok', header: '最近成功', hideOnMobile: true, render: (l) => (l.last_success_at ? <span title={formatRelativeTime(l.last_success_at)}>{formatDateTime(l.last_success_at)}</span> : '—') },
   ]
   return (
     <Card
@@ -151,7 +151,7 @@ function GreylistCard({ g, onEdit }: { g: Greylist; onEdit: () => void }) {
         <Tag tone={cs.tone} title={cs.detail}>
           {cs.label}
         </Tag>
-        {g.crowdsec.configured && ` 已收 ${formatCount(g.crowdsec.entries)} 条决定${g.crowdsec.dropped > 0 ? `（容量已满，丢掉 ${formatCount(g.crowdsec.dropped)} 条新增）` : ''}${g.crowdsec.synced_at ? `，${relativeTime(g.crowdsec.synced_at)}同步` : ''}。`}
+        {g.crowdsec.configured && ` 已收 ${formatCount(g.crowdsec.entries)} 条决定${g.crowdsec.dropped > 0 ? `（容量已满，丢掉 ${formatCount(g.crowdsec.dropped)} 条新增）` : ''}${g.crowdsec.synced_at ? `，${formatRelativeTime(g.crowdsec.synced_at)}同步` : ''}。`}
         {g.note && ` 最近一次修改的原因：${g.note}`}
       </div>
       {g.lists.length > 0 && <Table columns={columns} rows={g.lists} rowKey={(l) => l.name} label="灰名单名单" empty="没有配置公开名单" />}
@@ -293,7 +293,7 @@ function NodesCard({ nodes, bundle }: { nodes: RulesNode[]; bundle: RulesBundle 
       hideOnMobile: true,
       render: (n) => (rejectedNote(n) === '' ? '—' : <span className={css.noteWarn}>{rejectedNote(n)}</span>),
     },
-    { key: 'last', header: '最近上报', render: (n) => <span title={relativeTime(n.reported_at)}>{formatDateTime(n.reported_at)}</span> },
+    { key: 'last', header: '最近上报', render: (n) => <span title={formatRelativeTime(n.reported_at)}>{formatDateTime(n.reported_at)}</span> },
   ]
   return (
     <Card flush title="节点上的规则" subtitle="每台节点最近一次上报的规则状态">

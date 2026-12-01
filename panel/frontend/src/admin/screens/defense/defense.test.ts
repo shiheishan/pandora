@@ -323,7 +323,8 @@ describe('listsNote', () => {
     expect(n.tone).toBe('neutral')
     expect(n.text).toContain('Tor 出口 958 段')
     expect(n.text).toContain('AWS 地址段 3,099 段')
-    expect(n.text.endsWith('最旧一份更新于 10-29')).toBe(true)
+    // 30 小时前：按日历日是昨天或前天（看所在时区），显示规范写「昨天 HH:mm」或「2 天前」
+    expect(n.text).toMatch(/最旧一份更新于 (昨天 \d{2}:\d{2}|2 天前)$/)
   })
   it('names the lists that have a problem and only those', () => {
     const n = listsNote([list('list_tor_exit'), list('list_aws', { failures: 3, last_error: '缩水超过 30%' }), list('list_gcp', { loaded: false, last_error: 'HTTP 502' })], NOW)!

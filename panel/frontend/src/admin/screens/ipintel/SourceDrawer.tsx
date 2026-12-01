@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Button, Drawer, Tag } from '../../../ui'
 import { KIND_LABEL, kindTone, scenarioLabel } from '../defense/logic'
-import { agoText, CAT_LABEL, formatSpan, ORIGIN_LABEL, OWNER_FROM_LABEL, sparkHeights, STATUS_LABEL, statusTone, traceQuery } from './logic'
+import { CAT_LABEL, formatSpan, ORIGIN_LABEL, OWNER_FROM_LABEL, sparkHeights, STATUS_LABEL, statusTone, traceQuery } from './logic'
 import type { IPSource } from './schemas'
 import css from './ipintel.module.css'
 
@@ -53,11 +53,11 @@ function Body({ s }: { s: IPSource }) {
         <Row k="设定合计">{formatSpan(s.set_seconds)}</Row>
         <Row k="实际累计">{formatSpan(s.eff_seconds)}</Row>
         <Row k="首次被封">{formatDateTime(s.first_ban)}</Row>
-        <Row k="最近被封">{`${formatDateTime(s.last_ban)}（${agoText(relativeTime(s.last_ban))}）`}</Row>
+        <Row k="最近被封">{`${formatDateTime(s.last_ban)}（${formatRelativeTime(s.last_ban)}）`}</Row>
         {s.status === 'live' && s.live_until && <Row k="解封时间">{formatDateTime(s.live_until)}</Row>}
       </Section>
       <Section title="做了什么">
-        <Row k="最近出现">{s.last_seen ? `${formatDateTime(s.last_seen)}（${agoText(relativeTime(s.last_seen))}）` : '近 30 天没有记录'}</Row>
+        <Row k="最近出现">{s.last_seen ? `${formatDateTime(s.last_seen)}（${formatRelativeTime(s.last_seen)}）` : '近 30 天没有记录'}</Row>
         <Row k="涉及服务器">{`${s.servers} 台`}</Row>
         <Row k="事件合计">{formatCount(s.events)}</Row>
         {s.actions.length > 0 && (

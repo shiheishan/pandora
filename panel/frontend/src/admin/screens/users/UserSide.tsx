@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
+import { formatDateTime, formatMoney, formatRelativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Select, Tag, useToast } from '../../../ui'
@@ -52,7 +52,7 @@ export function UserSide({ d, now, onAdjustBalance }: { d: UserDetail; now: Date
             '从未登录'
           ) : (
             <>
-              {relativeTime(d.last_login_at, now)}
+              {formatRelativeTime(d.last_login_at, now)}
               {profile.isSuccess && (
                 <>
                   {' · 7 天内 '}

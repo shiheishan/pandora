@@ -1,4 +1,4 @@
-import { formatBytes, formatDateTime, relativeTime } from '../../../core/format'
+import { formatBytes, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { Drawer, Empty, Table, Tag, type TableColumn } from '../../../ui'
 import type { BackupFile, BackupStatus } from './api'
 import css from './Ops.module.css'
@@ -10,7 +10,7 @@ const yesNo = (v: boolean | undefined, yes: string, no: string) => (v === undefi
 const COLUMNS: TableColumn<BackupFile>[] = [
   { key: 'name', header: '文件', mono: true, render: (f) => f.name },
   { key: 'size', header: '大小', align: 'right', hideOnMobile: true, render: (f) => formatBytes(f.size) },
-  { key: 'at', header: '时间', render: (f) => <span title={formatDateTime(f.created_at)}>{relativeTime(f.created_at)}</span> },
+  { key: 'at', header: '时间', render: (f) => <span title={formatDateTime(f.created_at)}>{formatRelativeTime(f.created_at)}</span> },
   { key: 'sum', header: '校验', hideOnMobile: true, render: (f) => (f.has_checksum ? <Tag tone="ok">有</Tag> : <Tag tone="danger">缺失</Tag>) },
   { key: 'seal', header: '封条', hideOnMobile: true, render: (f) => (f.has_seal ? <Tag tone="ok">有</Tag> : <Tag tone="danger">缺失</Tag>) },
 ]

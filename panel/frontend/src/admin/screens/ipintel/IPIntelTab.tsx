@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react'
-import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Card, FilterTabs, Pager, QueryView, SearchField, Segmented, Select, StatStrip, Table, Tag, type StatItem, type TableColumn } from '../../../ui'
 import { KIND_LABEL, kindTone, scenarioLabel } from '../defense/logic'
 import { useIPSources, useIPSummary } from './queries'
 import {
   actionText,
-  agoText,
   banSpanText,
   CAT_LABEL,
   deltaText,
@@ -348,7 +347,7 @@ function columns(): TableColumn<IPSource>[] {
             {CAT_LABEL[s.category] ?? s.category}
           </span>
           <span className={css.sub2}>
-            {ORIGIN_LABEL[s.origin] ?? ''} · 首次 {agoText(relativeTime(s.first_ban))}
+            {ORIGIN_LABEL[s.origin] ?? ''} · 首次 {formatRelativeTime(s.first_ban)}
           </span>
         </>
       ),
@@ -389,10 +388,10 @@ function columns(): TableColumn<IPSource>[] {
       render: (s) => (
         <>
           <Tag tone={statusTone(s.status)}>{STATUS_LABEL[s.status]}</Tag>
-          <span className={css.sub2}>{untilText(s, formatDateTime) || `上次 ${agoText(relativeTime(s.last_ban))}`}</span>
+          <span className={css.sub2}>{untilText(s, formatDateTime) || `上次 ${formatRelativeTime(s.last_ban)}`}</span>
           {s.last_seen && (
             <span className={css.sub2}>
-              最近出现 {agoText(relativeTime(s.last_seen))} · {s.servers} 台
+              最近出现 {formatRelativeTime(s.last_seen)} · {s.servers} 台
             </span>
           )}
         </>

@@ -1,12 +1,6 @@
 // ---------------------------------------------------------------------------
 // 金额：后端一律给分（int64），展示 ÷100 保留两位。整个系统只有人民币（10-16），没有币种参数。
 // ---------------------------------------------------------------------------
-export function formatMoney(minor: number): string
-/**
- * @deprecated 10-16 起只有人民币，第二个参数被忽略，一律显示 ¥。
- * 只为各模块块改完调用方之前保持能编译；全部改完后删掉这个重载。
- */
-export function formatMoney(minor: number, currency: string | undefined): string
 export function formatMoney(minor: number): string {
   const sign = minor < 0 ? '-' : ''
   const abs = Math.abs(minor)
@@ -48,22 +42,6 @@ export function formatBytes(value: string | number | bigint): string {
   const scaled = (n * scale + unit / 2n) / unit
   const frac = decimals ? `.${String(scaled % scale).padStart(decimals, '0')}` : ''
   return `${sign}${scaled / scale}${frac} ${BYTE_UNITS[i]}`
-}
-
-// ---------------------------------------------------------------------------
-// 相对时间：设计稿的「刚刚 / 2 分钟 / 6 分钟」口径，超过一天给 MM-DD。
-// ---------------------------------------------------------------------------
-export function relativeTime(at: Date | string, now: Date = new Date()): string {
-  const then = typeof at === 'string' ? new Date(at) : at
-  const seconds = Math.max(0, Math.floor((now.getTime() - then.getTime()) / 1000))
-  if (seconds < 60) return '刚刚'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} 分钟`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时`
-  const mm = String(then.getMonth() + 1).padStart(2, '0')
-  const dd = String(then.getDate()).padStart(2, '0')
-  return `${mm}-${dd}`
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { Button, Card, Input, Modal, QueryView, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
 import { Callout } from '../../kit'
 import { ProfileDrawer, type ProfileTarget } from '../guard/ProfileDrawer'
@@ -171,7 +171,7 @@ function ReplayTable({
       ),
     },
     { key: 'hits', header: '认证次数', align: 'right', mono: true, hideOnMobile: true, render: (s) => formatCount(s.hits) },
-    { key: 'last', header: '最近', render: (s) => <span title={relativeTime(s.last_seen)}>{formatDateTime(s.last_seen)}</span> },
+    { key: 'last', header: '最近', render: (s) => <span title={formatRelativeTime(s.last_seen)}>{formatDateTime(s.last_seen)}</span> },
     {
       key: 'state',
       header: '状态',

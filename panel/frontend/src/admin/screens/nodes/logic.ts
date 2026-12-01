@@ -1,4 +1,4 @@
-import { formatCount, formatRegion, relativeTime } from '../../../core/format'
+import { formatCount, formatRegion, formatRelativeTime } from '../../../core/format'
 import { proxySettingsError } from './outboundProxy'
 import type { MetricPoint, NodeDetail, NodeRow, ProtocolSchema, Route, RoutingSource, ServerStatus, ServingStatus } from './schemas'
 
@@ -152,11 +152,10 @@ export const sameNodeLine = (a: NodeLineData, b: NodeLineData): boolean => a ===
 // ---------------------------------------------------------------------------
 // 文案
 // ---------------------------------------------------------------------------
-/** 心跳：从未 / 刚刚 / 3 分钟前 / 09-23 */
+/** 心跳：从未 / 刚刚 / 3 分钟前 / 昨天 14:05 / 2026-11-20 14:05 */
 export function heartbeatLabel(at: string | null, now?: Date): string {
   if (!at) return '从未'
-  const rel = relativeTime(at, now)
-  return /分钟|小时/.test(rel) ? `${rel}前` : rel
+  return formatRelativeTime(at, now)
 }
 
 export const addressLabel = (n: Pick<NodeRow, 'server_host' | 'server_port'>) => (n.server_host ? `${n.server_host}${n.server_port ? `:${n.server_port}` : ''}` : '未设置地址')

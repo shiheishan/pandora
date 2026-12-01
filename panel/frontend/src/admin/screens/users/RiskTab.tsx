@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDateTime, formatCount, relativeTime } from '../../../core/format'
+import { formatDateTime, formatCount, formatRelativeTime } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { Button, Empty, QueryView, Table, Tag } from '../../../ui'
 import { Callout, IpLink, KvList, KvRow, SectionTitle } from '../../kit'
@@ -104,7 +104,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                   },
                   { key: 'count', hideOnMobile: true, header: '次数', align: 'right', render: (r) => r.count },
                   { key: 'first', hideOnMobile: true, header: '首次', render: (r) => <span className={css.muted}>{formatDateTime(r.first)}</span> },
-                  { key: 'last', header: '最近', align: 'right', render: (r) => <span className={css.muted}>{relativeTime(r.last, now)}</span> },
+                  { key: 'last', header: '最近', align: 'right', render: (r) => <span className={css.muted}>{formatRelativeTime(r.last, now)}</span> },
                   {
                     key: 'accounts',
                     hideOnMobile: true,
@@ -210,7 +210,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                     header: '最近',
                     align: 'right',
                     render: (r) => (
-                      <span className={css.muted}>{r.last_seen ? <span className={css.nowrap}>{relativeTime(r.last_seen, now)}</span> : '—'}</span>
+                      <span className={css.muted}>{r.last_seen ? <span className={css.nowrap}>{formatRelativeTime(r.last_seen, now)}</span> : '—'}</span>
                     ),
                   },
                 ]}
@@ -267,7 +267,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                     key: 'at',
                     header: '时间',
                     align: 'right',
-                    render: (r) => <span className={css.muted}>{relativeTime(r.at, now)}</span>,
+                    render: (r) => <span className={css.muted}>{formatRelativeTime(r.at, now)}</span>,
                   },
                 ]}
               />

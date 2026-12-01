@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Card, Modal, QueryView, Segmented, Table, Tag, type TableColumn } from '../../../ui'
 import { Fold, KvList, KvRow, useNow } from '../../kit'
@@ -185,7 +185,7 @@ function ServerCard({ o, settings }: { o: DefenseOverview; settings: DefenseSett
         )
       },
     },
-    { key: 'seen', header: '上报', render: (r) => <span className={css.nowrapWide}><span title={relativeTime(r.reported_at, now)}>{formatDateTime(r.reported_at)}</span></span> },
+    { key: 'seen', header: '上报', render: (r) => <span className={css.nowrapWide}><span title={formatRelativeTime(r.reported_at, now)}>{formatDateTime(r.reported_at)}</span></span> },
   ]
   return (
     <Card
@@ -281,7 +281,7 @@ function SourceCard({ o }: { o: DefenseOverview }) {
       },
     },
     { key: 'events', header: '事件', align: 'right', mono: true, hideOnMobile: true, render: (r) => formatCount(r.events) },
-    { key: 'last', header: '最近', hideOnMobile: true, render: (r) => <span className={css.nowrapWide}><span title={relativeTime(r.last_seen, now)}>{formatDateTime(r.last_seen)}</span></span> },
+    { key: 'last', header: '最近', hideOnMobile: true, render: (r) => <span className={css.nowrapWide}><span title={formatRelativeTime(r.last_seen, now)}>{formatDateTime(r.last_seen)}</span></span> },
   ]
   return (
     <Card

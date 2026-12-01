@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { formatCount, relativeTime } from '../../../core/format'
+import { formatCount, formatRelativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Card, QueryView, Segmented, Tag } from '../../../ui'
 import { KIND_LABEL, kindTone } from '../defense/logic'
 import { useIPTop } from './queries'
-import { agoText, OWNER_FROM_LABEL, TOP_METRIC_LABEL, TOP_METRICS, topBarWidths, topDetailText, topOpensArchive, topValue, traceQuery, type TopMetric } from './logic'
+import { OWNER_FROM_LABEL, TOP_METRIC_LABEL, TOP_METRICS, topBarWidths, topDetailText, topOpensArchive, topValue, traceQuery, type TopMetric } from './logic'
 import type { IPTop, IPTopEntry } from './schemas'
 import css from './ipintel.module.css'
 
@@ -51,7 +51,7 @@ function Rank({ list, metric, onSearch, d }: { list: IPTopEntry[]; metric: TopMe
                 </span>
                 <span className={css.sub2}>
                   {topDetailText(e, metric)}
-                  {e.last_seen ? ` · 最近 ${agoText(relativeTime(e.last_seen))}` : ''}
+                  {e.last_seen ? ` · 最近 ${formatRelativeTime(e.last_seen)}` : ''}
                 </span>
               </span>
               <span className={css.barTrack} data-cat="bar">

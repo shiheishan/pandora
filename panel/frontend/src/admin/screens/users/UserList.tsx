@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api'
-import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
+import { formatDateTime, formatMoney, formatRelativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { BulkAction, BulkBar, EmptyArt, PageCount, StatusDot } from '../../kit'
 import {
@@ -404,7 +404,7 @@ function columns(now: Date, run: (u: UserRow, key: RowActionKey) => void): Table
       // 注册时间并在第二行：两项都是时间，合成一列免得表格在笔记本宽度撑出页宽
       render: (u) => (
         <div className={listCss.stack}>
-          <span className={listCss.muted}>{u.last_login_at ? relativeTime(u.last_login_at, now) : '从未登录'}</span>
+          <span className={listCss.muted}>{u.last_login_at ? formatRelativeTime(u.last_login_at, now) : '从未登录'}</span>
           <span className={listCss.when} title="注册时间">
             {formatDateTime(u.created_at)}
           </span>

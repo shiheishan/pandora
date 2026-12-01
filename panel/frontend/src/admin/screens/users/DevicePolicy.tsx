@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatCount, relativeTime } from '../../../core/format'
+import { formatCount, formatRelativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { RadioCards, SectionTitle, useAutoSave } from '../../kit'
@@ -195,7 +195,7 @@ function HotList({ rows, now }: { rows: OnlineDevice[]; now: Date }) {
       width: '76px',
       hideOnMobile: true,
       align: 'right',
-      render: (d) => <span className={signupCss.dpMuted}>{d.last_seen_at ? relativeTime(d.last_seen_at, now) : '—'}</span>,
+      render: (d) => <span className={signupCss.dpMuted}>{d.last_seen_at ? formatRelativeTime(d.last_seen_at, now) : '—'}</span>,
     },
   ]
   return <Table label="接近或超出上限的订阅" columns={columns} rows={rows} rowKey={(d) => d.subscription_id} onRowClick={open} />

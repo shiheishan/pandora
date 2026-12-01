@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDateTime, relativeTime } from '../../../core/format'
+import { formatDateTime, formatRelativeTime } from '../../../core/format'
 import { href, useHashLocation } from '../../../core/router'
 import { Button, Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { TERM_HINT } from './logic'
@@ -192,7 +192,7 @@ function ActionRanking({ win }: { win: TraceWindow }) {
       header: '最近出现',
       align: 'right',
       render: (r) => (
-        <span className={css.muted} title={relativeTime(r.last, now)}>
+        <span className={css.muted} title={formatRelativeTime(r.last, now)}>
           {formatDateTime(r.last)}
         </span>
       ),
@@ -378,7 +378,7 @@ function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
       header: '最近出现',
       align: 'right',
       render: (r) => (
-        <span className={css.muted} title={relativeTime(r.last_seen, now)}>
+        <span className={css.muted} title={formatRelativeTime(r.last_seen, now)}>
           {formatDateTime(r.last_seen)}
         </span>
       ),
@@ -476,7 +476,7 @@ function SubscriberRanking({ win }: { win: TraceWindow }) {
       align: 'right',
       sortable: true,
       render: (r) => (
-        <span className={css.muted} title={relativeTime(r.last_fetch, now)}>
+        <span className={css.muted} title={formatRelativeTime(r.last_fetch, now)}>
           {formatDateTime(r.last_fetch)}
         </span>
       ),
@@ -578,7 +578,7 @@ function AccountRanking({ win }: { win: TraceWindow }) {
       hideOnMobile: true,
       render: (r) => (
         <span className={css.muted} title={formatDateTime(r.last_seen)}>
-          {relativeTime(r.last_seen, now)}
+          {formatRelativeTime(r.last_seen, now)}
         </span>
       ),
     },
