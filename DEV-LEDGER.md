@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-12-01 节点端 2026.12.01-022b05b2 分发并金丝雀一台「美国测试机」（用户「发版加升级测试节点」「在这边做」），线上改动
+- 构建：本地 main `022b05b24` 构建签名 `2026.12.01-022b05b2`（serial 1796096114；amd64 `147bac91…`、arm64 `35dc711b…`），vet 过，签名验证过，二进制含 `ss_uot_v1`。脚本 `ops-local/build-pdnd-1201.sh`。换进面板机 `/opt/pandora/pdnd-dist/`（换前 790d5148，备份 `pdnd-dist.bak-20261201-790d5148`）。
+- 金丝雀：`美国测试机`（在线、名下无节点，不影响用户），`upgrade.sh run`（TARGET_OVERRIDE）OK：节点端哈希 = 面板记录、版本 = 目标、active、心跳新鲜，10 分钟内无 error，留 `pandora-native.prev`；75 分钟保险验收后已停。
+- 未验证：没有节点，真实客户端、连接数上限、总带宽、证书热换、SS UoT、规则集/嗅探/审计都没在真节点上跑；其余在役机器没放量。
+- 回滚：分发目录换回备份即停止下发新版；测试机把 `.prev` 换回或面板再下发旧版。
+
 ## 2026-12-01 模板B fake-ip-filter 补美团/微信QQ/STUN 豁免发布（用户「第二版本也可以同步一下更新吗」「好」），已部署
 - 内容：提交 `022b05b24` 在模板 B（`clash_meta_fakeip.go`）的 `fake-ip-filter` 补齐美团系（`+.meituan.com`/`+.meituan.net`/`+.dianping.com`/`+.sankuai.com`）、微信/QQ 系（`+.qq.com`/`+.wechat.com`/`+.weixin.com`/`+.gtimg.com`/`+.qpic.cn`/`+.tencent.com`/`+.qcloud.com`/`+.myqcloud.com`）、STUN 与 `*.mcdn.bilivideo.cn`，避免以后后台切到 fake-ip 时国产长连 App 拿到假 IP 异常；此前模板 A 的 `sniffer.skip-domain` 和直连域名（含 `nameserver-policy`）已由 A/B 共用自动同步。
 - 发布：由 main 构建 `pandora-022b05b2`（SHA256 前 16 位 `c536bbda65006c98`），dry-run 预检通过后部署至 `<AT-PANEL>`，DEPLOY_OK，库 179 无新增迁移；回滚件 `.prev` = `bdf4e326a14ae0b7`（提交 `6c14bc4c6`）。
