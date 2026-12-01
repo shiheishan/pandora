@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import css from './PageActions.module.css'
+import { formatCount } from '../../core/format'
 
 // ---------------------------------------------------------------------------
 // 页头插槽：外框画页头（标题 + 计数 + 帮助 + 操作），页面经 createPortal 把自己的按钮与计数放进去。
@@ -35,6 +36,6 @@ export function PageActions({ children }: { children: ReactNode }) {
 export function PageCount({ value }: { value: number | string | null | undefined }) {
   const { count } = useContext(SlotsContext)
   if (!count || value == null) return null
-  const text = typeof value === 'number' ? value.toLocaleString('zh-CN') : value
+  const text = typeof value === 'number' ? formatCount(value) : value
   return createPortal(<span className={css.count}>{text}</span>, count)
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDateTime, formatRelativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatRelativeTime } from '../../../core/format'
 import { href, useHashLocation } from '../../../core/router'
 import { Button, Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { TERM_HINT } from './logic'
@@ -92,7 +92,7 @@ function ClientRanking({ win }: { win: TraceWindow }) {
       align: 'right',
       render: (r) => (
         <>
-          {r.fetches.toLocaleString('zh-CN')}
+          {formatCount(r.fetches)}
           <span className={css.sub}> {sharePct(r.fetches, rows)}%</span>
         </>
       ),
@@ -102,10 +102,10 @@ function ClientRanking({ win }: { win: TraceWindow }) {
       header: '失败',
       align: 'right',
       hideOnMobile: true,
-      render: (r) => (r.failures > 0 ? <span className={css.bad}>{r.failures.toLocaleString('zh-CN')}</span> : <span className={css.muted}>0</span>),
+      render: (r) => (r.failures > 0 ? <span className={css.bad}>{formatCount(r.failures)}</span> : <span className={css.muted}>0</span>),
     },
-    { key: 'ips', header: '来源 IP', align: 'right', render: (r) => r.ips.toLocaleString('zh-CN') },
-    { key: 'accounts', header: '账号', align: 'right', hideOnMobile: true, render: (r) => r.accounts.toLocaleString('zh-CN') },
+    { key: 'ips', header: '来源 IP', align: 'right', render: (r) => formatCount(r.ips) },
+    { key: 'accounts', header: '账号', align: 'right', hideOnMobile: true, render: (r) => formatCount(r.accounts) },
   ]
   return (
     <QueryView query={q} rows={6} isEmpty={(d) => d.families.length === 0 && d.results.length === 0} empty={<Empty bare title="这段时间没有订阅拉取" />}>
@@ -138,9 +138,9 @@ function ActionRanking({ win }: { win: TraceWindow }) {
   }
   const groupCols: TableColumn<TraceActionGroup>[] = [
     { key: 'group', header: '操作', render: (r) => actionGroupLabel(r.group) },
-    { key: 'events', header: '次数', align: 'right', render: (r) => r.events.toLocaleString('zh-CN') },
-    { key: 'ips', header: '来源 IP', align: 'right', render: (r) => r.ips.toLocaleString('zh-CN') },
-    { key: 'accounts', header: '账号', align: 'right', hideOnMobile: true, render: (r) => r.accounts.toLocaleString('zh-CN') },
+    { key: 'events', header: '次数', align: 'right', render: (r) => formatCount(r.events) },
+    { key: 'ips', header: '来源 IP', align: 'right', render: (r) => formatCount(r.ips) },
+    { key: 'accounts', header: '账号', align: 'right', hideOnMobile: true, render: (r) => formatCount(r.accounts) },
   ]
   const ipCols: TableColumn<TraceActionIP>[] = [
     {
@@ -185,7 +185,7 @@ function ActionRanking({ win }: { win: TraceWindow }) {
           </span>
         )),
     },
-    { key: 'total', header: '合计', align: 'right', render: (r) => r.total.toLocaleString('zh-CN') },
+    { key: 'total', header: '合计', align: 'right', render: (r) => formatCount(r.total) },
     { key: 'accounts', header: '账号', align: 'right', hideOnMobile: true, render: (r) => r.accounts },
     {
       key: 'last',
@@ -217,7 +217,7 @@ function ActionRanking({ win }: { win: TraceWindow }) {
           )}
           <p className={css.note}>
             只算用户自己的操作（不含管理员与运维）；登录只计成功，登录失败单列；最多列出 200 个 IP；支付按订单号回挂下单时的来源 IP，不用支付商回调的地址。
-            {d.unmatched_payments > 0 && `另有 ${d.unmatched_payments.toLocaleString('zh-CN')} 笔成功支付挂不上下单来源（后台或分销代开的订单），无真实来源，不在上表。`}
+            {d.unmatched_payments > 0 && `另有 ${formatCount(d.unmatched_payments)} 笔成功支付挂不上下单来源（后台或分销代开的订单），无真实来源，不在上表。`}
           </p>
         </>
       )}
@@ -243,8 +243,8 @@ function Overview({ overview }: { overview: TraceOverview | undefined }) {
           label: '订阅拉取',
           value: (
             <>
-              {o.fetches.toLocaleString('zh-CN')}
-              {o.fetch_failures > 0 && <span className={css.sub}>失败 {o.fetch_failures.toLocaleString('zh-CN')}</span>}
+              {formatCount(o.fetches)}
+              {o.fetch_failures > 0 && <span className={css.sub}>失败 {formatCount(o.fetch_failures)}</span>}
             </>
           ),
         },
@@ -252,8 +252,8 @@ function Overview({ overview }: { overview: TraceOverview | undefined }) {
           label: '登录',
           value: (
             <>
-              {o.logins.toLocaleString('zh-CN')}
-              {o.login_failures > 0 && <span className={css.sub}>失败 {o.login_failures.toLocaleString('zh-CN')}</span>}
+              {formatCount(o.logins)}
+              {o.login_failures > 0 && <span className={css.sub}>失败 {formatCount(o.login_failures)}</span>}
             </>
           ),
         },
@@ -274,7 +274,7 @@ function Overview({ overview }: { overview: TraceOverview | undefined }) {
               <div key={r.region} className={css.regionRow}>
                 <span className={css.regionName}>{r.region}</span>
                 <span className={css.regionMeta}>
-                  {r.ips} 个 IP · {r.hits.toLocaleString('zh-CN')} 次
+                  {r.ips} 个 IP · {formatCount(r.hits)} 次
                 </span>
               </div>
             ))
@@ -345,7 +345,7 @@ function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
       key: 'hits',
       header: '次数',
       align: 'right',
-      render: (r) => <span title={`拉取 ${r.fetches} · 行为 ${r.events}`}>{r.hits.toLocaleString('zh-CN')}</span>,
+      render: (r) => <span title={`拉取 ${r.fetches} · 行为 ${r.events}`}>{formatCount(r.hits)}</span>,
     },
     {
       key: 'accounts',
@@ -445,7 +445,7 @@ function SubscriberRanking({ win }: { win: TraceWindow }) {
       header: '拉取次数',
       align: 'right',
       sortable: true,
-      render: (r) => r.fetches.toLocaleString('zh-CN'),
+      render: (r) => formatCount(r.fetches),
     },
     { key: 'ips', header: '来源 IP', align: 'right', sortable: true, render: (r) => r.ips },
     {
@@ -468,7 +468,7 @@ function SubscriberRanking({ win }: { win: TraceWindow }) {
       align: 'right',
       sortable: true,
       render: (r) =>
-        r.failures > 0 ? <span className={css.bad}>{r.failures.toLocaleString('zh-CN')}</span> : <span className={css.muted}>0</span>,
+        r.failures > 0 ? <span className={css.bad}>{formatCount(r.failures)}</span> : <span className={css.muted}>0</span>,
     },
     {
       key: 'last',
@@ -532,7 +532,7 @@ function AccountRanking({ win }: { win: TraceWindow }) {
           </a>
           {/* 手机上收起了关联 IP 与登录次数两列（四列时账号列只剩一个字宽），挪到账号下一行 */}
           <span className={`${css.muted} m-only`}>
-            关联 IP {r.linked_ips} · 登录 {r.logins.toLocaleString('zh-CN')} 次
+            关联 IP {r.linked_ips} · 登录 {formatCount(r.logins)} 次
           </span>
         </>
       ),
@@ -551,7 +551,7 @@ function AccountRanking({ win }: { win: TraceWindow }) {
       align: 'right',
       hideOnMobile: true,
       sortable: true,
-      render: (r) => r.logins.toLocaleString('zh-CN'),
+      render: (r) => formatCount(r.logins),
     },
     { key: 'login_ips', header: '登录 IP', align: 'right', hideOnMobile: true, sortable: true, render: (r) => r.login_ips },
     { key: 'fetch_ips', header: '拉取 IP', align: 'right', hideOnMobile: true, sortable: true, render: (r) => r.fetch_ips },

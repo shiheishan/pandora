@@ -1,4 +1,4 @@
-import { formatMoney } from '../../../core/format'
+import { formatCount, formatMoney } from '../../../core/format'
 import { formatDateTime, type Tone } from './logic'
 import type { CommissionOverview, ReviewEntry } from './schemas'
 
@@ -55,6 +55,6 @@ export function commissionStats(o: CommissionOverview): Array<{ label: string; v
     { label: '累计佣金', value: formatMoney(o.total_earned) },
     { label: '冻结中', value: formatMoney(o.pending) },
     { label: '已提现', value: formatMoney(o.paid_out) },
-    { label: '邀请注册', value: o.invited_users.toLocaleString('zh-CN') },
+    { label: '邀请注册', value: formatCount(o.invited_users) },
   ]
 }

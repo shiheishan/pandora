@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { failureText } from '../../../core/error-ref'
-import { formatMoney } from '../../../core/format'
+import { formatCount, formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Empty, FilterTabs, Pager, QueryView, Select, StatStrip, Table, Tag, type TableColumn, useToast } from '../../../ui'
@@ -37,8 +37,8 @@ const giftPath = (view: View, batchId?: string) => `/marketing/gifts/${view}${ba
 /** 第四格是已发行通用卡的面额合计 balance_issued（契约） */
 function giftStats(s: GiftStats) {
   return [
-    { label: '已发行', value: s.codes_total.toLocaleString('zh-CN') },
-    { label: '已兑换', value: s.codes_used.toLocaleString('zh-CN') },
+    { label: '已发行', value: formatCount(s.codes_total) },
+    { label: '已兑换', value: formatCount(s.codes_used) },
     { label: '兑换率', value: redeemRate(s.codes_used, s.codes_total) },
     { label: '面额合计', value: formatMoney(s.balance_issued) },
   ]
@@ -199,7 +199,7 @@ function TemplateRowItem({
           )}
         </>
       }
-      meta={`兑换后 ${face.after} · 已发 ${t.code_total.toLocaleString('zh-CN')} 张 · 已兑 ${t.code_used.toLocaleString('zh-CN')}`}
+      meta={`兑换后 ${face.after} · 已发 ${formatCount(t.code_total)} 张 · 已兑 ${formatCount(t.code_used)}`}
       actions={
         <>
           <Button size="sm" onClick={onGen}>
@@ -259,7 +259,7 @@ function Batches({ selected }: { selected: string | null }) {
       header: '数量',
       align: 'right',
       mono: true,
-      render: (b) => b.count.toLocaleString('zh-CN'),
+      render: (b) => formatCount(b.count),
     },
     {
       key: 'export',
@@ -386,7 +386,7 @@ function BatchCodes({ batch }: { batch: Batch }) {
   }
 
   const total = codes.data?.total ?? 0
-  const scope = `批次 ${batchLabel(batch)}${status ? ` · ${CODE_STATUS[status]!.label}` : ''}${codes.data?.total !== undefined ? ` · 共 ${codes.data.total.toLocaleString('zh-CN')} 张` : ''}`
+  const scope = `批次 ${batchLabel(batch)}${status ? ` · ${CODE_STATUS[status]!.label}` : ''}${codes.data?.total !== undefined ? ` · 共 ${formatCount(codes.data.total)} 张` : ''}`
 
   const codeFooter =
     total > CODE_PAGE ? <Pager inline total={total} limit={CODE_PAGE} offset={offset} onChange={(o) => { setOffset(o); setPicked(new Set()) }} /> : <span>共 {total} 张</span>

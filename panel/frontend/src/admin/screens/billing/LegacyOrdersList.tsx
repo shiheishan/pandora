@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { formatDateTime, formatMoney } from '../../../core/format'
+import { formatCount, formatDateTime, formatMoney } from '../../../core/format'
 import { navigate, type RouteQuery } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Empty, Pager, QueryView, SearchField, Table, Tag, Toolbar, Button, type TableColumn } from '../../../ui'
@@ -67,7 +67,7 @@ export function LegacyOrdersList({ back }: { back: RouteQuery }) {
             boxed
             footer={
               <>
-                <span className={css.footerText}>{`共 ${total.toLocaleString('en-US')} 条 · 只读`}</span>
+                <span className={css.footerText}>{`共 ${formatCount(total)} 条 · 只读`}</span>
                 <Pager inline total={total} limit={PAGE} offset={offset} onChange={setOffset} />
               </>
             }

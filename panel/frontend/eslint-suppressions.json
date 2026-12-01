@@ -1,0 +1,162 @@
+{
+  "src/admin/screens/billing/model.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "src/admin/screens/content/logic.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/dash/chart.ts": {
+    "no-restricted-syntax": {
+      "count": 17
+    }
+  },
+  "src/admin/screens/dash/model.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/dash/rank.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/dash/system.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/marketing/giftModel.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/marketing/logic.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/nodes/ServerPeerLoss.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/nodes/dohKeyModel.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/nodes/logic.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/plans/model.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/reseller/logic.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/admin/screens/security/trace.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/system/logic.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/tickets/AttachmentView.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/tickets/model.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/users/SubEditDialogs.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/adjust.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/users/model.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/nodeAccess.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/subEdit.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/common/PlanCard.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/common/catalog.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/common/clients.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/common/orders.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/customer/screens/common/purchase.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/customer/screens/common/traffic.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/customer/screens/messages/model.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/tickets/model.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/customer/screens/wallet/Topup.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/wallet/model.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  }
+}

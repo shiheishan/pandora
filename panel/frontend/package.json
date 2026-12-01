@@ -8,7 +8,7 @@
   "scripts": {
     "dev:admin": "vite --mode admin",
     "dev:customer": "vite --mode customer",
-    "lint": "eslint . && knip",
+    "lint": "eslint . && stylelint \"src/**/*.css\" && knip",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && tsc -p .storybook/tsconfig.json",
     "test": "vitest run",
     "build": "vite build --mode admin && vite build --mode customer",
@@ -47,6 +47,7 @@
     "globals": "17.14.0",
     "knip": "6.49.0",
     "storybook": "10.6.9",
+    "stylelint": "18.1.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "8.4.0",

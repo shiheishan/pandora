@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api'
-import { formatDateTime, formatMoney, formatRelativeTime } from '../../../core/format'
+import { formatCount, formatDateTime, formatMoney, formatRelativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { BulkAction, BulkBar, EmptyArt, PageCount, StatusDot } from '../../kit'
 import {
@@ -128,7 +128,7 @@ export function UserList({
 
   const tableFooter = (
     <div className={listCss.foot}>
-      <span>共 {total.toLocaleString('en-US')} 位</span>
+      <span>共 {formatCount(total)} 位</span>
       <Pager
         inline
         jump

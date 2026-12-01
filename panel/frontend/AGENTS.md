@@ -22,5 +22,6 @@
   - `overrides` 只有一条（12-01，D2）：`@storybook/react-vite` 10.6.9 锁的 `@joshwooding/vite-plugin-react-docgen-typescript` ^0.7.0 经 glob 13 带进有漏洞的 minimatch 10（GHSA-g3hv-75wg-m249），改成 0.9.1（改用 tinyglobby、不再依赖 glob）。这个插件只在 `reactDocgen: 'react-docgen-typescript'` 时才被加载，我们用的是 `react-docgen`，所以不影响 Storybook 的构建。上游的 react-vite 放开到 0.9 后删掉这条
 - typescript 停在 6.0.x：typescript-eslint 8 的 peer 要求是 `<6.1.0`（见 `package-lock.json`）
 - 只在开发期存在的东西不能进产物：vite 只认 admin、customer 两个 mode，`dev/` 假后端只在 serve 时挂上（守卫：`tests/theme-boot.test.ts`）；组件演示只在 Storybook（`.storybook/` 用自己的 Vite 配置，不部署）
-- 死代码由 knip 钉住（`npm run lint` = eslint + knip，配置 `knip.jsonc`）：没人用的文件、导出、类型、依赖都报，只给测试用的不算没人用。新加入口（新的 vite mode、node 直接跑的脚本、被 spawn 的文件）要加进 `entry`，否则它和它引的东西全报未使用；误报写进忽略项并注明理由
+- `npm run lint` = eslint + stylelint + knip。stylelint（`stylelint.config.mjs`，D3）管 `src/` 里 `styles/` 以外的 CSS：不写色值、px 字号、毫秒数、缓动曲线、`transition: all`，断点只有 959 / 639；eslint 的 `no-restricted-syntax` 管格式化只经 `core/format.ts`（不自己 `toFixed`、`toLocaleString`、`Intl`，不用日期分量或「¥」拼字符串）。两者的存量记在 `stylelint-suppressions.json` / `eslint-suppressions.json`，只减不增；改到哪个文件就把那里的存量换成令牌或格式化函数，再重跑 `npx stylelint "src/**/*.css" --suppress` / `npx eslint . --prune-suppressions` 收紧名单，不往名单里加新条目
+- 死代码由 knip 钉住（配置 `knip.jsonc`）：没人用的文件、导出、类型、依赖都报，只给测试用的不算没人用。新加入口（新的 vite mode、node 直接跑的脚本、被 spawn 的文件）要加进 `entry`，否则它和它引的东西全报未使用；误报写进忽略项并注明理由
 - 验证：`make frontend-check` 跑 lint、typecheck、vitest 和两次构建；`make frontend-embed` 把产物同步进 `panel/web/{admin,customer}`，最后由 `panel/web/app_test.go` 对真实产物裁决

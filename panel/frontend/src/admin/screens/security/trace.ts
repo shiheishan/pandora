@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { formatCount } from '../../../core/format'
 
 // ---------------------------------------------------------------------------
 // 溯源总览：schema 与 identity/handler 的 trace.go 逐键一致（全部字段必有）
@@ -253,7 +254,7 @@ export function traceUserLabel(u: { id: string; email: string; status: string })
 
 /** 独立 IP 数：估算时加「约 」前缀 */
 export function distinctIpText(o: TraceOverview): string {
-  const n = o.distinct_ips.toLocaleString('zh-CN')
+  const n = formatCount(o.distinct_ips)
   return o.distinct_ips_approx ? `约 ${n}` : n
 }
 

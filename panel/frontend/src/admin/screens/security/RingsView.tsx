@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDateTime } from '../../../core/format'
+import { formatCount, formatDateTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Empty, QueryView, StatStrip, Tag } from '../../../ui'
 import { IpLink } from '../../kit'
@@ -19,9 +19,9 @@ export function RingsView() {
   const d = q.data
   const stats = d
     ? [
-        { label: '团伙', value: d.total.toLocaleString('zh-CN') },
-        { label: '涉及账号', value: d.accounts.toLocaleString('zh-CN') },
-        { label: '共用出口未连线', value: `${d.shared_skipped.toLocaleString('zh-CN')} 个 IP` },
+        { label: '团伙', value: formatCount(d.total) },
+        { label: '涉及账号', value: formatCount(d.accounts) },
+        { label: '共用出口未连线', value: `${formatCount(d.shared_skipped)} 个 IP` },
       ]
     : undefined
   return (

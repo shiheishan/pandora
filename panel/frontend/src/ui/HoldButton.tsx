@@ -169,7 +169,7 @@ export function HoldButton({
   const raw = preview ? Math.min(1, Math.max(0, previewProgress)) : progress
   const shown = reduced ? Math.floor(raw * STEPS) / STEPS : raw
   const visualPhase: Phase = preview ? 'holding' : phase
-  const seconds = (HOLD_CONFIRM_MS / 1000).toLocaleString('zh-CN')
+  const seconds = String(HOLD_CONFIRM_MS / 1000)
 
   return (
     <>

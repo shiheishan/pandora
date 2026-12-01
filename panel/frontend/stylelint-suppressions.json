@@ -1,0 +1,611 @@
+{
+  "src/admin/CommandPalette.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 7
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/LoginPage.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/admin/MySubscriptionDialog.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/PageHelp.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/RealtimeNotice.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/Shell.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/Sidebar.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    }
+  },
+  "src/admin/Topbar.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/TwoFactorDialog.module.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 7
+    }
+  },
+  "src/customer/AuthPage.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 21
+    }
+  },
+  "src/customer/Shell.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/customer/home.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 21
+    }
+  },
+  "src/shell/InterceptedDialog.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/ui/Button.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/ui/HoldButton.module.css": {
+    "color-no-hex": {
+      "count": 1
+    }
+  },
+  "src/ui/Menu.module.css": {
+    "color-no-hex": {
+      "count": 1
+    }
+  },
+  "src/ui/Region.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/ui/Skeleton.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/ui/Switch.module.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/ui/Table.module.css": {
+    "media-feature-name-value-allowed-list": {
+      "count": 2
+    }
+  },
+  "src/ui/Tabs.module.css": {
+    "color-no-hex": {
+      "count": 8
+    }
+  },
+  "src/ui/Toast.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/kit/DetailPage.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/kit/Facts.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "src/admin/kit/Fold.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/kit/Notes.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/kit/Rows.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "src/admin/kit/Settings.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/kit/StatusBanner.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/customer/kit/Bits.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/customer/kit/Hero.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/customer/kit/List.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 17
+    }
+  },
+  "src/admin/screens/billing/Billing.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/billing/Orders.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/content/announce.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/content/downloads.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    },
+    "media-feature-name-value-allowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/content/home.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/content/kb.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "src/admin/screens/content/theme.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/admin/screens/dash/Charts.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "src/admin/screens/dash/Dash.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 17
+    },
+    "media-feature-name-value-allowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/dash/Ops.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/admin/screens/dash/Rank.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/dash/Sales.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 7
+    }
+  },
+  "src/admin/screens/dash/parts.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/admin/screens/defense/defense.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 18
+    },
+    "media-feature-name-value-allowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/guard/guard.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "src/admin/screens/ipintel/ipintel.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 6
+    },
+    "media-feature-name-value-allowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/marketing/Commission.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/marketing/CommissionSettings.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "src/admin/screens/marketing/Coupons.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/admin/screens/marketing/Gifts.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/admin/screens/nodes/ChainMembers.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/admin/screens/nodes/CoverHosts.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/nodes/DohKeys.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/nodes/NodesTab.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 14
+    }
+  },
+  "src/admin/screens/nodes/PoolPicker.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/screens/nodes/SubscriptionDomains.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/nodes/detail.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 13
+    }
+  },
+  "src/admin/screens/nodes/form.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/nodes/infra.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 22
+    }
+  },
+  "src/admin/screens/nodes/nodes.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/screens/nodes/outbound.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/plans/PlanPreview.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 7
+    }
+  },
+  "src/admin/screens/plans/Plans.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "src/admin/screens/reseller/reseller.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/screens/security/home.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/security/risk.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "src/admin/screens/security/security.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 28
+    }
+  },
+  "src/admin/screens/setup/setup.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/admin/screens/system/hooks.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/admin/screens/system/notify.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/admin/screens/tickets/AttachmentView.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/tickets/Composer.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/admin/screens/tickets/Detail.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "src/admin/screens/tickets/Props.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/admin/screens/tickets/Tickets.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    },
+    "media-feature-name-value-allowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/Adjust.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/AdvancedFilter.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/Detail.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/users/Groups.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/users/Legacy.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/List.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/admin/screens/users/Ops.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    },
+    "declaration-property-value-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/admin/screens/users/PurgeDialog.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/admin/screens/users/Signup.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "src/admin/screens/users/Subs.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/customer/screens/account/Account.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    }
+  },
+  "src/customer/screens/account/Connections.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 18
+    }
+  },
+  "src/customer/screens/checkout/Checkout.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    }
+  },
+  "src/customer/screens/common/Flow.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 12
+    }
+  },
+  "src/customer/screens/common/ImportSheet.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "src/customer/screens/common/LinkBox.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "src/customer/screens/common/PayFlow.module.css": {
+    "color-no-hex": {
+      "count": 4
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 15
+    }
+  },
+  "src/customer/screens/common/PlanCard.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/customer/screens/common/Result.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "src/customer/screens/common/common.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "src/customer/screens/help/Help.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 18
+    }
+  },
+  "src/customer/screens/me/Me.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "src/customer/screens/messages/Messages.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "src/customer/screens/orders/Orders.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 28
+    }
+  },
+  "src/customer/screens/plans/Plans.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 18
+    }
+  },
+  "src/customer/screens/referral/InviteCodes.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "src/customer/screens/referral/Referral.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    }
+  },
+  "src/customer/screens/subs/Copy.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    }
+  },
+  "src/customer/screens/subs/Pages.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "src/customer/screens/subs/Sheets.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "src/customer/screens/subs/Subs.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "src/customer/screens/tickets/Tickets.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 27
+    }
+  },
+  "src/customer/screens/wallet/Redeem.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "src/customer/screens/wallet/Wallet.module.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  }
+}

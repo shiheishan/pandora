@@ -70,6 +70,26 @@ export default defineConfig(
       ],
     },
   },
+  // 格式化只经 core/format.ts（D3，12-01，docs/style/display.md）：不自己 toFixed、toLocale*、Intl，不用日期分量拼时间、不用「¥」拼金额。
+  // 存量记在 eslint-suppressions.json（eslint --suppress-rule no-restricted-syntax 生成），只减不增；改到哪处就换成 format.ts 的函数并 --prune-suppressions。
+  // 测试和 story 不查：它们要自己算期望值。
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/core/format.ts', 'src/**/*.test.{ts,tsx}', 'src/**/*.stories.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: "CallExpression[callee.property.name='toFixed']", message: '数字的小数位用 core/format.ts（formatMoney、formatBytes、formatPercent……），不自己 toFixed。' },
+        { selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]', message: '数字与时间的本地化写法用 core/format.ts，不自己 toLocaleString。' },
+        { selector: "MemberExpression[object.name='Intl']", message: 'Intl 只在 core/format.ts 里用。' },
+        {
+          selector: 'TemplateLiteral > CallExpression[callee.property.name=/^get(UTC)?(FullYear|Month|Date|Hours|Minutes|Seconds)$/]',
+          message: '时间的显示用 core/format.ts（formatDateTime、formatRelativeTime……），不用日期分量拼字符串。',
+        },
+        { selector: 'TemplateLiteral > TemplateElement[value.raw=/¥$/]', message: '金额用 core/format.ts 的 formatMoney（「¥」加两位小数、负号），不自己拼「¥」。' },
+      ],
+    },
+  },
   {
     files: ['src/customer/Shell.tsx', 'src/customer/screens/**/*.{ts,tsx}', 'src/ui/*.stories.tsx'],
     rules: {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatBytes, formatDateTime } from '../../../core/format'
+import { formatBytes, formatCount, formatDateTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { IpLink } from '../../kit'
@@ -51,10 +51,10 @@ export function OverseasView() {
   const d = q.data
   const stats = d
     ? [
-        { label: '注册账号', value: d.registered.toLocaleString('zh-CN') + (d.capped ? '+' : '') },
-        { label: '境外注册', value: d.overseas.toLocaleString('zh-CN') },
-        { label: '已转正（用满 1 GiB）', value: `${d.converted.toLocaleString('zh-CN')} · ${convertedRate(d)}` },
-        { label: '共用出口未计', value: d.shared_skipped.toLocaleString('zh-CN') },
+        { label: '注册账号', value: formatCount(d.registered) + (d.capped ? '+' : '') },
+        { label: '境外注册', value: formatCount(d.overseas) },
+        { label: '已转正（用满 1 GiB）', value: `${formatCount(d.converted)} · ${convertedRate(d)}` },
+        { label: '共用出口未计', value: formatCount(d.shared_skipped) },
       ]
     : undefined
   const tabs = d

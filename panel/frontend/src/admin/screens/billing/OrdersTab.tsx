@@ -1,6 +1,6 @@
 import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useCallback, useEffect, useState } from 'react'
-import { formatDateTime, formatMoney } from '../../../core/format'
+import { formatCount, formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'
 import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
 import { AccountLink, CopyButton, EmptyArt, PageActions } from '../../kit'
@@ -196,7 +196,7 @@ function OrdersList({
                       <span className={css.footerText}>
                         {total > ORDERS_PAGE
                           ? '点一行查看详情'
-                          : `共 ${total.toLocaleString('en-US')} 条 · 点一行查看详情`}
+                          : `共 ${formatCount(total)} 条 · 点一行查看详情`}
                       </span>
                       <Pager
                         inline
