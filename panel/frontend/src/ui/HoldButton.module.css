@@ -46,7 +46,7 @@
 /* 松开时退回 0 有一个很短的回弹；按住的过程每帧由脚本写，不加过渡 */
 .fill,
 .bar {
-  transition: transform 0.18s ease-out;
+  transition: transform var(--motion-dur-base) var(--motion-ease-out);
 }
 
 .hold[data-phase='holding'] .fill,
@@ -80,6 +80,17 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+}
+
+/* 成功：打勾淡入（状态反馈，两种密度都有） */
+.label > svg {
+  animation: done-in var(--motion-dur-base) var(--motion-ease-out);
+}
+
+@keyframes done-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .srOnly {

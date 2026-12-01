@@ -31,7 +31,7 @@
   height: 18px;
   border-radius: var(--radius-pill);
   background: var(--border-hover);
-  transition: background-color 0.15s;
+  transition: background-color var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 /* 可视 18px 高，点击区上下补到约 32px，左右各补 4px（伪元素在 label 里，点它等于点 label） */
@@ -50,9 +50,10 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  /* 滑块按弹簧到位（舒适有轻微回弹，紧凑与减少动效没有） */
   transition:
-    transform 0.15s,
-    background-color 0.15s;
+    transform var(--motion-dur-spring) var(--motion-ease-spring),
+    background-color var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .input:checked + .track {

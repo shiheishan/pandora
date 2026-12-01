@@ -42,6 +42,12 @@
   cursor: inherit;
 }
 
+.input {
+  transition:
+    background-color var(--motion-dur-fast) var(--motion-ease-standard),
+    border-color var(--motion-dur-fast) var(--motion-ease-standard);
+}
+
 .input:hover:not(:disabled) {
   border-color: var(--text-3);
 }
@@ -75,6 +81,13 @@
 .input:checked ~ .check,
 .input:indeterminate ~ .dash {
   visibility: visible;
+  animation: mark-in var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+@keyframes mark-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .input:indeterminate ~ .check {

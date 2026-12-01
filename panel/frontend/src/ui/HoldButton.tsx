@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { HOLD_CONFIRM_MS } from '../styles/design-tokens'
 import { Button, type ButtonSize, type ButtonVariant } from './Button'
 import { cx } from './cx'
 import css from './HoldButton.module.css'
 import { IconCheck } from './icons'
+import { useReducedMotion } from './reduced-motion'
 
 // ---------------------------------------------------------------------------
 // 长按确认按钮：不可撤销的操作（删除、注销、吊销、作废）统一用它，可撤销的不用。
@@ -11,7 +12,7 @@ import { IconCheck } from './icons'
 // - 键盘：聚焦后按住空格或回车同样计时，松开取消；系统的按键连发不算多次。
 // - 读屏与其他辅助技术：它们发出的点击没有「按住」的过程（click 的 detail 为 0），改成两次点击：
 //   第一次按钮变成 confirmAgainLabel 并读出来，第二次才执行；10 秒内不点第二次、或焦点离开，就复原。
-// - 减少动效：系统开了「减少动态效果」时进度分四段跳，不做连续填充。
+// - 减少动效：系统开了「减少动态效果」（useReducedMotion）时进度分四段跳，不做连续填充。
 // - 执行：onConfirm 返回 Promise 时按钮转圈；成功后停在「完成」（打勾、不能再点）；
 //   失败退回初始状态，错误由调用方显示（DangerConfirm 把它留在弹窗里）。按满只触发一次。
 // ---------------------------------------------------------------------------
@@ -32,8 +33,6 @@ export interface HoldButtonProps {
   variant?: Extract<ButtonVariant, 'danger' | 'primary'>
   size?: ButtonSize
   block?: boolean
-  /** 不传时跟随系统的「减少动态效果」 */
-  reducedMotion?: boolean
   /** 演示用：把进度冻结在 0–1 之间的某处，不响应按压。只给 Storybook 画「按住中」的样子 */
   previewProgress?: number
   className?: string
@@ -42,15 +41,6 @@ export interface HoldButtonProps {
 const KEYS = new Set([' ', 'Enter'])
 const ARMED_MS = 10_000
 const STEPS = 4
-
-const reducedQuery = '(prefers-reduced-motion: reduce)'
-function subscribeReduced(onChange: () => void) {
-  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
-  const mq = window.matchMedia(reducedQuery)
-  mq.addEventListener('change', onChange)
-  return () => mq.removeEventListener('change', onChange)
-}
-const systemReduced = () => typeof window !== 'undefined' && !!window.matchMedia?.(reducedQuery).matches
 
 export function HoldButton({
   children,
@@ -62,7 +52,6 @@ export function HoldButton({
   variant = 'danger',
   size = 'dialog',
   block = false,
-  reducedMotion,
   previewProgress,
   className,
 }: HoldButtonProps) {
@@ -73,8 +62,7 @@ export function HoldButton({
   const frame = useRef(0)
   const armedTimer = useRef(0)
   const hintId = useId()
-  const reducedSystem = useSyncExternalStore(subscribeReduced, systemReduced, () => false)
-  const reduced = reducedMotion ?? reducedSystem
+  const reduced = useReducedMotion()
   const preview = previewProgress != null
   const inert = disabled || busy || preview
 

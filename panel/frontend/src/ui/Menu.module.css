@@ -27,7 +27,7 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--popover-shadow);
-  animation: drop 0.14s ease-out;
+  animation: drop var(--motion-dur-fast) var(--motion-ease-out);
 }
 
 .end {
@@ -71,6 +71,11 @@
   font-size: var(--fs-body-sm);
   text-align: left;
   cursor: pointer;
+  /* 切换与悬停：只变颜色，fast */
+  transition:
+    color var(--motion-dur-fast) var(--motion-ease-standard),
+    background-color var(--motion-dur-fast) var(--motion-ease-standard),
+    border-color var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .item:hover:not(:disabled),
@@ -139,6 +144,11 @@
   font-size: var(--fs-caption);
   white-space: nowrap;
   cursor: pointer;
+  /* 切换与悬停：只变颜色，fast */
+  transition:
+    color var(--motion-dur-fast) var(--motion-ease-standard),
+    background-color var(--motion-dur-fast) var(--motion-ease-standard),
+    border-color var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .segOption:hover {
@@ -186,7 +196,7 @@
   height: 14px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.15s;
+  transition: transform var(--motion-dur-spring) var(--motion-ease-spring);
 }
 
 .switchOn {
@@ -201,6 +211,6 @@
 @keyframes drop {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(calc(var(--motion-shift) * -0.5));
   }
 }

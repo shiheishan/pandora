@@ -61,9 +61,10 @@ export const 失败: Story = {
   },
 }
 
-export const 减少动效: Story = { args: { reducedMotion: true, previewProgress: 0.55 } }
+/** 减少动效（工具栏「减少动效」或系统设置）：进度不连续填充，按四段跳，上沿画出刻度 */
+export const 减少动效: Story = { args: { previewProgress: 0.55 }, globals: { motion: 'reduce' } }
 
-export const 舒适密度大按钮: Story = { args: { size: 'md' }, globals: { density: 'comfortable', app: 'customer' } }
+export const 舒适密度大按钮: Story = { args: { size: 'md' }, globals: { density: 'comfortable' } }
 
 // --- 交互测试：规划「Storybook」一节的四条 ----------------------------------
 
@@ -133,5 +134,21 @@ export const 测试辅助技术两次确认: Story = {
     expect(canvas.getByRole('status')).toHaveTextContent('再点一次确认删除')
     b.click()
     await waitFor(() => expect(args.onConfirm).toHaveBeenCalledTimes(1))
+  },
+}
+
+/** 减少动效时按住 60%：进度停在 2/4 那一格（分段），不是连续的 0.6；松开退回 0 */
+export const 测试减少动效分段: Story = {
+  tags: ['!autodocs'],
+  globals: { motion: 'reduce' },
+  play: async ({ canvas, canvasElement }) => {
+    const b = button(canvas)
+    const bar = () => canvasElement.querySelector<HTMLElement>('[class*="bar"]')!
+    expect(canvasElement.querySelectorAll('[class*="ticks"] > i')).toHaveLength(4)
+    press(b)
+    await sleep(HOLD_CONFIRM_MS * 0.6)
+    expect(bar().style.transform).toBe('scaleX(0.5)')
+    lift(b)
+    await waitFor(() => expect(bar().style.transform).toBe('scaleX(0)'))
   },
 }

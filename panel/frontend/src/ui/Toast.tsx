@@ -24,6 +24,7 @@ type ToastFn = (message: ReactNode, tone?: ToastTone, options?: ToastOptions) =>
 
 const ToastContext = createContext<ToastFn | null>(null)
 
+// 两个时长与 Toast.module.css 的退场延迟同值，改一处同改另一处
 const DURATION_MS = 2600
 /** 带动作的提示停得久一点，给人反应的时间 */
 const ACTION_DURATION_MS = 6000
