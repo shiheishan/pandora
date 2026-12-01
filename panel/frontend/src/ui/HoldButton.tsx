@@ -198,14 +198,9 @@ export function HoldButton({
         onClick={onClick}
       >
         <span className={css.fill} style={{ transform: `scaleX(${shown})` }} aria-hidden="true" />
-        <span className={css.bar} style={{ transform: `scaleX(${shown})` }} aria-hidden="true" />
-        {reduced && (
-          <span className={css.ticks} aria-hidden="true">
-            {Array.from({ length: STEPS }, (_, i) => (
-              <i key={i} />
-            ))}
-          </span>
-        )}
+        <span className={css.rail} aria-hidden="true">
+          <span className={css.bar} style={{ transform: `scaleX(${shown})` }} />
+        </span>
         <span className={css.label}>
           {phase === 'done' && <IconCheck size={15} />}
           {phase === 'armed' ? confirmAgainLabel : phase === 'done' ? doneLabel : children}

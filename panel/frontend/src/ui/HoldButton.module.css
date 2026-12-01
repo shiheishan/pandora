@@ -21,26 +21,32 @@
 }
 
 .fill,
-.bar {
+.rail {
   position: absolute;
+  top: 0;
   left: 0;
   width: 100%;
-  transform-origin: left center;
   pointer-events: none;
   z-index: -1;
 }
 
 .fill {
-  top: 0;
   bottom: 0;
   background: currentColor;
   opacity: 0.14;
+  transform-origin: left center;
+}
+
+/* 上沿实线的轨道：不缩放，分段的缺口画在这里，才不会跟着进度一起被压扁 */
+.rail {
+  height: 3px;
 }
 
 .bar {
-  top: 0;
-  height: 3px;
+  display: block;
+  height: 100%;
   background: currentColor;
+  transform-origin: left center;
 }
 
 /* 松开时退回 0 有一个很短的回弹；按住的过程每帧由脚本写，不加过渡 */
@@ -56,24 +62,12 @@
   transition: none;
 }
 
-/* 减少动效：不做连续填充，分四段跳；上沿画出分段刻度 */
-.ticks {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  pointer-events: none;
-}
-
-.ticks > i {
-  border-right: 2px solid var(--surface);
-}
-
-.ticks > i:last-child {
-  border-right: 0;
+/*
+ * 减少动效：不做连续填充，分四段跳（段数即 HoldButton.tsx 的 STEPS）。
+ * 上沿实线在段与段之间镂空 2px，缺口透出按钮自己的底色，没走到的部分什么也不画。
+ */
+.stepped .rail {
+  mask-image: repeating-linear-gradient(to right, #000 0 calc(25% - 2px), transparent 0 25%);
 }
 
 .label {
