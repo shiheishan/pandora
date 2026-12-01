@@ -25,7 +25,7 @@
 .chevron {
   flex: none;
   color: var(--text-3);
-  transition: transform 0.15s ease;
+  transition: transform var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .chevronOpen {
@@ -46,17 +46,17 @@
   border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: var(--popover-shadow);
-  animation: slideDown 0.12s ease-out;
+  animation: slideDown var(--motion-dur-fast) var(--motion-ease-out);
 }
 
 .up {
-  animation: slideUp 0.12s ease-out;
+  animation: slideUp var(--motion-dur-fast) var(--motion-ease-out);
 }
 
 @keyframes slideDown {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(calc(var(--motion-shift) * -0.5));
   }
   to {
     opacity: 1;
@@ -67,7 +67,7 @@
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(calc(var(--motion-shift) * 0.5));
   }
   to {
     opacity: 1;

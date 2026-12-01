@@ -15,12 +15,14 @@
   font-size: var(--button-font-size);
   white-space: nowrap;
   cursor: pointer;
+  /* 微反馈（动效令牌）：悬停变色 fast；松开时位移与缩放按弹簧回弹（紧凑没有回弹，减少动效时不位移不缩放） */
   transition:
-    background-color 0.12s,
-    border-color 0.12s,
-    color 0.12s,
-    filter 0.2s,
-    transform 0.15s;
+    background-color var(--motion-dur-fast) var(--motion-ease-standard),
+    border-color var(--motion-dur-fast) var(--motion-ease-standard),
+    color var(--motion-dur-fast) var(--motion-ease-standard),
+    filter var(--motion-dur-fast) var(--motion-ease-standard),
+    transform var(--motion-dur-spring) var(--motion-ease-spring),
+    scale var(--motion-dur-spring) var(--motion-ease-spring);
 }
 
 .button svg {
@@ -174,8 +176,13 @@
 
 .primary:not(:disabled):active,
 .secondary:not(:disabled):active,
-.danger:not(:disabled):active {
+.danger:not(:disabled):active,
+.ghost:not(:disabled):active,
+.icon:not(:disabled):active {
   transform: var(--button-press);
+  scale: var(--motion-scale-press);
+  transition-duration: var(--motion-dur-press);
+  transition-timing-function: var(--motion-ease-out);
 }
 
 .block {

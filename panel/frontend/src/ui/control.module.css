@@ -11,8 +11,8 @@
   color: var(--text);
   outline: none;
   transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
+    border-color var(--motion-dur-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .control::placeholder {

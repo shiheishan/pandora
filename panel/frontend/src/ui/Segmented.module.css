@@ -19,6 +19,11 @@
   font-size: var(--segment-font-size);
   white-space: nowrap;
   cursor: pointer;
+  /* 切换与悬停：只变颜色，fast */
+  transition:
+    color var(--motion-dur-fast) var(--motion-ease-standard),
+    background-color var(--motion-dur-fast) var(--motion-ease-standard),
+    border-color var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .option:hover {

@@ -113,7 +113,9 @@
 
 .sortIcon {
   opacity: 0;
-  transition: opacity .15s, transform .15s;
+  transition:
+    opacity var(--motion-dur-fast) var(--motion-ease-standard),
+    transform var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .sortButton:hover .sortIcon {

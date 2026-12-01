@@ -30,8 +30,17 @@
   background: var(--text);
   color: var(--bg);
   box-shadow: var(--shadow);
-  animation: rise 0.2s ease-out;
+  /* 进场 base 上浮淡入；退场（同一个 rise 倒放，不另起关键帧：每个关键帧名都会进 JS 的类名表）排在 Toast.tsx 删掉它（DURATION_MS 2600）之前的最后一段 base 淡出下沉。
+     退场全在 CSS 里排，登录路径上不多一个字节的 JS（后台首屏 JS 预算 panel/web/app_test.go 只剩几十字节） */
+  animation:
+    rise var(--motion-dur-base) var(--motion-ease-out),
+    rise var(--motion-dur-base) var(--motion-ease-in) calc(2600ms - var(--motion-dur-base)) reverse forwards;
   pointer-events: auto;
+}
+
+/* 带「撤销」的停 ACTION_DURATION_MS（6000）；点了「撤销」立即收起，不播退场 */
+.toast:has(.action) {
+  animation-delay: 0s, calc(6000ms - var(--motion-dur-base));
 }
 
 /* 「撤销」这类动作：与正文同色、加粗，靠左一条细线隔开 */
@@ -74,9 +83,10 @@
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--motion-shift));
   }
 }
+
 
 /* 用户端 959 以下有悬浮底部标签栏（64 高、离底 12），提示条抬到它上面（样稿 .toast） */
 @media (max-width: 959px) {

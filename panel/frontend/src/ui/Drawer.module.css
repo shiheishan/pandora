@@ -21,6 +21,29 @@
   background: var(--scrim);
 }
 
+/* 进出场：同 Modal，遮罩淡入淡出，面板从右侧滑入 */
+.overlay,
+.overlay::backdrop {
+  transition:
+    opacity var(--motion-dur-slow) var(--motion-ease-in),
+    display var(--motion-dur-slow) allow-discrete,
+    overlay var(--motion-dur-slow) allow-discrete;
+  opacity: 0;
+}
+
+.overlay[open],
+.overlay[open]::backdrop {
+  opacity: 1;
+  transition-timing-function: var(--motion-ease-out);
+}
+
+@starting-style {
+  .overlay[open],
+  .overlay[open]::backdrop {
+    opacity: 0;
+  }
+}
+
 :root:has(.overlay[open]) {
   overflow: hidden;
 }
@@ -33,7 +56,7 @@
   height: 100%;
   background: var(--surface);
   box-shadow: var(--popover-shadow);
-  animation: slide-in 0.2s ease-out;
+  animation: slide-in var(--motion-dur-slow) var(--motion-ease-out);
 }
 
 .head {
@@ -111,7 +134,7 @@
 
 @keyframes slide-in {
   from {
-    transform: translateX(24px);
+    transform: translateX(calc(var(--motion-shift) * 3));
     opacity: 0;
   }
 }
