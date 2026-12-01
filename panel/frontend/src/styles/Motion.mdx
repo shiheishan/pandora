@@ -1,0 +1,71 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks'
+import { HOLD_CONFIRM_MS, MOTION_EASE, MOTION_SPRING, MOTION_TOKENS, REDUCED_MOTION } from './design-tokens'
+import * as MotionStories from './Motion.stories'
+
+<Meta of={MotionStories} />
+
+# 动效
+
+用户端凡是会产生交互的地方都有微反馈；管理后台以效率为主，只保留状态反馈。时长和缓动只用下面的令牌，组件和页面不写死毫秒数和曲线。只动 `transform` 和 `opacity`（悬停变色这类不触发布局的颜色过渡可以）。
+
+## 令牌
+
+缓动两种密度相同：
+
+<table>
+  <thead><tr><th>令牌</th><th>值</th><th>用在哪</th></tr></thead>
+  <tbody>
+    {MOTION_EASE.map((t) => (
+      <tr key={t.name}><td><code>{t.name}</code></td><td><code>{t.value}</code></td><td>{t.use}</td></tr>
+    ))}
+  </tbody>
+</table>
+
+时长与幅度随密度，最后一列是系统开了「减少动态效果」时的值（两种密度相同）：
+
+<table>
+  <thead><tr><th>令牌</th><th>舒适（用户端）</th><th>紧凑（管理后台）</th><th>减少动效</th><th>用在哪</th></tr></thead>
+  <tbody>
+    {MOTION_TOKENS.map((t) => (
+      <tr key={t.name}>
+        <td><code>{t.name}</code></td>
+        <td><code>{t.comfortable.length > 40 ? 'linear(…) 弹簧' : t.comfortable}</code></td>
+        <td><code>{t.compact}</code></td>
+        <td><code>{REDUCED_MOTION[t.name]}</code></td>
+        <td>{t.use}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+长按确认时长 {HOLD_CONFIRM_MS} ms（`--motion-dur-hold`），不随密度和减少动效变；减少动效时进度改成分四段显示。
+
+## 每档用在哪
+
+| 交互 | 用户端（舒适） | 管理后台（紧凑） |
+| --- | --- | --- |
+| 按下、松开 | press 80ms 按下、缩到 0.97，松开按弹簧回弹 | press 80ms，不缩放、没有回弹 |
+| 悬停、聚焦、开关、页签、下拉 | fast 140ms；开关滑块用弹簧 | fast 140ms |
+| 提交中、成功、失败、提示条进出 | base 220ms | 140ms |
+| 弹窗、抽屉的进出 | slow 300ms，上浮 8px | 140ms，上浮 4px |
+| 页面切换、列表增删 | slow 300ms（U 批在页面里接） | 不做 |
+| 装饰性动画 | 只在登录后的页面 | 不做 |
+
+## 减少动态效果
+
+- 系统开了 `prefers-reduced-motion: reduce` 时，`tokens.css` 的 `@media` 块把位移、缩放、回弹归零，时长降到 120ms，组件不各自判断。
+- 脚本驱动的动画（长按进度、Motion）经 `ui/reduced-motion.ts` 的 `useReducedMotion()` 取，不另写 `matchMedia`。
+- 工具栏「动效 → 减少动效」在 Storybook 里模拟这件事：令牌换成同一组值，`useReducedMotion()` 为真。
+
+## Motion（只在登录后的用户端）
+
+- 公开页（首页、登录、注册、找回）和管理后台只用 CSS。登录后的用户端页面可以用 Motion，只用于可打断的弹簧、手势拖动、布局动画和卸载时的退场。
+- 唯一出口是 `ui/motion.tsx`（不经 `ui/index.ts` 转出）：`MotionProvider`（LazyMotion strict，特性包按需加载；MotionConfig 跟随减少动效）、`m`、`Presence`、`SPRING`。
+- 弹簧参数取 `MOTION_SPRING`（visualDuration {MOTION_SPRING.visualDuration}s、bounce {MOTION_SPRING.bounce}），与 CSS 的 `--motion-ease-spring` 是同一组。
+- 守卫：ESLint 的 `no-restricted-imports`（别处不许引 motion 包和这个出口）；构建时 `vite.config.ts` 的 `motionGuard`（后台产物、用户端入口块及其同步依赖里不许有 Motion）。
+
+## 并排
+
+同一组组件在两种密度下并排。按下按钮、拨开关、打开弹窗，再把工具栏切到「减少动效」对比。
+
+<Canvas of={MotionStories.并排} />

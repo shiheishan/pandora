@@ -28,4 +28,31 @@ export default defineConfig(
   ...storybook.configs['flat/recommended'],
   // story 名直接写中文（侧栏显示的就是它），大小写规则对中文没有意义
   { files: ['src/**/*.stories.tsx'], rules: { 'storybook/prefer-pascal-case': 'off' } },
+  // Motion（规划第 9 节，用户 11-30 定）：只有 ui/motion.tsx、ui/motion-features.ts 能直接引 motion 包；
+  // 出口 ui/motion 只给登录后的用户端页面（customer/Shell.tsx、customer/screens/**）与 ui/ 自己的 story。
+  // 后台、公开页（customer 顶层的登录、注册、找回、首页）、shell、core 一律不许引。构建守卫在 vite.config.ts 的 motionGuard。
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/ui/motion.tsx', 'src/ui/motion-features.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: '^(motion|framer-motion|motion-dom)(/.*)?$', message: '只经 ui/motion 用 Motion（LazyMotion + m），不直接引 motion 包。' },
+            { regex: '(^|/)ui/motion(-features)?$|^\\./motion(-features)?$', message: 'Motion 只给登录后的用户端页面用（customer/Shell.tsx、customer/screens/**）；后台与公开页只用 CSS 动效令牌。' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/customer/Shell.tsx', 'src/customer/screens/**/*.{ts,tsx}', 'src/ui/*.stories.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: '^(motion|framer-motion|motion-dom)(/.*)?$', message: '只经 ui/motion 用 Motion（LazyMotion + m），不直接引 motion 包。' }] },
+      ],
+    },
+  },
 )
