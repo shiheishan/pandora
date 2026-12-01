@@ -144,7 +144,7 @@ export const RADIUS_SCALE: readonly ScaleToken[] = [
 // 缓动两种密度相同；时长与幅度随密度：舒适全开，紧凑只留状态反馈、≤ 150ms、没有回弹。
 // 系统开了「减少动态效果」时 tokens.css 的 @media 块把它们降成 REDUCED_MOTION 的值。
 // 弹簧曲线由 Motion Plus 的 generate_css_easing（spring，perceptual 0.3s，bounce 0.25）生成，
-// 总时长 550ms 含回弹；登录后页面里的 Motion 弹簧（D2）取同一组参数。
+// 总时长 550ms 含回弹；登录后页面里的 Motion 弹簧取同一组参数（MOTION_SPRING）。
 // ---------------------------------------------------------------------------
 
 /** 长按确认（HoldButton）要按住多久才执行，毫秒（用户 11-30 定 1.2 秒）；CSS 里是 --motion-dur-hold */
@@ -156,6 +156,13 @@ export const MOTION_EASE: readonly ScaleToken[] = [
   s('--motion-ease-standard', 'cubic-bezier(0.2, 0, 0, 1)', '状态之间的变化'),
   s('--motion-dur-hold', `${HOLD_CONFIRM_MS}ms`, '长按确认按满的时长'),
 ]
+
+/**
+ * Motion 的弹簧参数（ui/motion.tsx 的出口用，只在登录后的用户端）。与下面 SPRING_CURVE
+ * （CSS 的 --motion-ease-spring）是同一组参数：Motion Plus generate_css_easing 的 spring，
+ * perceptual 0.3s、bounce 0.25。改这里要用同一组参数重新生成 SPRING_CURVE 和 tokens.css 那一行。
+ */
+export const MOTION_SPRING = { visualDuration: 0.3, bounce: 0.25 } as const
 
 interface DensityToken {
   name: string

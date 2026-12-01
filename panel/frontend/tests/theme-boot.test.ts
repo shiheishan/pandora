@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { THEME_STORAGE_KEY } from '../src/core/theme'
 import { sessionHintKey } from '../src/core/token'
 import { COLOR_TOKENS } from '../src/styles/design-tokens'
-import viteConfig, { themeBootFileName } from '../vite.config'
+import viteConfig, { motionViolations, themeBootFileName } from '../vite.config'
 
 const source = readFileSync(new URL('../src/core/theme-boot.js', import.meta.url), 'utf8')
 // appearance.ts 依赖 React 与运行时，这个（node 侧的）测试不 import 它，按源码文本核对键名
@@ -279,6 +279,22 @@ describe('theme-boot.js moves the pre-rename customer keys', () => {
 
 describe('vite config', () => {
   const config = viteConfig as (env: ConfigEnv) => UserConfig
+
+  it('keeps Motion out of the admin bundle and the customer entry with its static imports', () => {
+    const lib = '/repo/panel/frontend/node_modules/framer-motion/dist/es/index.mjs'
+    const bundle = {
+      'assets/index.js': { type: 'chunk', isEntry: true, imports: ['assets/vendor.js'], moduleIds: ['/repo/src/customer/main.tsx'] },
+      'assets/vendor.js': { type: 'chunk', imports: [], moduleIds: ['/repo/node_modules/react/index.js'] },
+      'assets/Shell.js': { type: 'chunk', imports: [], moduleIds: ['/repo/src/ui/motion.tsx', lib] },
+      'assets/index.css': { type: 'asset' },
+    }
+    // 用户端：只在懒加载的块里 → 放行；管理后台：哪一块都不行
+    expect(motionViolations('customer', bundle)).toEqual([])
+    expect(motionViolations('admin', bundle)).toEqual(['assets/Shell.js: /repo/src/ui/motion.tsx', `assets/Shell.js: ${lib}`])
+    // 入口块静态依赖的块里带了 motion-dom → 拦下
+    bundle['assets/vendor.js'].moduleIds.push('/repo/node_modules/motion-dom/dist/es/index.mjs')
+    expect(motionViolations('customer', bundle)).toEqual(['assets/vendor.js: /repo/node_modules/motion-dom/dist/es/index.mjs'])
+  })
 
   it('refuses unknown modes, including the deleted showcase', () => {
     expect(() => config({ mode: 'production', command: 'build' })).toThrow(/unknown mode/)

@@ -58,6 +58,50 @@ function themeBoot(): Plugin {
 }
 
 // ---------------------------------------------------------------------------
+// Motion 的构建守卫（规划第 9 节）：Motion 只许出现在登录后用户端页面按需加载的块里。
+// 后台产物里一个 Motion 模块都不许有；用户端的入口块及其同步依赖（首页、登录、注册、找回走的路径）也不许有。
+// 只看模块路径，不看代码内容：motion、framer-motion、motion-dom、motion-utils 四个包与 ui/motion*.ts(x)。
+// ESLint 的 no-restricted-imports 管源码，这里管打包后的结果（防止经别的文件间接带进来）。
+// ---------------------------------------------------------------------------
+const MOTION_MODULE = /[\\/]node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]|[\\/]src[\\/]ui[\\/]motion(-features)?\.tsx?$/
+
+export function motionViolations(app: 'admin' | 'customer', bundle: Record<string, { type: string; isEntry?: boolean; imports?: string[]; moduleIds?: string[] }>): string[] {
+  const chunks = Object.entries(bundle).filter(([, c]) => c.type === 'chunk')
+  let checked: string[]
+  if (app === 'admin') {
+    checked = chunks.map(([name]) => name)
+  } else {
+    // 入口块与它静态 import 的块（同步依赖）
+    const seen = new Set<string>()
+    const walk = (name: string) => {
+      if (seen.has(name)) return
+      seen.add(name)
+      for (const dep of bundle[name]?.imports ?? []) walk(dep)
+    }
+    for (const [name, c] of chunks) if (c.isEntry) walk(name)
+    checked = [...seen]
+  }
+  const bad: string[] = []
+  for (const name of checked) {
+    for (const id of bundle[name]?.moduleIds ?? []) if (MOTION_MODULE.test(id)) bad.push(`${name}: ${id}`)
+  }
+  return bad
+}
+
+function motionGuard(app: 'admin' | 'customer'): Plugin {
+  return {
+    name: 'pandora-motion-guard',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const bad = motionViolations(app, bundle as Parameters<typeof motionViolations>[1])
+      if (bad.length > 0) {
+        throw new Error(`Motion must not reach the ${app} ${app === 'admin' ? 'bundle' : 'entry chunk or its static imports'} (use ui/motion only in customer/Shell.tsx and customer/screens/**):\n${bad.join('\n')}`)
+      }
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 版本号：后台登录页与侧栏的「r55」由构建时注入，发布链设 PANDORA_RELEASE，本地为 dev。
 // 开发期后端：设了 PANDORA_API（如 http://127.0.0.1:8081）就把 /v1 代理过去，
 // 否则挂 dev/mock-api.ts 的假后端（只在 serve 时加入插件列表，构建产物里没有它）。
@@ -82,7 +126,7 @@ export default defineConfig(({ mode, command }) => {
     // 后台挂在 nginx 高熵前缀后面，入口与资源一律相对引用
     base: './',
     publicDir: false,
-    plugins: [react(), themeBoot(), ...(command === 'serve' && !apiTarget ? [mockApi(entry)] : [])],
+    plugins: [react(), themeBoot(), motionGuard(entry), ...(command === 'serve' && !apiTarget ? [mockApi(entry)] : [])],
     server: apiTarget ? { proxy: { '/v1': { target: apiTarget, changeOrigin: true } } } : undefined,
     build: {
       outDir: here(`./dist/${entry}`),
