@@ -3,8 +3,9 @@
 同一种信息在界面上只有一种显示方式：地区、名称、数字、百分比、容量、时间、金额、空值、截断、状态、列表行、提示信息。这篇讲每条规则为什么这么定、怎么写，以及靠什么强制。读者是人；写法的总体约定见 [前端风格指南](frontend.md)，叫法见 [术语表](../glossary.md)。
 
 - 规则来自「朋友版合并规划」第 9 节「显示规范」（下文简称「规划」），用户 11-30 定了其中的地区显示方式。规划的原则是：能在代码里强制的都落成函数、组件或 lint，文字只是说明。
-- 「靠什么强制」一栏里，现在仓库里已有的直接写名字；还没做出来的标 **待落地（批次）**。D2 做显示规范的组件、格式化函数和 Storybook 规范页，D3 做格式化的 lint。在组件落地之前，新代码先用 `core/format.ts` 里已有的函数，不要在页面里自己写一份。
-- 文档和 Storybook 的规范页内容不重复：文档讲为什么，Storybook 放正反例（**待落地（D2）**）。
+- 「靠什么强制」一栏里，现在仓库里已有的直接写名字；还没做出来的标 **待落地（批次）**。D2 做了显示规范的组件、格式化函数和 Storybook 规范页；D3 做了格式化的 lint，并删掉旧的 `relativeTime` 和 `formatMoney` 的两参写法，调用方全部改成新写法（12-01）。
+- 文档和 Storybook 的规范页内容不重复：文档讲为什么，Storybook「显示规范/正例与反例」（`ui/DisplayRules.stories.tsx`）放每条规则的正例和反例。
+- 页面先用组件（`ui/Values.tsx` 的 `Money`、`Bytes`、`Percent`、`Time`、`EmptyValue`，以及 `Region`、`NodeChip`、`Status`、`Truncate`）；只要字符串（拼进一句话、给 `title`）时才直接调 `core/format.ts` 的函数。
 
 ## 为什么要有这一篇
 
@@ -23,24 +24,30 @@
 
 | 内容 | 规则 | 靠什么强制 |
 | --- | --- | --- |
-| 地区、国家 | 「旗 + MY 马来西亚」；港澳用区旗，台湾不放旗；识别不出写「—」 | **待落地**：`Region`、`Flag` 组件（D2）；后端写入时规整、返回 `region_code` 和 `city`（批次待定） |
+| 地区、国家 | 「旗 + MY 马来西亚」；港澳用区旗，台湾不放旗；识别不出写「—」 | `ui/Region`、`Flag`、`formatRegion`（D2）；**待落地**：后端写入时规整、返回 `region_code` 和 `city`（批次待定） |
 | 名称 | 去首尾空白、合并连续空格、限长；占位给「地区-线路-序号」 | **待落地**：表单校验函数与后端同一套校验（批次待定） |
-| 节点标签 | 「名称 · 协议」；档位、权限组单独成标签 | **待落地**：`NodeChip` 组件（D2）；协议名对照现为 `admin/screens/nodes/logic.ts` 的 `PROTOCOL_LABELS` |
+| 节点标签 | 「名称 · 协议」；档位、权限组单独成标签 | `ui/NodeChip`（D2）；协议名对照现为 `admin/screens/nodes/logic.ts` 的 `PROTOCOL_LABELS` |
 | 数字 | 千分位；数字列右对齐、等宽数字 | `formatCount`（`core/format.ts`）；`Table` 列的 `align: 'right'`；全局类 `num` |
-| 百分比 | 占比取整，大于 0 小于 1 写「<1%」，不出现 0.0% | **待落地**：`formatPercent`、`Percent`（D2）；配置的费率仍用 `trimPercent` |
-| 容量、流量 | 1024 进位，最多三位有效数字，数字和单位之间一个空格；速率写 Mbps | `formatBytes`（`core/format.ts`）；**待落地**：`Bytes` 组件（D2） |
-| 时间 | 7 天内相对、更早绝对；悬停看带时区的完整时间 | `formatDateTime`、`relativeTime`（现有口径不同，见下文）；**待落地**：`Time` 组件（D2） |
-| 金额 | 「¥」加两位小数，负数带负号，右对齐、等宽数字 | `formatMoney`（`core/format.ts`）；**待落地**：`Money` 组件（D2） |
-| 空值 | 一律「—」，读屏读作「无」 | **待落地**：`EmptyValue`（D2）；格式化函数遇空值统一返回它 |
-| 截断与悬停 | 单行省略号；ID、哈希从中间截；悬停和聚焦都能看到全文 | **待落地**：`Truncate` 组件（D2） |
-| 状态 | 绿正常、黄提醒、红故障、灰未接入或已下线、蓝进行中；「圆点 + 文字」 | 现有 `admin/kit` 的 `StatusDot`、`ui/Tag`；**待落地**：`Status` 组件和每种对象一份对照（D2） |
-| 列表行高 | 由密度决定；行不因为提示文字变高 | **待落地**：`Table` 的行高由令牌给（D1、D2） |
-| 操作列 | 固定宽度、靠右，「至多一个主操作 · 详情 · 更多」，不适用时留空位 | **待落地**：`Table` 的操作列类型（D2） |
-| 提示信息 | 不写在行里：状态旁提醒图标，或表格上方可关掉的提示条 | **待落地**：提示条组件，表格不接受多行提示的写法（D2） |
-| 重复的固定信息 | 每行都一样的东西不逐行显示 | 列表的列定义评审；Storybook 规范页（D2） |
-| IP、域名、ID | 等宽字体；例子只用保留地址和 example 域名 | 全局类 `mono`、`Table` 列的 `mono`；邮箱守卫 `tests/seed-emails.test.ts`；**待落地**：扫 story 和假数据里非保留 IP 的测试（D2） |
+| 百分比 | 占比取整，大于 0 小于 1 写「<1%」，不出现 0.0% | `formatPercent`、`ui/Percent`（D2）；配置的费率仍用 `trimPercent` |
+| 容量、流量 | 1024 进位，最多三位有效数字，数字和单位之间一个空格；速率写 Mbps | `formatBytes`、`ui/Bytes`（D2）；**待落地**：速率的格式化函数（批次待定） |
+| 时间 | 7 天内相对、更早绝对；悬停看带时区的完整时间 | `formatRelativeTime`、`formatDateTime`、`formatFullTime`、`formatExpiry`、`ui/Time`（D2；D3 删了旧的 `relativeTime`） |
+| 金额 | 「¥」加两位小数，负数带负号，右对齐、等宽数字 | `formatMoney(minor)`、`ui/Money`（D2；D3 删了两参写法） |
+| 空值 | 一律「—」，读屏读作「无」 | `EMPTY_VALUE`、`ui/EmptyValue`（D2）；格式化函数遇空值返回「—」 |
+| 截断与悬停 | 单行省略号；ID、哈希从中间截；悬停和聚焦都能看到全文 | `ui/Truncate`、`truncateMiddle`（D2） |
+| 状态 | 绿正常、黄提醒、红故障、灰未接入或已下线、蓝进行中；「圆点 + 文字」 | `ui/Status`（D2）；**待落地**：每种对象一份状态对照（U 批随页面改） |
+| 列表行高 | 由密度决定；行不因为提示文字变高 | `Table` 的行高由密度令牌 `--row-h` / `--row-h-2` 给（D1、D2） |
+| 操作列 | 固定宽度、靠右，「至多一个主操作 · 详情 · 更多」，不适用时留空位 | **待落地**：`Table` 的操作列类型（IA1 的列表骨架） |
+| 提示信息 | 不写在行里：状态旁提醒图标，或表格上方可关掉的提示条 | 后台 `admin/kit` 的 `Callout`（带动作，不能关）；**待落地**：可关掉的表格提示条（IA1） |
+| 重复的固定信息 | 每行都一样的东西不逐行显示 | 列表的列定义评审；Storybook 规范页的正反例 |
+| IP、域名、ID | 等宽字体；例子只用保留地址和 example 域名 | 全局类 `mono`、`Table` 列的 `mono`；守卫 `tests/seed-emails.test.ts`（邮箱）、`tests/reserved-addresses.test.ts`（IP） |
 
-格式化的唯一出处是 `core/format.ts`。**待落地（D3）**：ESLint 规则禁止 `core/format.ts` 以外直接调 `toFixed`、`toLocaleString` 一类（11-30 在 dev 上数，`src/` 里还有 25 处 `toFixed`、22 处 `toLocale*` / `Intl.`）。
+格式化的唯一出处是 `core/format.ts`。ESLint 拦住它以外的直接写法（D3，`eslint.config.js` 的 `no-restricted-syntax`；测试和 story 不查）：
+
+- `toFixed`、`toLocaleString` / `toLocaleDateString` / `toLocaleTimeString`、`Intl.*`；
+- 在模板字符串里用 `getHours()`、`getMonth()` 一类日期分量拼时间；
+- 在模板字符串里用「¥」拼金额。
+
+D3 落地时 `src/` 里有 107 处。计数用的 39 处 `toLocaleString('zh-CN')` 机械换成了 `formatCount`（输出相同），剩下 68 处记在 `panel/frontend/eslint-suppressions.json`，只减不增：改到哪处就换成 `format.ts` 的函数，再跑 `npx eslint . --prune-suppressions`（名单里留着已经不存在的条目，lint 也会失败）。剩下的多是图表坐标、配置值回填表单、费率、折扣、速率，`format.ts` 里还没有对应的函数；要加就加进 `format.ts`，配单测。
 
 下面逐条讲。
 
@@ -50,13 +57,13 @@
 
 **为什么。** 两位代码让各行对齐、一眼能扫；中文名让不熟代码的人也认得；旗帜是扫读时的视觉锚点，但只是装饰，意思由文字承担，所以读屏跳过旗帜。城市不进列表，是因为它长短不一，正是截断和对不齐的来源。
 
-**怎么写（待落地）。**
+**怎么写。**
 
-- 后端：库里分开存国家代码（ISO 3166-1 两位）和城市，接入时自动识别的结果先规整再存；接口返回 `region_code` 和 `city` 两个字段；一个迁移把现有自由文本回填成代码，认不出来的留空、显示「—」，在服务器详情里手工改。规整写在属主模块（node）的 service 里。这一块规划只写了做法，还没有排进具体批次。
-- 前端：`Region` 组件只收代码和城市，页面不自己拼「旗 + 代码 + 名」。
-- 现状：节点表单的地区下拉是 `admin/screens/nodes/logic.ts` 的 `REGIONS`（写法「HK · 香港」），节点详情经 `regionLabel` 显示中文名、空值已经是「—」；服务器的 `region` 是自由文本，有值时显示原文，空值在详情页写「地区待识别」（`ServerDetailPage.tsx`）、在节点改绑服务器处写「没填地区」（`NodeOps.tsx`）。`Region` 落地后这几处统一改用它。
+- 前端：`ui/Region` 只收代码和城市（`formatRegion`、`regionLabel` 在 `core/format.ts`），页面不自己拼「旗 + 代码 + 名」。
+- **待落地（批次待定）**，后端：库里分开存国家代码（ISO 3166-1 两位）和城市，接入时自动识别的结果先规整再存；接口返回 `region_code` 和 `city` 两个字段；一个迁移把现有自由文本回填成代码，认不出来的留空、显示「—」，在服务器详情里手工改。规整写在属主模块（node）的 service 里。这一块规划只写了做法，还没有排进具体批次。
+- 现状：服务器的 `region` 还是自由文本，有值时显示原文；空值在详情页写「地区待识别」（`ServerDetailPage.tsx`）、在节点改绑服务器处写「没填地区」（`NodeOps.tsx`）。这几处和别的还没改用 `Region` 的页面由各 U 批改。
 
-**国旗图标（待落地，D2）。**
+**国旗图标（D2）。**
 
 - 用 npm 包 `country-flag-icons`（MIT），3:2 的简化 SVG，为小尺寸画的。只在构建时用，是开发依赖。
 - 构建时合成一个 SVG 雪碧图，作为带哈希的静态资源，不进 JS 和 CSS 包，首屏体积不变。`Flag` 组件用 `<use>` 引其中一面，页面上第一次出现旗帜时浏览器才去取这个文件。
@@ -79,7 +86,7 @@
 
 **为什么。** 把档位拼进名称，一改档位所有标签都变，而且有的地方拼了、有的没拼，就出现规划截图里两种写法并存。
 
-**怎么写。** 协议名现在的唯一出处是 `admin/screens/nodes/logic.ts` 的 `PROTOCOL_LABELS`（经 `protocolLabel` 取）。规划要把它改成取自 `nodeapi` 的协议名单，这份名单随节点协议批次 P1 进 dev，现在还不存在。**待落地（D2）**：`NodeChip` 组件。
+**怎么写。** 用 `ui/NodeChip`（「名称 · 协议」，档位单独一个 `Tag`），协议显示名由调用方给。协议名现在的唯一出处是 `admin/screens/nodes/logic.ts` 的 `PROTOCOL_LABELS`（经 `protocolLabel` 取）。规划要把它改成取自 `nodeapi` 的协议名单，这份名单随节点协议批次 P1 进 dev。
 
 ## 数字
 
@@ -89,9 +96,9 @@
 
 **怎么写。**
 
-- 计数用 `formatCount`（`core/format.ts`，整数千分位，小数截掉）。
+- 计数用 `formatCount`（`core/format.ts`，整数千分位，小数截掉）。不写 `n.toLocaleString('zh-CN')`，ESLint 会拦。
 - 表格的数字列设 `align: 'right'`（`ui/Table.tsx` 的列定义）。
-- 等宽数字用全局类 `num`（`styles/base.css`：Geist 加等宽数字，不用 Mono 字体）；`mono` 只给要逐字核对的内容（见「IP、域名、ID」）。**待落地（D2）**：`Table` 加数字列类型，一次给出右对齐和等宽数字。
+- 等宽数字用全局类 `num`（`styles/base.css`：Geist 加等宽数字，不用 Mono 字体）；`mono` 只给要逐字核对的内容（见「IP、域名、ID」）。**待落地（IA1 的列表骨架）**：`Table` 加数字列类型，一次给出右对齐和等宽数字。
 
 ## 百分比
 
@@ -101,7 +108,7 @@
 
 **怎么写。**
 
-- **待落地（D2）**：`formatPercent`、`Percent` 组件。现在 `core/format.ts` 里没有通用的百分比函数。
+- 占比用 `formatPercent(ratio)`（`core/format.ts`，收 0–1 的比值）或 `ui/Percent`。
 - 管理员配置的费率不是占比，按配置的精度原样显示：`trimPercent` 把后端两位小数的串去掉多余的 0（「2.50」→「2.5」），用在支付手续费上（`admin/screens/billing/model.ts`、`customer/screens/common/fee.ts`）。取整规则不套到费率上，否则 2.5% 的手续费会显示成 3%。
 
 ## 容量、流量
@@ -110,7 +117,7 @@
 
 **为什么。** 三位有效数字在 1.80 TB 和 540 GB 之间宽度接近，列表不会忽宽忽窄。字节数来自 NUMERIC 聚合，可能超过 2^53，所以全程用 BigInt 算。
 
-**怎么写。** `formatBytes`（`core/format.ts`）已经是这个口径，收 string、number 或 bigint。**待落地（D2）**：`Bytes` 组件，统一加等宽数字和悬停显示精确字节数。速率的格式化函数现在没有统一出处（节点带宽在 `admin/screens/nodes/` 里按 Mbps 算），D2 一并收进 `core/format.ts`。
+**怎么写。** `formatBytes`（`core/format.ts`）收 string、number 或 bigint；`ui/Bytes` 再加等宽数字和悬停显示精确字节数。**待落地（批次待定）**：速率的格式化函数还没有统一出处（节点带宽在 `admin/screens/nodes/` 里按 Mbps 算，限速在 `customer/screens/common/catalog.ts`），这几处的 `toFixed` 记在 ESLint 的存量名单里，收进 `core/format.ts` 时一起删。
 
 ## 时间
 
@@ -120,7 +127,9 @@
 
 **怎么写。**
 
-- 现有函数：`formatDateTime`（`core/format.ts`，浏览器本地时区，「2026-09-24 08:30」）和 `relativeTime`。`relativeTime` 现在的口径来自 10-16 设计稿：写「N 分钟」「N 小时」，不带「前」，超过一天就给「MM-DD」，和上面的规则不同。**待落地（D2）**：按规则改它，并做 `Time` 组件，输出 `<time datetime="…">`，悬停显示带时区的完整时间。改之前先查调用方，实时动态等地方是照设计稿写的。
+- 函数（`core/format.ts`，浏览器本地时区）：`formatRelativeTime`（7 天内「刚刚」「3 分钟前」「5 小时前」「昨天 14:05」「3 天前」，将来同理写「后」「明天」，更早或更晚给 `formatDateTime`）、`formatDateTime`（「2026-09-24 08:30」）、`formatFullTime`（悬停用，带秒和 UTC 偏移）、`formatExpiry`（「38 天后到期」「今天到期」「已过期 3 天」）。
+- 组件：`ui/Time`，输出 `<time datetime="…">`，悬停显示带时区的完整时间。
+- 旧的 `relativeTime`（10-16 设计稿的口径：「N 分钟」「N 小时」不带「前」，超过一天给「MM-DD」）D3 已删，27 处调用全部改成 `formatRelativeTime`，原来在页面里给它补「前」的几处包装一并删了（待拍板第 56 项，12-01 定按本规则改）。
 - 相对时间要随时间走：后台用 `admin/kit/useNow.ts` 的 `useNow`，不在渲染里调 `Date.now()`。
 - 用户端的日期按用量接口回的切日时区显示（`customer/screens/common/traffic.ts` 的 `formatDate`），和用量柱同一口径（`.agents/rules/screens-customer.md`「日期显示」）。
 
@@ -130,7 +139,7 @@
 
 **为什么。** 后端给的是整数分，前端只做除以 100 和拼字符串，不经过浮点，金额不会出现 0.30000000000000004。
 
-**怎么写。** `formatMoney(minor)`（`core/format.ts`），只收一个参数；带币种的两参写法是过渡用的重载，改到哪个模块去掉哪里的第二个参数（`.agents/rules/screens-admin.md` 末条）。**待落地（D2）**：`Money` 组件。
+**怎么写。** `formatMoney(minor)`（`core/format.ts`）只收一个参数（分），带币种的两参重载 D3 已删。页面里显示金额用 `ui/Money`。不在模板字符串里写「¥${…}」，ESLint 会拦。
 
 ## 空值
 
@@ -138,7 +147,7 @@
 
 **为什么。** 0 是一个值（用了 0 字节），「—」是「不知道或没有」；拿 0 充当未知，管理员会据此做错判断。统一成一个符号，扫读时才能一眼认出「这里没数据」。
 
-**怎么写。** 现在页面里已经大多用「—」（如 `regionLabel`），但各写各的。**待落地（D2）**：`EmptyValue` 组件带读屏文字「无」；格式化函数遇到空值统一返回它。反例：服务器详情的「地区待识别」、节点改绑处的「没填地区」。
+**怎么写。** `ui/EmptyValue` 带读屏文字「无」；`core/format.ts` 的函数遇到空值返回 `EMPTY_VALUE`（「—」）。反例（等 U 批改）：服务器详情的「地区待识别」、节点改绑处的「没填地区」。
 
 ## 截断与悬停
 
@@ -146,7 +155,7 @@
 
 **为什么。** 从中间截的 ID 头尾都在，和别处对照时最有用。只能悬停看到的全文，键盘用户拿不到，所以聚焦也要显示。数字截断会让人读错数量级。
 
-**怎么写。** **待落地（D2）**：`Truncate` 组件。现在各页面在自己的 module.css 里写 `text-overflow: ellipsis`（35 个文件），没有中间截断，也没有统一的全文提示。复制整串用 `admin/kit` 的 `CopyButton`。
+**怎么写。** `ui/Truncate`（末尾截或从中间截，悬停和聚焦都能看全文）；只要字符串时用 `truncateMiddle`（`core/format.ts`）。各页面 module.css 里自己写的 `text-overflow: ellipsis` 由 U 批随页面换掉。复制整串用 `admin/kit` 的 `CopyButton`。
 
 ## 状态
 
@@ -156,8 +165,8 @@
 
 **怎么写。**
 
-- 现有组件：后台 `admin/kit` 的 `StatusDot`（`tone` 是 `ok` / `warn` / `off` / `bad`，没有蓝色的「进行中」），`ui/Tag`（`ok` / `warn` / `danger` / `info` / `neutral` / `brand` / `brandSolid` / `outline`）。后台的颜色令牌是 `--ok` / `--warn` / `--danger` / `--info` 及其 `-soft` / `-line`（`.agents/rules/screens-admin.md`「颜色」）。
-- **待落地（D2）**：`Status` 组件，补上「进行中」；每种对象（节点、服务器、订单……）的状态到颜色和文字的对照集中在一个文件里，页面只传状态值。
+- 组件：`ui/Status`（「圆点 + 文字」，`tone` 是 `ok` / `warn` / `danger` / `off` / `progress`，progress 是蓝色的「进行中」）；小标签用 `ui/Tag`。后台 `admin/kit` 的 `StatusDot` 是 D2 之前的写法，U 批改到哪页换到哪页。颜色令牌是 `--ok` / `--warn` / `--danger` / `--info` 及其 `-soft` / `-line`。
+- **待落地（U 批）**：每种对象（节点、服务器、订单……）的状态到颜色和文字的对照集中在一个文件里，页面只传状态值。
 
 ## 列表行高
 
@@ -165,7 +174,7 @@
 
 **为什么。** 行高不齐，眼睛扫读时会跳行；把提示写进行里是行变高的主要原因（见「提示信息」）。
 
-**怎么写。** **待落地（D1、D2）**：行高由密度令牌给，`Table` 不接受页面改行高。
+**怎么写。** 行高由密度令牌给：单行 `--row-h`，`rowLines={2}` 时 `--row-h-2`（`ui/Table.tsx`，D1、D2），页面不改行高。
 
 ## 操作列
 
@@ -173,7 +182,7 @@
 
 **为什么。** 规划截图里「新建节点」只在部分行出现，操作列随之左右错位；留空位比挪位置更容易扫读。
 
-**怎么写。** **待落地（D2）**：`Table` 的操作列类型。不可撤销的动作在「更多」里，点了走危险确认弹窗（[frontend.md](frontend.md) 第 6 节）。
+**怎么写。** **待落地（IA1 的列表骨架）**：`Table` 的操作列类型。不可撤销的动作在「更多」里，点了走危险确认弹窗（[frontend.md](frontend.md) 第 6 节）。
 
 ## 提示信息
 
@@ -185,7 +194,7 @@
 
 **为什么。** 行里的一整句提示会撑高这一行，同样的话在每一行重复，真正需要处理的反而看不出来。合并成表格上方一条并给「筛出来」，管理员一步就到要处理的那几行。
 
-**怎么写。** 现在后台有灰底提示条 `admin/kit` 的 `Callout`。**待落地（D2）**：可关掉、带动作的表格提示条组件；`Table` 不接受多行提示的写法。
+**怎么写。** 现在后台有灰底提示条 `admin/kit` 的 `Callout`（可以带动作，不能关）。**待落地（IA1）**：可关掉、带「筛出来」的表格提示条；`Table` 不接受多行提示的写法。
 
 ## 重复的固定信息
 
@@ -193,7 +202,7 @@
 
 **为什么。** 信息只有不一样时才有用；每行都重复的版本号和「经 gRPC」挤掉了真正要看的列。
 
-**怎么写。** 这条没法用组件强制，靠列表的列定义评审，并写进 Storybook 的规范页做正反例（**待落地（D2）**）。
+**怎么写。** 这条没法用组件强制，靠列表的列定义评审，Storybook「显示规范/正例与反例」的「重复的固定信息」一条给了正反例。
 
 ## IP、域名、ID
 
@@ -204,9 +213,10 @@
 **怎么写。**
 
 - 等宽：全局类 `mono`（`styles/base.css`），表格列设 `mono: true`（`ui/Table.tsx`）。
-- 守卫：邮箱已经由 `tests/seed-emails.test.ts` 守着（只许保留域）。**待落地（D2）**：同类的测试扫 story 和假数据文件，出现非保留 IP 就红。
+- 守卫：邮箱由 `tests/seed-emails.test.ts` 守着（只许保留域）；IP 由 `tests/reserved-addresses.test.ts` 扫 story、Storybook 配置和假后端数据，出现保留段以外的公网地址就红。
 
 ## 本文没写的
 
-- Storybook 规范页里每条规则的正例和反例，以及按规范重做的「服务器列表」区块（**待落地（D2）**）。
+- 每条规则的正例和反例：Storybook「显示规范/正例与反例」。
+- 表格的数字列、操作列、可关掉的提示条：IA1 的列表骨架定稿后补进来。
 - 地区规整、名称校验的后端实现排在哪一批，规划还没定。

@@ -28,7 +28,7 @@
 
 **待落地。**
 
-- 页面区块（页头和操作区、筛选条加表格加分页、详情页骨架、表单分区和保存条、空状态、危险操作行）做成共用区块，story 跟着区块放（D2、D3）。区块放哪个目录由 D2 定。
+- 页面区块（页头和操作区、筛选条加表格加分页、详情页骨架、表单分区和保存条、空状态、危险操作行）做成共用区块，story 跟着区块放（IA1 的列表骨架；D2、D3 只做了基础组件这一层）。
 - 后台「一个模块一个目录，不留分发壳」：现在「服务器」「订阅下发」「支付」只是分发壳，页面在别的目录（规划第 9 节「要重做或补全的页面」），由 IA1 和各 U 批对齐。
 
 **常见写错。**
@@ -49,7 +49,9 @@
 
 **为什么。** 原生 `<dialog>` 自带焦点圈定、Esc 关闭、顶层渲染，自己用 `position: fixed` 的 div 模拟，这些都要重写一遍，而且总会漏掉一样。纯逻辑拆出来以后，键盘行为能用 vitest 测，不用起浏览器。
 
-**现状和目标的距离。** 用户端页面几乎都用 `customer/kit` 的 `Btn`，`ui/Button` 只在 ui 组件内部出现（`customer-kit.md`「按钮」一条）；页面里直接写 `<button>` 的，后台 20 个文件、用户端 27 个文件（11-30 在 dev 上数的）。规划定的方向是一套组件、两种密度：**待落地（D3）** 合并成一套基础组件，`Btn` 这类重复组件并进 `ui/`，页面不再直接写 `<button>` 拼按钮样式。
+**一套组件、两种密度（D3，12-01 落地）。** 两个入口只有一套基础组件：用户端原来的 `customer/kit` 的 `Btn` 和 `Sheet` 并进了 `ui/`，现在按钮只有 `ui/Button`（`href` 渲染成链接，`variant="hot"` 是用户端每屏最主要的一个动作，`grow` 在横排里平分），弹层只有 `ui/Modal`（用户端加 `showClose` 给右上角圆形 ×）；`cx` 也只剩 `ui/cx.ts` 一份。两端外观的差别全部走密度和角色令牌（第 4 节），组件里没有入口分支。出处：`customer-kit.md`「按钮」「弹层」两条、`frontend-ui-styles.md`。
+
+**现状和目标的距离。** 页面里直接写 `<button>` 拼样式的还有：后台 `screens/` 41 个文件、用户端 `screens/` 27 个文件（12-01 数的，含整行可点的行、图标按钮这类合理用法）。它们改不改、改成什么，属于页面布局和行为，由各 U 批随页面改：能用 `Button`、`IconButton` 的换掉，整行可点的行用 kit 的 `Row` / `RowList`。
 
 **常见写错。**
 
@@ -69,7 +71,7 @@
 | 页面模块的纯函数层 | `logic.ts` 或 `model.ts` | `admin/screens/nodes/logic.ts`、`admin/screens/users/model.ts` |
 | 单测 | 小写短横线，`<名字>.test.ts(x)`，和被测文件放一起；跨模块、核对假后端的放 `tests/` | `ui/select-logic.test.ts`、`tests/mock-admin-nodes.test.ts`。现有的 `ui/Modal.test.tsx` 是例外，不必改 |
 | 浏览器用例 | `tests/browser/<场景>.spec.ts` | `tests/browser/customer-buy.spec.ts` |
-| story | `<组件>.stories.tsx`，和组件放一起 | **待落地（D2）** |
+| story | `<组件>.stories.tsx`，和组件放一起；交互测试写在 story 的 `play` 里，名字以「测试」开头的 story 只为测试存在 | `ui/Button.stories.tsx`、`ui/Modal.stories.tsx` 的「测试退场舒适」 |
 | 查询键 | 数组，第一段是入口（`'admin'` / `'customer'`），第二段是模块 | `['admin', 'palette', 'users', term]`（`admin/entity-search.ts`） |
 | zod schema | `<对象>Schema` | `core/api.ts` 的错误信封、`customer/queries.ts` 的 `commissionSchema` |
 
@@ -81,14 +83,14 @@
 
 **为什么只用令牌。** 用户端主题只覆盖颜色令牌（`COLOR_TOKENS` 同时是主题的白名单），深色模式也是换一组令牌。页面里写死一个 `#fff`，深色模式和换主题就在那一处失效。字号、间距、圆角不进主题，免得换主题让排版走样。
 
-**为什么断点只有两个。** 外框在 960 以下换成手机布局（后台侧栏变抽屉、用户端换底部标签栏），640 以下再收列（`Table` 的 `hideOnMobile`）。页面再加自己的断点，就会出现外框已经是手机布局、页面还是桌面布局的中间态。现有 3 处不合规的写法（`admin/screens/marketing/Gifts.module.css` 与 `marketing.module.css` 的 `max-width: 640px`、`admin/screens/security/security.module.css` 的 `min-width: 640px`），由 D3 改掉。
+**为什么断点只有两个。** 外框在 960 以下换成手机布局（后台侧栏变抽屉、用户端换底部标签栏），640 以下再收列（`Table` 的 `hideOnMobile`）。页面再加自己的断点，就会出现外框已经是手机布局、页面还是桌面布局的中间态。D3 把两处 `max-width: 640px` 改成了 `639px`（`admin/screens/marketing/`）；`min-width: 640px` 正是 `max-width: 639px` 的另一半，合规。另有 7 处页面自己的宽屏断点（`ui/Table.module.css` 的 1699 / 1339 等）记在 stylelint 的存量名单里，由 IA1 和 U 批随页面收掉。
 
 **两种密度（D1 已落地）。** 一套设计规范、一套组件，用户端宽松、后台紧凑，用两种密度的令牌实现。
 
 - `<html data-density="comfortable">`（用户端）和 `"compact"`（后台）由 `core/theme-boot.js` 按入口写上；字号、尺寸、动效令牌都按它取值（`styles/tokens.css`、`roles.css`）。
 - 密度只管尺寸和疏密：控件高度、正文字号、间距刻度、表格行高、卡片内边距、插图和动效的开关。颜色、字体、圆角、图标不随密度变。
 - 定稿值：正文 16 / 14、次要 14 / 13、中文最小 13 / 12、纯数字英文最小 12 / 11；控件 50 / 32、小号 44 / 28；表格行 56 / 40（双行 72 / 56，`--row-h` / `--row-h-2`）；卡片内边距 24 / 16。页面只引用令牌，不写这些数字。
-- 字号一条刻度（11 12 13 14 15 16 18 20 24 36），圆角一条刻度（tag 6、sm 8、md 10、lg 12、xl 16）。页面里写死 px 的字号（11-30 在 dev 上数是 717 处）由 D3 的 lint 收。
+- 字号一条刻度（11 12 13 14 15 16 18 20 24 36），圆角一条刻度（tag 6、sm 8、md 10、lg 12、xl 16）。页面里写死 px 的字号由 stylelint 拦（见下面「机器怎么守」）。
 
 **颜色。**
 
@@ -98,7 +100,12 @@
 
 **图标。** 用 Hugeicons Pro（已定，规划第 1 节第 8 条），只经 npm 包在构建时引入，不把 SVG 路径抄进仓库（`.agents/rules/customer-kit.md`「图标语义名」）。用户端在 `customer/kit/icons.ts` 先登记语义名再用，后台模块图标在 `admin/nav-icons.ts`，ui 自己的几枚在 `ui/icons.tsx`。
 
-**机器怎么守。** 现在只有 `tests/tokens.test.ts` 的 "ui/%s only references declared custom properties"，只管 `ui/*.module.css`。**待落地（D3）**：加 stylelint，禁止 `src/` 里（`styles/` 除外）写色值和 px 字号。
+**机器怎么守。**
+
+- `tests/tokens.test.ts` 的 "ui/%s only references declared custom properties"：`ui/*.module.css` 只能引用声明过的令牌。
+- stylelint（`panel/frontend/stylelint.config.mjs`，D3，`npm run lint` 里跑，CI 的 `panel-frontend.yml` 跟着生效）：`src/` 里 `styles/` 以外的 CSS 不写色值（十六进制、`rgb()` 一类、颜色名）、px / rem / em 字号、毫秒数、缓动曲线（`ease*`、`cubic-bezier`、`steps`；匀速转圈可以写 `linear`）、`transition: all`；断点只许 `max-width: 959px / 639px`（或对应的 `min-width: 960px / 640px`）。
+- 存量：D3 落地时有 1,032 处（多数是页面里写死的 px 字号和毫秒数），记在 `stylelint-suppressions.json`，按文件、按规则计数，只减不增。改到哪个文件就把那里的存量换成令牌，再跑 `npx stylelint "src/**/*.css" --suppress` 收紧计数；不要为了让新代码过 lint 往名单里加条目。
+- 为什么不一次改完：把 886 处 px 字号逐个换成 `--fs-*` 会动到每个页面的排版，要截图逐页核对，属于 U 批的页面改造；lint 先把新增的口子堵上。
 
 **常见写错。**
 
@@ -119,7 +126,7 @@
 
 **为什么。** 重试和刷新只在 `api.ts` 一处做，同一次调用里才能复用幂等键；页面或 query 层再加一层重试，就会出现同一个意图发出两把键、扣两次钱。schema 写严是为了契约漂移在假后端测试里就暴露，而不是上线后页面显示空白。
 
-**乐观更新（待落地，D3、IA1）。** 规划「操作流畅度的规则」：可撤销的开关和排序先更新界面，失败回退并提示，同时给「撤销」；**动钱的操作不做乐观更新**，等服务器结果。现在只有 2 个文件用了 `onMutate`。重新拉数据时保留旧内容、不闪白；从详情返回列表，滚动位置和勾选还在；鼠标停在行上或键盘聚焦时预取详情。这些都由 IA1 的列表骨架统一做，页面不要各写一份。
+**乐观更新（待落地，IA1）。** 规划「操作流畅度的规则」：可撤销的开关和排序先更新界面，失败回退并提示，同时给「撤销」；**动钱的操作不做乐观更新**，等服务器结果。现在只有 3 个文件用了 `onMutate`。重新拉数据时保留旧内容、不闪白；从详情返回列表，滚动位置和勾选还在；鼠标停在行上或键盘聚焦时预取详情。这些都由 IA1 的列表骨架统一做，页面不要各写一份。
 
 **常见写错。**
 
@@ -134,14 +141,14 @@
 | 档 | 例子 | 怎么做 | 用什么 |
 | --- | --- | --- | --- |
 | 普通 | 保存表单、新建、改名 | 直接执行；按钮自己转圈；成功给提示条 | `Button` 的 `busy`、`useToast` |
-| 可撤销 | 隐藏或显示节点、停售、撤回公告、排序 | 直接执行，执行后提示条带「撤销」 | `useToast`。**待落地（D3）**：现在的提示条只有文字和颜色（`ui/Toast.tsx` 的 `ToastTone` 只有 `ok` / `danger`，2.6 秒消失），没有动作按钮 |
-| 不可撤销 | 删除节点、服务器、套餐；注销、彻底删除用户；重置别人的两步验证；吊销节点身份；终止订阅；作废礼品卡；用户端分销中心的销毁订阅 | 危险确认弹窗，长按 1.2 秒确认 | **待落地（D2）**：`HoldButton`、`DangerConfirm` |
+| 可撤销 | 隐藏或显示节点、停售、撤回公告、排序 | 直接执行，执行后提示条带「撤销」 | `useToast()(文字, 'ok', { action: { label: '撤销', onClick } })`：带动作的提示条停 6 秒（`ui/Toast.tsx`） |
+| 不可撤销 | 删除节点、服务器、套餐；注销、彻底删除用户；重置别人的两步验证；吊销节点身份；终止订阅；作废礼品卡；用户端分销中心的销毁订阅 | 危险确认弹窗，长按 1.2 秒确认 | `ui/DangerConfirm`（内含 `ui/HoldButton`；失败把错误和请求号留在弹窗里） |
 
 **为什么分三档。** 原版的问题是确认叠得太多：操作前再输口令、必填原因、确认框三道叠在日常操作上（规划第 4 节第 1 条）。可撤销的操作给「撤销」比事前确认更快也更安全；长按只给不可撤销的操作用，用多了人会麻木。
 
-**删除的流程（待落地，D2 组件、C2 预检接口）。** 点「删除」→ 弹窗调预检接口，显示对象名和会发生什么、会保留什么、预检返回的风险（没有就不显示）、可选的原因框 → 按住确认按钮到进度走完 → 按钮转圈、弹窗不能关 → 成功关闭并提示，失败把错误留在弹窗里。按钮文字写结果，如「按住删除」。按钮不因为「现在不能删」而置灰不解释，点了告诉他为什么、可以怎么办（规划第 5 节「删除的统一做法」）。
+**删除的流程（组件 D2 已落地；预检接口待 C2）。** 点「删除」→ 弹窗调预检接口，显示对象名和会发生什么、会保留什么、预检返回的风险（没有就不显示）、可选的原因框 → 按住确认按钮到进度走完 → 按钮转圈、弹窗不能关 → 成功关闭并提示，失败把错误留在弹窗里。按钮文字写结果，如「按住删除」。按钮不因为「现在不能删」而置灰不解释，点了告诉他为什么、可以怎么办（规划第 5 节「删除的统一做法」）。
 
-**长按的可访问性（待落地，D2，规划「长按确认」）。**
+**长按的可访问性（D2 已落地，`ui/HoldButton.tsx` 文件头的注释，规划「长按确认」）。**
 
 - 键盘：弹窗打开时焦点在「取消」；Tab 到确认按钮后按住空格或回车同样计时，松开取消，系统的按键连发不算多次；Esc 关闭。
 - 辅助技术发出的点击没有「按住」：改成两次点击，第一次按钮变成「再点一次确认删除」并读出来，第二次才执行。按钮带说明「按住 1.2 秒确认」。
@@ -152,10 +159,12 @@
 
 **原因框。** 确认弹窗里的原因是可以不填的（规划第 1 节第 5 条的默认：后台写操作的原因改成选填），审计照记操作人和对象。
 
-**现状。** 现在不分档：`ui/Modal.tsx` 的 `ConfirmModal`（`tone` 只有 `primary` / `danger`）在 34 个页面文件里用着，危险和不危险的都是点一下；后台详情页的危险操作行是 `admin/kit` 的 `DangerRow`。D2 的组件落地后，各 U 批逐个把 `ConfirmModal` 归到三档里。
+**现状。** 组件都齐了，页面还没归档：`ui/Modal.tsx` 的 `ConfirmModal`（`tone` 只有 `primary` / `danger`）在页面里还有几十处，危险和不危险的都是点一下；后台详情页的危险操作行是 `admin/kit` 的 `DangerRow`。各 U 批改到哪页，就把那里的 `ConfirmModal` 归到三档里：可撤销的去掉确认、改成带「撤销」的提示条，不可撤销的换 `DangerConfirm`。
 
-**弹窗和抽屉（待落地，D3、IA1，规划「操作流畅度的规则」）。**
+**弹窗和抽屉（规划「操作流畅度的规则」）。**
 
+- 进场和退场（D3 落地）：`ui/Modal`、`ui/Drawer` 打开时面板从下方（抽屉从右侧）移入、遮罩淡入；关闭时面板沉回进场起点、遮罩淡出，过渡播完才卸载内容，期间内容冻结在关闭前的样子（`ui/useModalDialog.ts` 的 `mounted` 与 `Frozen`），调用方关闭时清掉数据也不会先变空。系统开了减少动态效果时只淡出、不位移。调用方不用写任何动效代码。
+- **待落地（IA1、U 批）**，下面三条是页面怎么用弹窗和抽屉，随页面改：
 - 弹窗只用于两种情况：要用户做决定，或者不可撤销的确认。弹窗上不再开弹窗。
 - 编辑用抽屉（`ui/Drawer`），列表留在背后；保存后不跳走，改过的那一行高亮一下。
 - 能在列表行上做的不进详情：开关、改名、排序、行末菜单。
@@ -164,10 +173,15 @@
 
 数字、时间、金额、容量、地区、空值、状态、截断、列表行和操作列怎么显示，写在 [display.md](display.md)。这里只写和组件写法相关的两条：
 
-- `core/format.ts` 是唯一的格式化出处，页面不自己 `toFixed`、`toLocaleString`。现在 `src/` 里还有 25 处 `toFixed`、22 处 `toLocale*` / `Intl.`（11-30 在 dev 上数的）。**待落地（D3）**：ESLint 规则拦住 `core/format.ts` 以外的直接调用。
+- `core/format.ts` 是唯一的格式化出处，页面不自己 `toFixed`、`toLocaleString`、`Intl`，也不用日期分量或「¥」拼字符串。ESLint 的 `no-restricted-syntax` 拦着（D3），存量 68 处记在 `eslint-suppressions.json`，只减不增；规则和存量的来由见 [display.md](display.md)「总表」下面一段。
 - 加载、出错、空状态统一经 `ui/QueryView`：首次加载画骨架（`Skeleton`），出错给「读取失败」加「重试」，接口 404 显示「不存在或已删除」，空数据由 `empty` 给「一句现状 + 一句能做什么」（`ui/QueryView.tsx` 的注释）。按钮自己转圈，不用整页遮罩。用户端的空状态可以配插图，后台只有文字（规划「交互规则统一」）。
 
-**待落地（D3）**：表单失焦和提交时校验，错误写在字段下面，提交失败回到第一个出错字段；操作失败的提示带上服务端的请求号（`ApiError` 已经解析出 `requestId`，`core/api.ts`，但 `QueryView` 和 `useFailure` 现在都没显示它）。
+**出错时说什么（两个入口同一套）。**
+
+- 读失败：`QueryView` 显示「读取失败」加「重试」，有请求号时在后面带「排障编号 xxxxxxxx」（`core/error-ref.ts` 的 `errorRef`，request_id 的末 8 位）。
+- 写失败：提示条说服务端的话（`ApiError.message` 是可以直接给人看的中文），服务端出错（5xx）时末尾带「（排障编号 xxxxxxxx）」，4xx 是业务结论、不带。写法是 `core/error-ref.ts` 的 `failureText(错误, 兜底文字)`：后台经 `admin/actions.ts` 的 `useFailure`（422 的 `fields` 标到表单），用户端直接 `toast(failureText(e, '…'), 'danger')`（D3 把用户端 8 处 `e.message || '…'` 换成了它）。不要直接显示 `e.message`：不是 `ApiError` 的错误（断网、代码里的断言）消息是英文的开发者文字。
+- 不可撤销操作的失败留在 `DangerConfirm` 弹窗里，带请求号（D2）。
+- **待落地（U 批）**：表单失焦和提交时校验，错误写在字段下面，提交失败回到第一个出错字段。字段下的错误已经有统一写法（`Input`、`Select`、`PasswordInput` 的 `error`，带 `aria-invalid` 与 `aria-describedby`），缺的是「失焦校验」和「提交失败聚焦第一个出错字段」，要逐个表单改。
 
 ## 8. 可访问性
 
@@ -183,7 +197,7 @@
 
 **为什么。** 浏览器用例按角色和可见文字选元素（`.agents/rules/frontend-browser-e2e.md`），所以无障碍名称同时也是测试的入口：`<nav aria-label="主导航">` 改了，浏览器用例就找不到导航（`frontend-shells.md`）。名字写对了，读屏能用，测试也稳。
 
-**待落地（D2）。** Storybook 里每个 story 在无头 Chromium 里渲染一遍并跑无障碍检查，检查失败即红（规划「Storybook」的 CI 一条）。
+**Storybook 的无障碍检查（D2）。** 每个 story 在无头 Chromium 里渲染一遍并跑 axe 检查（`.storybook/preview.tsx` 的 `a11y: { test: 'error' }`），检查失败即红，CI 的 `test-storybook` 一步跑它（规划「Storybook」的 CI 一条）。
 
 **常见写错。**
 
@@ -199,17 +213,17 @@
 - 确认按钮的文字写动作的结果，如「按住删除」（规划「长按确认」），不写笼统的「确定」。
 - 中文和数字、单位之间空一格：「3 分钟」「38 天后到期」「1.80 TB」（`core/format.ts` 的现有输出就是这样）。
 - 出错提示写清下一步：去注册、找回密码、联系客服（规划「用户端也按这个原则查一遍」）。服务端回的错误文案是给用户看的中性中文（`docs/style/go.md` 第 4 节），前端原样显示，不自己翻译错误码（`admin/actions.ts` 的注释：`ApiError.message` 是可直接展示的中文）。
-- 例子、假数据、story 里只用保留地址和保留域名：IPv4 `192.0.2.x`、`198.51.100.x`、`203.0.113.x`，IPv6 `2001:db8::`，域名 `example.com` 一类。仓库是公开的（根 `AGENTS.md`「红线：仓库公开」）。邮箱由 `tests/seed-emails.test.ts` 守着；IP 和域名的同类守卫 **待落地（D2）**。
+- 例子、假数据、story 里只用保留地址和保留域名：IPv4 `192.0.2.x`、`198.51.100.x`、`203.0.113.x`，IPv6 `2001:db8::`，域名 `example.com` 一类。仓库是公开的（根 `AGENTS.md`「红线：仓库公开」）。邮箱由 `tests/seed-emails.test.ts` 守着，IP 由 `tests/reserved-addresses.test.ts` 守着（扫 story、Storybook 配置和假后端数据）。
 
 **常见写错。** 在用户端写「订阅」：用户端说「套餐」「一份」，订阅地址叫「链接」（术语表）。
 
 ## 10. 改完怎么验
 
-- 本地检查和要等的 CI 见 verify skill（`.agents/skills/verify/SKILL.md`）；`make frontend-check` 跑 lint、typecheck、vitest 和两次构建。前端依赖里的 Hugeicons Pro 走私有源，orb 里没有令牌时 `npm ci` 会失败，那时以 CI（`panel-frontend.yml`）为准（根 `AGENTS.md`「开发环境」）。
+- 本地检查和要等的 CI 见 verify skill（`.agents/skills/verify/SKILL.md`）；`make frontend-check` 跑 lint（eslint、stylelint、knip）、typecheck、vitest 和两次构建；改了 `ui/` 再跑 `npm run build-storybook` 和 `npm run test-storybook`。前端依赖里的 Hugeicons Pro 走私有源，orb 里没有令牌时 `npm ci` 会失败，那时以 CI（`panel-frontend.yml`）为准（根 `AGENTS.md`「开发环境」）。
 - 页面要看渲染结果：在 Amp 的 orb 里 `amp orb services ensure` 起两个入口的假后端（`.amp/services.yaml`），用 agent-browser 截图。功能通不通用 flow-walk skill，新手看不看得懂用 ux-review skill。截图至少覆盖 375 和 1280 两个宽度、浅色和深色（规划「要重做或补全的页面」末尾）。
 - 购买路径的页面文字或结构改了，同改 `tests/browser`（`screens-customer.md`）。
 
 ## 本文没写的
 
-- 令牌的具体取值和组件的逐个用法：**待落地（D2）** 放进 Storybook 的规范页，文档只讲为什么。在那之前看 `styles/design-tokens.ts` 和规则文件。
+- 令牌的具体取值和组件的逐个用法：看 Storybook（「设计规范」下的令牌、密度、动效页，「基础组件」下每个组件的 story，工具栏可切密度、浅深色、品牌色、减少动效），文档只讲为什么。
 - 后台信息架构（侧栏分组、仪表盘待办、统一的列表骨架、命令面板）：由 IA1 定稿后补进来。
