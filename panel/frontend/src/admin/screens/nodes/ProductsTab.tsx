@@ -24,6 +24,7 @@ import {
   productSchema,
   productState,
   sellableNodes,
+  trafficText,
   useProducts,
   type Product,
   type ProductForm,
@@ -41,7 +42,7 @@ export function ProductsTab({ planId }: { planId?: string }) {
       <div className={css.faint}>
         {planId
           ? '把节点单独卖给本套餐的用户：买家需持有本套餐且正在生效，付款后节点加进他自己的订阅，到期自动消失；不能赠送，不自动退款。'
-          : '全部独立节点商品。在这里上架的不挂套餐：持有任一生效订阅套餐的用户都能买；买了之后订阅套餐过期，商品到期前仍能用。只卖给某个套餐的用户，请到该套餐详情里上架。'}
+          : '全部独立节点商品。在这里上架的不挂套餐：持有任一生效套餐（一次性也算）的用户都能买；买了之后订阅套餐过期，商品到期前仍能用。只卖给某个套餐的用户，请到该套餐详情里上架。'}
       </div>
       <QueryView
         query={q}
@@ -90,7 +91,10 @@ export function ProductsTab({ planId }: { planId?: string }) {
                 key: 'prices',
                 header: '价格',
                 render: (r) => (
-                  <span className={css.faint}>{productPriceChips(r).join(' · ')}</span>
+                  <>
+                    <span className={css.faint}>{productPriceChips(r).join(' · ')}</span>
+                    <div className={css.faint}>{trafficText(r.traffic_bytes)}</div>
+                  </>
                 ),
               },
               {
@@ -212,6 +216,15 @@ function ProductModal({ planId, product, products, onClose }: { planId?: string;
       {errors.prices && <p role="alert">{errors.prices}</p>}
       <Checkbox label="允许新购" checked={form.allowNew} onChange={(e) => set({ allowNew: e.target.checked })} />
       <Checkbox label="允许续费" checked={form.allowRenewal} onChange={(e) => set({ allowRenewal: e.target.checked })} />
+      <Input
+        label="每月流量（GB）"
+        inputMode="numeric"
+        mono
+        value={form.trafficGb}
+        onChange={(e) => set({ trafficGb: e.target.value }, 'traffic_bytes')}
+        error={errors.traffic_bytes || undefined}
+        hint="这个节点单独计流量，不扣套餐；按购买日每月清零，用完只停这个节点。填 0 表示不限。改了以后新买和续费按新值"
+      />
       <Input label="排序" inputMode="numeric" mono value={form.sortOrder} onChange={(e) => set({ sortOrder: e.target.value }, 'sort_order')} error={errors.sort_order || undefined} hint="数字小的排前面" />
     </ActionModal>
   )

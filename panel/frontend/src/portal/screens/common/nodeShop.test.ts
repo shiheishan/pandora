@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { myGrantExpiry, myGrantStatus, nodeShopView, type MyNodeGrant, type NodeShopItem } from './nodeShop'
+import { myGrantExpiry, myGrantStatus, myGrantTraffic, nodeShopTraffic, nodeShopView, type MyNodeGrant, type NodeShopItem } from './nodeShop'
 import { orderTitle } from './orders'
 
 function item(over: Partial<NodeShopItem> = {}): NodeShopItem {
@@ -14,6 +14,7 @@ function item(over: Partial<NodeShopItem> = {}): NodeShopItem {
     can_renew: true,
     bound_subscription_id: null,
     bind_targets: ['s1'],
+    traffic_bytes: 100 * 1024 ** 3,
     ...over,
   }
 }
@@ -28,9 +29,28 @@ function grant(over: Partial<MyNodeGrant> = {}): MyNodeGrant {
     expires_at: '2026-12-05T12:00:00Z',
     can_rebind: false,
     bind_targets: [],
+    traffic: null,
     ...over,
   }
 }
+
+describe('独立节点自己的流量', () => {
+  const t = { limit_bytes: 100 * 1024 ** 3, used_bytes: 12 * 1024 ** 3, reset_at: '2026-12-05T12:00:00Z' }
+  it('带限额写已用 / 共与清零日，不限额不写', () => {
+    expect(myGrantTraffic(grant({ traffic: t }))).toMatch(/^本月已用 12G \/ 共 100G，2026-12-0[56] 清零$/)
+    expect(myGrantTraffic(grant())).toBeNull()
+    expect(myGrantTraffic(grant({ traffic: t, state: 'ended' }))).toBeNull()
+  })
+  it('用完暂停：说清零日，不让换一份', () => {
+    const st = myGrantStatus(grant({ state: 'paused', can_rebind: true, traffic: { ...t, used_bytes: t.limit_bytes } }))
+    expect(st.label).toBe('暂停')
+    expect(st.note).toMatch(/本月的流量用完了，2026-12-0[56] 清零后接着用/)
+  })
+  it('商品卡流量说明', () => {
+    expect(nodeShopTraffic(item())).toBe('每月 100G，按购买日清零，不占套餐流量')
+    expect(nodeShopTraffic(item({ traffic_bytes: null }))).toBe('流量算在放它的那份套餐里')
+  })
+})
 
 describe('我的独立节点', () => {
   it('在用：绿标、写到哪天', () => {

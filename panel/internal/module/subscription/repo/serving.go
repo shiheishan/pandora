@@ -47,18 +47,23 @@ func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs
 	}
 	// 订阅自己已过期（或已停用）但绑着有效独立节点授权的也进名单（用户 2026-11-21 定：买了独立节点，套餐过期不影响它），
 	// 带 grant_only 标记，名单只放行它的授权节点；这类行不看流量窗口（过期订阅的配额窗口已不再滚动）
-	args = append([]any{now}, append(args, now, now)...)
+	// 套餐流量用完但独立节点自己的流量还有（00183，用户 2026-12-02 定「只扣节点自己的」）同样只放行授权节点（grant_only）；
+	// 不限额的授权（后台送的、旧商品）流量记在套餐上，套餐生效但流量用完时照旧暂停，不进这条。
+	served := `(s.status = 'active' AND s.current_period_end > ? AND ` + cond + `)`
+	all := append(append([]any{}, args...), args...)
+	all = append(all, now, now)
 	err := r.d.Conn(ctx).Raw(`
 		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit, s.throttle_kbps_override,
 		       s.current_period_end AS period_end,
-		       NOT (s.status = 'active' AND s.current_period_end > ?) AS grant_only
+		       NOT `+served+` AS grant_only
 		  FROM subscriptions s
 		 WHERE NOT s.activation_pending
-		   AND ((s.status = 'active' AND s.current_period_end > ? AND `+cond+`)
-		        OR (NOT (s.status = 'active' AND s.current_period_end > ?)
-		            AND EXISTS (SELECT 1 FROM node_grants g WHERE g.subscription_id = s.id AND g.status = 'active'
-		                           AND (g.expires_at IS NULL OR g.expires_at > ?))))
-		 ORDER BY s.node_uid`, args...).Scan(&out).Error
+		   AND (`+served+`
+		        OR EXISTS (SELECT 1 FROM node_grants g WHERE g.subscription_id = s.id AND g.status = 'active'
+		                      AND (g.expires_at IS NULL OR g.expires_at > ?)
+		                      AND ((g.traffic_limit IS NOT NULL AND g.traffic_used < g.traffic_limit)
+		                           OR (g.traffic_limit IS NULL AND NOT (s.status = 'active' AND s.current_period_end > ?)))))
+		 ORDER BY s.node_uid`, all...).Scan(&out).Error
 	if err != nil {
 		return nil, mapErr(err)
 	}

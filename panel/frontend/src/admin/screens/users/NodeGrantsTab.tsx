@@ -10,7 +10,7 @@ import { useNodes } from '../nodes/queries'
 import type { UserDetail } from './api'
 import { subLabel, subName } from './model'
 import { ActionModal } from './dialogs'
-import { expiryFromDate, GRANT_NOTE_MAX, grantableNodes, grantFormErrors, grantRevokedSchema, grantSchema, grantState, sortGrants, useInvalidateGrants, useUserGrants, type Grant } from './grants'
+import { expiryFromDate, GRANT_NOTE_MAX, grantableNodes, grantFormErrors, grantRevokedSchema, grantSchema, grantState, grantTrafficText, sortGrants, useInvalidateGrants, useUserGrants, type Grant } from './grants'
 import css from './Users.module.css'
 
 /** 只写到日（2026-12-01）：表里放不下时分，完整时间在悬停提示里 */
@@ -68,6 +68,7 @@ export function NodeGrantsTab({ d, now }: { d: UserDetail; now: Date }) {
                         {r.note}
                       </span>
                     )}
+                    <span className={`${css.cellLine} ${css.small}`}>{grantTrafficText(r.traffic)}</span>
                   </span>
                 ),
               },

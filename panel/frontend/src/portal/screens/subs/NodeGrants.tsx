@@ -5,7 +5,7 @@ import { Tag, useToast } from '../../../ui'
 import { Btn, Row, Rows, SectionTitle, Sheet } from '../../kit'
 import { ChoiceList } from '../common/Flow'
 import type { Holdings } from '../common/holdings'
-import { myGrantExpiry, myGrantStatus, useBindNodeGrant, useMyNodeGrants, type MyNodeGrant } from '../common/nodeShop'
+import { myGrantExpiry, myGrantStatus, myGrantTraffic, useBindNodeGrant, useMyNodeGrants, type MyNodeGrant } from '../common/nodeShop'
 import css from './Sheets.module.css'
 import subsCss from './Subs.module.css'
 import { failureText } from '../../../core/error-ref'
@@ -35,7 +35,7 @@ export function NodeGrants({ h }: { h: Holdings }) {
         {list.map((g) => {
           const st = myGrantStatus(g)
           const where = nameOf(g.subscription_id)
-          const sub = [where ? `放在「${where}」` : g.subscription_id === null ? '还没放进套餐' : null, myGrantExpiry(g), st.note].filter(Boolean).join(' · ')
+          const sub = [where ? `放在「${where}」` : g.subscription_id === null ? '还没放进套餐' : null, myGrantExpiry(g), myGrantTraffic(g), st.note].filter(Boolean).join(' · ')
           return (
             <Row
               key={g.id}

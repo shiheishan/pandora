@@ -2,8 +2,8 @@ package service
 
 // 独立节点绑订阅（用户 2026-11-11 定）：一条授权只绑用户的一份订阅，只有这一份的线路与名单里有这个节点，流量记在它上面。
 // 买的时候选一份（默认当前那份），之后用户可以自己改绑；只能绑同一个套餐的（节点挂在哪些套餐的商品下，就只能绑这些套餐的订阅；
-// 没有商品或有没挂套餐的旧商品时不限套餐），而且要是生效中的订阅套餐（一次性套餐不算）。
-// 绑的那份到期、停用、流量用完时节点暂停（名单里没有它），等用户改绑；系统不自动换绑。
+// 没有商品或有没挂套餐的旧商品时不限套餐），而且要是生效中的套餐（2026-12-02 起一次性套餐也算）。
+// 不限额的授权：绑的那份流量用完时节点暂停（名单里没有它）；带限额的（00183）只看自己的流量，用完暂停到下次清零。系统不自动换绑。
 
 import (
 	"context"
@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
-	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -38,12 +37,14 @@ type MyNodeGrant struct {
 	ExpiresAt      *time.Time
 	// CanRebind 为真表示用户自己能改绑（授权有效、名下有别的合格的订阅）
 	CanRebind bool
+	// Traffic 是本期流量；空 = 不限额
+	Traffic *GrantTraffic
 	// BindTargets 是能改绑过去的订阅 id（不含现在绑的那份）
 	BindTargets []uuid.UUID
 }
 
-// ErrNodeNeedsTimedPlan 是买家手里没有生效的订阅套餐（门户原话，不写「订阅」）；order 的独立节点下单取价也用它。
-var ErrNodeNeedsTimedPlan = errs.Newf(errs.Conflict, "独立节点要在按时长计费的套餐生效期间购买，一次性流量套餐不能买")
+// ErrNodeNeedsTimedPlan 是买家手里没有生效的套餐（门户原话，不写「订阅」）；order 的独立节点下单取价也用它。
+var ErrNodeNeedsTimedPlan = errs.Newf(errs.Conflict, "独立节点要在有生效套餐时购买，请先购买套餐")
 
 // errBindNotEligible 是要绑的那份不合格：门户原话（不写「订阅」）。
 func errBindNotEligible(msg string) *errs.Error {
@@ -65,9 +66,9 @@ func (s *Service) grantBindPlans(ctx context.Context, nodeID uuid.UUID) (map[uui
 	return set, open, nil
 }
 
-// grantBindable 报告这份订阅能不能绑这个节点：生效中、订阅套餐、套餐在节点能绑的范围里。
+// grantBindable 报告这份订阅能不能绑这个节点：生效中、套餐在节点能绑的范围里（一次性套餐也算，用户 2026-12-02 定）。
 func grantBindable(sum Summary, plans map[uuid.UUID]bool, open bool) bool {
-	return sum.State == StateLive && sum.PlanKind == catalogsvc.KindSubscription && (open || plans[sum.PlanID])
+	return sum.State == StateLive && (open || plans[sum.PlanID])
 }
 
 // grantServing 报告这份订阅此刻能不能用节点：生效中且流量没用完；订阅已过期的授权照常用（GrantOnly，不看流量，
@@ -113,7 +114,7 @@ func (s *Service) NodeBindTarget(ctx context.Context, userID, nodeID uuid.UUID, 
 				return sum.ID, nil
 			}
 		}
-		return uuid.Nil, errBindNotEligible("这一份不能放这个节点：要选正在用的、按时长计费的那份套餐")
+		return uuid.Nil, errBindNotEligible("这一份不能放这个节点：要选正在用的那份套餐")
 	}
 	for _, sum := range targets {
 		if ok(sum) {
@@ -157,10 +158,15 @@ func (s *Service) MyNodeGrants(ctx context.Context, userID uuid.UUID) ([]MyNodeG
 			}
 		}
 		seen[g.NodeID] = true
-		it := MyNodeGrant{ID: g.ID, NodeName: names[g.NodeID], SubscriptionID: g.SubscriptionID, Source: g.Source, ExpiresAt: g.ExpiresAt, BindTargets: []uuid.UUID{}}
+		it := MyNodeGrant{ID: g.ID, NodeName: names[g.NodeID], SubscriptionID: g.SubscriptionID, Source: g.Source, ExpiresAt: g.ExpiresAt,
+			BindTargets: []uuid.UUID{}, Traffic: grantTrafficOf(g)}
 		switch {
 		case !live:
 			it.State = MyNodeGrantEnded
+		case it.Traffic.Exhausted():
+			it.State = MyNodeGrantPaused // 本期流量用完，等下次清零
+		case g.SubscriptionID != nil && it.Traffic != nil && byID[*g.SubscriptionID].ID != uuid.Nil:
+			it.State = MyNodeGrantActive // 带限额的只看自己的流量，套餐流量用完不影响（用户 2026-12-02 定）
 		case g.SubscriptionID != nil && grantServing(byID[*g.SubscriptionID]):
 			it.State = MyNodeGrantActive
 		default:
@@ -213,7 +219,7 @@ func (s *Service) BindMyNodeGrant(ctx context.Context, userID, grantID, subscrip
 			return err
 		}
 		if !slices.ContainsFunc(targets, func(sum Summary) bool { return sum.ID == subscriptionID }) {
-			return errBindNotEligible("这一份不能放这个节点：要选正在用的、按时长计费、同一个套餐的那份")
+			return errBindNotEligible("这一份不能放这个节点：要选正在用的、同一个套餐的那份")
 		}
 		return s.rebindNodeGrantLocked(ctx, g, subscriptionID, "node.grant_rebind")
 	})

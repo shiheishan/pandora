@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { SUBSCRIPTIONS_KEY } from '../../queries'
+import { gb } from './catalog'
 
 // ---------------------------------------------------------------------------
 // GET v1/me/node-shop：独立节点商品列表（V-84 二期）。买了加进自己的订阅线路，不能赠送。
@@ -28,6 +29,8 @@ const shopItemSchema = z.object({
   bound_subscription_id: z.string().nullable(),
   /** 新买时能放进的几份（到期晚的在前，第一份是缺省） */
   bind_targets: z.array(z.string()),
+  /** 每月流量（字节），按购买日每月清零、不扣套餐；null = 不限 */
+  traffic_bytes: z.number().int().nullable(),
 })
 export type NodeShopItem = z.output<typeof shopItemSchema>
 export const nodeShopSchema = z.object({ items: z.array(shopItemSchema) })
@@ -58,6 +61,14 @@ const myGrantSchema = z.object({
   expires_at: z.string().nullable(),
   can_rebind: z.boolean(),
   bind_targets: z.array(z.string()),
+  /** 这个节点自己的本月流量（00183）；null = 不限，跟着放它的那份套餐走 */
+  traffic: z
+    .object({
+      limit_bytes: z.number().int(),
+      used_bytes: z.number().int(),
+      reset_at: z.string(),
+    })
+    .nullable(),
 })
 export type MyNodeGrant = z.output<typeof myGrantSchema>
 export const myNodeGrantsSchema = z.object({ grants: z.array(myGrantSchema) })
@@ -93,6 +104,9 @@ export function useBindNodeGrant() {
 export function myGrantStatus(g: MyNodeGrant): { label: string; tone: 'ok' | 'warn' | 'neutral'; note: string | null } {
   if (g.state === 'ended') return { label: '已到期', tone: 'neutral', note: null }
   if (g.state === 'paused') {
+    if (g.traffic && g.traffic.used_bytes >= g.traffic.limit_bytes) {
+      return { label: '暂停', tone: 'warn', note: `这个节点本月的流量用完了，${ymd(new Date(g.traffic.reset_at))} 清零后接着用` }
+    }
     return {
       label: '暂停',
       tone: 'warn',
@@ -112,6 +126,17 @@ export function myGrantExpiry(g: MyNodeGrant): string {
   if (g.expires_at === null || new Date(g.expires_at).getUTCFullYear() >= END_YEAR_SENTINEL) return '长期有效'
   const text = ymd(new Date(g.expires_at))
   return g.state === 'ended' ? `${text} 已到期` : `用到 ${text}`
+}
+
+/** 节点自己的流量一行：「本月已用 12G / 共 100G，12-05 清零」；不限额的不写 */
+export function myGrantTraffic(g: MyNodeGrant): string | null {
+  if (!g.traffic || g.state === 'ended') return null
+  return `本月已用 ${gb(g.traffic.used_bytes)} / 共 ${gb(g.traffic.limit_bytes)}，${ymd(new Date(g.traffic.reset_at))} 清零`
+}
+
+/** 商品卡上的流量说明：「每月 100G，按购买日清零，不占套餐流量」；不限的写「不限流量，用的是放它那份套餐的流量」 */
+export function nodeShopTraffic(item: Pick<NodeShopItem, 'traffic_bytes'>): string {
+  return item.traffic_bytes === null ? '流量算在放它的那份套餐里' : `每月 ${gb(item.traffic_bytes)}，按购买日清零，不占套餐流量`
 }
 
 function ymd(day: Date): string {

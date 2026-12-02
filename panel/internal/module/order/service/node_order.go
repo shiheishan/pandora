@@ -236,5 +236,7 @@ func (s *Service) fulfilNode(ctx context.Context, o model.Order, at time.Time) e
 		PaidAt:        at,
 		// 订单上记的是下单时选的那份；迁移 00143 之前下的单为空，履约时续费不动绑定、新建授权先不绑
 		SubscriptionID: o.SubscriptionID,
+		// 商品此刻的每月流量（00183）：新建授权按它设限额，续费同步限额
+		TrafficBytes: prod.TrafficBytes,
 	})
 }

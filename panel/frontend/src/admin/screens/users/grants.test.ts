@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { expiryFromDate, grantableNodes, grantFormErrors, grantState, sortGrants, type Grant } from './grants'
+import { expiryFromDate, grantableNodes, grantFormErrors, grantState, grantTrafficText, sortGrants, type Grant } from './grants'
 
 const NOW = new Date('2026-11-05T08:00:00Z')
 
 function g(over: Partial<Grant>): Grant {
   return {
     id: 'g', node_id: 'n', node_name: '节点', user_id: 'u', user_email: 'a@example.test', subscription_id: 's', source: 'admin', status: 'active', effective: true,
-    expires_at: null, note: '', created_at: '2026-11-01T00:00:00Z', revoked_at: null, ...over,
+    expires_at: null, note: '', created_at: '2026-11-01T00:00:00Z', revoked_at: null, traffic: null, ...over,
   }
 }
+
+describe('grantTrafficText', () => {
+  it('不限额记在套餐里', () => expect(grantTrafficText(null)).toBe('流量记在套餐里'))
+  it('带限额写已用、共多少与清零日', () =>
+    expect(grantTrafficText({ limit_bytes: 100 * 1024 ** 3, used_bytes: 12.5 * 1024 ** 3, reset_at: '2026-12-05T12:00:00Z' })).toMatch(/^本月 12\.5G \/ 100G，12-0[56] 清零$/))
+})
 
 describe('grantState', () => {
   it('长期有效', () => expect(grantState(g({}), NOW)).toEqual({ label: '有效', tone: 'ok' }))

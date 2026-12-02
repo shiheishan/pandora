@@ -21,6 +21,14 @@ export const grantSchema = z.object({
   note: z.string(),
   created_at: z.string(),
   revoked_at: z.string().nullable(),
+  /** 这个节点自己的本月流量（00183，买的带限额）；null = 不限，流量记在放它的那份上 */
+  traffic: z
+    .object({
+      limit_bytes: z.number(),
+      used_bytes: z.number(),
+      reset_at: z.string(),
+    })
+    .nullable(),
 })
 export type Grant = z.output<typeof grantSchema>
 export const grantListSchema = z.object({ grants: z.array(grantSchema) })
@@ -52,6 +60,17 @@ export function grantState(g: Pick<Grant, 'status' | 'effective' | 'expires_at'>
   if (g.status === 'expired' || !g.effective) return { label: '已到期', tone: 'neutral' }
   if (g.expires_at && new Date(g.expires_at).getTime() - now.getTime() < 3 * 86_400_000) return { label: '即将到期', tone: 'warn' }
   return { label: '有效', tone: 'ok' }
+}
+
+/** 授权的流量一句：「本月 12G / 100G，12-05 清零」；不限额写「流量记在套餐里」 */
+export function grantTrafficText(t: Grant['traffic']): string {
+  if (t === null) return '流量记在套餐里'
+  const g = (b: number) => {
+    const v = b / 1024 ** 3
+    return v >= 1024 ? `${Math.round((v / 1024) * 10) / 10}T` : v >= 1 ? `${Math.round(v * 10) / 10}G` : `${Math.round(b / 1024 ** 2)}M`
+  }
+  const d = new Date(t.reset_at)
+  return `本月 ${g(t.used_bytes)} / ${g(t.limit_bytes)}，${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 清零`
 }
 
 /** 有效授权排前面，其余按创建时间新的在前 */

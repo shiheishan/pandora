@@ -19,6 +19,18 @@ export interface PortalGrant {
   expires_at: string | null
   created_at: string
   updated_at: string
+  /** 节点自己的本月流量（00183）；null = 不限，流量记在放它的那份上 */
+  traffic: { limit_bytes: number; used_bytes: number; reset_at: string } | null
+}
+
+/** 本月流量还有余量：有余量的计量授权不看那份套餐能不能用（同 Go grant_only） */
+const meteredRoom = (g: PortalGrant) => g.traffic !== null && g.traffic.used_bytes < g.traffic.limit_bytes
+
+/** 购买日起加 n 个月（同 Go nextGrantTrafficEnd） */
+function addMonths(at: number, n: number): string {
+  const d = new Date(at)
+  d.setMonth(d.getMonth() + n)
+  return d.toISOString()
 }
 
 const store = new WeakMap<PortalState, PortalGrant[]>()
@@ -37,13 +49,19 @@ const byEndDesc = (a: SubFixture, b: SubFixture) => b.current_period_end.localeC
 
 export const grantLive = (g: PortalGrant, now = Date.now()) => g.status === 'active' && (g.expires_at === null || Date.parse(g.expires_at) > now)
 
-/** 生效中的订阅套餐（一次性套餐不算），同 Go shopLiveSubs */
-const timedLive = (s: SubFixture) => isLiveSub(s) && findPlan(s.plan_id)?.kind === 'subscription'
+/** 生效中的套餐（一次性也算，用户 2026-12-02 定），同 Go shopLiveSubs */
+const timedLive = (s: SubFixture) => isLiveSub(s) && findPlan(s.plan_id) !== undefined
 
 /** 这一份此刻能不能用节点：生效中且流量没用完（同 Go serving） */
 function serving(s: SubFixture | undefined): boolean {
   if (!s || !isLiveSub(s)) return false
   return s.limitBytes === null || usedBytes(s) < s.limitBytes + s.bonusBytes
+}
+
+/** 授权此刻在不在服务：计量的看自己本月余量（放进了某一份即可），不限额的看那份能不能用 */
+function grantServing(g: PortalGrant, sub: SubFixture | undefined): boolean {
+  if (g.traffic !== null) return sub !== undefined && meteredRoom(g)
+  return serving(sub)
 }
 
 /** 节点能放进哪些套餐的份：节点下没有商品、或有没挂套餐的旧商品时不限（同 Go bindPlans） */
@@ -78,6 +96,7 @@ export function portalShop(state: PortalState) {
         can_renew: g !== undefined && g.expires_at !== null && p.allow_renewal,
         bound_subscription_id: g?.subscription_id ?? null,
         bind_targets: live.filter((s) => p.plan_id === null || s.plan_id === p.plan_id).map((s) => s.id),
+        traffic_bytes: p.traffic_bytes,
       }
     })
 }
@@ -91,11 +110,11 @@ export function purchaseTarget(state: PortalState, product: ShopProduct, request
   const targets = bindTargets(state, product.node_id).filter((s) => product.plan_id === null || s.plan_id === product.plan_id)
   if (requested) {
     if (targets.some((s) => s.id === requested)) return { ok: true, id: requested }
-    const msg = '这一份不能放这个节点：要选正在用的、按时长计费的那份套餐'
+    const msg = '这一份不能放这个节点：要选正在用的那份套餐'
     return { ok: false, status: 422, code: 'validation_failed', message: msg, fields: { subscription_id: msg } }
   }
   if (targets[0]) return { ok: true, id: targets[0].id }
-  return { ok: false, status: 409, code: 'conflict', message: '独立节点要在按时长计费的套餐生效期间购买，一次性流量套餐不能买' }
+  return { ok: false, status: 409, code: 'conflict', message: '独立节点要在有生效套餐时购买，请先购买套餐' }
 }
 
 /** 持有的有效授权（续费在它的到期日上顺延、沿用它放的那份） */
@@ -104,7 +123,7 @@ export function heldGrant(state: PortalState, nodeId: string): PortalGrant | und
 }
 
 /** 履约：续费顺延（原来没放进任何一份的放进这次的那份），新买建一条放进那份 */
-export function fulfillNodeGrant(state: PortalState, e: { productId: string; nodeId: string; nodeName: string; subId: string | null; interval: string; intervalCount: number }, now = Date.now()) {
+export function fulfillNodeGrant(state: PortalState, e: { productId: string; nodeId: string; nodeName: string; subId: string | null; interval: string; intervalCount: number; trafficBytes: number | null }, now = Date.now()) {
   const g = heldGrant(state, e.nodeId)
   const start = g?.expires_at ? Date.parse(g.expires_at) : now
   const end = new Date(start)
@@ -113,10 +132,14 @@ export function fulfillNodeGrant(state: PortalState, e: { productId: string; nod
   if (g) {
     if (g.expires_at !== null) g.expires_at = end.toISOString()
     if (g.subscription_id === null) g.subscription_id = e.subId
+    // 续费按商品现在的限额改，本期已用与清零日不动（同 Go RenewGrantTraffic）
+    if (e.trafficBytes === null) g.traffic = null
+    else g.traffic = g.traffic ? { ...g.traffic, limit_bytes: e.trafficBytes } : { limit_bytes: e.trafficBytes, used_bytes: 0, reset_at: addMonths(now, 1) }
     g.updated_at = at
     return
   }
-  grantsOf(state).unshift({ id: randomUUID(), node_id: e.nodeId, node_name: e.nodeName, subscription_id: e.subId, status: 'active', source: 'order', expires_at: end.toISOString(), created_at: at, updated_at: at })
+  const traffic = e.trafficBytes === null ? null : { limit_bytes: e.trafficBytes, used_bytes: 0, reset_at: addMonths(now, 1) }
+  grantsOf(state).unshift({ id: randomUUID(), node_id: e.nodeId, node_name: e.nodeName, subscription_id: e.subId, status: 'active', source: 'order', expires_at: end.toISOString(), created_at: at, updated_at: at, traffic })
 }
 
 /** GET v1/me/node-grants 的列表（Go MyGrants）：有效的与 30 天内结束的，同节点只列最新一条，结束的排后面 */
@@ -136,11 +159,12 @@ export function myGrantsView(state: PortalState, now = Date.now()) {
       id: g.id,
       node_name: g.node_name,
       subscription_id: g.subscription_id,
-      state: !live ? ('ended' as const) : serving(sub) ? ('active' as const) : ('paused' as const),
+      state: !live ? ('ended' as const) : grantServing(g, sub) ? ('active' as const) : ('paused' as const),
       source: g.source,
       expires_at: g.expires_at,
       can_rebind: targets.length > 0,
       bind_targets: targets,
+      traffic: g.traffic,
     })
   }
   return [...out.filter((x) => x.state !== 'ended'), ...out.filter((x) => x.state === 'ended')]
@@ -153,7 +177,7 @@ export function bindGrant(state: PortalState, grantId: string, subId: string): n
   if (!grantLive(g)) return { status: 409, code: 'conflict', message: '这个节点已经到期了，续费后再换' }
   if (g.subscription_id === subId) return null
   if (!bindTargets(state, g.node_id).some((s) => s.id === subId)) {
-    const msg = '这一份不能放这个节点：要选正在用的、按时长计费、同一个套餐的那份'
+    const msg = '这一份不能放这个节点：要选正在用的、同一个套餐的那份'
     return { status: 422, code: 'validation_failed', message: msg, fields: { subscription_id: msg } }
   }
   g.subscription_id = subId

@@ -160,8 +160,8 @@ func (s *Service) nodeProductOffers(ctx context.Context, userID, productID uuid.
 	return out, nil
 }
 
-// shopPlanIDs 是买家手里生效中的订阅套餐（按时间算的）。一次性套餐不算（用户 2026-11-11 定）：
-// 授权的节点只在买家有可服务的订阅时才进名单与订阅，一次性套餐流量用完就移出名单，买了也用不上。
+// shopPlanIDs 是买家手里生效中的套餐（一次性也算：用户 2026-12-02 定「有套餐就能买」，取代 11-11 的「一次性不算」；
+// 独立节点自带每月流量、单独计费，套餐流量用完节点照常用）。
 func (s *Service) shopPlanIDs(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]bool, error) {
 	live, err := s.shopLiveSubs(ctx, userID)
 	if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) shopLiveSubs(ctx context.Context, userID uuid.UUID) ([]subsvc.
 	}
 	var out []subsvc.Summary
 	for _, sub := range subs.Subscriptions {
-		if sub.State == subsvc.StateLive && sub.PlanKind == catalogsvc.KindSubscription {
+		if sub.State == subsvc.StateLive {
 			out = append(out, sub)
 		}
 	}

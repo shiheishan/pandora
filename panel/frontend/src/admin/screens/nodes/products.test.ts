@@ -4,7 +4,7 @@ import { createProductBody, emptyProductForm, patchProductBody, productFormError
 function product(over: Partial<Product> = {}): Product {
   return {
     id: 'p1', plan_id: 'plan1', node_id: 'n1', node_name: '日本专线', node_live: true, name: '日本专线', description: '独享', status: 'active',
-    allow_new_purchase: true, allow_renewal: true, sort_order: 0, row_version: 3, created_at: '2026-11-05T00:00:00Z',
+    allow_new_purchase: true, allow_renewal: true, sort_order: 0, row_version: 3, created_at: '2026-11-05T00:00:00Z', traffic_bytes: 100 * 1024 ** 3,
     prices: [
       { id: 'a', interval: 'month', interval_count: 1, amount: 1000, status: 'active' },
       { id: 'b', interval: 'month', interval_count: 3, amount: 2700, status: 'active' },

@@ -86,7 +86,7 @@ func (r *Repo) ActiveGrantNodeIDs(ctx context.Context, subscriptionID uuid.UUID,
 	var ids []uuid.UUID
 	err := r.d.Conn(ctx).Raw(`
 		SELECT node_id FROM node_grants
-		 WHERE subscription_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)
+		 WHERE subscription_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) AND `+grantTrafficLeft+`
 		 ORDER BY node_id`, subscriptionID, now).Scan(&ids).Error
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func (r *Repo) ActiveGrantsByNodes(ctx context.Context, nodeIDs []uuid.UUID, now
 	}
 	err := r.d.Conn(ctx).Raw(`
 		SELECT node_id, subscription_id FROM node_grants
-		 WHERE node_id IN ? AND status = 'active' AND subscription_id IS NOT NULL AND (expires_at IS NULL OR expires_at > ?)
+		 WHERE node_id IN ? AND status = 'active' AND subscription_id IS NOT NULL AND (expires_at IS NULL OR expires_at > ?) AND `+grantTrafficLeft+`
 		 ORDER BY node_id, subscription_id`, nodeIDs, now).Scan(&rows).Error
 	if err != nil {
 		return nil, err

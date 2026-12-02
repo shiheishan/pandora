@@ -31,6 +31,8 @@ interface Grant {
   note: string
   created_at: string
   revoked_at: string | null
+  /** 这个节点自己的本月流量（同 Go grantTrafficResponse）；后台赠的不限额为 null */
+  traffic: { limit_bytes: number; used_bytes: number; reset_at: string } | null
 }
 
 interface Price {
@@ -53,7 +55,24 @@ interface Product {
   sort_order: number
   row_version: number
   created_at: string
+  /** 每月流量（字节）；null = 不限（同 Go 00183，缺省 100G） */
+  traffic_bytes: number | null
   prices: Price[]
+}
+
+const GIB = 1024 ** 3
+const DEFAULT_TRAFFIC = 100 * GIB
+const TRAFFIC_MIN = GIB
+const TRAFFIC_MAX = 100 * 1024 * GIB
+
+const TRAFFIC_ERR = '每月流量是 1G 到 100T，填 0 表示不限'
+
+/** 读请求里的 traffic_bytes（同 Go nodeTrafficValue）：缺省或 null 给 dflt，0 = 不限，1G–100T 之外报错 */
+function parseTraffic(raw: unknown, dflt: number | null): { ok: true; v: number | null } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, v: dflt }
+  if (raw === 0) return { ok: true, v: null }
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < TRAFFIC_MIN || raw > TRAFFIC_MAX) return { ok: false }
+  return { ok: true, v: raw }
 }
 
 const NAME_MAX = 120
@@ -107,6 +126,7 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       sort_order: 0,
       row_version: 1,
       created_at: new Date(Date.now() - 5 * 86400_000).toISOString(),
+      traffic_bytes: DEFAULT_TRAFFIC,
       prices: [
         { id: randomUUID(), interval: 'month', interval_count: 1, amount: 1500, status: 'active' },
         { id: randomUUID(), interval: 'month', interval_count: 3, amount: 4000, status: 'active' },
@@ -181,6 +201,7 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
           note,
           created_at: new Date().toISOString(),
           revoked_at: null,
+          traffic: null,
         }
         grants.push(g)
         audit(ctx, 'node.grant_create', 'user', user.id)
@@ -244,7 +265,9 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
         if ([...desc].length > DESC_MAX) errors.description = '说明最多 1000 个字'
         const prices = Array.isArray(body.prices) && body.prices.length > 0 ? body.prices : null
         if (!prices) errors.prices = '至少要开一档价格'
-        if (Object.keys(errors).length) return { status: 422, body: { error: { code: 'validation_failed', message: '请检查填写的内容', fields: errors } } }
+        const traffic = parseTraffic(body.traffic_bytes, DEFAULT_TRAFFIC)
+        if (!traffic.ok) errors.traffic_bytes = TRAFFIC_ERR
+        if (Object.keys(errors).length || !traffic.ok) return { status: 422, body: { error: { code: 'validation_failed', message: '请检查填写的内容', fields: errors } } }
         if (products.some((p) => p.node_id === nodeId && p.plan_id === (String(body.plan_id ?? '') || null) && p.status === 'active')) {
           return { status: 409, body: { error: { code: 'conflict', message: '这个节点已经有在售的商品，先下架它再新建' } } }
         }
@@ -260,6 +283,7 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
           sort_order: Number(body.sort_order ?? 0) || 0,
           row_version: 1,
           created_at: new Date().toISOString(),
+          traffic_bytes: traffic.v,
           prices: (prices as Array<Record<string, unknown>>).map((x) => ({
             id: randomUUID(),
             interval: String(x.interval),
@@ -289,6 +313,11 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
         if (typeof body.allow_new_purchase === 'boolean') p.allow_new_purchase = body.allow_new_purchase
         if (typeof body.allow_renewal === 'boolean') p.allow_renewal = body.allow_renewal
         if (typeof body.sort_order === 'number') p.sort_order = body.sort_order
+        if (body.traffic_bytes !== undefined && body.traffic_bytes !== null) {
+          const t = parseTraffic(body.traffic_bytes, p.traffic_bytes)
+          if (!t.ok) return { status: 422, body: { error: { code: 'validation_failed', message: '请检查填写的内容', fields: { traffic_bytes: TRAFFIC_ERR } } } }
+          p.traffic_bytes = t.v
+        }
         if (Array.isArray(body.prices)) {
           const want = body.prices as Array<{ interval: string; interval_count: number; amount: number }>
           const key = (x: { interval: string; interval_count: number }) => `${x.interval}:${x.interval_count}`
@@ -332,6 +361,7 @@ export interface ShopProduct {
   prices: Array<{ id: string; interval: string; interval_count: number; amount: number }>
   allow_new_purchase: boolean
   allow_renewal: boolean
+  traffic_bytes: number | null
 }
 
 export function liveShopProducts(): ShopProduct[] {
@@ -340,7 +370,7 @@ export function liveShopProducts(): ShopProduct[] {
     const v = viewOf(p)
     const prices = p.prices.filter((x) => x.status === 'active').map(({ id, interval, interval_count, amount }) => ({ id, interval, interval_count, amount }))
     if (p.status !== 'active' || !v.node_live || prices.length === 0) continue
-    out.push({ id: p.id, node_id: p.node_id, node_name: v.node_name, plan_id: p.plan_id, name: p.name, description: p.description, prices, allow_new_purchase: p.allow_new_purchase, allow_renewal: p.allow_renewal })
+    out.push({ id: p.id, node_id: p.node_id, node_name: v.node_name, plan_id: p.plan_id, name: p.name, description: p.description, prices, allow_new_purchase: p.allow_new_purchase, allow_renewal: p.allow_renewal, traffic_bytes: p.traffic_bytes })
   }
   return out
 }

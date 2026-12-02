@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -230,17 +231,21 @@ func TestNodeGrantBindPG(t *testing.T) {
 		t.Fatalf("缺省应放到期最晚的那份，得 %v", g.SubscriptionID)
 	}
 
-	// 我的独立节点：在用，能改放到 sub2（一次性的不在可选里）
+	// 我的独立节点：在用，能改放到 sub2 与一次性那份（2026-12-02 起一次性也算）
 	mine, err := e.svc.MyNodeGrants(ctx, u)
 	if err != nil || len(mine) != 1 {
 		t.Fatalf("我的独立节点 %+v %v", mine, err)
 	}
-	if mine[0].State != MyNodeGrantActive || !mine[0].CanRebind || !slices.Equal(mine[0].BindTargets, []uuid.UUID{sub2.ID}) || mine[0].NodeName != "own-node" {
-		t.Fatalf("在用、可改放到 sub2：%+v", mine[0])
+	targets := slices.Clone(mine[0].BindTargets)
+	slices.SortFunc(targets, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	want := []uuid.UUID{sub2.ID, once.ID}
+	slices.SortFunc(want, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	if mine[0].State != MyNodeGrantActive || !mine[0].CanRebind || !slices.Equal(targets, want) || mine[0].NodeName != "own-node" {
+		t.Fatalf("在用、可改放到 sub2 与一次性：%+v", mine[0])
 	}
 
-	// 改放：别人的、一次性的、不存在的都被拒；别人改不了我的
-	for _, bad := range []uuid.UUID{subOther.ID, once.ID, uuid.New()} {
+	// 改放：别人的、不存在的都被拒；别人改不了我的
+	for _, bad := range []uuid.UUID{subOther.ID, uuid.New()} {
 		if err := e.svc.BindMyNodeGrant(ctx, u, g.ID, bad); grantCode(err) != errs.ValidationFailed {
 			t.Fatalf("放到 %v 应 422，得 %v", bad, err)
 		}
@@ -353,7 +358,7 @@ func TestNodePurchaseGrantPG(t *testing.T) {
 	node := grantNode(t, e, ctx, gn, "shop-node")
 	sellNode(t, e, ctx, node, plan)
 
-	// 下单落点：缺省取合格那份；指定别的套餐的商品不行；只有一次性套餐的回 409
+	// 下单落点：缺省取合格那份；指定别的套餐的商品不行；只有一次性套餐的、商品挂的是别的套餐，回 409
 	if got, err := e.svc.NodeBindTarget(ctx, u, node, &plan, nil); err != nil || got != sub.ID {
 		t.Fatalf("缺省落点 %v %v", got, err)
 	}
@@ -361,8 +366,14 @@ func TestNodePurchaseGrantPG(t *testing.T) {
 	if _, err := e.svc.NodeBindTarget(ctx, u, node, &otherPlan, &sub.ID); grantCode(err) != errs.ValidationFailed {
 		t.Fatalf("指定的那份与商品套餐不符应 422，得 %v", err)
 	}
-	if _, err := e.svc.NodeBindTarget(ctx, onlyOnce, node, nil, nil); err != ErrNodeNeedsTimedPlan {
-		t.Fatalf("只有一次性套餐应回 ErrNodeNeedsTimedPlan，得 %v", err)
+	if _, err := e.svc.NodeBindTarget(ctx, onlyOnce, node, &plan, nil); err != ErrNodeNeedsTimedPlan {
+		t.Fatalf("没有商品所属套餐应回 ErrNodeNeedsTimedPlan，得 %v", err)
+	}
+	// 一次性套餐也能放（2026-12-02 定）：节点挂了这个一次性套餐的商品就能落到它
+	onceNode := grantNode(t, e, ctx, gn, "shop-node-once")
+	sellNode(t, e, ctx, onceNode, oncePlan)
+	if got, err := e.svc.NodeBindTarget(ctx, onlyOnce, onceNode, &oncePlan, nil); err != nil || got == uuid.Nil {
+		t.Fatalf("一次性套餐应能落点，得 %v %v", got, err)
 	}
 
 	order := newOrder(t, e, ctx, u, "new", nil)
@@ -417,7 +428,7 @@ func TestNodePurchaseGrantPG(t *testing.T) {
 	}
 }
 
-// TestGrantBindable：能放的那份要生效中、订阅套餐、套餐在节点挂过的商品所属套餐里（没商品或有旧商品不限）。
+// TestGrantBindable：能放的那份要生效中、套餐在节点挂过的商品所属套餐里（没商品或有旧商品不限；一次性也算，2026-12-02 定）。
 func TestGrantBindable(t *testing.T) {
 	a, b := uuid.New(), uuid.New()
 	live := Summary{PlanKind: catalogsvc.KindSubscription, State: StateLive}
@@ -437,8 +448,8 @@ func TestGrantBindable(t *testing.T) {
 		{"同套餐", live, plans, false, true},
 		{"跨套餐", live, map[uuid.UUID]bool{b: true}, false, false},
 		{"不限套餐", live, nil, true, true},
-		{"一次性", once, plans, false, false},
-		{"一次性且不限", once, nil, true, false},
+		{"一次性", once, plans, false, true},
+		{"一次性且不限", once, nil, true, true},
 		{"已停用", ended, plans, false, false},
 	}
 	for _, c := range cases {

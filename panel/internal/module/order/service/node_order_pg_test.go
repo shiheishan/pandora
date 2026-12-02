@@ -281,8 +281,8 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	e.assertNoDrift(t, ctx)
 }
 
-// TestNodeShopNeedsTimedPlanPG：独立节点只卖给有生效订阅套餐的买家（用户 2026-11-11 定）；
-// 一次性套餐买不了也续不了，没挂套餐的旧商品同样要求，新建商品不能挂一次性套餐。
+// TestNodeShopNeedsTimedPlanPG：独立节点卖给有任意生效套餐的买家（用户 2026-12-02 定「有套餐就能买」，一次性也算，
+// 取代 11-11 的「一次性不算」）；没有生效套餐的买不了，商品可以挂一次性套餐，新建商品缺省每月 100G。
 func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 	e, ctx := newEnv(t)
 	cat := nodeShopEnv(t, e)
@@ -290,12 +290,19 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 	node := e.mkNode(t, ctx, "家宽独享")
 	e.mustExec(t, ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node)
 	otPlan, otVersion, otPrice := e.mkOneTimePlan(t, ctx, 1000, 100*gib, nil)
-	if _, err := cat.CreateNodeProduct(ctx, catalogsvc.NodeProductInput{
+	prod, err := cat.CreateNodeProduct(ctx, catalogsvc.NodeProductInput{
 		PlanID: otPlan, NodeID: node, Name: "家宽独享", AllowNew: true, AllowRenewal: true,
 		Prices: []catalogsvc.NodePriceInput{{Interval: "month", IntervalCount: 1, Amount: dec("10")}},
-	}); codeOf(err) != errs.ValidationFailed {
-		t.Fatalf("挂一次性套餐应拒绝，得 %v", err)
+	})
+	if err != nil {
+		t.Fatalf("挂一次性套餐应能上架：%v", err)
 	}
+	if prod.TrafficBytes == nil || *prod.TrafficBytes != catalogsvc.DefaultNodeTraffic {
+		t.Fatalf("缺省每月流量应是 100G，得 %v", prod.TrafficBytes)
+	}
+
+	// 没有任何生效套餐：买不了
+	nobody := e.mkUser(t, ctx)
 
 	// 没挂套餐的旧商品
 	var legacy, legacyPrice uuid.UUID
@@ -318,22 +325,32 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 		return false
 	}
 
-	// 只有一次性套餐：看不到、买不了
-	oneTime := e.mkUser(t, ctx)
-	e.provision(t, ctx, oneTime, otPlan, otVersion, otPrice, 1000)
-	if _, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
-		t.Fatalf("一次性套餐买家买旧商品应 409，得 %v", err)
+	if _, err := e.svc.nodePurchaseOffer(ctx, nobody, legacyPrice, false); codeOf(err) != errs.Conflict {
+		t.Fatalf("没有套餐的买家买旧商品应 409，得 %v", err)
 	}
-	if listed(oneTime) {
-		t.Fatal("一次性套餐买家不应看到独立节点")
+	if listed(nobody) {
+		t.Fatal("没有套餐的买家不应看到独立节点")
 	}
 
-	// 已持有授权、只剩一次性套餐：可以续费（买了之后普通套餐过期不影响节点，2026-11-21 定），商品列表也还在
-	e.mustExec(t, ctx, `INSERT INTO node_grants (node_id, user_id, source, status, expires_at) VALUES (?, ?, 'admin', 'active', now() + interval '10 days')`, node, oneTime)
-	if o, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); err != nil || !o.Renewal {
-		t.Fatalf("持有节点的买家续费应放行，得 %+v %v", o, err)
+	// 只有一次性套餐：看得到、能买
+	oneTime := e.mkUser(t, ctx)
+	e.provision(t, ctx, oneTime, otPlan, otVersion, otPrice, 1000)
+	if _, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); err != nil {
+		t.Fatalf("一次性套餐买家应能买旧商品：%v", err)
+	}
+	if _, err := e.svc.nodePurchaseOffer(ctx, oneTime, prod.Prices[0].ID, false); err != nil {
+		t.Fatalf("一次性套餐买家应能买挂这个套餐的商品：%v", err)
 	}
 	if !listed(oneTime) {
+		t.Fatal("一次性套餐买家应看到独立节点")
+	}
+
+	// 已持有授权、没有套餐：可以续费（买了之后普通套餐过期不影响节点，2026-11-21 定），商品列表也还在
+	e.mustExec(t, ctx, `INSERT INTO node_grants (node_id, user_id, source, status, expires_at) VALUES (?, ?, 'admin', 'active', now() + interval '10 days')`, node, nobody)
+	if o, err := e.svc.nodePurchaseOffer(ctx, nobody, legacyPrice, false); err != nil || !o.Renewal {
+		t.Fatalf("持有节点的买家续费应放行，得 %+v %v", o, err)
+	}
+	if !listed(nobody) {
 		t.Fatal("持有节点的买家应还能看到商品用来续费")
 	}
 

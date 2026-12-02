@@ -66,6 +66,8 @@ type NodeGrant struct {
 	CreatedBy *uuid.UUID
 	CreatedAt time.Time
 	RevokedAt *time.Time
+	// Traffic 是本期流量；空 = 不限额（流量记在所绑的那份套餐上）
+	Traffic *GrantTraffic
 }
 
 // NodeGrantInput 是新增授权的入参。ExpiresAt 为 nil 表示长期有效；备注最多 200 字。
@@ -111,8 +113,27 @@ func nodeGrantView(g model.NodeGrant, nodeName string, emails map[uuid.UUID]stri
 	return NodeGrant{
 		ID: g.ID, NodeID: g.NodeID, NodeName: nodeName, UserID: g.UserID, UserEmail: emails[g.UserID],
 		SubscriptionID: g.SubscriptionID, Source: g.Source, Status: g.Status, Effective: eff, ExpiresAt: g.ExpiresAt, Note: g.Note,
-		CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt,
+		CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt, Traffic: grantTrafficOf(g),
 	}
+}
+
+// GrantTraffic 是一条授权本期的流量（00183）：每月按购买时刻清零。
+type GrantTraffic struct {
+	Limit int64
+	Used  int64
+	// ResetAt 是下次清零时间（本期结束）
+	ResetAt time.Time
+}
+
+// Exhausted 报告本期流量已用完（节点暂停到下次清零）。
+func (t *GrantTraffic) Exhausted() bool { return t != nil && t.Used >= t.Limit }
+
+// grantTrafficOf 取授权的流量视图；不限额回 nil。
+func grantTrafficOf(g model.NodeGrant) *GrantTraffic {
+	if g.TrafficLimit == nil || g.TrafficPeriodEnd == nil {
+		return nil
+	}
+	return &GrantTraffic{Limit: *g.TrafficLimit, Used: g.TrafficUsed, ResetAt: *g.TrafficPeriodEnd}
 }
 
 // nodeGrantNames 批量取这些授权的节点展示名。

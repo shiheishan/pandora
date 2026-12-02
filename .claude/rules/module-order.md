@@ -43,7 +43,7 @@ paths:
 - 细则在 `module-commission.md`。期初佣金在只追加表 `commission_openings`，与普通可提现佣金同池、不区分。
 
 ## 独立节点购买（`KindNode`；商品属 catalog，授权属 subscription）
-- 细则在 `module-order-node-shop.md`。资格只认买家生效中的订阅套餐（一次性不算）；落点由 subscription 的 `NodeBindTarget` 定，续费沿用原来那份。
+- 细则在 `module-order-node-shop.md`。资格认买家生效中的任一套餐（一次性也算，2026-12-02）；落点由 subscription 的 `NodeBindTarget` 定，续费沿用原来那份。
 
 ## 分销单（迁移 00149，`service/reseller.go`）
 - `orders.channel`：`retail`（缺省）/ `reseller`；CHECK `orders_reseller_shape`：分销单只能是新购或续费、不带券、`discount_amount = 0`、`proration_credit_amount = 0`。`place` 是唯一建单处，`Channel` 一律显式写。

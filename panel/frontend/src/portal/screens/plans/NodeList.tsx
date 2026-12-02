@@ -1,6 +1,6 @@
 import { href } from '../../../core/router'
 import { Btn, Chip, Num } from '../../kit'
-import { nodeShopView, type NodeShopItem } from '../common/nodeShop'
+import { nodeShopTraffic, nodeShopView, type NodeShopItem } from '../common/nodeShop'
 import { moneyShort, periodLabel } from '../common/purchase'
 import { isLive } from '../common/subscriptions'
 import type { Holdings } from '../common/holdings'
@@ -17,7 +17,7 @@ function placedIn(item: NodeShopItem, h: Holdings): string {
 }
 
 /**
- * 独立节点：单独买一个节点，放进自己的一份套餐（线路与流量都跟那一份走），到期自动消失。需要同时有生效的按时间套餐；不能赠送。
+ * 独立节点：单独买一个节点，放进自己的一份套餐（线路与流量都跟那一份走），到期自动消失。需要有一份生效的套餐（一次性也算，2026-12-02）；带每月流量的节点单独计流量、不扣套餐；不能赠送。
  * 版式同按时间套餐的卡片：自适应网格，宽屏一排三张、窄了两张、手机一张（用户 12-02「一排三个自适应」）。
  */
 export function NodeList({ items, h }: { items: readonly NodeShopItem[]; h: Holdings }) {
@@ -43,6 +43,7 @@ export function NodeList({ items, h }: { items: readonly NodeShopItem[]; h: Hold
             {rest.length > 0 && (
               <small className={css.nodeAlt}>{rest.map((p) => `${periodLabel(p.interval, p.interval_count)} ${moneyShort(p.amount)}`).join(' · ')}</small>
             )}
+            <small className={css.nodeAlt}>{nodeShopTraffic(item)}</small>
             {item.description && <p className={css.nodeDesc}>{item.description}</p>}
             {note && <small className={css.nodeNote}>{note}</small>}
             {v.action && hasLiveSub && (

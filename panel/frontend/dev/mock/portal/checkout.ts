@@ -223,7 +223,7 @@ export const checkout: MockModule = {
             waived: balance.waived,
             itemName: item.name,
             subscriptionId: subId,
-            effect: { type: 'node', productId: product.id, nodeId: product.node_id, nodeName: product.node_name, subId, interval: row.interval, intervalCount: row.interval_count },
+            effect: { type: 'node', productId: product.id, nodeId: product.node_id, nodeName: product.node_name, subId, interval: row.interval, intervalCount: row.interval_count, trafficBytes: product.traffic_bytes },
           })
           order.interval = row.interval
           order.interval_count = row.interval_count
