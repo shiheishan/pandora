@@ -344,11 +344,10 @@
 }
 
 .nodeRow {
-  display: grid;
-  grid-template-columns: 1fr 236px;
+  display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 22px 26px;
+  gap: 16px;
+  padding: 14px 22px;
 }
 
 .nodeRow + .nodeRow {
@@ -360,15 +359,37 @@
 }
 
 .nodeT {
+  flex: 1;
+  min-width: 0;
+}
+
+.nodeHead {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.nodeChip {
+  flex: none;
+}
+
+.nodeSub,
+.nodeNote {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.84375rem;
+  color: var(--text-2);
 }
 
 .nodeNote {
   font-size: 0.8125rem;
-  color: var(--text-2);
+  color: var(--text-3);
+}
+
+.nodeBtn {
+  flex: none;
+  min-width: 96px;
 }
 
 @media (max-width: 959px) {
@@ -377,8 +398,7 @@
   }
 
   .nodeRow {
-    grid-template-columns: 1fr;
+    padding: 14px 16px;
     gap: 12px;
-    padding: 18px;
   }
 }

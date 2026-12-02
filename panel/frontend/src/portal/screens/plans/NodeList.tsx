@@ -29,23 +29,21 @@ export function NodeList({ items, h }: { items: readonly NodeShopItem[]; h: Hold
         return (
           <section key={item.id} id={`node-${item.id}`} className={css.nodeRow} data-current={item.held ? 'true' : undefined}>
             <div className={css.nodeT}>
-              <h3 className={css.onName}>{item.name}</h3>
-              <Chip tone={item.held ? 'solid' : 'soft'} className={css.chip}>
-                {v.status}
-              </Chip>
-              {item.description && <small className={css.onSub}>{item.description}</small>}
-              <small className={css.onSub}>独立非独享，套餐之外隔离使用，稳定性有保证</small>
-              <small className={css.onSub}>{prices.map((p) => `${periodLabel(p.interval, p.interval_count)} ${moneyShort(p.amount)}`).join(' · ')}</small>
-              {item.held && <small className={css.onSub}>{placedIn(item, h)}</small>}
-              {v.note && <small className={css.nodeNote}>{v.note}</small>}
+              <div className={css.nodeHead}>
+                <h3 className={css.onName}>{item.name}</h3>
+                <Chip tone={item.held ? 'solid' : 'soft'} className={css.nodeChip}>
+                  {v.status}
+                </Chip>
+              </div>
+              {/* 一行写完：说明 · 各档价格；持有时另起一行写放在哪一份 */}
+              <small className={css.nodeSub}>{[item.description, prices.map((p) => `${periodLabel(p.interval, p.interval_count)} ${moneyShort(p.amount)}`).join(' · ')].filter(Boolean).join(' · ')}</small>
+              {(item.held || v.note) && <small className={css.nodeNote}>{[item.held ? placedIn(item, h) : '', v.note ?? ''].filter(Boolean).join('；')}</small>}
             </div>
-            <div className={css.onA}>
-              {v.action && hasLiveSub && (
-                <Btn size="sm" full href={href('/checkout', { node: item.id })} tone={item.held ? 'soft' : 'primary'} id={`btn-node-${item.id}`}>
-                  {v.action.label}
-                </Btn>
-              )}
-            </div>
+            {v.action && hasLiveSub && (
+              <Btn size="sm" href={href('/checkout', { node: item.id })} tone={item.held ? 'soft' : 'primary'} id={`btn-node-${item.id}`} className={css.nodeBtn}>
+                {v.action.label}
+              </Btn>
+            )}
           </section>
         )
       })}
