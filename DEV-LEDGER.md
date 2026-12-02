@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-02 发布：自带国旗字体（043d3cc9，只改前端）（用户「先补国旗字体」）
+- 原因：Windows 没有国旗表情字形，节点名、商品名里的 🇯🇵🇰🇷🇹🇭 显示成「JP/KR/TH」。
+- 做法：`styles/fonts.css` 加 'Pandora Flags'（country-flag-emoji-polyfill 0.1.10 的 Twemoji 国旗 woff2，76K，图案 CC-BY 4.0，许可 `fonts/TWEMOJI-FLAGS-LICENSE.md`），unicode-range 只含区域指示符与旗帜标签字符，页面没国旗不下载；排进 `--font-sans`/`--font-mono`/`--font-system` 中文字体之前，各平台国旗统一成 Twemoji。不用该库的运行时脚本（会注入 style，违反 CSP）。守卫 `tests/tokens.test.ts` 字体数 4→5 并检查许可文件。
+- 发布：提交 98de5e34d + 嵌入 043d3cc93，二进制 `14ba1e529893ac7e`，DEPLOY_OK，库 182，无迁移；serve/worker 日志 0 error。
+- 验证：门禁 tsc/lint/vitest 全过；假后端选购页国旗字体 loaded、三面国旗渲染为图形（截图）；真站门户 css 含 Pandora Flags，woff2 200 font/woff2 78292 字节。
+- 回滚：`/opt/pandora/bin/pandora.prev`（4f15e657dbb82589，3f033a555）。
+- 未验证：用户在真实 Windows 浏览器里看到的效果（待用户刷新确认）；苹果/安卓原生国旗也被换成 Twemoji 样式（有意统一）。
+
 ## 2026-12-02 发布：选购页独立节点改紧凑行（3f033a55，只改前端）（用户「UI太丑」「独享节点页不用一个节点占这么多位置」）
 - 改了：`plans/NodeList.tsx` 每个节点两行（名字+状态；说明 · 各档价格），持有时另一行写放在哪一份；按钮在右侧不再占 236 宽；删掉每张卡写死的「独立非独享，套餐之外隔离使用，稳定性有保证」。假后端 2560 宽每行 290→81 高、手机 117，无溢出。
 - 发布：二进制 `4f15e657dbb82589`，DEPLOY_OK，库 182；`.prev` = `121560d168c6e793`（1ba05543e）。回滚：换回 .prev（无迁移）。
