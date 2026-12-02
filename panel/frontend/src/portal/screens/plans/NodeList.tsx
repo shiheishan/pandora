@@ -18,40 +18,40 @@ function placedIn(item: NodeShopItem, h: Holdings): string {
 
 /**
  * 独立节点：单独买一个节点，放进自己的一份套餐（线路与流量都跟那一份走），到期自动消失。需要同时有生效的按时间套餐；不能赠送。
- * 版式与一次性套餐的行列表同一张表（.once / .onRow）：名字与说明 | 最短一档的价格 | 按钮，列对齐（用户 12-02「做成和普通套餐一样的表格」）。
+ * 版式同按时间套餐的卡片：自适应网格，宽屏一排三张、窄了两张、手机一张（用户 12-02「一排三个自适应」）。
  */
 export function NodeList({ items, h }: { items: readonly NodeShopItem[]; h: Holdings }) {
   const hasLiveSub = h.held.some(isLive)
   return (
-    <div className={css.once}>
+    <div className={css.nodeGrid}>
       {items.map((item) => {
         const v = nodeShopView(item, hasLiveSub)
-        const prices = [...item.prices].sort((a, b) => months(a) - months(b))
-        const [first, ...rest] = prices
-        // 说明后面接其余各档价格；最短一档在价格列
-        const sub = [item.description, ...rest.map((p) => `${periodLabel(p.interval, p.interval_count)} ${moneyShort(p.amount)}`)].filter(Boolean).join(' · ')
+        const [first, ...rest] = [...item.prices].sort((a, b) => months(a) - months(b))
         const note = [item.held ? placedIn(item, h) : '', v.note ?? ''].filter(Boolean).join('；')
         return (
-          <section key={item.id} id={`node-${item.id}`} className={`${css.onRow} ${css.nodeRow}`} data-current={item.held ? 'true' : undefined}>
-            <div className={css.onT}>
-              <h3 className={css.onName}>{item.name}</h3>
-              <Chip tone={item.held ? 'solid' : 'soft'} className={css.chip}>
+          <section key={item.id} id={`node-${item.id}`} className={css.nodeCard} data-current={item.held ? 'true' : undefined}>
+            <div className={css.nodeTop}>
+              <h3 className={css.nodeName}>{item.name}</h3>
+              <Chip tone={item.held ? 'solid' : 'soft'} className={css.nodeChip}>
                 {v.status}
               </Chip>
-              {sub && <small className={css.onSub}>{sub}</small>}
-              {note && <small className={css.nodeNote}>{note}</small>}
             </div>
-            <div className={css.onP}>
-              <Num className={css.pNum}>{first ? moneyShort(first.amount) : '—'}</Num>
+            <div className={css.nodePrice}>
+              <Num className={css.nodeNum}>{first ? moneyShort(first.amount) : '—'}</Num>
               {first && <small className={css.pUnit}>/ {periodLabel(first.interval, first.interval_count)}</small>}
             </div>
-            <div className={css.onA}>
-              {v.action && hasLiveSub && (
-                <Btn size="sm" full href={href('/checkout', { node: item.id })} tone={item.held ? 'soft' : 'primary'} id={`btn-node-${item.id}`}>
+            {rest.length > 0 && (
+              <small className={css.nodeAlt}>{rest.map((p) => `${periodLabel(p.interval, p.interval_count)} ${moneyShort(p.amount)}`).join(' · ')}</small>
+            )}
+            {item.description && <p className={css.nodeDesc}>{item.description}</p>}
+            {note && <small className={css.nodeNote}>{note}</small>}
+            {v.action && hasLiveSub && (
+              <div className={css.nodeAct}>
+                <Btn full href={href('/checkout', { node: item.id })} tone={item.held ? 'soft' : 'primary'} id={`btn-node-${item.id}`}>
                   {v.action.label}
                 </Btn>
-              )}
-            </div>
+              </div>
+            )}
           </section>
         )
       })}
