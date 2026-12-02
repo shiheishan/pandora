@@ -42,6 +42,7 @@ paths:
 - `styles/index.css` 的 @import 顺序是 字体 → 令牌 → 角色 → 基础，角色令牌引用前面的令牌
 - 字体只用 `styles/fonts/` 里随包自带的 woff2，不走 Google Fonts。守卫：`tests/tokens.test.ts` 的 "every @font-face source is a bundled file"
   - Geist（`fonts.css`，两个入口）：后台正文与等宽
+  - 国旗（2026-12-02，`fonts.css` 的 'Pandora Flags'，Twemoji 国旗 woff2，许可 `fonts/TWEMOJI-FLAGS-LICENSE.md`）：Windows 不带国旗表情会显示成两个字母；unicode-range 只含区域指示符与旗帜标签字符，排在 `--font-sans` / `--font-mono` / `--font-system` 里中文字体之前，各平台国旗统一
   - 门户没有展示字体（2026-11-09 用户端 B 批删了 Courier Prime 与 Noto Serif SC 及其 woff2）：`--font-display`（大号数字、金额、Logo）与 `--font-serif`（档位名）都等于 `--font-system`，键留着免得样式逐个改名；不要再引入展示字体
   - 正文字体走角色令牌 `--font-ui`：门户是系统字体栈 `--font-system`（样稿 v5），后台是 Geist `--font-sans`
 - 外框与组件的窄屏断点只用 960 与 640 两个，写作 `max-width: 959px` / `639px`；用户端另有两个大屏断点 `min-width: 1800px`（1K 100%、2K 125%）与 `2300px`（4K 150%），只用于加宽内容列与根字号（`portal/scale.css`、`portal/Shell.module.css`）。用户端窄屏的小按钮与分段选项由 `roles.css` 的媒体规则提高到 44px，七七云 `skin.css` 对小按钮与弹窗动作同样兜底；默认桌面角色值不变。后台不改按钮外观，只垫点击区（2026-11-14，用户「改，改完直接发」）：角色令牌 `--hit-min`（两个入口缺省 0），`roles.css` 在 `@media (pointer: coarse)` 下给后台设 44px，`ui/Button.module.css` 的 `.button::before`（`.button` 为此 `position: relative`，`.link` 不画）把点击区上下垫到这个高度；给 Button 传的 className 不要再设 position（11-14 核过一处都没有）。守卫 `tests/tokens.test.ts`「pads admin button hit areas」。
