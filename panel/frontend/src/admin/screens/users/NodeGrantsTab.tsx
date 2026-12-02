@@ -1,5 +1,5 @@
 // 用户详情「独立节点」页签：把某个节点单独授权给这个账号（不看权限组）。一条授权放进他的一份订阅：只出现在那一份里、
-// 只放行他，流量记在那一份上；那一份不能用了节点暂停，等换一份放（不自动换）。可以设到期日、换一份放，也可以随时收回。
+// 只放行他；买的（带每月额度）流量记在授权自己身上，后台加的不限额授权流量记在那一份上；那一份不能用了节点暂停，等换一份放（不自动换）。可以设到期日、换一份放，也可以随时收回。
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
@@ -27,7 +27,7 @@ export function NodeGrantsTab({ d, now }: { d: UserDetail; now: Date }) {
   return (
     <section>
       <SectionTitle
-        hint="单独授权给这个账号的节点，放进他的一份订阅 · 流量记在那一份上"
+        hint="单独授权给这个账号的节点，放进他的一份订阅 · 买的按节点自己的每月流量算，后台加的记在那一份上"
         action={
           !deleted && (
             <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
@@ -260,7 +260,7 @@ function MoveGrantDialog({ d, grant, onClose }: { d: UserDetail; grant: Grant | 
   return (
     <ActionModal open={grant !== null} title="换一份放" busy={busy} confirm="换过去" disabled={options.length === 0} onCancel={onClose} onConfirm={() => void submit()}>
       <p className={css.dialogText}>
-        「{grant?.node_name}」换到另一份以后，只出现在那一份的订阅里，流量也记在那一份上；原来那一份更新后就没有它了。这次操作会写进审计。
+        「{grant?.node_name}」换到另一份以后，只出现在那一份的订阅里，{grant?.traffic ? '流量照旧按这条授权自己的每月额度算' : '流量也记在那一份上'}；原来那一份更新后就没有它了。这次操作会写进审计。
       </p>
       <Select
         label="放进哪一份"

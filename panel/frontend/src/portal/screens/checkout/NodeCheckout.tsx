@@ -11,7 +11,7 @@ import { methodKey, usableMethods, usePaymentMethods } from '../common/catalog'
 import { Callout, ChoiceList } from '../common/Flow'
 import { useHoldings, type Holdings } from '../common/holdings'
 import { endsIntent, useIntentKey } from '../common/intent'
-import { useNodeShop, type NodeShopItem } from '../common/nodeShop'
+import { nodeShopTraffic, useNodeShop, type NodeShopItem } from '../common/nodeShop'
 import type { Subscription } from '../common/subscriptions'
 import { orderCreatedSchema, PAID_STATUSES, useOrder } from '../common/orders'
 import { day, money, periodLabel } from '../common/purchase'
@@ -128,8 +128,10 @@ function NodePriced({
     callout: renewal
       ? [`这个节点${placeName ? `放在${placeName}里` : '已经是你的'}，续费后到期日往后顺延，还在这一份，节点和链接都不变。`]
       : [
-          `付款后这个节点放进${placeName ?? '你的一份套餐'}，只出现在那一份的链接里，用的流量也记在那一份上；在 App 里更新一下就能用，到期自动消失。`,
-          '那一份到期或流量用完时节点会暂停，到我的套餐里换一份放就能接着用。只能自己用，不能转给别人。',
+          `付款后这个节点放进${placeName ?? '你的一份套餐'}，只出现在那一份的链接里，${item && item.traffic_bytes !== null ? `流量单独算：${nodeShopTraffic(item)}` : '用的流量也记在那一份上'}；在 App 里更新一下就能用，到期自动消失。`,
+          item && item.traffic_bytes !== null
+            ? '本月流量用完只停这个节点，清零后接着用；那一份到期时节点会暂停，到我的套餐里换一份放就能接着用。只能自己用，不能转给别人。'
+            : '那一份到期或流量用完时节点会暂停，到我的套餐里换一份放就能接着用。只能自己用，不能转给别人。',
           '独立非独享，套餐之外隔离使用，稳定性有保证。',
         ],
     rows: [

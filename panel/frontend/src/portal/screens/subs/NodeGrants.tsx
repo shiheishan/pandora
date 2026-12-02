@@ -14,7 +14,7 @@ const FORM_ID = 'node-bind-form'
 
 /**
  * 我的套餐里的「我的独立节点」：每个节点一行，写放在哪一份、到期、状态（在用 / 暂停 / 已到期）。
- * 节点只在它放的那一份的链接里出现、流量记在那一份上；那一份不能用了节点暂停，等用户「换一份放」（不自动换，用户 11-11 定）。
+ * 节点只在它放的那一份的链接里出现；买的节点按自己的每月额度计流量，后台加的不限额节点流量记在那一份上；那一份不能用了节点暂停，等用户「换一份放」（不自动换，用户 11-11 定）。
  * 续费去选购页的「独立节点」（续费沿用原来那一份）。没有节点时整块不画；读失败也不画，不挡我的套餐。
  */
 export function NodeGrants({ h }: { h: Holdings }) {
@@ -155,7 +155,7 @@ function BindForm({ grant, h, bind, onClose }: { grant: MyNodeGrant; h: Holdings
       }}
     >
       <p className={css.faint}>
-        「{grant.node_name}」{from ? `现在放在「${h.naming.sn(from)}」` : '现在没放进任何一份'}。换过去以后，它只出现在那一份的链接里，用的流量也记在那一份上。
+        「{grant.node_name}」{from ? `现在放在「${h.naming.sn(from)}」` : '现在没放进任何一份'}。换过去以后，它只出现在那一份的链接里，{grant.traffic ? '流量照旧按这个节点自己的每月额度算。' : '用的流量也记在那一份上。'}
       </p>
       {options.length === 0 ? (
         <p className={css.faint}>现在没有能放它的那一份：要是同一个套餐、正在用的。</p>
