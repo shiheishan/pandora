@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-12-02 发布：订阅导入页加图标（76be0070，构建提交 29253b14）（用户「加一下图标吧」）
+- 改动：导入页（浏览器打开订阅链接）设备页签配手机/笔记本/显示器图标，App 行加首字母色块头像（8 色，按 App 固定），「一键导入」「复制」按钮带图标（复制后变打勾 1.5 秒），三个小标题与凭据、短链提示配图标。图标是页内 `<symbol>` 自绘线条 SVG，不用第三方 App 标志、不引外部资源，CSP 不变；守卫 `TestRenderImportPageIconsDefined`。
+- 门禁：subscription 全部包 PASS 730/0 SKIP，lint 过；两套 gitleaks 无命中；本地渲染手机/桌面截图自检。
+- 发布：05:25 CET 部署，旧 `14ba1e529893ac7e` → 新 `46bf88fcabfeba1f`，DEPLOY_OK，库 182 无迁移，serve/worker 日志 0 error。
+- 业务验收：真站管理员订阅导入页 15 个图标、头像 CCHS 四色、短链提示 href/rel/target 不变，手机截图核对版式。
+- 回滚：`deploy.sh` 换回 `.prev`（14ba1e529893ac7e）。未验证：iOS Safari 实机显示。
+
 ## 2026-12-02 发布：自带国旗字体（043d3cc9，只改前端）（用户「先补国旗字体」）
 - 原因：Windows 没有国旗表情字形，节点名、商品名里的 🇯🇵🇰🇷🇹🇭 显示成「JP/KR/TH」。
 - 做法：`styles/fonts.css` 加 'Pandora Flags'（country-flag-emoji-polyfill 0.1.10 的 Twemoji 国旗 woff2，76K，图案 CC-BY 4.0，许可 `fonts/TWEMOJI-FLAGS-LICENSE.md`），unicode-range 只含区域指示符与旗帜标签字符，页面没国旗不下载；排进 `--font-sans`/`--font-mono`/`--font-system` 中文字体之前，各平台国旗统一成 Twemoji。不用该库的运行时脚本（会注入 style，违反 CSP）。守卫 `tests/tokens.test.ts` 字体数 4→5 并检查许可文件。
