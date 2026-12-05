@@ -1,6 +1,6 @@
-// Squoosh worker 用不了时的兜底：只用浏览器原生的 createImageBitmap 与 Canvas 出 JPEG/PNG 和缩略图（不引 wasm）。
-// 面板不解码、不重编码，只核对，所以这里总是重新画一遍：摆正 EXIF 方向、去掉元数据，体积压进限额。
-import { fitSize, SHRINK_MAX_BYTES, THUMB_QUALITY, thumbSize } from './image-plan'
+// Squoosh worker 用不了时的兜底：只用浏览器原生的 createImageBitmap 与 Canvas 出 JPEG/PNG（不引 wasm）。
+// 总是重新画一遍：摆正 EXIF 方向、体积压进限额（面板照样解码、重新编码，这里只为省上传）。
+import { fitSize, SHRINK_MAX_BYTES } from './image-plan'
 
 type OutType = 'image/png' | 'image/jpeg'
 /** 把图按给定尺寸编码一次；编码失败回 null */
@@ -33,8 +33,8 @@ export async function pickEncoding(src: { width: number; height: number; type: s
   return null
 }
 
-/** 缩一张图并出缩略图（JPEG）；浏览器解不开、不支持或压不进时回 null */
-export async function shrinkImage(file: File): Promise<{ file: File; thumb: Blob | null } | null> {
+/** 缩一张图；浏览器解不开、不支持或压不进时回 null */
+export async function shrinkImage(file: File): Promise<File | null> {
   if (typeof createImageBitmap !== 'function') return null
   let bitmap: ImageBitmap
   try {
@@ -67,10 +67,8 @@ export async function shrinkImage(file: File): Promise<{ file: File; thumb: Blob
     }
     const out = await pickEncoding({ width: bitmap.width, height: bitmap.height, type: file.type }, encode)
     if (!out) return null
-    const t = thumbSize(bitmap.width, bitmap.height)
-    const thumb = await encode(t.width, t.height, 'image/jpeg', THUMB_QUALITY / 100)
     const ext = out.type === 'image/png' ? '.png' : '.jpg'
-    return { file: new File([out], file.name.replace(/\.[^.]*$/, '') + ext, { type: out.type }), thumb }
+    return new File([out], file.name.replace(/\.[^.]*$/, '') + ext, { type: out.type })
   } finally {
     bitmap.close()
   }

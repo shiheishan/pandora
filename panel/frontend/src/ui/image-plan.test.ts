@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { fitSize, formatBytes, nextScale, SHRINK_MAX_BYTES, THUMB_EDGE, thumbSize, webpQuality } from './image-plan'
+import { fitSize, formatBytes, nextScale, SHRINK_MAX_BYTES, webpQuality } from './image-plan'
 
 describe('image-plan', () => {
   it('截图起步质量比照片高，都不低于 60', () => {
     expect(webpQuality(true)).toBeGreaterThan(webpQuality(false))
     expect(webpQuality(false)).toBeGreaterThanOrEqual(60)
-  })
-
-  it('缩略图长边 400，不放大，面板上限 800 以内', () => {
-    expect(thumbSize(4000, 3000)).toEqual({ width: 400, height: 300 })
-    expect(thumbSize(1170, 8000)).toEqual({ width: 59, height: 400 })
-    expect(thumbSize(200, 100)).toEqual({ width: 200, height: 100 })
-    expect(THUMB_EDGE).toBeLessThanOrEqual(800)
   })
 
   it('尺寸上限与面板同口径：短边 2000、长边 10000', () => {
