@@ -70,6 +70,9 @@ INSTALL_OWNED_RE='^(deploy/systemd/[^/]+|geoip/[^/]+|deploy/(install\.sh|install
 KEEP_SNAPSHOTS=3
 WATCH_SECONDS="${PANDORA_UPGRADE_WATCH_SECONDS:-180}"
 WATCH_INTERVAL="${PANDORA_UPGRADE_WATCH_INTERVAL:-10}"
+# 观察窗口之后的守护期（缺省 27 分钟，加上观察窗口共 30 分钟）：同样的检查，出事时回滚不丢数据（迁移没变，或发版时验证过
+# 只换程序）就自动回滚，要退迁移的不自动回滚、退出码 3 交给运维
+GUARD_SECONDS="${PANDORA_UPGRADE_GUARD_SECONDS:-1620}"
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -257,11 +260,11 @@ wait_ready() {
 }
 # 观察窗口：服务被 systemd 重启过一次就算失败；readyz 或服务状态连续两次不对算失败（一次可能是瞬时的）
 watch_window() {
-  local base now bad=0 i checks
+  local secs="${1:-$WATCH_SECONDS}" base now bad=0 i checks
   (( WATCH_INTERVAL > 0 )) || WATCH_INTERVAL=1
-  checks=$(( WATCH_SECONDS / WATCH_INTERVAL ))
+  checks=$(( secs / WATCH_INTERVAL ))
   base="$(restart_count)"
-  log "观察 ${WATCH_SECONDS} 秒（每 ${WATCH_INTERVAL} 秒查一次服务、两个 readyz 与重启次数）"
+  log "观察 ${secs} 秒（每 ${WATCH_INTERVAL} 秒查一次服务、两个 readyz 与重启次数）"
   for ((i = 1; i <= checks; i++)); do
     sleep "$WATCH_INTERVAL"
     now="$(restart_count)"
@@ -504,7 +507,11 @@ rollback_to() {
   stop_services || die "停服务失败"
   if (( db > target )) && [ -z "$swap" ]; then
     log "migrate down --to $target（从 $db）"
-    pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$target" \
+    # 自动回滚退不动（Down 守卫，如 00220 已有退款先到的挂账案）：不留着停服，把这一版重新迁满、起回来，交运维
+    if [ "$mode" = auto ] && ! pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$target"; then
+      restart_current "退迁移到 $target 失败"
+    fi
+    [ "$mode" = auto ] || pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$target" \
       || die "migrate down --to $target 失败（输出见上）；服务已停，程序和文件都还没换。不要为这个恢复升级前的备份（会丢掉之后的数据）：当前这一版能用就先用 install 当前版本把服务起回来（$(install_hint "$(env_value "$INSTALL_DIR/release.env" PANDORA_RELEASE_VERSION)")），健康后再处理退不下去的原因（被迁移守卫拒绝的见 RUNBOOK 第 22 章）。之后 rollback 会因为装过 install.sh 拒绝，回到 ${from%%(*} 走 install：$(install_hint "${from%%(*}")；当前这一版也不能用就保持停服交开发"
     db="$(db_version)" || die "读不出迁移版本；服务已停"
     (( db == target )) || die "迁移退到了 $db，没到 $target；服务已停"
@@ -571,6 +578,18 @@ cmd_upgrade() {
     record upgrade "$FROM_LABEL" "$TO_LABEL" ok
     prune_snapshots
     log "升级完成：$TO_LABEL，迁移 $(db_version || echo '?')"
+    guard_period || {
+      if rollback_keeps_data "$snap"; then
+        log "守护期里不健康，回滚不丢数据（迁移没变或只换程序），自动回滚"
+        record guard "$TO_LABEL" "$FROM_LABEL" "unhealthy; auto rollback"
+        ACTION=auto-rollback
+        rollback_to "$snap" auto
+        record auto-rollback "$TO_LABEL" "$FROM_LABEL" ok
+        log "已回滚到升级前（$FROM_LABEL）"
+        exit 2
+      fi
+      guard_alert
+    }
     return 0
   fi
   local why=(? 停服务失败 换程序失败 迁移失败 收敛权限失败 起服务失败 起服务后90秒内不健康 观察窗口里不健康)
@@ -581,6 +600,40 @@ cmd_upgrade() {
   record auto-rollback "$TO_LABEL" "$FROM_LABEL" ok
   log "已回滚到升级前（$FROM_LABEL）；升级记为失败"
   exit 2
+}
+
+# 自动回滚半路退不动迁移时：用现在装着的程序把迁移重新迁满、收权、起服务（不健康也比停着强），退出码 3 交运维
+restart_current() {
+  log "$1（输出见上）：不留着停服，用现在装着的程序重新迁满、起服务" >&2
+  pandora_run "$INSTALL_DIR/bin/pandora" migrate up || die "重新迁满也失败；服务已停"
+  grants || die "收敛运行角色权限失败；服务已停"
+  start_services || die "起服务失败；服务已停"
+  record auto-rollback "${TO_LABEL:--}" "${FROM_LABEL:--}" "failed: $1; restarted current"
+  exit 3
+}
+
+# 守护期：返回 1 表示守护期里不健康
+guard_period() {
+  (( GUARD_SECONDS > 0 )) || return 0
+  log "守护期：再按观察窗口的口径盯 ${GUARD_SECONDS} 秒"
+  watch_window "$GUARD_SECONDS" || return 1
+  log "守护期过了，没有异常"
+}
+guard_alert() {
+  record guard "$TO_LABEL" - "unhealthy; rollback needs migrate down, left for operator"
+  log "守护期里不健康，但回到上一版要退迁移（会丢掉这段时间写进新列、新表的数据），不自动回滚：交运维决定" >&2
+  exit 3
+}
+# 回到快照会不会丢数据：库还在快照时的迁移版本，或者 rollback_to 会选只换程序（与它的判据相同）
+rollback_keeps_data() {
+  local snap="$1" target db cur_max swap_from snap_ver
+  target="$(env_value "$snap/snapshot.env" DB_VERSION)"
+  db="$(db_version)" || return 1
+  [ "$db" != "$target" ] || return 0
+  swap_from="$(env_value "$INSTALL_DIR/release.env" PANDORA_ROLLBACK_SWAP_FROM)"
+  snap_ver="$(env_value "$snap/release.env" PANDORA_RELEASE_VERSION)"
+  read -r cur_max _ < <(binary_migrations "$INSTALL_DIR/bin/pandora") || return 1
+  [ -n "$swap_from" ] && [ "$swap_from" = "$snap_ver" ] && [ "$db" = "$cur_max" ]
 }
 
 cmd_rollback() {
@@ -614,7 +667,7 @@ resolve_skip_nginx() {
 
 # 用发布包自己的 install.sh 装这一版：install.sh 升上来之后的回滚（旧版），或改了单元、nginx、geoip 的新版
 cmd_install() {
-  local version="${1:-}" tree db new_max new_applied known cur_max cur_ver rc=0
+  local version="${1:-}" tree db new_max new_applied known cur_max cur_ver prev prev_max rc=0
   ACTION=install
   [ -n "$version" ] || [ -n "${PANDORA_UPGRADE_TREE:-}" ] || die "用法：upgrade.sh install <vX.Y.Z>"
   TO_LABEL="${version:-$PANDORA_UPGRADE_TREE}"
@@ -650,7 +703,20 @@ cmd_install() {
   # 这一版的迁移里号不大于它最高号的，要与库里已执行的是同一批。P4b 之前的发布包给不出结论：要确认变量
   check_tree_manifest "$tree"
   require_verified confirm "$tree/bin/pandora" 这一版 "$new_max"
-  log "走 install：$FROM_LABEL → $TO_LABEL；库里迁移 $db，这一版最高 $new_max"
+  # 回滚用的包：现在装着的那一版。改任何东西之前就下载、核对好，拿不到就不装（装上了出事回不去）
+  cur_ver="$(env_value "$INSTALL_DIR/release.env" PANDORA_RELEASE_VERSION)"
+  prev="${PANDORA_UPGRADE_PREV_TREE:-}" prev_max=""
+  # 原型：桩测试的旧用例不给回滚包，照旧（不观察、不回滚）
+  if [ -z "$prev" ] && [ -z "$SB" ]; then
+    [ -n "$cur_ver" ] || die "读不出现在装着的版本（$INSTALL_DIR/release.env），没法准备出事时回滚用的包；没有改任何东西"
+    prev="$(PANDORA_UPGRADE_TREE='' fetch_tree "$cur_ver")"
+  fi
+  if [ -n "$prev" ]; then
+    verify_tree "$prev"
+    [ -f "$prev/deploy/install.sh" ] || die "回滚用的包 $prev 缺 deploy/install.sh；没有改任何东西"
+    read -r prev_max _ < <(binary_migrations "$prev/bin/pandora") || die "回滚用的包里的程序读不出迁移状态；没有改任何东西"
+  fi
+  log "走 install：$FROM_LABEL → $TO_LABEL；库里迁移 $db，这一版最高 $new_max；出事回到 ${cur_ver:-$prev}（迁移 $prev_max）"
 
   log "加密备份（pandora-backup.service，含配置了的异地上传）"
   systemctl start pandora-backup.service || die "备份失败（journalctl -u pandora-backup -n 50）；没有改任何东西"
@@ -667,15 +733,58 @@ cmd_install() {
     (( db <= new_max )) || die "迁移退到了 $db，没到 $new_max；服务已停、程序没换"
   fi
 
-  log "跑这一版的 install.sh（没有观察窗口、不自动回滚）"
+  log "跑这一版的 install.sh，之后观察窗口与守护期，出事自动回到 ${cur_ver:-上一版}"
   mark_install_pending || die "作废不了旧的安装记录 $INSTALL_RECORD；还没跑 install.sh"
-  PANDORA_SKIP_NGINX="$SKIP_NGINX" PANDORA_ASSUME_YES=1 bash "$tree/deploy/install.sh" </dev/null || rc=$?
-  [ "$rc" = 0 ] || die "install.sh 退出码 $rc（输出见上）。它自己的提示照做后重跑 install；升级前的备份见上"
+  local why=""
+  PANDORA_SKIP_NGINX="$SKIP_NGINX" PANDORA_ASSUME_YES=1 bash "$tree/deploy/install.sh" </dev/null || { rc=$?; why="install.sh 退出码 $rc"; }
+  if [ -z "$prev" ]; then
+    [ -z "$why" ] || die "$why（输出见上）。它自己的提示照做后重跑 install；升级前的备份见上"
+    cmp -s "$INSTALL_RECORD" "$tree/SHA256SUMS" \
+      || log "注意：install.sh 没写这一版的安装记录（P4 之前的版本不写；或 HTTPS 边缘没配好，见上），记录留在「安装中」，下一次升级仍要走 install"
+    record install "$FROM_LABEL" "$TO_LABEL" ok
+    log "install 完成：$(current_label)，迁移 $(db_version || echo '?')。没有回滚包：不观察、不回滚"
+    return 0
+  fi
+  [ -n "$why" ] || wait_ready || why="装完 90 秒内不健康"
+  [ -n "$why" ] || watch_window || why="观察窗口里不健康"
+  [ -z "$why" ] || install_rollback "$prev" "$prev_max" "$why"
   if ! cmp -s "$INSTALL_RECORD" "$tree/SHA256SUMS"; then
     log "注意：install.sh 没写这一版的安装记录（P4 之前的版本不写；或 HTTPS 边缘没配好，见上），记录留在「安装中」，下一次升级仍要走 install"
   fi
   record install "$FROM_LABEL" "$TO_LABEL" ok
-  log "install 完成：$(current_label)，迁移 $(db_version || echo '?')。没有观察窗口：按 prod-ops「发布后盯 30 分钟」盯着"
+  log "install 完成：$(current_label)，迁移 $(db_version || echo '?')"
+  if ! guard_period; then
+    # 迁移没变才自动回：回上一版的 install 要退迁移，会丢掉守护期里写进新列的数据
+    [ "$(db_version)" != "$prev_max" ] || install_rollback "$prev" "$prev_max" "守护期里不健康"
+    guard_alert
+  fi
+}
+
+# install 出事时回到装之前的那一版：停服 → 库比它新就用现在装着的程序退迁移（与 upgrade 的自动回滚同口径，不要确认：
+# 新版刚上线几分钟，且刚做过备份）→ 跑那一版自己的 install.sh → 等健康、观察。退不动迁移时不留着停服：把服务起回来，
+# 退出码 3 交运维
+install_rollback() {
+  local prev="$1" prev_max="$2" why="$3" db cur_max rc=0
+  log "install 失败（$why），自动回到 $FROM_LABEL"
+  record install "$FROM_LABEL" "$TO_LABEL" "failed: $why; auto rollback"
+  ACTION=auto-rollback
+  stop_services || true
+  db="$(db_version)" || { start_services || true; die "读不出库里的迁移版本；服务已重新起来"; }
+  if (( db > prev_max )); then
+    read -r cur_max _ < <(binary_migrations "$INSTALL_DIR/bin/pandora") || cur_max=0
+    log "migrate down --to $prev_max（从 $db）"
+    if (( cur_max < db )) || ! pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$prev_max"; then
+      restart_current "回滚要把迁移从 $db 退到 $prev_max，退不动"
+    fi
+  fi
+  mark_install_pending || die "作废不了安装记录；服务已停"
+  PANDORA_SKIP_NGINX="$SKIP_NGINX" PANDORA_ASSUME_YES=1 bash "$prev/deploy/install.sh" </dev/null || rc=$?
+  [ "$rc" = 0 ] || die "回滚时上一版的 install.sh 也失败了（退出码 $rc，输出见上）"
+  wait_ready || die "回滚后 90 秒内没有健康"
+  watch_window || die "回滚后观察窗口里不健康"
+  record auto-rollback "$TO_LABEL" "$FROM_LABEL" ok
+  log "已回到 install 之前的版本：$(current_label)，迁移 $(db_version || echo '?')"
+  exit 2
 }
 
 cmd_status() {
