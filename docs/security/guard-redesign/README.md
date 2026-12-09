@@ -227,15 +227,19 @@
   1. 候选产出数：`flagged_v2`（进入 `watch_group` 或 `insider_candidate` 账号数）与 `approved_watch`（经人工点击确认入观察组并下发唯一诱饵的 `guard_canary_bindings` 记录数）；
   2. 先验过滤数：`delivered_count`（满足 `delivered_pulls >= 1` 且事件晚于 `first_delivered_at` 的有效样本数）；
   3. 诱饵结局精确率：`CanaryPrecision = confirmed_insider / (confirmed_insider + cleared + rolled_back)`；
-  4. 与 `dataset-20261209.json`（`95` 账号）离线基准对照：旧规则 `would_ban = 44` 例（含复核移出 `2/3`、未处置 `40/40`、点名内鬼 `4/17`）；`Guard v2` 收敛为 `insider_candidate = 5` 例 + `watch_group = 11` 例（人工审核清单合计 `16` 例，高危直判比旧版减少 `39` 例），点名内鬼检出率由 `5/17`（`29.4%`）提升至 `16/17`（`94.1%`，其中 `5` 例进 `insider_candidate`、`9` 例进 `watch_group`、`2` 例进 `observe`）。
+  4. 与 `dataset-20261209.json`（`95` 账号）离线基准对照：旧规则 `would_ban = 44` 例（含复核移出 `2/3`、未处置 `40/40`、点名内鬼 `4/17`）；`Guard v2` 收敛为 `insider_candidate = 6` 例 + `watch_group = 11` 例（人工审核清单合计 `17` 例，高危直判比旧版减少 `38` 例），点名内鬼检出率由 `5/17`（`29.4%`）提升至 `16/17`（`94.1%`，其中 `6` 例进 `insider_candidate`、`9` 例进 `watch_group`、`1` 例进 `observe`）。
 
-### 2. 诱饵坐实结果回流真标签（替换「运营点名」弱标签）
+### 2. 真标签回流（诱饵坐实闭环 + 用户确认漏判迭代）
 
-- **替换弱标签的原因**：当前 `17` 例「运营认定内鬼」中 `15` 例源于人工按「低流量 + 频拉订阅」批量筛选（参见 `replay-20261209.md` 第三节），仅其中 `6` 例具备与「低流频拉」正交的独立证据（精确风险源、脚本/空 UA、跨号同云段或纯自有洗白），直接拿余下弱标签校准阈值存在循环论证偏差。
-- **回流闭环字段（已落库 `guard_canary_bindings`）**：
+- **替换弱标签的原因**：当前 `17` 例「运营认定内鬼」中 `15` 例源于人工按「低流量 + 频拉订阅」批量筛选（参见 `replay-20261209.md` 第三节），仅其中 `7` 例具备正交独立证据或纯自有洗白特征（精确风险源、脚本/空 UA、跨号同云段、换链外源失效拉取或纯自有洗白），直接拿余下弱标签校准阈值存在循环论证偏差。
+- **诱饵结局回流闭环字段（已落库 `guard_canary_bindings`）**：
   - **真阳性样本（True Positive）**：`status = 'confirmed_insider'` 且 `delivered_pulls >= 1`、`hostile_hits >= 1`（已经 `EvaluateCanaryEvent` 排除用户认证测活 `self_check_hits` 与自有 IP 访问）；
   - **真阴性样本（True Negative）**：`status = 'cleared'`（领走后持续 `ClearanceWindow = 14 天`、实际消费 `>= 5 天` 且 `hostile_hits == 0` 自动退组）或 `status = 'rolled_back'`（人工误伤一键回滚）；
   - **迭代阈值机制**：每周积累至少 `30` 个带诱饵结局的真实样本后，按最小化 `false_positive_rate`（目标 `<= 5%`）与最大化 `confirmed_insider` 召回率，校准 `V2Config` 中 `LeakWatchGroupThreshold`（当前 `55`）、`LeakInsiderThreshold`（当前 `75`）与 `DampingMin30dGB`（当前 `5.0 GB`），以真因果标签替代历史人工弱标签。
+- **真标签回流实例与换链失效外源拉取规则（`003-revoked-link-leak`）**：
+  1. **真标签样本对照（脱敏集 `17` 人中的 `2` 例 `用户坐实内鬼`：`U010`、`U015`）**：
+     - **`U010` 漏判补齐**：`U010` 换链后本人 `ok` 拉取走自有出口且客户端为单一桌面版本，但旧链接（`result=revoked`）在 `5` 天内被 `8` 个非自家、非共用陌生网段用另两版客户端连续拉取 `47` 次（`95` 人库截面上 `48` 次），原先只得 `low_usage_pull_divergence:45 -> observe`。新引擎在不针对单号调参的前提下新增独立证据簇 **`FamilyRevokedLeak`（原子 `revoked_link_foreign_pull`，`Leak +40` 正交证据）**：① 仅统计剔除 `Own` 与 `SharedExit` 后的 clean `revoked` 网段；② 若与本人 `ok` 网段存在任何重合（`RevokedOverlapNets > 0`，如 `U008` 重合 `3` 网段）或仅使用本人 `ok` 同版客户端漫游（如 `U028`），判为本人旧设备未更新不加分；③ 仅当无网段重合、跨 `>= 2` 天持续拉取、且陌生网段上使用不同客户端指纹的网段数 `>= 3`（无可用 `ok` 客户端指纹兜底时需陌生网段 `>= 3` 且次数 `>= 5`）才加 `40` 分（`1–2` 个仅记入 `V2EvidenceChain` 不加分）。上线后在 `dataset-insiders-20261209.json` 上 `U010` 升至 `insider_candidate (85)`，并在 `dataset-20261209.json`（`95` 人）上保持 `复核后移出 3/3 none`、`would_ban 39/40 none`、`watch 18/20 none`、`随机正常 14/15 none` 零退步。
+     - **`U015` 边界说明（不硬造规则）**：`U015` 数据上表现为单一合法客户端（`FlClash`）、`0` 失效外源拉取且存在 `1.30 GB` 消耗（`40%` 走自有出口，余下集中在少数住宅网段），**在拉取与流量统计特征上不可与正常轻度用户安全分离**。严禁为单一真标签样本硬凑低流量特例规则，定性为 **「数据不可分，靠观察组唯一诱饵坐实」**（回放中保持 `none`），交由后续人工入观察组机制靠外部探测因果确认。
 
 ### 3. 目前最容易误判的 3 类场景及数值化补法
 
