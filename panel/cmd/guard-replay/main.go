@@ -20,23 +20,23 @@ type datasetFile struct {
 }
 
 type datasetUser struct {
-	ID              string                `json:"id"`
-	Label           string                `json:"label"`
-	LabelReason     string                `json:"label_reason"`
-	LabelAt         string                `json:"label_at"`
-	Verdict         *datasetVerdict       `json:"verdict"`
-	RuleHits        []datasetRuleHit      `json:"rule_hits"`
-	LoginSources    []datasetLoginSrc     `json:"login_sources"`
-	Usage30d        []datasetUsageDay     `json:"usage_30d"`
-	Subscriptions   []datasetSub          `json:"subscriptions"`
-	IPs             []datasetIP           `json:"ips"`
-	Events          []datasetEvent        `json:"events"`
-	Fetches         []datasetFetch        `json:"fetches"`
-	FetchSources7d  int                   `json:"fetch_sources_7d"`
-	DefenseSources  []datasetDefenseSrc   `json:"defense_sources"`
-	RelatedAccounts int                   `json:"related_accounts"`
-	NodeAccessTotal int                   `json:"node_access_total"`
-	NodeAccess      []datasetNodeAccess   `json:"node_access"`
+	ID              string              `json:"id"`
+	Label           string              `json:"label"`
+	LabelReason     string              `json:"label_reason"`
+	LabelAt         string              `json:"label_at"`
+	Verdict         *datasetVerdict     `json:"verdict"`
+	RuleHits        []datasetRuleHit    `json:"rule_hits"`
+	LoginSources    []datasetLoginSrc   `json:"login_sources"`
+	Usage30d        []datasetUsageDay   `json:"usage_30d"`
+	Subscriptions   []datasetSub        `json:"subscriptions"`
+	IPs             []datasetIP         `json:"ips"`
+	Events          []datasetEvent      `json:"events"`
+	Fetches         []datasetFetch      `json:"fetches"`
+	FetchSources7d  int                 `json:"fetch_sources_7d"`
+	DefenseSources  []datasetDefenseSrc `json:"defense_sources"`
+	RelatedAccounts int                 `json:"related_accounts"`
+	NodeAccessTotal int                 `json:"node_access_total"`
+	NodeAccess      []datasetNodeAccess `json:"node_access"`
 }
 
 type datasetVerdict struct {
@@ -152,13 +152,14 @@ type globalIPMeta struct {
 }
 
 func main() {
-	dataPath := flag.String("data", `C:\Users\AUAS\ai\collab\pandora-guard\data\dataset-20261209.json`, "脱敏 JSON 数据集路径（仓库外）")
-	outMD := flag.String("md", "", "可选：输出详细 Markdown 回放对照报告路径")
-	flag.Parse()
-
-	raw, err := os.ReadFile(*dataPath)
+	cfg, err := parseFlags(os.Args[1:])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "读取数据集失败 %s: %v\n", *dataPath, err)
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		os.Exit(2)
+	}
+	raw, err := os.ReadFile(cfg.dataPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "读取数据集失败 %s: %v\n", cfg.dataPath, err)
 		os.Exit(1)
 	}
 	var ds datasetFile
@@ -181,12 +182,31 @@ func main() {
 	results := securitysvc.EvalBatchV2(now, inputs, securitysvc.DefaultV2Config())
 	report := renderReport(ds, byID, results)
 	fmt.Print(report)
-	if *outMD != "" {
-		if err := os.WriteFile(*outMD, []byte(report), 0644); err != nil {
-			fmt.Fprintf(os.Stderr, "写入报告失败 %s: %v\n", *outMD, err)
+	if cfg.outMD != "" {
+		if err := os.WriteFile(cfg.outMD, []byte(report), 0644); err != nil {
+			fmt.Fprintf(os.Stderr, "写入报告失败 %s: %v\n", cfg.outMD, err)
 			os.Exit(1)
 		}
 	}
+}
+
+type replayFlags struct {
+	dataPath string
+	outMD    string
+}
+
+func parseFlags(args []string) (replayFlags, error) {
+	var cfg replayFlags
+	fs := flag.NewFlagSet("guard-replay", flag.ContinueOnError)
+	fs.StringVar(&cfg.dataPath, "data", "", "脱敏 JSON 数据集路径（必填，需位于仓库外部目录）")
+	fs.StringVar(&cfg.outMD, "md", "", "可选：输出详细 Markdown 回放对照报告路径")
+	if err := fs.Parse(args); err != nil {
+		return replayFlags{}, err
+	}
+	if strings.TrimSpace(cfg.dataPath) == "" {
+		return replayFlags{}, fmt.Errorf("缺少必填参数 -data（示例：go run ./cmd/guard-replay -data <DATA_DIR>/dataset-20261209.json）")
+	}
+	return cfg, nil
 }
 
 func parseRefTime(gen string) time.Time {
@@ -431,18 +451,18 @@ func renderReport(ds datasetFile, byID map[string]datasetUser, results []securit
 
 	labelOrder := []string{"运营认定内鬼", "复核后移出", "风控would_ban未处置", "风控watch", "随机正常付费"}
 	type cohortAgg struct {
-		n            int
-		oldNone      int
-		oldWatch     int
-		oldBan       int
-		v2None       int
-		v2Observe    int
-		v2CoUse      int
-		v2WatchGrp   int
-		v2Resell     int
-		v2Insider    int
-		v2Abuse      int
-		ownExcluded  int
+		n           int
+		oldNone     int
+		oldWatch    int
+		oldBan      int
+		v2None      int
+		v2Observe   int
+		v2CoUse     int
+		v2WatchGrp  int
+		v2Resell    int
+		v2Insider   int
+		v2Abuse     int
+		ownExcluded int
 	}
 	aggs := map[string]*cohortAgg{}
 	for _, l := range labelOrder {
@@ -537,13 +557,61 @@ func renderReport(ds datasetFile, byID map[string]datasetUser, results []securit
 			r.Evidence.Usage30dGB, r.Evidence.Usage7dGB, r.Evidence.ActiveUsageDays,
 			len(r.Evidence.DomesticProvinces), r.Evidence.CleanResMobNets, strings.Join(codes, ", "))
 	}
-	fmt.Fprintf(&b, "\n### 小结：与弱标注一致 / 不一致及原因说明\n\n")
+	fmt.Fprintf(&b, "\n## 三、防循环论证说明与独立交叉证据命中拆解（运营认定内鬼 17 例）\n\n")
+	b.WriteString("> 注：17 例「运营认定内鬼」中多数由 11-25 按「低流量且频繁拉订阅」人工筛选，因此仅靠 `low_usage_pull_divergence` / `micro_usage_active_fetch` 检出仅能说明新方案**在原筛选口径上保持自洽**，不等于独立证明捕真坏人能力。以下拆出**与「低流+频拉」筛选标准正交的独立证据**（情报 / 脚本与空 UA / 云段集群）以及 `own_only_zero_usage_pull`（走自有出口洗白零流量）：\n\n")
+	b.WriteString("| 账号 | 标签原因摘要 | 命中独立正交证据或自有出口洗白异常 | Guard v2 最终去向 |\n")
+	b.WriteString("|---|---|---|---|\n")
+	indepCount := 0
+	pureOrthoCount := 0
+	for _, u := range ds.Users {
+		if u.Label != "运营认定内鬼" {
+			continue
+		}
+		r := resByID[u.ID]
+		indep, hasPureOrtho := independentAtomsOf(r)
+		if len(indep) == 0 {
+			continue
+		}
+		indepCount++
+		if hasPureOrtho {
+			pureOrthoCount++
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | `%s` |\n", u.ID, shortText(u.LabelReason, 32), strings.Join(indep, ", "), r.Disposition)
+	}
+	fmt.Fprintf(&b, "\n- **独立证据合计**：在 17 例人工认定样本中，**%d** 例命中了与「低流量+高拉取」完全正交的独立证据（情报精确命中、脚本/空 UA 或跨账号同云段集群），另 **%d** 例（`U006`）呈全部拉取走自有出口且长期零流量特征（共 **%d** 例超出单纯公网低流频拉口径）；其余仅命中低流量背离的灰区账号先进**人工审核清单（人点确认后才入观察组下发唯一诱饵 `watch_group`，不自动入组）**，须等唯一诱饵被外部探测或封锁后才坐实为 `confirmed_insider`。\n\n", pureOrthoCount, indepCount-pureOrthoCount, indepCount)
+
+	fmt.Fprintf(&b, "### 小结：与弱标注一致 / 不一致及原因说明\n\n")
 	b.WriteString("1. **复核后移出（3/3 一致归零）**：`U016`、`U017`、`U020` 在剔除自有出口、`SharedExit`、补充 `ConfMedium` 机房属性及连续真使用阻尼后，高危与观察误报全部消除（均收敛为 `none`）。\n")
-	b.WriteString("2. **风控 `would_ban` (40) 与 `watch` (20) 降噪**：39/40 原 `would_ban`、18/20 原 `watch` 收敛为 `none`；仅余 `U040`/`U075` 呈两省多网段使用待观察（`observe`，Resell=40），以及 **`U070`（`0.69 GB` 极低流量、`0` 节点访问、却存在 14 个干净非自有网段拉取，与已知外泄组特征高度一致）** 进入无损观察组验证（属「高怀疑待诱饵核验」的不一致收敛）。\n")
+	b.WriteString("2. **风控 `would_ban` (40) 与 `watch` (20) 降噪**：39/40 原 `would_ban`、18/20 原 `watch` 收敛为 `none`；仅余 `U040`/`U075` 呈两省多网段使用待观察（`observe`，Resell=40），以及 **`U070`（`0.69 GB` 极低流量、`0` 节点访问、却存在 14 个干净非自有网段拉取，与已知外泄组特征高度一致）** 进入观察组人工审核清单（待人点确认后下发诱饵核验）。\n")
 	b.WriteString("3. **运营认定内鬼 (17) 一致性与遗漏归因**：\n")
-	b.WriteString("   - **一致检出 16/17**：5 例高置信进 `insider_candidate`（包含旧规则 0 分完全漏放的 `U002` 与 `12-04` 云段脚本簇 `U018`/`U019`），9 例进无损 `watch_group` 诱饵验证（包含走自有出口洗白零流量的 `U006` 与多源极低流量的 `U001/U004/U005/U008/U009/U012/U013/U014`），2 例进 `observe`（`U010`/`U011`）；\n")
+	b.WriteString("   - **一致检出 16/17**：5 例高置信进 `insider_candidate`（包含旧规则 0 分完全漏放的 `U002` 与 `12-04` 云段脚本簇 `U018`/`U019`），9 例进观察组人工审核清单（人点确认后进 `watch_group` 下发唯一诱饵，包含走自有出口洗白零流量的 `U006` 与多源极低流量的 `U001/U004/U005/U008/U009/U012/U013/U014`），2 例进 `observe`（`U010`/`U011`）；\n")
 	b.WriteString("   - **不一致 1/17 (`U015`)**：`U015` 在 `11-25` 前使用单一合法客户端（`FlClash`），40% 拉取走自有节点，其余仅集中在 1 个主流住宅网段且存在 `1.30 GB` 真实消耗。按 Guard v2 逻辑判定其证据不足以定性内鬼（疑为 11-25「低流量且频繁拉订阅」批量人工点名时带入的误伤候选）。\n")
-	b.WriteString("4. **随机正常付费 (15) 核对**：14/15 判定为 `none`；唯一 `U092` 因 `0.006 GB` 近零流量、`0` 节点访问却跨 22 天从 12 个不同非自有网段拉取 15 次，进入无损 `watch_group` 诱饵排查（若用户只是空挂客户端多网络自动更新，诱饵可无痛证明无害）。\n\n")
+	b.WriteString("4. **随机正常付费 (15) 核对**：14/15 判定为 `none`；唯一 `U092` 因 `0.006 GB` 近零流量、`0` 节点访问却跨 22 天从 12 个不同非自有网段拉取 15 次，进入观察组人工审核清单（若人确认进组，唯一诱饵可无痛验证无害；未点确认也不影响用户使用）。\n\n")
 	b.WriteString("> 复现命令（需提供仓库外脱敏数据路径）：`cd panel && go run ./cmd/guard-replay -data <DATA_DIR>/dataset-20261209.json`\n")
 	return b.String()
+}
+
+func independentAtomsOf(v securitysvc.V2Verdict) ([]string, bool) {
+	var out []string
+	pureOrtho := false
+	for _, at := range v.Atoms {
+		switch at.Code {
+		case "insider_intel_exact", "insider_intel_net", "blacklist_fetch_hit",
+			"script_ua_fetch", "empty_ua_low_usage", "browser_dc_fetch",
+			"coordinated_cloud_cluster", "dedicated_node_scanner":
+			out = append(out, fmt.Sprintf("%s:%d", at.Code, at.Points))
+			pureOrtho = true
+		case "own_only_zero_usage_pull":
+			out = append(out, fmt.Sprintf("%s:%d", at.Code, at.Points))
+		}
+	}
+	return out, pureOrtho
+}
+
+func shortText(s string, maxRunes int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= maxRunes {
+		return string(r)
+	}
+	return string(r[:maxRunes]) + "…"
 }
