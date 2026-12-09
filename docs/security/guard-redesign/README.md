@@ -208,8 +208,39 @@
   - **运营认定内鬼（17 例）**：旧规则仅检出 5/17（漏掉 12 例 = 70.6%）→ Guard v2 检出 16/17（5 例高置信进内鬼隔离、9 例进无损观察组诱饵、2 例进低流观察）；唯独 `U015` 诚实标为证据不足（疑似 11-25 批量误点名）；
   - **对回放循环论证风险的诚实说明与独立证据清单**：17 例「运营认定内鬼」中的 15 例源自 11-25 运营按「低流量且频繁拉订阅」批量人工筛选，而新版中的 `micro_usage_active_fetch` / `low_usage_pull_divergence` 属于相近语义，因此 **16/17 的回放首先验证了「新逻辑与原筛选口径自洽且不再混淆大流量挂代理正常用户」**，本身不构成发现新真坏人的充分证明。在剔除公网「低流+频拉」后，17 例中命中**纯正交独立证据**共 5 例（`U002`/`U019` 命中风险情报精确地址、`U003` 空 UA、`U007`/`U018`/`U019` 脚本 UA、`U018`+`U019` 12-04 跨账号云段集群），另 `U006` 呈现纯走自有出口零流量通道特征，共 6 例明细见回放报告第三节；其余仅低流量灰区账号设计上仅进入人工审核清单，人点确认进第 4.2(5) 节的「唯一诱饵观察组」经因果触发坐实后才升级隔离，绝不仅凭历史低流单边直封。
   - **随机正常付费（15 例）**：14/15 为 `none`，仅 1 例零流高扩散 `U092` 建议进人工审核清单核验（人未点确认不入观察组也不影响正常使用）。
-- **已拍板产品取舍与后续模块拆分边界（全按方案 A 收敛）**：
-  1. **家庭合用 (`co_use_watch`)**：仅提示用户与引导加购设备额度 / 柔和上限，不当内鬼处置；
-  2. **观察组灰区 (`watch_group`)**：行为评估结果先进**人工审核清单**（`ManualReviewRequired = true`），必须操作员点击确认并提供 `approvedBy` 才可由 `AssignCanary` 签发唯一诱饵入组，禁止自动入组；
-  3. **大流量真实用户偶发黑名单拉取**：仅留档 `BlacklistHits` / `ArchiveOnlyNote` 供后台事后翻查，评分阻尼清零、不弹窗、不处置；
-  4. **`usage` 节点在线设备清洗、扫描关联清洗与后台审核 UI**：明确拆入后续卡 **`pandora-guard/002-usage-scan-cleanup`**（待本卡 `001` 验收合入后基于同分支开干，本卡不跨模块改 `usage/`、`app/` 或数据库迁移）。
+- **已拍板产品取舍与后续模块拆分边界（含 2026-12-09 18:30 口径更新）**：
+  1. **家庭合用超限断连（2026-12-09 18:30 用户更新）**：同时在线并发出口 IP 数超过订阅 `device_limit` 时触发短时断连租约（默认 **5 分钟**，`guard_co_use_disconnects`，到期自动恢复；**绝不封号、绝不进内鬼组**）。并发严格按出口 IP（IPv4 `/32`、IPv6 `/64` `DeviceKey`）计数：同一出口 IP 后（路由器/NAT）多终端仅计 1 个并发，并剔除 `own`（自有出口）与 `relay`（共用中转）。断连动作复用 `node.RecheckStrictDevices` / `subscription.AdminSetSpeedOverride` 能力，设置项 `guard_settings.couse_disconnect` 默认关闭（`false`），随时关闭可立即恢复全部活跃租约。
+  2. **观察组灰区 (`watch_group`)**：行为评估结果先进**人工审核清单**（`ManualReviewRequired = true`），必须操作员点击确认并提供 `approvedBy` 才可由 `AssignCanary` 签发唯一诱饵入组（落库 `guard_canary_bindings`），禁止自动入组。
+  3. **大流量真实用户偶发黑名单拉取**：仅留档 `BlacklistHits` / `ArchiveOnlyNote` 供后台事后翻查，评分阻尼清零、不弹窗、不进待处理、不处置。
+  4. **`usage` 节点在线设备清洗、扫描关联清洗与后台审核 UI（`pandora-guard/002-usage-scan-cleanup` 已落地范围）**：`panel/internal/module/usage/`（`source_kind` 分类、住宅与机房分离、`scannerLinks` 共用出口抑制）、`panel/internal/module/security/`（`ScannerSources` 清洗、Guard v2 落库、唯一诱饵持久化与人工审核 API、合用 5 分钟断连判定与任务）、`panel/internal/app/` 接线、`panel/db/migrations/00221_guard_v2_cleanup.sql` 可回滚迁移与后台前端界面；未改动 `node/`、`subscription/`、`settings/` 模块代码。
+
+---
+
+## 七、还能怎么更准（准确率迭代与边界对照）
+
+> 依据实际业务与 `002-usage-scan-cleanup` 落地状态整理，仅列出可观测数字与可验证机制，不使用主观形容词。
+
+### 1. 影子模式（新旧引擎并跑与周级准确率核算）
+
+- **并跑方式**：`RunBehavior`（`panel/internal/module/security/service/behavior_job.go`）按周期同时计算旧 17 规则命中（`guard_rule_hits` + `verdict` 兼容列）与 Guard v2 三轨模型（`disposition` / `leak_score` / `abuse_score` / `resell_score` / `v2_evidence`），仅记录日志与审核队列，不自动封号、不自动移入内鬼组、不自动下发观察组诱饵。
+- **周报核对指标（按 7 天滑动窗统计）**：
+  1. 候选产出数：`flagged_v2`（进入 `watch_group` 或 `insider_candidate` 账号数）与 `approved_watch`（经人工点击确认入观察组并下发唯一诱饵的 `guard_canary_bindings` 记录数）；
+  2. 先验过滤数：`delivered_count`（满足 `delivered_pulls >= 1` 且事件晚于 `first_delivered_at` 的有效样本数）；
+  3. 诱饵结局精确率：`CanaryPrecision = confirmed_insider / (confirmed_insider + cleared + rolled_back)`；
+  4. 与 `dataset-20261209.json`（`95` 账号）离线基准对照：旧规则 `would_ban = 44` 例（含复核移出 `2/3`、未处置 `40/40`、点名内鬼 `4/17`）；`Guard v2` 收敛为 `insider_candidate = 5` 例 + `watch_group = 11` 例（人工审核清单合计 `16` 例，高危直判比旧版减少 `39` 例），点名内鬼检出率由 `5/17`（`29.4%`）提升至 `16/17`（`94.1%`，其中 `5` 例进 `insider_candidate`、`9` 例进 `watch_group`、`2` 例进 `observe`）。
+
+### 2. 诱饵坐实结果回流真标签（替换「运营点名」弱标签）
+
+- **替换弱标签的原因**：当前 `17` 例「运营认定内鬼」中 `15` 例源于人工按「低流量 + 频拉订阅」批量筛选（参见 `replay-20261209.md` 第三节），仅其中 `6` 例具备与「低流频拉」正交的独立证据（精确风险源、脚本/空 UA、跨号同云段或纯自有洗白），直接拿余下弱标签校准阈值存在循环论证偏差。
+- **回流闭环字段（已落库 `guard_canary_bindings`）**：
+  - **真阳性样本（True Positive）**：`status = 'confirmed_insider'` 且 `delivered_pulls >= 1`、`hostile_hits >= 1`（已经 `EvaluateCanaryEvent` 排除用户认证测活 `self_check_hits` 与自有 IP 访问）；
+  - **真阴性样本（True Negative）**：`status = 'cleared'`（领走后持续 `ClearanceWindow = 14 天`、实际消费 `>= 5 天` 且 `hostile_hits == 0` 自动退组）或 `status = 'rolled_back'`（人工误伤一键回滚）；
+  - **迭代阈值机制**：每周积累至少 `30` 个带诱饵结局的真实样本后，按最小化 `false_positive_rate`（目标 `<= 5%`）与最大化 `confirmed_insider` 召回率，校准 `V2Config` 中 `LeakWatchGroupThreshold`（当前 `55`）、`LeakInsiderThreshold`（当前 `75`）与 `DampingMin30dGB`（当前 `5.0 GB`），以真因果标签替代历史人工弱标签。
+
+### 3. 目前最容易误判的 3 类场景及数值化补法
+
+| 误判场景 | 当前量化表现 / 触发机制 | 对应数值化补法 |
+|---|---|---|
+| **1. 低流量稳定正常用户被推入灰区审核**（极低消费期或刚付费仅挂后台刷新，如回放中随机正常样本 `U092` `0.01 GB / 1 天 / 15 拉取`） | `15` 例随机正常账号中 `1/15`（`6.7%`）进 `watch_group`；17 例点名中 `U015`（`1.30 GB / 2 天 / 40% 自有出口`）曾被弱标签误框选。 | 对缺失正交证据（`insider_intel_exact = 0`、`script_ua = 0`、`cloud_cluster = 0`）的低流量账号，将人工审核清单触发门槛由单 `7 天` 窗收敛为：连续 `14 天` 累计拉取 `>= 20` 次、清洁直连网段 `>= 8` 个且 近 `7 天` 有流量 `== 0 GB`；已入观察组者 `ClearanceWindow = 14 天`（`>= 5` 消费天）自动退组。 |
+| **2. 伪装正常客户端的低频内鬼躲避高置信直判**（家宽动态代理 + 伪造 `clash-verge` UA + 每月 `0.3–1.0 GB` 仅 `gstatic` 探活） | `17` 例运营点名样本中 `10/17` 无脚本 UA/情报命中，仅得 `Leak = 55` 落在灰区；真实使用阻尼仅按总 GB 与活跃天判断时易被少量测活流量迷惑。 | 接入 `access_daily` 真实业务目标域名基数：若连续 `7 天` 日均访问非测活独立域名 `< 5` 个且 `dst_check` 事件占比 `>= 80%`，叠加 `+20` 分使其必达人工审核线并签发唯一诱饵（`BaitPort` 区间 `20000–59999` + 48-bit 随机 `BaitHost`/`BaitSNI`），依赖外部探测事件一锤坐实。 |
+| **3. 未录入自有的 `2–3` 人小众共享 NAT 与跨城通勤触发合用/扫描误伤**（`U040`/`U075` 样本：`16.12 GB / 36.77 GB`，跨 `1–2` 省 `3` 个净网段触发 `observe (Resell=40)`） | `ScannerSources` 与 `scannerLinks` 目前以 `>= 3` 不同订阅共用为抑制阈值，仅有 `2` 个用户合用同一未录入出口时仍存在少量 `scanner` 漏过风险；单分钟切换网络抖动也可能瞬间超过 `device_limit`。 | ① 将共用出口抑制计数从单 `7 天` 窗扩充到 `30 天` 窗口内 `>= 3` 不同订阅；② 将家庭合用 5 分钟断连（当前 `couse_disconnect` 默认 `false`）增加连续 `2` 个 `1 分钟` 采样周期去抖门槛，仅当连续两次均 `clean_exit_ips > device_limit` 时才写入 `5 分钟` 断连租约，减少切网瞬时误断。 |
