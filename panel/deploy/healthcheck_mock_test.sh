@@ -459,10 +459,15 @@ if grep -q 'round=' "$MF/hb.args"; then fail "malformed round version still sent
 rm -f "$MF/round/last.env"
 # 面板升级的结局：24 小时内的带 upgrade=<单元>,<版本>,<结局>，本轮照样 OK；更早的不带
 mkdir -p "$MF/upgrade"
+mkdir -p "$MF/pandora-panel-pull"
+printf 'v2.0.0\tv1.0.0\tpandora-upgrade-20261212T010203Z\tguard\t1\n' >"$MF/pandora-panel-pull/events"
+rm -f "$MF/hb.args"; main_flow ''
+grep -q 'upgrade=pandora-upgrade-20261212T010203Z,v2.0.0,guard' "$MF/hb.args" || fail 'guard heartbeat missing'
 printf 'unit=pandora-upgrade-20261212T010203Z\naction=upgrade\nfrom=v1\nto=v2.0.0\nresult=rolled-back\nreason=x\nat=%s\n' "$(date -u -d '-1 hour' +%FT%TZ)" >"$MF/upgrade/result"
 rm -f "$MF/hb.args"; main_flow ''
 [ "$rc" -eq 0 ] && grep -q 'upgrade=pandora-upgrade-20261212T010203Z,v2.0.0,rolled-back' "$MF/hb.args" \
   || fail "recent upgrade result not sent (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
+rm -f "$MF/pandora-panel-pull/events"
 sed -i "s/^at=.*/at=$(date -u -d '-25 hours' +%FT%TZ)/" "$MF/upgrade/result"
 rm -f "$MF/hb.args"; main_flow ''
 if grep -q 'upgrade=' "$MF/hb.args"; then fail "upgrade result older than 24h still sent: $(cat "$MF/hb.args")"; fi

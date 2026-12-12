@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=0
+here=$(cd "$(dirname "$0")" && pwd)
+W=$(mktemp -d); trap 'rm -rf -- "$W"' EXIT
+export HOME=$W/home FAKE_DIR=$W PANDORA_RELEASE_BJ_TIME=12:00 PANDORA_DEPLOY_PAUSE_ENV=$W/pause
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+mkdir -p "$HOME" "$W/bin" "$W/units" "$W/src" "$W/state"
+cp -r "$here/../../.." "$W/src/.agents"
+mkdir -p "$W/src/panel/deploy"
+cp "$here"/../../../../panel/deploy/{upgrade,get}.sh "$W/src/panel/deploy/"
+# 复用 deploy_test 的假远端、日志和单元。选区结束于 PATH 设置。
+sed -n '/^# 假 ssh：/,/^export PATH=/p' "$here/../deploy_test.sh" >"$W/setup"
+source "$W/setup"
+[[ $(command -v ssh) == "$W/bin/ssh" ]]
+mv "$W/bin/ssh" "$W/bin/test-ssh"
+cat >"$W/bin/ssh" <<'EOF'
+#!/bin/bash
+case "$*" in
+ *'list-units'*) echo v1.0.0;;
+ *'fleet servers'*|*'node-round.sh status'*) exit 0;;
+ *'uname -m'*) echo x86_64;;
+ *'upgrade.sh status'*) echo '程序：v1.0.0(sha256:test)';;
+ *) exec test-ssh "$@";;
+esac
+EOF
+cat >"$W/bin/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+ 'repo view'*) echo test/test;;
+ 'release download'*' -D '*) printf '%064d  SHA256SUMS\n' 1 >"$7/$5";;
+ 'release download'*) printf '%064d  SHA256SUMS\n' "$(cat "$FAKE_DIR/sum")";;
+ *) exit 1;;
+esac
+EOF
+/bin/chmod +x "$W/bin/ssh" "$W/bin/gh"
+printf '1\t观察\n2\t守护期：再按观察窗口的口径盯 600 秒\n8\t结论：成功\nEND\t8\n' >"$W/scenario"
+echo 'echo launch >>"$FAKE_DIR/count"' >>"$W/bin/systemd-run"
+echo AUTO_RELEASE=on >"$W/pause"
+git init -q --bare "$W/origin"
+ssh-keygen -q -t ed25519 -N '' -f "$W/key"
+ssh-keygen -q -t ed25519 -N '' -f "$W/other"
+cd "$W/src"
+git init -q -b main; git remote add origin "$W/origin"
+git add .; git commit -qm base; git tag v1.0.0; git tag prod/v1.0.0
+mkdir -p panel/internal; touch panel/internal/sample.go; git add .; git commit -qm target
+v=v1.0.1; sha=$(git rev-parse HEAD); git tag "$v"; git tag -a -m test prod-start/$v
+git push -q origin main HEAD:dev --tags
+sign() { PANEL_SIGNING_KEY="$(cat "$W/key")" bash "$here/sign.sh" "$v" "$sha"; }
+sign; sign
+test "$(git tag -l 'prod-claim/*' | wc -l)" = 1
+rc=0; bash .agents/skills/release/release.sh claim "$v" T-00000000-0000-0000-0000-000000000001 || rc=$?
+test "$rc" = 4
+cd "$W/state"
+git clone -qb main "$W/origin" repo
+run() { bash "$here/run.sh"; }
+run; test ! -e "$W/count"
+touch enabled
+echo "panel $(cat "$W/other.pub")" >signers
+if run; then exit 1; fi
+echo "panel $(cat "$W/key.pub")" >signers
+echo 2 >"$W/sum"
+if run; then exit 1; fi
+echo 1 >"$W/sum"
+echo DEPLOY_PAUSED=1 >>"$W/pause"
+if run; then exit 1; fi
+test ! -e "$W/count"
+echo AUTO_RELEASE=on >"$W/pause"
+run; run
+test "$(wc -l <"$W/count")" = 1
+test "$(cut -f4 events | paste -sd,)" = guard,ok
+echo 'PASS 签名认领、旧入口互斥、未启用、错公钥、错摘要、暂停、重复交接、守护与终态'
