@@ -619,9 +619,13 @@ objects_of() {
 
 # <提交全号> <对象> → 最后记的结果（按创建时间，同一秒的按序号；没有就空）；读不到就失败
 check_state() {
-  local last
-  last="$(git for-each-ref --sort=creatordate --format='%(refname:strip=6)' "refs/tags/checked/${1:0:12}/$2/")" || return 1
+  local last version
+  last="$(git for-each-ref --sort=creatordate --format='%(refname:strip=5)' "refs/tags/checked/${1:0:12}/$2/")" || return 1
   last="$(tail -n 1 <<<"$last")"
+  version=${last%/*}
+  # 守护期内已经登记的结果保留审计，但不能抵掉重新上线的核验。
+  if [ "$2" = panel ] && [ -n "$version" ] && grep -Fxq "prod-failed/$version" <<<"$failed"; then return 0; fi
+  last=${last##*/}
   printf '%s' "${last#*-}"
 }
 
@@ -871,7 +875,9 @@ thread=$t" || die "推不上 prod-wait/$2-$((n + 1))"
     objs="$(objects_of "$sha")" || die "读不到 ${sha:0:12} 改了什么"
     grep -qx "$obj" <<<"$objs" || die "${sha:0:12} 没有要核的 $obj 改动（要核的：$(paste -sd, - <<<"${objs:-无}")）"
     case "$obj" in
-      panel) [ -n "$(git tag -l "prod/$ver" "prod-guard/$ver")" ] || die "$ver 没在生产面板上生效过（没有 prod/、prod-guard/）" ;;
+      panel)
+        [ -n "$(git tag -l "prod/$ver" "prod-guard/$ver")" ] || die "$ver 没在生产面板上生效过（没有 prod/、prod-guard/）"
+        [ -z "$(git tag -l "prod-failed/$ver")" ] || die "$ver 已失败或回滚，不能登记面板核验" ;;
       pdnd) [ -n "$(git tag -l "node/$ver")" ] || die "$ver 的节点端还没收轮（没有 node/$ver），节点上没生效" ;;
     esac
     n="$(git tag -l "checked/${sha:0:12}/$obj/$ver/*" | wc -l)"
