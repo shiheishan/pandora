@@ -34,7 +34,12 @@ func TestProcessHealthOutcomes(t *testing.T) {
 	crash := "panic: runtime error: index out of range [3] with length 3\n\ngoroutine 7 [running]:\n" +
 		"panic({0x1, 0x2})\n\t/usr/local/go/src/runtime/panic.go:1\n" +
 		"github.com/aegispanel/nodeagent/kernel.(*NativeCore).apply(0xc0)\n\t/src/kernel/apply.go:42 +0x1\n"
-	if err := os.WriteFile(filepath.Join(dir, "crash.txt"), []byte(crash), 0o600); err != nil {
+	crashPath := filepath.Join(dir, "crash.txt")
+	if err := os.WriteFile(crashPath, []byte(crash), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// panic 的时间取 crash.txt 的 mtime：钉到假时钟上，否则真实时间一过就落进 24 小时窗口
+	if err := os.Chtimes(crashPath, now, now); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Hour)
