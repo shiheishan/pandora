@@ -350,6 +350,39 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         return { status: 200, body: { cancelled } }
       })
     },
+    'POST /v1/servers/rotate-proxy-identities': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const extra = unknownField(body, ['server_ids', 'dry_run', 'grace_hours'])
+      if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
+      const raw = body.server_ids ?? []
+      if (!Array.isArray(raw) || !raw.every((id) => typeof id === 'string')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const ids = raw as string[]
+      if (!ids.every((id) => UUID.test(id))) return reply(ctx, invalid({ server_ids: '服务器 ID 格式不正确' }))
+      const unique = [...new Set(ids.map((id) => id.toLowerCase()))]
+      if (unique.length < 1 || unique.length > 20) return reply(ctx, invalid({ server_ids: '一次选 1–20 台服务器' }))
+      const dryRun = body.dry_run === undefined ? false : body.dry_run
+      if (typeof dryRun !== 'boolean') return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const graceHours = body.grace_hours === undefined ? 0 : body.grace_hours
+      if (typeof graceHours !== 'number' || !Number.isInteger(graceHours)) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (graceHours < 0 || graceHours > 72) return reply(ctx, invalid({ grace_hours: '宽限期须在 0–72 小时之间' }))
+      for (const id of unique) {
+        if (!findServer(id)) return ctx.fail(404, 'not_found', '有服务器不存在或已删除')
+      }
+      const servingNodes = live().filter((n) => n.server_id !== null && unique.includes(n.server_id.toLowerCase()) && n.serving_status === 'active').length
+      const subscriptions = servingNodes > 0 ? 18 : 4
+      const users = servingNodes > 0 ? 15 : 4
+      const onRoster = servingNodes > 0 ? 12 : 0
+      ctx.send(200, {
+        dry_run: dryRun,
+        grace_hours: graceHours,
+        nodes: servingNodes,
+        subscriptions,
+        users,
+        on_roster: onRoster,
+        rotated: dryRun ? 0 : subscriptions,
+      })
+    },
     'GET /v1/servers/:id': (ctx) => {
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())

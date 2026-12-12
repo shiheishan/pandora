@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -45,16 +48,29 @@ func (g guardAudit) AuditRules(ctx context.Context, days int) ([]securitysvc.Aud
 	out := make([]securitysvc.AuditRuleFacts, 0, len(rules))
 	for _, r := range rules {
 		top := make([]securitysvc.AuditSubHits, 0, len(r.Top))
+		topIdx := make(map[uuid.UUID]int, len(r.Top))
+		mergedAny := false
 		for _, t := range r.Top {
 			sub, ok := subs[ids[t.NodeUID]]
 			if !ok {
+				continue
+			}
+			if idx, dup := topIdx[sub.ID]; dup {
+				top[idx].Hits += t.Hits
+				mergedAny = true
 				continue
 			}
 			label := ""
 			if sub.Label != nil {
 				label = *sub.Label
 			}
+			topIdx[sub.ID] = len(top)
 			top = append(top, securitysvc.AuditSubHits{SubscriptionID: sub.ID, Label: label, UserID: sub.UserID, Hits: t.Hits})
+		}
+		if mergedAny {
+			slices.SortStableFunc(top, func(a, b securitysvc.AuditSubHits) int {
+				return cmp.Or(cmp.Compare(b.Hits, a.Hits), bytes.Compare(a.SubscriptionID[:], b.SubscriptionID[:]))
+			})
 		}
 		out = append(out, securitysvc.AuditRuleFacts{Name: r.Name, Hits: r.Hits, Subs: r.UIDs, Top: top})
 	}

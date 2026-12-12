@@ -3,9 +3,11 @@ import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
 import { useToast } from '../../../ui'
 import { instanceUpgradeToast, upgradeResultToast } from './upgrade'
+import { proxyRotationResultToast } from './proxy-rotation'
 import { useFailure, useIntentKey, useInvalidateNodes } from '../nodes/queries'
 import {
   bootstrapTokenResponse,
+  proxyRotationResponse,
   serverCutoverResponse,
   serverDeleted,
   serverSchema,
@@ -217,5 +219,25 @@ export function useCancelQueuedUpgrades() {
       void invalidate()
     },
     onError: (error) => fail(error, { intent }),
+  })
+}
+
+/** 按服务器更换代理身份（节点机疑似泄露名单时）：支持可选宽限小时数（0 / 6 / 24 / 72） */
+export function useRotateServerProxyIdentities(onDone?: () => void) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: (v: { serverIds: readonly string[]; graceHours: number }) =>
+      api.post('v1/servers/rotate-proxy-identities', proxyRotationResponse, {
+        body: { server_ids: [...v.serverIds], dry_run: false, grace_hours: v.graceHours },
+      }),
+    onSuccess: (r) => {
+      toast(proxyRotationResultToast(r))
+      void invalidate()
+      onDone?.()
+    },
+    onError: (error) => fail(error),
   })
 }

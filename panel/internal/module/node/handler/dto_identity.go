@@ -18,14 +18,16 @@ type bootstrapTokenResponse struct {
 	InstallCommand string    `json:"install_command"`
 }
 
-// proxyRotationRequest 是按服务器换代理身份：dry_run 为真只统计将要换的，不改。
+// proxyRotationRequest 是按服务器换代理身份：dry_run 为真只统计将要换的，不改；grace_hours 缺省 0（立即失效），1..72 为未受影响服务器保留旧凭据的小时数。
 type proxyRotationRequest struct {
-	ServerIDs []string `json:"server_ids"`
-	DryRun    bool     `json:"dry_run"`
+	ServerIDs  []string `json:"server_ids"`
+	DryRun     bool     `json:"dry_run"`
+	GraceHours int      `json:"grace_hours"`
 }
 
 type proxyRotationResponse struct {
 	DryRun        bool `json:"dry_run"`
+	GraceHours    int  `json:"grace_hours"`
 	Nodes         int  `json:"nodes"`
 	Subscriptions int  `json:"subscriptions"`
 	Users         int  `json:"users"`

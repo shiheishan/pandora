@@ -71,9 +71,17 @@ func (s *Service) ChargeTraffic(ctx context.Context, charges []TrafficCharge) (m
 			return err
 		}
 		items := make([]chargeItem, 0, len(uids))
+		itemIdx := make(map[uuid.UUID]int, len(uids))
 		for _, uid := range uids {
 			if subID, ok := subs[uid]; ok && merged[uid] > 0 {
-				items = append(items, chargeItem{SubID: subID, Bytes: merged[uid]})
+				// 宽限期内同一批流量可能同时含正式 node_uid 与宽限 grace_node_uid：按订阅合并成一行，
+				// 避免 AddUsageDaily 的 ON CONFLICT (subscription_id, day) DO UPDATE 同语句二次更新同一行报 21000。
+				if idx, exists := itemIdx[subID]; exists {
+					items[idx].Bytes = satAdd(items[idx].Bytes, merged[uid])
+				} else {
+					itemIdx[subID] = len(items)
+					items = append(items, chargeItem{SubID: subID, Bytes: merged[uid]})
+				}
 			}
 		}
 		if len(items) == 0 {

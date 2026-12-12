@@ -5,7 +5,13 @@ import { storedProtocolConfig } from '../dev/mock/admin/nodes-rules'
 import { activeNodesInPool } from '../dev/mock/admin/nodes-infra'
 import { adminNodeSchema, nodeDetailResponse, nodesResponse, poolsResponse } from '../src/admin/screens/nodes/schemas'
 import { globalRoutingSchema } from '../src/admin/screens/nodes/routing-schemas'
-import { serverCutoverResponse, serverSchema, serverInstancesResponse, serversResponse } from '../src/admin/screens/servers/schemas'
+import {
+  proxyRotationResponse,
+  serverCutoverResponse,
+  serverInstancesResponse,
+  serverSchema,
+  serversResponse,
+} from '../src/admin/screens/servers/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin nodes', () => {
@@ -640,5 +646,40 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
     const after = adminNodeSchema.parse(await cleared.json())
     expect(after.pool_ids).toEqual([])
     expect((await call('PATCH', `/v1/nodes/${draft.id}`, { row_version: after.row_version, pool_ids: draft.pools.map((p) => p.id) })).status).toBe(200)
+  })
+})
+
+describe('mock api · rotate server proxy identities', () => {
+  let server: Server
+  let base: string
+  let auth: Record<string, string>
+  beforeAll(async () => {
+    ;({ server, base } = await serve('admin'))
+    auth = bearer((await loginAs(base, MOCK_ACCOUNTS.admin)).access_token)
+  })
+  afterAll(() => close(server))
+
+  const call = (method: string, path: string, body?: unknown) => mockFetch(base, auth, method, path, body)
+
+  it('defaults grace_hours to 0, accepts 0..72, and rejects out-of-range values', async () => {
+    const list = serversResponse.parse(await (await call('GET', '/v1/servers')).json()).servers
+    const target = list.find((s) => s.status === 'ready')!
+
+    const preview = await call('POST', '/v1/servers/rotate-proxy-identities', { server_ids: [target.id], dry_run: true })
+    expect(preview.status).toBe(200)
+    expect(proxyRotationResponse.parse(await preview.json())).toMatchObject({ dry_run: true, grace_hours: 0, rotated: 0 })
+
+    const immediate = await call('POST', '/v1/servers/rotate-proxy-identities', { server_ids: [target.id] })
+    expect(immediate.status).toBe(200)
+    const immParsed = proxyRotationResponse.parse(await immediate.json())
+    expect(immParsed.grace_hours).toBe(0)
+    expect(immParsed.rotated).toBeGreaterThan(0)
+
+    const graced = await call('POST', '/v1/servers/rotate-proxy-identities', { server_ids: [target.id], grace_hours: 24 })
+    expect(graced.status).toBe(200)
+    expect(proxyRotationResponse.parse(await graced.json())).toMatchObject({ dry_run: false, grace_hours: 24 })
+
+    expect((await call('POST', '/v1/servers/rotate-proxy-identities', { server_ids: [target.id], grace_hours: 73 })).status).toBe(422)
+    expect((await call('POST', '/v1/servers/rotate-proxy-identities', { server_ids: [target.id], grace_hours: -1 })).status).toBe(422)
   })
 })

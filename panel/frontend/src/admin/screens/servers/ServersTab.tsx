@@ -35,6 +35,7 @@ import {
   upgradeTarget,
 } from './upgrade'
 import { InstallModal } from './InstallModal'
+import { ServerProxyRotateModal } from './ServerProxyRotateModal'
 import x from '../nodes/infra.module.css'
 import serversCss from './ServersTab.module.css'
 import { heartbeatLabel } from '../nodes/logic'
@@ -61,6 +62,7 @@ export function ServersTab() {
   const [adding, setAdding] = useState(false)
   const [install, setInstall] = useState<InstallSecret | null>(null)
   const [removing, setRemoving] = useState<Server | null>(null)
+  const [rotatingIds, setRotatingIds] = useState<readonly string[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   // 升级哪些：勾选的（批量栏）或全部能升级的（页顶「一键升级」）
   const [confirmUpgrade, setConfirmUpgrade] = useState<'picked' | 'all' | null>(null)
@@ -124,6 +126,11 @@ export function ServersTab() {
   return (
     <div className={css.stack}>
       <PageActions>
+        {list.length > 0 && (
+          <Button variant="secondary" onClick={() => setRotatingIds([...live])}>
+            按服务器换身份
+          </Button>
+        )}
         <Button variant="primary" icon={PlusSignIcon} onClick={() => setAdding(true)}>
           添加服务器
         </Button>
@@ -207,6 +214,7 @@ export function ServersTab() {
                     onOpen={() => navigate(`/servers/${s.id}`)}
                     onToken={() => token.mutate(s)}
                     onToggle={(t) => status.mutate({ server: s, to: t.to, done: t.done })}
+                    onRotateIdentity={() => setRotatingIds([s.id])}
                     onRemove={() => setRemoving(s)}
                   />
                 )
@@ -217,6 +225,13 @@ export function ServersTab() {
       </QueryView>
 
       {install && <InstallModal secret={install} onClose={() => setInstall(null)} />}
+      {rotatingIds !== null && (
+        <ServerProxyRotateModal
+          servers={list}
+          initialServerIds={rotatingIds}
+          onClose={() => setRotatingIds(null)}
+        />
+      )}
       <AddServer
         open={adding}
         onClose={() => setAdding(false)}
@@ -280,6 +295,7 @@ function ServerRow({
   onOpen,
   onToken,
   onToggle,
+  onRotateIdentity,
   onRemove,
 }: {
   server: Server
@@ -295,6 +311,7 @@ function ServerRow({
   onOpen: () => void
   onToken: () => void
   onToggle: (t: NonNullable<ReturnType<typeof quickToggle>>) => void
+  onRotateIdentity: () => void
   onRemove: () => void
 }) {
   const toggle = quickToggle(s.status)
@@ -388,6 +405,7 @@ function ServerRow({
             ...(s.status !== 'retired' && !needsToken ? [{ key: 'token', label: '安装令牌', disabled: busy, onSelect: onToken }] : []),
             ...(canCreateNode ? [] : s.status === 'ready' ? [{ key: 'node', label: '新建节点', onSelect: goNewNode }] : []),
             ...(toggle ? [{ key: 'toggle', label: toggle.label, disabled: busy, onSelect: () => onToggle(toggle) }] : []),
+            { key: 'rotate-identity', label: '按服务器换身份', disabled: busy, onSelect: onRotateIdentity },
             { kind: 'separator' as const, key: 'sep' },
             { key: 'delete', label: '删除', danger: true, disabled: busy, onSelect: onRemove },
           ]}

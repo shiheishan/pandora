@@ -90,6 +90,18 @@ export const serverUpgradeCancelResponse = z.object({
 
 export type ServerUpgradeCancelResponse = z.output<typeof serverUpgradeCancelResponse>
 
+export const proxyRotationResponse = z.object({
+  dry_run: z.boolean(),
+  grace_hours: z.number().int(),
+  nodes: z.number().int(),
+  subscriptions: z.number().int(),
+  users: z.number().int(),
+  on_roster: z.number().int(),
+  rotated: z.number().int(),
+})
+
+export type ProxyRotationResponse = z.output<typeof proxyRotationResponse>
+
 export const bootstrapTokenResponse = z.object({ token: z.string(), expires_at: iso, install_command: z.string() })
 
 /** 服务器下的一台机器（同一份配置同时接入的多台里的一台）；主实例是存量与重新接入的那台 */
