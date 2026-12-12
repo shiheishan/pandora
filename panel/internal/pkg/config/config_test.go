@@ -388,6 +388,18 @@ func TestPdndDistDir(t *testing.T) {
 	if cfg.Pdnd.DistDir != "/opt/pandora/pdnd-dist" {
 		t.Fatalf("缺省 %q", cfg.Pdnd.DistDir)
 	}
+	if cfg.Pdnd.MaxConcurrentDownloads != 8 {
+		t.Fatalf("并发上限缺省 %d，期望 8", cfg.Pdnd.MaxConcurrentDownloads)
+	}
+	t.Setenv("PANDORA_PDND_MAX_CONCURRENT_DOWNLOADS", "16")
+	if cfg, err = Load(""); err != nil || cfg.Pdnd.MaxConcurrentDownloads != 16 {
+		t.Fatalf("并发上限覆盖：%+v %v", cfg.Pdnd, err)
+	}
+	t.Setenv("PANDORA_PDND_MAX_CONCURRENT_DOWNLOADS", "0")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "pdnd.max_concurrent_downloads") {
+		t.Fatalf("应拒绝 0 并发上限: %v", err)
+	}
+	t.Setenv("PANDORA_PDND_MAX_CONCURRENT_DOWNLOADS", "8")
 	t.Setenv("PANDORA_PDND_DIST_DIR", "/srv/pandora/pdnd-dist")
 	if cfg, err = Load(""); err != nil || cfg.Pdnd.DistDir != "/srv/pandora/pdnd-dist" {
 		t.Fatalf("环境变量覆盖：%+v %v", cfg, err)

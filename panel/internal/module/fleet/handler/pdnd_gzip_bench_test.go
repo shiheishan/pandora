@@ -116,7 +116,8 @@ func TestPdndBinary50ConcurrentGzip40MBHeap(t *testing.T) {
 			})
 			svc := service.New(nil, nil, nil)
 			svc.UsePdndDist(dir, "https://panel.example.test")
-			New(svc).RegisterRoot(e)
+			// 堆内存基准专门观测 50 路同时在飞流式写出时的 Go 堆增量，此处把并发槽放开到 50（默认 8 槽超限回 503 由单测另行覆盖）
+			New(svc).WithMaxPdndDownloads(50).RegisterRoot(e)
 
 			// 预热摘要元数据（仅 64 位 hex，不缓存文件内容），测纯并发下载过程
 			if tc.precompressed {

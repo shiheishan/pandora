@@ -260,7 +260,6 @@ server {
         proxy_connect_timeout 5s;
         proxy_send_timeout 60s;
         proxy_read_timeout 120s;
-        proxy_buffering off;
     }
 
     location / {

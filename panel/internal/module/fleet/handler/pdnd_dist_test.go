@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -288,5 +289,111 @@ func TestPdndBinaryPrecompressedAndStaleFallback(t *testing.T) {
 	got, err := io.ReadAll(zr)
 	if err != nil || !bytes.Equal(got, raw) {
 		t.Fatalf("陈旧 .gz 不应被发给节点，期望解压得新内容，实际 %q (err=%v)", got, err)
+	}
+}
+
+type blockingResponseWriter struct {
+	gin.ResponseWriter
+	entered chan<- struct{}
+	release <-chan struct{}
+	once    sync.Once
+}
+
+func (w *blockingResponseWriter) Write(b []byte) (int, error) {
+	if w.Status() == http.StatusOK {
+		w.once.Do(func() { close(w.entered) })
+		<-w.release
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// /pdnd/bin 并发下载上限保护：前 8 路并发占满传输槽后，第 9 路起立即返回 503 Service Unavailable 且带 Retry-After: 5..15；
+// 前序连接传输完毕释放槽位后，后续请求恢复 200 OK。
+func TestPdndBinaryConcurrencyLimit503WithRetryAfter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, service.PdndArtifactAMD64), []byte(pdndTestBinary), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	release := make(chan struct{})
+	var gatedCount atomic.Int32
+	enteredChans := make([]chan struct{}, DefaultMaxPdndDownloads)
+	for i := range enteredChans {
+		enteredChans[i] = make(chan struct{})
+	}
+
+	e := gin.New()
+	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors(), func(c *gin.Context) {
+		if c.Request.Header.Get("X-Hold-Stream") == "1" {
+			idx := int(gatedCount.Add(1)) - 1
+			if idx >= 0 && idx < len(enteredChans) {
+				c.Writer = &blockingResponseWriter{
+					ResponseWriter: c.Writer,
+					entered:        enteredChans[idx],
+					release:        release,
+				}
+			}
+		}
+		c.Next()
+	})
+
+	svc := service.New(nil, nil, nil)
+	svc.UsePdndDist(dir, "https://panel.example.com")
+	New(svc).RegisterRoot(e)
+
+	var wg sync.WaitGroup
+	wg.Add(DefaultMaxPdndDownloads)
+	codes := make([]int, DefaultMaxPdndDownloads)
+	for i := 0; i < DefaultMaxPdndDownloads; i++ {
+		go func(slot int) {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, nil)
+			req.Header.Set("Accept-Encoding", "gzip")
+			req.Header.Set("X-Hold-Stream", "1")
+			w := httptest.NewRecorder()
+			e.ServeHTTP(w, req)
+			codes[slot] = w.Code
+		}(i)
+	}
+	for i := 0; i < DefaultMaxPdndDownloads; i++ {
+		<-enteredChans[i]
+	}
+
+	// 第 9 路（及多次采样检查抖动范围）应立即收到 503 + Retry-After in [5, 15]
+	for probe := 0; probe < 8; probe++ {
+		req9 := httptest.NewRequest(http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, nil)
+		req9.Header.Set("Accept-Encoding", "gzip")
+		w9 := httptest.NewRecorder()
+		e.ServeHTTP(w9, req9)
+		if w9.Code != http.StatusServiceUnavailable {
+			close(release)
+			wg.Wait()
+			t.Fatalf("并发满 8 路后第 9 路状态码 = %d，期望 503：%s", w9.Code, w9.Body.String())
+		}
+		raRaw := w9.Header().Get("Retry-After")
+		raSec, err := strconv.Atoi(raRaw)
+		if err != nil || raSec < 5 || raSec > 15 {
+			close(release)
+			wg.Wait()
+			t.Fatalf("Retry-After = %q（解析=%d err=%v），期望 5..15 秒整数", raRaw, raSec, err)
+		}
+	}
+
+	// 放行在途 8 路，验证全部 200 完成且槽位归还后新请求恢复 200
+	close(release)
+	wg.Wait()
+	for i, code := range codes {
+		if code != http.StatusOK {
+			t.Fatalf("在途第 %d 路状态码 = %d，期望 200", i, code)
+		}
+	}
+
+	reqAfter := httptest.NewRequest(http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, nil)
+	reqAfter.Header.Set("Accept-Encoding", "gzip")
+	wAfter := httptest.NewRecorder()
+	e.ServeHTTP(wAfter, reqAfter)
+	if wAfter.Code != http.StatusOK {
+		t.Fatalf("槽位释放后下载状态码 = %d，期望 200", wAfter.Code)
 	}
 }

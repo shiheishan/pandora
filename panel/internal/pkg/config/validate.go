@@ -198,6 +198,9 @@ func (c *Config) Validate() error {
 	if c.Pdnd.DistDir == "" || !path.IsAbs(c.Pdnd.DistDir) {
 		errs = append(errs, errors.New("pdnd.dist_dir 必须是绝对路径"))
 	}
+	if c.Pdnd.MaxConcurrentDownloads < 1 || c.Pdnd.MaxConcurrentDownloads > 512 {
+		errs = append(errs, errors.New("pdnd.max_concurrent_downloads 必须在 1 到 512 之间"))
+	}
 	if c.Backup.Dir != "" && !path.IsAbs(c.Backup.Dir) {
 		errs = append(errs, errors.New("backup.dir 必须是绝对路径（或留空表示不探测）"))
 	}

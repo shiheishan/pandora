@@ -1,13 +1,17 @@
 package service
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -228,5 +232,88 @@ func TestPdndInstallScriptUsesCommDomain(t *testing.T) {
 	}
 	if !strings.Contains(script, `PANEL_ORIGIN_DEFAULT="https://node.example.com"`) {
 		t.Fatal("默认下载源应是通信域名")
+	}
+}
+
+// 冷启动 50 路并发首请求同一预压缩 .gz：singleflight 保证只解压校验 1 次，且 50 路拿到的 *os.File 读位置均在开头、完整可读。
+func TestOpenPdndGzipArtifact50ConcurrentColdStartSingleflight(t *testing.T) {
+	dir := t.TempDir()
+	raw := bytes.Repeat([]byte("pandora-native-cold-start-singleflight\n"), 32768) // ~1.25 MiB
+	sumBytes := sha256.Sum256(raw)
+	expectedSHA := hex.EncodeToString(sumBytes[:])
+
+	if err := os.WriteFile(filepath.Join(dir, PdndArtifactAMD64), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var gzBuf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&gzBuf, gzip.BestSpeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := zw.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	gzBytes := gzBuf.Bytes()
+	if err := os.WriteFile(filepath.Join(dir, PdndArtifactAMD64+".gz"), gzBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(nil, nil, nil)
+	s.UsePdndDist(dir, "https://panel.example.com")
+
+	const workers = 50
+	ready := make(chan struct{}, workers)
+	start := make(chan struct{})
+	errsCh := make(chan error, workers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func(idx int) {
+			defer wg.Done()
+			ready <- struct{}{}
+			<-start
+			f, err := s.OpenPdndGzipArtifact(context.Background(), PdndArtifactAMD64, expectedSHA)
+			if err != nil {
+				errsCh <- fmt.Errorf("worker %d open: %w", idx, err)
+				return
+			}
+			defer f.Close()
+			gotGZ, err := io.ReadAll(f)
+			if err != nil {
+				errsCh <- fmt.Errorf("worker %d read: %w", idx, err)
+				return
+			}
+			if !bytes.Equal(gotGZ, gzBytes) {
+				errsCh <- fmt.Errorf("worker %d bytes len=%d want=%d (seek offset corrupted?)", idx, len(gotGZ), len(gzBytes))
+			}
+		}(i)
+	}
+	for i := 0; i < workers; i++ {
+		<-ready
+	}
+	close(start)
+	wg.Wait()
+	close(errsCh)
+	for err := range errsCh {
+		t.Fatal(err)
+	}
+
+	if runs := s.pdnd.gzDigests.decompressRuns.Load(); runs != 1 {
+		t.Fatalf("50 路冷启动并发首请求解压校验执行了 %d 次，期望只执行 1 次", runs)
+	}
+
+	// 缓存命中路径：后续请求不再触发解压校验
+	for i := 0; i < 5; i++ {
+		f, err := s.OpenPdndGzipArtifact(context.Background(), PdndArtifactAMD64, expectedSHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = f.Close()
+	}
+	if runs := s.pdnd.gzDigests.decompressRuns.Load(); runs != 1 {
+		t.Fatalf("缓存命中后解压校验次数变为 %d，期望仍为 1", runs)
 	}
 }

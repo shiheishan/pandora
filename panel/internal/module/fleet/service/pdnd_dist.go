@@ -17,9 +17,11 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
@@ -57,6 +59,9 @@ type pdndDist struct {
 type pdndDigestCache struct {
 	mu      sync.Mutex
 	entries map[string]pdndDigest
+	flight  singleflight.Group
+	// decompressRuns 记录冷启动或文件变更后真正执行预压缩 .gz 解压校验的次数。
+	decompressRuns atomic.Int64
 }
 
 type pdndDigest struct {
@@ -195,14 +200,57 @@ func (s *Service) OpenPdndGzipArtifact(ctx context.Context, name, expectedSHA st
 const maxPdndArtifactBytes = 256 << 20
 
 func (d pdndDist) gzipUncompressedDigest(gzName string, f *os.File, info os.FileInfo) (string, error) {
-	if d.gzDigests != nil {
-		d.gzDigests.mu.Lock()
-		e, ok := d.gzDigests.entries[gzName]
-		d.gzDigests.mu.Unlock()
-		if ok && e.size == info.Size() && e.modTime.Equal(info.ModTime()) {
-			return e.hex, nil
-		}
+	if d.gzDigests == nil {
+		return computeGzipUncompressedDigest(f)
 	}
+	if sum, ok := d.gzDigests.lookup(gzName, info); ok {
+		return sum, nil
+	}
+	v, err, _ := d.gzDigests.flight.Do(gzName, func() (any, error) {
+		if sum, ok := d.gzDigests.lookup(gzName, info); ok {
+			return pdndDigest{size: info.Size(), modTime: info.ModTime(), hex: sum}, nil
+		}
+		d.gzDigests.decompressRuns.Add(1)
+		sum, err := computeGzipUncompressedDigest(f)
+		if err != nil {
+			return pdndDigest{}, err
+		}
+		entry := pdndDigest{size: info.Size(), modTime: info.ModTime(), hex: sum}
+		d.gzDigests.mu.Lock()
+		d.gzDigests.entries[gzName] = entry
+		d.gzDigests.mu.Unlock()
+		return entry, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	got := v.(pdndDigest)
+	if got.size == info.Size() && got.modTime.Equal(info.ModTime()) {
+		return got.hex, nil
+	}
+	// 极端并发下在飞校验期间磁盘上的 .gz 已被新版本替换：对当前句柄再核一次，避免新文件配旧摘要。
+	d.gzDigests.decompressRuns.Add(1)
+	sum, err := computeGzipUncompressedDigest(f)
+	if err != nil {
+		return "", err
+	}
+	d.gzDigests.mu.Lock()
+	d.gzDigests.entries[gzName] = pdndDigest{size: info.Size(), modTime: info.ModTime(), hex: sum}
+	d.gzDigests.mu.Unlock()
+	return sum, nil
+}
+
+func (c *pdndDigestCache) lookup(name string, info os.FileInfo) (string, bool) {
+	c.mu.Lock()
+	e, ok := c.entries[name]
+	c.mu.Unlock()
+	if ok && e.size == info.Size() && e.modTime.Equal(info.ModTime()) {
+		return e.hex, true
+	}
+	return "", false
+}
+
+func computeGzipUncompressedDigest(f *os.File) (string, error) {
 	zr, err := gzip.NewReader(f)
 	if err != nil {
 		return "", err
@@ -222,13 +270,7 @@ func (d pdndDist) gzipUncompressedDigest(gzName string, f *os.File, info os.File
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	if d.gzDigests != nil {
-		d.gzDigests.mu.Lock()
-		d.gzDigests.entries[gzName] = pdndDigest{size: info.Size(), modTime: info.ModTime(), hex: sum}
-		d.gzDigests.mu.Unlock()
-	}
-	return sum, nil
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // PdndChecksum 返回 "<64 位小写 hex>  <name>\n"（两个空格，与 sha256sum 输出一致）。
