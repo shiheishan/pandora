@@ -519,7 +519,8 @@ signals_once() {
 }
 # 观察：返回 0 健康；1 不健康，WATCH_VERDICT 是 program|external|money、WATCH_WHY 是原因
 watch_window() {
-  local previous_errors=""
+  # 只把新版观察的最后一次取样交给紧接着的守护期。回滚后重新观察，从空基准开始。
+  if [ "${2:-}" != guard ]; then previous_errors=""; fi
   local secs="${1:-$WATCH_SECONDS}" base now bad=0 last_sig=$SECONDS i checks k
   local -A cnt=([PROG_ERR]=0 [ONLINE_PROG]=0 [EXT]=0 [PROBE]=0 [MONEY]=0)
   WATCH_VERDICT="" WATCH_WHY=""
@@ -544,7 +545,7 @@ watch_window() {
     if (( SECONDS - last_sig >= SIGNAL_INTERVAL )); then
       last_sig=$SECONDS
       signals_once
-      [ -n "$SIG_REPEAT" ] || cnt[PROG_ERR]=0
+      if [ -n "$SIG_REPEAT" ]; then cnt[PROG_ERR]=1; else cnt[PROG_ERR]=0; fi
       for k in PROG_ERR ONLINE_PROG EXT PROBE MONEY; do
         local v="SIG_$k" w="SIG_WHY_$k"
         if [ -n "${!v}" ]; then
@@ -1098,7 +1099,7 @@ restart_current() {
 guard_period() {
   (( GUARD_SECONDS > 0 )) || return 0
   log "守护期：再按观察窗口的口径盯 ${GUARD_SECONDS} 秒"
-  watch_window "$GUARD_SECONDS" || return 1
+  watch_window "$GUARD_SECONDS" guard || return 1
   log "守护期过了，没有异常"
 }
 # 回到快照会不会丢数据：库还在快照时的迁移版本，或者 rollback_to 会选只换程序（与它的判据相同）

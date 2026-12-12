@@ -634,7 +634,8 @@ legacy_ok() {
   local o v
   for o in $(owners_of "$1"); do
     for v in $(git for-each-ref --format='%(refname)' 'refs/tags/checked/'); do
-      [[ "$v" =~ ^refs/tags/checked/[^/]+/T-[^/]+$ ]] || continue
+      [[ "$v" =~ ^refs/tags/checked/([^/]+)/T-[^/]+$ ]] || continue
+      grep -Fxq "prod-failed/${BASH_REMATCH[1]}" <<<"$failed" && continue
       [ "${v##*/}" = "$o" ] && git merge-base --is-ancestor "$1" "$v^{commit}" && return 0
     done
   done
