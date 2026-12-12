@@ -230,6 +230,7 @@ const ADMIN_STATES: OpenState[] = [
     shows: dialog('更换订阅地址？'),
   },
   { name: 'nodes-row-menu', path: '/nodes/nodes', widths: [WIDE], steps: [press('button', '香港 01 · 原生 的操作')], shows: menu('香港 01 · 原生 的操作') },
+  { name: 'chain-import', path: '/nodes/chain', widths: [WIDE], steps: [press('button', '导入外部落地')], shows: dialog(/^导入外部落地到「/) },
   { name: 'plans-new', path: '/plans', widths: [WIDE], steps: [press('button', '新建')], shows: dialog('新建') },
   { name: 'billing-order', path: '/billing/orders', widths: [WIDE], steps: [press('cell', '新购')], shows: (p) => p.getByRole('main'), inline: true },
   {
