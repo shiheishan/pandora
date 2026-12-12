@@ -461,3 +461,184 @@ func TestCancelQueuedUpgrades(t *testing.T) {
 		t.Fatalf("已下发的 1 台不受影响，排队的 4 台应变为 cancelled，得 %v", st)
 	}
 }
+
+// 金丝雀落空严禁零验证放行：Wave 0 唯一那台下发时断线（not_connected），即使过了 90s 也绝不能整波放行 Wave 1，
+// 而是从后续波次按金丝雀规则（避开链式入口）抽 1 台提前到 wave_index = 0 替补验证；替补金丝雀成功并满 90s 烘烤窗后才放行下一波。
+func TestRollingWaveCanaryOfflinePromotesReplacementAndBakes(t *testing.T) {
+	e, ctx := newInvEnvCommitted(t)
+	sess := e.upgradeSessions(t, ctx)
+	targetSHA := upgradeDist(t, e.fleet)
+	clk := newManualClock(time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC))
+	e.fleet.UseClock(clk.Now)
+
+	srvs := createRollingServers(t, e, ctx, sess, "repcan", 6)
+	entryID := srvs[5].ID
+	if err := e.exec(ctx, `UPDATE servers SET role = 'entry' WHERE id = ?`, entryID); err != nil {
+		t.Fatal(err)
+	}
+	// srvs[0] 是在役节点数相同且排最前的普通机器，会被选为初始 Wave 0；让它在下发瞬间断线
+	sess.setRefuse(srvs[0].ID)
+
+	ids := make([]uuid.UUID, len(srvs))
+	for i, s := range srvs {
+		ids[i] = s.ID
+	}
+	batch, err := e.fleet.RequestUpgrades(ctx, ids, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 初始 Wave 0 下发断线：1 台 failed(not_connected)，其余 5 台 queued
+	st := countBatchStatuses(t, e, ctx, *batch.BatchID)
+	if st[fleetsvc.UpgradeFailed] != 1 || st[fleetsvc.UpgradeQueued] != 5 || st[fleetsvc.UpgradeSent] != 0 {
+		t.Fatalf("初始金丝雀断线后应 1 failed + 5 queued，得 %v", st)
+	}
+
+	// 推进时钟 120s（已超过 90s）：因为 0 台 succeeded，绝不能放行 4 台的 Wave 1，只能抽 1 台替补金丝雀到 wave_index = 0
+	clk.Advance(120 * time.Second)
+	if _, err := e.svc.WatchUpgrades(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st = countBatchStatuses(t, e, ctx, *batch.BatchID)
+	if st[fleetsvc.UpgradeSent] != 1 || st[fleetsvc.UpgradeQueued] != 4 {
+		t.Fatalf("金丝雀落空后只应抽 1 台替补金丝雀（严禁整波放行），得 %v", st)
+	}
+	if len(sess.commands()) != 1 {
+		t.Fatalf("只应向替补金丝雀下发 1 条命令，得 %d", len(sess.commands()))
+	}
+	repCanaryID := sess.commands()[0].serverID
+	if repCanaryID == entryID {
+		t.Fatalf("替补金丝雀不应选中链式入口服务器 %s", entryID)
+	}
+	var repWave int16
+	if err := e.row(ctx, `SELECT wave_index FROM server_instance_upgrades WHERE batch_id = ? AND server_id = ?`, *batch.BatchID, repCanaryID).Scan(&repWave); err != nil {
+		t.Fatal(err)
+	}
+	if repWave != 0 {
+		t.Fatalf("替补金丝雀应提前到 wave_index = 0，实际 %d", repWave)
+	}
+
+	// 替补金丝雀升级成功：60s 时仍处于 90s 烘烤窗内不放行，91s 后放行后续波次
+	tRepDone := clk.Advance(10 * time.Second)
+	if err := e.svc.RecordHello(ctx, repCanaryID, Hello{BinarySHA256: targetSHA}, tRepDone); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(60 * time.Second)
+	if _, err := e.svc.WatchUpgrades(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st = countBatchStatuses(t, e, ctx, *batch.BatchID)
+	if st[fleetsvc.UpgradeSent] != 0 || st[fleetsvc.UpgradeQueued] != 4 {
+		t.Fatalf("替补金丝雀烘烤 60s 内不应放行后续波次，得 %v", st)
+	}
+
+	clk.Advance(31 * time.Second)
+	if _, err := e.svc.WatchUpgrades(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st = countBatchStatuses(t, e, ctx, *batch.BatchID)
+	if st[fleetsvc.UpgradeSent] == 0 || st[fleetsvc.UpgradeSucceeded] != 1 {
+		t.Fatalf("替补金丝雀满 90s 烘烤后应正常放行下一波，得 %v", st)
+	}
+}
+
+// 金丝雀候选耗尽：Wave 0 断线，后续波次里可作金丝雀的在线机器也断线/离线（只剩链式入口或离线机器），整批剩余任务应标 cancelled（无可用金丝雀）。
+func TestRollingWaveCanaryExhaustedCancelsBatch(t *testing.T) {
+	e, ctx := newInvEnvCommitted(t)
+	sess := e.upgradeSessions(t, ctx)
+	upgradeDist(t, e.fleet)
+	clk := newManualClock(time.Date(2026, 12, 12, 16, 0, 0, 0, time.UTC))
+	e.fleet.UseClock(clk.Now)
+
+	srvs := createRollingServers(t, e, ctx, sess, "nocan", 5)
+	// srvs[4] 是链式入口（不能当金丝雀）
+	if err := e.exec(ctx, `UPDATE servers SET role = 'entry' WHERE id = ?`, srvs[4].ID); err != nil {
+		t.Fatal(err)
+	}
+	sess.setRefuse(srvs[0].ID)
+
+	ids := make([]uuid.UUID, len(srvs))
+	for i, s := range srvs {
+		ids[i] = s.ID
+	}
+	batch, err := e.fleet.RequestUpgrades(ctx, ids, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 剩余普通候选里：srvs[1] 下发时也断线，srvs[2] 与 srvs[3] 会话已离线，srvs[4] 是链式入口不可选作金丝雀
+	sess.setRefuse(srvs[1].ID)
+	sess.mu.Lock()
+	delete(sess.info, srvs[2].ID)
+	delete(sess.info, srvs[3].ID)
+	sess.mu.Unlock()
+
+	clk.Advance(10 * time.Second)
+	if _, err := e.svc.WatchUpgrades(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	st := countBatchStatuses(t, e, ctx, *batch.BatchID)
+	if st[fleetsvc.UpgradeQueued] != 0 || st[fleetsvc.UpgradeSent] != 0 || st[fleetsvc.UpgradeCancelled] != 3 || st[fleetsvc.UpgradeFailed] != 2 {
+		t.Fatalf("候选耗尽后剩余 3 台 queued 应全部 cancelled（2 台尝试下发断线为 failed），得 %v", st)
+	}
+	var reason, detail sql.NullString
+	if err := e.row(ctx, `SELECT reason_code, detail FROM server_instance_upgrades WHERE batch_id = ? AND status = 'cancelled' LIMIT 1`, *batch.BatchID).Scan(&reason, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if reason.String != fleetsvc.UpgradeReasonNoCanary || detail.String != "无可用金丝雀" {
+		t.Fatalf("原因与详情应写明无可用金丝雀，得 reason=%q detail=%q", reason.String, detail.String)
+	}
+}
+
+// 回滚兼容验证：存量有 queued 行时，PG 按谓词蕴含将 active_key 一并推为旧程序 ON CONFLICT (instance_id) WHERE status IN ('sent', 'staged') DO NOTHING 的仲裁索引（不报错、插 0 行，旧程序建不上新任务）；
+// 按 RUNBOOK 先调 CancelQueuedUpgrades 停掉后续波次后，旧式 INSERT 即可无报错正常写入 1 条 sent 任务。
+func TestCancelQueuedUpgradesAllowsLegacyOpenKeyInsert(t *testing.T) {
+	e, ctx := newInvEnvCommitted(t)
+	sess := e.upgradeSessions(t, ctx)
+	targetSHA := upgradeDist(t, e.fleet)
+
+	srvs := createRollingServers(t, e, ctx, sess, "rbcompat", 4)
+	ids := make([]uuid.UUID, len(srvs))
+	for i, s := range srvs {
+		ids[i] = s.ID
+	}
+	batch, err := e.fleet.RequestUpgrades(ctx, ids, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var queuedSrv uuid.UUID
+	if err := e.row(ctx, `SELECT server_id FROM server_instance_upgrades WHERE batch_id = ? AND status = 'queued' LIMIT 1`, *batch.BatchID).Scan(&queuedSrv); err != nil {
+		t.Fatal(err)
+	}
+
+	legacyInsert := func() error {
+		return e.exec(ctx, `
+			INSERT INTO server_instance_upgrades
+				(server_id, instance_id, kind, target_version, target_serial, target_sha256, status, created_at, deadline_at)
+			VALUES (?, ?, 'upgrade', 'v2026.10.21', 1792540800, ?, 'sent', now(), now() + interval '13 minutes')
+			ON CONFLICT (instance_id) WHERE status IN ('sent', 'staged') DO NOTHING`,
+			queuedSrv, queuedSrv, targetSHA)
+	}
+
+	// 未停后续波次前：旧式 ON CONFLICT 命中 active_key 走 DO NOTHING（不报错，但写不进 sent 任务）
+	if err := legacyInsert(); err != nil {
+		t.Fatalf("旧式 INSERT DO NOTHING 不应报错: %v", err)
+	}
+	var openSent int
+	if err := e.row(ctx, `SELECT count(*) FROM server_instance_upgrades WHERE server_id = ? AND status = 'sent'`, queuedSrv).Scan(&openSent); err != nil || openSent != 0 {
+		t.Fatalf("未停 queued 波次前旧式 INSERT 应被 DO NOTHING 挡下（0 条 sent），得 %d (err=%v)", openSent, err)
+	}
+
+	// 按回滚流程先停后续波次，再跑旧式 INSERT：不报错且成功建上 1 条 sent 任务
+	if n, err := e.fleet.CancelQueuedUpgrades(ctx, nil); err != nil || n != 3 {
+		t.Fatalf("CancelQueuedUpgrades: n=%d err=%v", n, err)
+	}
+	if err := legacyInsert(); err != nil {
+		t.Fatalf("停完后续波次后旧式 INSERT 不应报错: %v", err)
+	}
+	if err := e.row(ctx, `SELECT count(*) FROM server_instance_upgrades WHERE server_id = ? AND status = 'sent'`, queuedSrv).Scan(&openSent); err != nil || openSent != 1 {
+		t.Fatalf("停完后续波次后旧式 INSERT 应成功写入 1 条 sent 任务，得 %d (err=%v)", openSent, err)
+	}
+}

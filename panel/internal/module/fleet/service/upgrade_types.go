@@ -44,8 +44,9 @@ const (
 
 // 排队任务被停止的原因码（server_instance_upgrades.reason_code）。
 const (
-	UpgradeReasonBatchAborted     = "batch_aborted"      // 前序波次出现失败、回退或超时，自动熔断停止后续排队
-	UpgradeReasonCancelledByAdmin = "cancelled_by_admin" // 管理员手动停止后续排队波次
+	UpgradeReasonBatchAborted     = "batch_aborted"       // 前序波次出现失败、回退或超时，自动熔断停止后续排队
+	UpgradeReasonCancelledByAdmin = "cancelled_by_admin"  // 管理员手动停止后续排队波次
+	UpgradeReasonNoCanary         = "no_canary_available" // 金丝雀机器断线且后续候选耗尽，无可用金丝雀验证，停止整批
 )
 
 // 面板侧「不能在线升级」的原因码（后台按码出中文文案，表在前端 servers/upgrade.ts）。

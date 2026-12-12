@@ -14,6 +14,7 @@ export const UPGRADE_REASON_TEXT: Readonly<Record<string, string>> = {
   in_progress: '正在升级',
   not_ready: '服务器不在服务中',
   not_connected: '节点端没有连着面板',
+  no_canary_available: '无可用金丝雀，已停止后续排队升级',
   no_upgrade_support: '节点端版本太旧或没装升级助手，重装一次后才能在线升级',
   arch_unsupported: '发布清单里没有这台机器的架构',
   up_to_date: '已是最新版本',

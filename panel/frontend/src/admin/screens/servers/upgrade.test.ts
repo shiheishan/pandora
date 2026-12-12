@@ -34,6 +34,7 @@ describe('在线升级', () => {
     'in_progress',
     'manifest_invalid',
     'manifest_missing',
+    'no_canary_available',
     'no_upgrade_support',
     'not_connected',
     'not_found',

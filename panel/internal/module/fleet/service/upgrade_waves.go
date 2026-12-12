@@ -154,7 +154,7 @@ func (s *Service) notifyServersChanged(ctx context.Context, ids []uuid.UUID) {
 	}
 }
 
-// AdvanceUpgradeWaves 根据数据库状态执行熔断检查，并在满足观察烘烤窗后放行并下发下一波 queued 任务。
+// AdvanceUpgradeWaves 根据数据库状态执行熔断检查、金丝雀断线替补换选，并在至少有 1 台成功且满足观察烘烤窗后放行下一波 queued 任务。
 // 面板重启后无内存状态依赖，WatchUpgrades 或 serve 周期协程均可直接续跑。
 func (s *Service) AdvanceUpgradeWaves(ctx context.Context) (int, error) {
 	now := s.now()
@@ -169,8 +169,13 @@ func (s *Service) AdvanceUpgradeWaves(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 
+	canaryPromoted, err := s.replaceUnverifiedCanaries(ctx, t)
+	if err != nil {
+		return 0, err
+	}
+
 	var promoted []model.ServerUpgrade
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		at := s.now()
 		rows, err := s.repo.PromoteNextUpgradeWaves(
 			ctx,
@@ -186,17 +191,121 @@ func (s *Service) AdvanceUpgradeWaves(ctx context.Context) (int, error) {
 			return nil
 		}
 		tx.AfterCommit(ctx, "node:upgrade_wave_dispatch", func(ctx context.Context) {
-			s.dispatchPromotedWave(ctx, t, rows)
+			_ = s.dispatchPromotedWave(ctx, t, rows)
 		})
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return canaryPromoted, err
 	}
-	return len(promoted), nil
+	return canaryPromoted + len(promoted), nil
 }
 
-func (s *Service) dispatchPromotedWave(ctx context.Context, t PdndTarget, rows []model.ServerUpgrade) {
+// replaceUnverifiedCanaries 处理金丝雀（Wave 0）因下发断线（not_connected）落空、尚无任何机器 succeeded 的批次：
+// 按金丝雀选优规则（避开链式入口、优先无链路且在役节点最少）从后续波次在线机器中抽 1 台提前到 wave_index = 0 下发；
+// 若后续波次已无可用的在线金丝雀候选，将整批剩余 queued 任务终结为 cancelled（reason_code = 'no_canary_available'，detail = '无可用金丝雀'），严禁零验证放行全网。
+func (s *Service) replaceUnverifiedCanaries(ctx context.Context, t PdndTarget) (int, error) {
+	cands, err := s.repo.UnverifiedCanaryCandidates(ctx)
+	if err != nil || len(cands) == 0 {
+		return 0, err
+	}
+
+	allServerIDs := make([]uuid.UUID, 0, len(cands))
+	var batchOrder []uuid.UUID
+	byBatch := make(map[uuid.UUID][]struct {
+		serverID uuid.UUID
+		minWave  int16
+	})
+	for _, c := range cands {
+		allServerIDs = append(allServerIDs, c.ServerID)
+		if _, seen := byBatch[c.BatchID]; !seen {
+			batchOrder = append(batchOrder, c.BatchID)
+		}
+		byBatch[c.BatchID] = append(byBatch[c.BatchID], struct {
+			serverID uuid.UUID
+			minWave  int16
+		}{serverID: c.ServerID, minWave: c.MinWave})
+	}
+
+	srvRows, err := s.servers.UpgradeServers(ctx, uniqueUUIDsInOrder(allServerIDs))
+	if err != nil {
+		return 0, err
+	}
+	srvByID := make(map[uuid.UUID]UpgradeServer, len(srvRows))
+	for _, m := range srvRows {
+		srvByID[m.ID] = m
+	}
+
+	totalSent := 0
+	for _, batchID := range batchOrder {
+		type ranked struct {
+			srv     UpgradeServer
+			minWave int16
+		}
+		var eligible []ranked
+		for _, item := range byBatch[batchID] {
+			srv, ok := srvByID[item.serverID]
+			if !ok || !srv.Ready || srv.IsChainEntry {
+				continue
+			}
+			if len(s.servers.UpgradeSessions(srv.ID)) == 0 {
+				continue
+			}
+			eligible = append(eligible, ranked{srv: srv, minWave: item.minWave})
+		}
+		slices.SortFunc(eligible, func(a, b ranked) int {
+			if c := cmp.Compare(canaryTier(a.srv), canaryTier(b.srv)); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.srv.ActiveNodes, b.srv.ActiveNodes); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.minWave, b.minWave); c != 0 {
+				return c
+			}
+			return strings.Compare(a.srv.ID.String(), b.srv.ID.String())
+		})
+
+		sentForBatch := false
+		for _, cand := range eligible {
+			var promoted []model.ServerUpgrade
+			if err := s.tx.Do(ctx, func(ctx context.Context) error {
+				at := s.now()
+				rows, err := s.repo.PromoteReplacementCanary(ctx, batchID, cand.srv.ID, at.Add(UpgradeDeadline))
+				if err != nil {
+					return err
+				}
+				promoted = rows
+				return nil
+			}); err != nil {
+				return totalSent, err
+			}
+			if len(promoted) == 0 {
+				continue
+			}
+			if n := s.dispatchPromotedWave(ctx, t, promoted); n > 0 {
+				totalSent += n
+				sentForBatch = true
+				break
+			}
+		}
+
+		if !sentForBatch {
+			cancelledIDs, err := s.repo.CancelBatchNoCanary(ctx, batchID, UpgradeReasonNoCanary, "无可用金丝雀", s.now())
+			if err != nil {
+				return totalSent, err
+			}
+			if len(cancelledIDs) > 0 {
+				plog.From(ctx).Warn("分批升级无可用金丝雀，已停止整批后续排队",
+					zap.String("batch_id", batchID.String()), zap.Int("cancelled_instances", len(cancelledIDs)))
+				s.notifyServersChanged(ctx, cancelledIDs)
+			}
+		}
+	}
+	return totalSent, nil
+}
+
+func (s *Service) dispatchPromotedWave(ctx context.Context, t PdndTarget, rows []model.ServerUpgrade) int {
 	log := plog.From(ctx)
 	base := s.pdndDownloadBase(ctx)
 	fileBySHA := make(map[string]string, len(t.Artifacts))
@@ -205,6 +314,7 @@ func (s *Service) dispatchPromotedWave(ctx context.Context, t PdndTarget, rows [
 			fileBySHA[art.SHA256] = art.File
 		}
 	}
+	sentCount := 0
 	touched := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		touched = append(touched, row.ServerID)
@@ -231,6 +341,7 @@ func (s *Service) dispatchPromotedWave(ctx context.Context, t PdndTarget, rows [
 			ConfirmWithinSec: UpgradeConfirmWithinSec,
 		}
 		if s.servers.SendUpgrade(row.ServerID, row.InstanceID, cmd) {
+			sentCount++
 			if err := s.repo.MarkServerUpgradeSent(ctx, row.ID, s.now()); err != nil {
 				log.Warn("标记分波升级任务已下发失败", append(fields, zap.Error(err))...)
 			}
@@ -243,6 +354,7 @@ func (s *Service) dispatchPromotedWave(ctx context.Context, t PdndTarget, rows [
 		}
 	}
 	s.notifyServersChanged(ctx, touched)
+	return sentCount
 }
 
 // RunUpgradeWaves 在装配了节点会话的进程（pandora-serve）内周期巡检推进排队中的分波升级。

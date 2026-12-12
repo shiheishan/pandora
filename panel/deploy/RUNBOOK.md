@@ -794,6 +794,7 @@ SELECT pnp.pool_id, p.name
 - 修好再升：`deploy.sh upgrade <修好的版本>` 照常，迁移已经在了，只跑更新的。
 - 还要再往更早回：旧程序退不了它不认识的迁移，`rollback` 与 `install` 在停服之前拒绝。先 `install` 回认识这些迁移的那一版（刚才回滚掉的版本），再从那里退。
 - 检查只证明旧程序跑得通、表结构对得上，不证明回滚期间写的数据回到新版后口径一致：新版靠新表、新列记下的东西，旧程序不写，回到新版也不会补。碰钱、碰订阅的新功能都放在种成关的发布开关后面（add-setting skill），关着时新版也不写这些，回滚不留缺口；开着时回滚，先看这一版的说明有没有这类记录。
+- 含迁移 `00230`（节点分波次滚动升级）的版本做「只换程序的回滚」前，若后台存在排队待发的分波升级任务，必须先在后台「服务器」页点击「停止后续波次」（或调用 `POST /v1/servers/upgrade/cancel` 执行 `CancelQueuedUpgrades`）将 `queued` 任务清为 `cancelled`；否则 PG 会将 `active_key` 一并纳入旧程序 `ON CONFLICT (instance_id) WHERE status IN ('sent', 'staged') DO NOTHING` 的仲裁索引，存量 `queued` 行会让旧程序走 `DO NOTHING`（插 0 行、不报错）而无法给该机器重新发起升级。
 
 ### 冻结、暂停与放行（自动回滚之后）
 

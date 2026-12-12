@@ -253,7 +253,96 @@ func (r *Repo) HasQueuedUpgrades(ctx context.Context) (bool, error) {
 	return row.Present, err
 }
 
-// PromoteNextUpgradeWaves 找出前序波次已全部结束、无熔断失败且已满足观察烘烤窗的批次，
+// UnverifiedCanaryCandidate 是尚未有任何机器验证成功（0 succeeded、0 在途、0 熔断失败）的批次中仍处于 queued 的候选服务器。
+type UnverifiedCanaryCandidate struct {
+	BatchID  uuid.UUID `gorm:"column:batch_id"`
+	ServerID uuid.UUID `gorm:"column:server_id"`
+	MinWave  int16     `gorm:"column:min_wave"`
+}
+
+// UnverifiedCanaryCandidates 列出金丝雀落空（如 Wave 0 下发断线 not_connected）且尚无任何机器 succeeded 的批次里的 queued 候选服务器。
+func (r *Repo) UnverifiedCanaryCandidates(ctx context.Context) ([]UnverifiedCanaryCandidate, error) {
+	var rows []UnverifiedCanaryCandidate
+	err := r.d.Conn(ctx).Raw(`
+		WITH batch_state AS (
+			SELECT batch_id,
+			       bool_or(status = 'queued') AS has_queued,
+			       bool_or(status IN ('sent', 'staged')) AS has_inflight,
+			       bool_or(status = 'succeeded') AS has_succeeded,
+			       bool_or(status IN ('rolled_back', 'timed_out')
+			               OR (status = 'failed' AND reason_code IS DISTINCT FROM 'not_connected')) AS has_abort
+			  FROM server_instance_upgrades
+			 WHERE batch_id IN (
+			     SELECT DISTINCT batch_id FROM server_instance_upgrades
+			      WHERE batch_id IS NOT NULL AND status = 'queued'
+			 )
+			 GROUP BY batch_id
+		)
+		SELECT u.batch_id, u.server_id, min(u.wave_index) AS min_wave
+		  FROM server_instance_upgrades u
+		  JOIN batch_state b ON b.batch_id = u.batch_id
+		 WHERE b.has_queued
+		   AND NOT b.has_inflight
+		   AND NOT b.has_succeeded
+		   AND NOT b.has_abort
+		   AND u.status = 'queued'
+		 GROUP BY u.batch_id, u.server_id
+		 ORDER BY u.batch_id, min(u.wave_index), u.server_id`).Scan(&rows).Error
+	return rows, err
+}
+
+// PromoteReplacementCanary 从后续波次里把指定服务器抽到 wave_index = 0 并提升为 sent 作为替补金丝雀。
+func (r *Repo) PromoteReplacementCanary(ctx context.Context, batchID, serverID uuid.UUID, newDeadline time.Time) ([]model.ServerUpgrade, error) {
+	var rows []model.ServerUpgrade
+	err := r.d.Conn(ctx).Raw(`
+		WITH locked AS (
+			SELECT u.id
+			  FROM server_instance_upgrades u
+			 WHERE u.batch_id = ?
+			   AND u.server_id = ?
+			   AND u.status = 'queued'
+			   AND NOT EXISTS (
+			       SELECT 1 FROM server_instance_upgrades s2
+			        WHERE s2.batch_id = u.batch_id
+			          AND (s2.status IN ('sent', 'staged', 'succeeded', 'rolled_back', 'timed_out')
+			               OR (s2.status = 'failed' AND s2.reason_code IS DISTINCT FROM 'not_connected'))
+			   )
+			 ORDER BY u.id
+			 FOR UPDATE OF u SKIP LOCKED
+		)
+		UPDATE server_instance_upgrades u
+		   SET wave_index = 0,
+		       status = 'sent',
+		       deadline_at = ?
+		  FROM locked l
+		 WHERE u.id = l.id
+		   AND u.status = 'queued'
+		 RETURNING `+upgradeColumns, batchID, serverID, newDeadline).Scan(&rows).Error
+	return rows, err
+}
+
+// CancelBatchNoCanary 在替补金丝雀候选耗尽时把该批次剩余 queued 任务全部终结为 cancelled（写明原因与无可用金丝雀详情）。
+func (r *Repo) CancelBatchNoCanary(ctx context.Context, batchID uuid.UUID, reason, detail string, now time.Time) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.d.Conn(ctx).Raw(`
+		UPDATE server_instance_upgrades
+		   SET status = 'cancelled',
+		       reason_code = ?,
+		       detail = ?,
+		       finished_at = ?
+		 WHERE batch_id = ?
+		   AND status = 'queued'
+		 RETURNING server_id`, reason, detail, now, batchID).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		return []uuid.UUID{}, nil
+	}
+	return ids, nil
+}
+
+// PromoteNextUpgradeWaves 找出前序波次已全部结束、至少有 1 台已验证 succeeded、无熔断失败且已满足观察烘烤窗的批次，
 // 把每个符合条件的批次的下一波（最小 wave_index）queued 任务原子提升为 sent 并重置 deadline_at。
 // 依赖库内状态推进，面板重启后可无缝续跑；行级 FOR UPDATE SKIP LOCKED 防止多协程重复放行同一行。
 func (r *Repo) PromoteNextUpgradeWaves(ctx context.Context, canaryCutoff, waveCutoff, newDeadline time.Time) ([]model.ServerUpgrade, error) {
@@ -264,6 +353,7 @@ func (r *Repo) PromoteNextUpgradeWaves(ctx context.Context, canaryCutoff, waveCu
 			       min(wave_index) FILTER (WHERE status = 'queued') AS next_wave,
 			       max(wave_index) FILTER (WHERE status NOT IN ('queued', 'cancelled')) AS prev_wave,
 			       max(finished_at) FILTER (WHERE status NOT IN ('queued', 'cancelled')) AS prev_finished_at,
+			       bool_or(status = 'succeeded') AS has_succeeded,
 			       bool_or(status IN ('sent', 'staged')) AS has_inflight,
 			       bool_or(status IN ('rolled_back', 'timed_out')
 			               OR (status = 'failed' AND reason_code IS DISTINCT FROM 'not_connected')) AS has_abort
@@ -278,11 +368,12 @@ func (r *Repo) PromoteNextUpgradeWaves(ctx context.Context, canaryCutoff, waveCu
 			SELECT batch_id, next_wave
 			  FROM batch_state
 			 WHERE next_wave IS NOT NULL
+			   AND has_succeeded
 			   AND NOT has_inflight
 			   AND NOT has_abort
+			   AND prev_finished_at IS NOT NULL
 			   AND (
-			       prev_finished_at IS NULL
-			       OR (coalesce(prev_wave, 0) = 0 AND prev_finished_at <= ?)
+			       (coalesce(prev_wave, 0) = 0 AND prev_finished_at <= ?)
 			       OR (coalesce(prev_wave, 0) > 0 AND prev_finished_at <= ?)
 			   )
 		),

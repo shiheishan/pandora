@@ -6,7 +6,10 @@
 --   1. 新列 batch_id 可空、wave_index 带常量缺省 0，旧程序 INSERT 不带这两列照常写入；
 --   2. 原部分唯一索引 server_instance_upgrades_open_key（WHERE status IN ('sent', 'staged')）原样保留，
 --      旧程序的 ON CONFLICT (instance_id) WHERE status IN ('sent', 'staged') 不会报 42P10；
---      新程序另建 server_instance_upgrades_active_key 覆盖 ('queued', 'sent', 'staged') 防止排队中的机器被重复建单；
+--      新程序另建 server_instance_upgrades_active_key 覆盖 ('queued', 'sent', 'staged') 防止排队中的机器被重复建单。
+--      注意：只换回旧版程序（不退迁移）前，若存在排队中的分波升级，须先在后台点「停止后续波次」（调 CancelQueuedUpgrades）把 queued 行转为 cancelled；
+--      否则 PG 虽会把 active_key 一并推作旧程序 ON CONFLICT (instance_id) WHERE status IN ('sent', 'staged') DO NOTHING 的仲裁索引（不报 23505，走 DO NOTHING 插 0 行），
+--      但旧程序既不会推进存量 queued 行、又因插 0 行而发不出新升级，机器会一直被挂起的 queued 行挡住；
 --   3. deadline_at 保持 NOT NULL 与 deadline_at > created_at，旧程序扫描非指针 time.Time 不遇 NULL。
 -- 锁与耗时：server_instance_upgrades 是每次发版每台一条的轻量运维表（通常几百至几千行），加列、换 CHECK 与建部分索引均为毫秒级。
 --   预检：SELECT count(*) FROM server_instance_upgrades;
