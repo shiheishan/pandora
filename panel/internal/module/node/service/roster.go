@@ -54,7 +54,7 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 		return nil, err
 	}
 	// 节点一个池都不在时也要算订阅名单项，否则授权的那份订阅进不了名单
-	byPool, entries, err := s.poolRosters(ctx, pools, len(grants) > 0)
+	byPool, entries, excludedByServer, err := s.poolRosters(ctx, pools, len(grants) > 0)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +70,11 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 	empty := poolRoster{users: []RosterUser{}, version: rosterVersion(nil)}
 	// 属于多个池的节点，名单是这些池名单的并集；同一组池的节点共用一份合并结果
 	merged := make(map[string]poolRoster)
+	type serverVersionKey struct {
+		serverID uuid.UUID
+		version  string
+	}
+	var serverFiltered map[serverVersionKey]poolRoster
 	for _, r := range rows {
 		list, ok := out[r.ServerID]
 		if !ok {
@@ -87,6 +92,18 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 			users, version := pr.users, pr.version
 			if g := grants[*r.NodeID]; len(g) > 0 && !linkSet[*r.NodeID] {
 				users, version = withGrantedUsers(pr, g, entries)
+			}
+			if ex := excludedByServer[r.ServerID]; len(ex) > 0 && !linkSet[*r.NodeID] {
+				key := serverVersionKey{serverID: r.ServerID, version: version}
+				if cached, hit := serverFiltered[key]; hit {
+					users, version = cached.users, cached.version
+				} else {
+					users, version = withoutExcludedUIDs(users, version, ex)
+					if serverFiltered == nil {
+						serverFiltered = make(map[serverVersionKey]poolRoster)
+					}
+					serverFiltered[key] = poolRoster{users: users, version: version}
+				}
 			}
 			list = append(list, NodeRoster{NodeID: *r.NodeID, Version: version, Users: users})
 		}
@@ -108,19 +125,21 @@ type poolRoster struct {
 // poolRosters 按池算名单：订阅侧可服务、主人账号 active、套餐版本绑了这个池、池的用户组限定放行（poolAdmits）；
 // 主人是管理员的订阅（sub.Admin）例外，进每一个池。
 // 每个池都有结果（没人可放行的是空名单）；pools 为空且不要授权名单项（withEntries 为假）时不查库。strict 模式下跨节点去重后超限的订阅整条不下发
-// （设备数字段两种模式照样下发，节点端各自限）。第二个返回值是订阅 id → 名单项（独立节点授权并名单时用）。
-func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntries bool) (map[uuid.UUID]poolRoster, map[uuid.UUID]RosterUser, error) {
+// （设备数字段两种模式照样下发，节点端各自限）。
+// 第二个返回值是订阅 id → 名单项列表（主凭据 + 在途宽限凭据，供独立节点授权并名单用）；
+// 第三个返回值是涉事服务器 id → 不得下发给该服务器的宽限 grace_node_uid 集合。
+func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntries bool) (map[uuid.UUID]poolRoster, map[uuid.UUID][]RosterUser, map[uuid.UUID]map[int64]bool, error) {
 	out := make(map[uuid.UUID]poolRoster, len(pools))
 	if len(pools) == 0 && !withEntries {
-		return out, nil, nil
+		return out, nil, nil, nil
 	}
 	poolGroups, err := s.repo.PoolUserGroupIDs(ctx, pools)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	subs, err := s.subs.ServingSubscriptions(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	userIDs := make([]uuid.UUID, 0, len(subs))
 	seenUsers := make(map[uuid.UUID]struct{}, len(subs))
@@ -139,11 +158,11 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 
 	groups, err := s.users.ActiveUserGroups(ctx, userIDs)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	versions, err := s.versions.VersionsByIDs(ctx, versionIDs)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// 订阅按版本找到所属套餐，再取套餐绑的池
 	var planIDs []uuid.UUID
@@ -154,7 +173,7 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 	planIDs = slices.Compact(planIDs)
 	planPools, err := s.catalog.PlanPools(ctx, planIDs)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// strict：周期任务算好的超限订阅不进任何池的名单（devices.go）；loose 或集合缺失时为 nil
 	excluded := s.strictExcluded(ctx)
@@ -164,12 +183,30 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 		wanted[p] = true
 	}
 	users := make(map[uuid.UUID][]RosterUser, len(pools))
-	// entries 是每份可服务订阅（账号 active、没被 strict 排除）的名单项，按订阅 id，仅在存在独立节点授权时才构建
-	var entries map[uuid.UUID]RosterUser
+	// entries 是每份可服务订阅（账号 active、没被 strict 排除）的名单项（含在途宽限行），按订阅 id，仅在存在独立节点授权时才构建
+	var entries map[uuid.UUID][]RosterUser
 	if withEntries {
-		entries = make(map[uuid.UUID]RosterUser, len(subs))
+		entries = make(map[uuid.UUID][]RosterUser, len(subs))
 	}
-	// subs 已按 NodeUID 升序，追加后每个池的名单天然有序
+	var excludedByServer map[uuid.UUID]map[int64]bool
+	noteGrace := func(u RosterUser, subGraceUID int64, subGraceUUID uuid.UUID, excludedServers []uuid.UUID) RosterUser {
+		gu := u
+		gu.UID = subGraceUID
+		gu.UUID = subGraceUUID
+		for _, sid := range excludedServers {
+			if excludedByServer == nil {
+				excludedByServer = make(map[uuid.UUID]map[int64]bool)
+			}
+			m := excludedByServer[sid]
+			if m == nil {
+				m = make(map[int64]bool)
+				excludedByServer[sid] = m
+			}
+			m[subGraceUID] = true
+		}
+		return gu
+	}
+	// subs 已按 NodeUID 升序；宽限行带新分配的 grace_node_uid，末尾由 IsSortedFunc 检查并在无序时重排
 	for _, sub := range subs {
 		if excluded[sub.ID] {
 			continue
@@ -181,11 +218,23 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 		if sub.Admin {
 			// 管理员的订阅进每一个池：不看套餐绑池、池的用户组限定，也不套用套餐版本的限速、设备数与连接数上限（只认订阅上的设备数覆盖）
 			u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, DeviceLimit: adminDeviceLimit(sub.DeviceLimit)}
+			var gu *RosterUser
+			if sub.Grace != nil {
+				g := noteGrace(u, sub.Grace.NodeUID, sub.Grace.ProxyUUID, sub.Grace.ExcludedServerIDs)
+				gu = &g
+			}
 			if withEntries {
-				entries[sub.ID] = u
+				if gu != nil {
+					entries[sub.ID] = []RosterUser{u, *gu}
+				} else {
+					entries[sub.ID] = []RosterUser{u}
+				}
 			}
 			for _, p := range pools {
 				users[p] = append(users[p], u)
+				if gu != nil {
+					users[p] = append(users[p], *gu)
+				}
 			}
 			continue
 		}
@@ -203,8 +252,17 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 			// 连接数上限只来自套餐版本（没有订阅级覆盖），管理员订阅不套（同限速）
 			u.ConnLimit = clampUint32(*v.MaxConns)
 		}
+		var gu *RosterUser
+		if sub.Grace != nil {
+			g := noteGrace(u, sub.Grace.NodeUID, sub.Grace.ProxyUUID, sub.Grace.ExcludedServerIDs)
+			gu = &g
+		}
 		if withEntries {
-			entries[sub.ID] = u
+			if gu != nil {
+				entries[sub.ID] = []RosterUser{u, *gu}
+			} else {
+				entries[sub.ID] = []RosterUser{u}
+			}
 		}
 		if sub.GrantOnly {
 			// 订阅已过期、只因独立节点授权在名单里：只并进授权节点（withGrantedUsers），不进套餐绑的池
@@ -213,6 +271,9 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 		for _, p := range planPools[v.PlanID] {
 			if wanted[p] && poolAdmits(poolGroups[p], group) {
 				users[p] = append(users[p], u)
+				if gu != nil {
+					users[p] = append(users[p], *gu)
+				}
 			}
 		}
 	}
@@ -221,27 +282,29 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 		if list == nil {
 			list = []RosterUser{}
 		}
-		// subs 按 NodeUID 升序，通常已经有序；仅在无序时重排
+		// subs 按 NodeUID 升序，无宽限行时已经有序；有宽限行时重排
 		if !slices.IsSortedFunc(list, compareRosterUser) {
 			slices.SortFunc(list, compareRosterUser)
 		}
 		out[p] = poolRoster{users: list, version: rosterVersion(list)}
 	}
-	return out, entries, nil
+	return out, entries, excludedByServer, nil
 }
 
 // withGrantedUsers 在池名单之外并上这个节点授权绑定的那几份订阅（只并可服务的：不在 entries 里的就是到期、停用、流量用完，节点对它暂停），
 // 去重、保持按 UID 升序，重算版本。池名单的切片被同池节点共用，这里复制后再改，不动它。
-func withGrantedUsers(pr poolRoster, granted []uuid.UUID, entries map[uuid.UUID]RosterUser) ([]RosterUser, string) {
+func withGrantedUsers(pr poolRoster, granted []uuid.UUID, entries map[uuid.UUID][]RosterUser) ([]RosterUser, string) {
 	have := make(map[int64]bool, len(pr.users))
 	for _, u := range pr.users {
 		have[u.UID] = true
 	}
 	merged := slices.Clone(pr.users)
 	for _, subID := range granted {
-		if u, ok := entries[subID]; ok && !have[u.UID] {
-			have[u.UID] = true
-			merged = append(merged, u)
+		for _, u := range entries[subID] {
+			if !have[u.UID] {
+				have[u.UID] = true
+				merged = append(merged, u)
+			}
 		}
 	}
 	if len(merged) == len(pr.users) {
@@ -249,6 +312,27 @@ func withGrantedUsers(pr poolRoster, granted []uuid.UUID, entries map[uuid.UUID]
 	}
 	slices.SortFunc(merged, compareRosterUser)
 	return merged, rosterVersion(merged)
+}
+
+// withoutExcludedUIDs 从有序名单 users 中剔除涉事服务器不得放行的宽限 grace_node_uid，并重算版本哈希；无命中时零拷贝原样返回。
+func withoutExcludedUIDs(users []RosterUser, version string, ex map[int64]bool) ([]RosterUser, string) {
+	hit := false
+	for _, u := range users {
+		if ex[u.UID] {
+			hit = true
+			break
+		}
+	}
+	if !hit {
+		return users, version
+	}
+	filtered := make([]RosterUser, 0, len(users))
+	for _, u := range users {
+		if !ex[u.UID] {
+			filtered = append(filtered, u)
+		}
+	}
+	return filtered, rosterVersion(filtered)
 }
 
 // adminDeviceLimit 是管理员订阅的设备数：只认订阅上的覆盖，没有就不限（0）。

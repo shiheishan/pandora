@@ -91,15 +91,22 @@ func upgradeServerOf(m model.Server) fleetsvc.UpgradeServer {
 	return fleetsvc.UpgradeServer{ID: m.ID, Ready: m.Status == ServerReady}
 }
 
-// UpgradeServers 按 id 批量读未删除的服务器（fleetsvc.Servers；一条 SQL，加入调用方事务）。
+// UpgradeServers 按 id 批量读未删除的服务器及其拓扑特征（fleetsvc.Servers；一条 SQL，加入调用方事务）。
 func (s *Service) UpgradeServers(ctx context.Context, ids []uuid.UUID) ([]fleetsvc.UpgradeServer, error) {
-	rows, err := s.repo.ServersByIDs(ctx, ids)
+	rows, err := s.repo.UpgradeServersByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]fleetsvc.UpgradeServer, len(rows))
 	for i, m := range rows {
-		out[i] = upgradeServerOf(m)
+		out[i] = fleetsvc.UpgradeServer{
+			ID:           m.ID,
+			Ready:        m.Status == ServerReady,
+			RegionCode:   m.RegionCode,
+			IsChainEntry: m.IsChainEntry,
+			HasChainLink: m.HasChainLink,
+			ActiveNodes:  m.ActiveNodes,
+		}
 	}
 	return out, nil
 }
@@ -126,6 +133,11 @@ func (s *Service) UpgradeSessions(serverID uuid.UUID) []fleetsvc.SessionUpgradeI
 		return nil
 	}
 	return s.sessions.UpgradeSessions(serverID)
+}
+
+// CanDispatchUpgrade 报告本进程是否装配了节点控制通道（serve 为真，worker 为假）。
+func (s *Service) CanDispatchUpgrade() bool {
+	return s.sessions != nil
 }
 
 // SendUpgrade 经这台机器的会话下发 Command.upgrade（fleetsvc.Servers）；节点通道没装配时排不上。

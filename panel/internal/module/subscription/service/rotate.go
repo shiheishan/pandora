@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -236,7 +237,7 @@ func (s *Service) SubscriptionsByNodeUIDs(ctx context.Context, uids []int64) ([]
 		}
 	}
 	slices.SortFunc(out, func(a, b SubscriptionOwner) int { return bytes.Compare(a.ID[:], b.ID[:]) })
-	return out, nil
+	return slices.Compact(out), nil
 }
 
 // ExposedSubscriptions 是可能出现在这些节点名单上的订阅，不看状态、到期与流量（节点机泄露名单时一起换，
@@ -258,19 +259,33 @@ func (s *Service) ExposedSubscriptions(ctx context.Context, planIDs, nodeIDs []u
 	return out, nil
 }
 
-// RotateProxyUUIDs 给这批订阅各换一个新的节点身份（proxy_uuid），订阅令牌与链接不动，也不写用户可见的换链接记录
-// （审计由调用方写）。提交后一次推名单纪元：节点名单换成新值，旧值在节点上随即连不上；客户端重新拉一次订阅拿到新值。
-// 节点泄露了名单时用（node 的 RotateServerProxyIdentities）。返回实际换了几份（不存在的跳过）。
+// RotateProxyUUIDs 给这批订阅各换一个新的节点身份（立即废止旧值，不留宽限）。
 func (s *Service) RotateProxyUUIDs(ctx context.Context, ids []uuid.UUID) (int, error) {
+	return s.RotateProxyUUIDsWithGrace(ctx, ids, 0, nil)
+}
+
+// RotateProxyUUIDsWithGrace 给这批订阅各换一个新的节点身份（proxy_uuid），订阅令牌与链接不动，也不写用户可见的换链接记录
+// （审计由调用方写）。grace > 0 时把换前的 proxy_uuid 记入宽限表（分配影子 grace_node_uid，排除 excludedServerIDs 涉事服务器）；
+// grace <= 0 时立即结束任何既有宽限。提交后一次推名单纪元。返回实际换了几份（不存在的跳过）。
+func (s *Service) RotateProxyUUIDsWithGrace(ctx context.Context, ids []uuid.UUID, grace time.Duration, excludedServerIDs []uuid.UUID) (int, error) {
 	// 整批按 id 升序再分块，块与块之间的加锁顺序也与 lockOwned 一致
 	ids = slices.Clone(ids)
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	ids = slices.Compact(ids)
+	excluded := slices.Clone(excludedServerIDs)
+	slices.SortFunc(excluded, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	excluded = slices.Compact(excluded)
 	var rotated []uuid.UUID
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		now := s.clock()
+		var graceUntil *time.Time
+		if grace > 0 {
+			until := now.Add(grace)
+			graceUntil = &until
+		}
 		rotated = rotated[:0]
 		for start := 0; start < len(ids); start += rotateProxyChunk {
-			got, err := s.repo.RotateProxyUUIDs(ctx, ids[start:min(start+rotateProxyChunk, len(ids))])
+			got, err := s.repo.RotateProxyUUIDs(ctx, ids[start:min(start+rotateProxyChunk, len(ids))], now, graceUntil, excluded)
 			if err != nil {
 				return subErr(err)
 			}

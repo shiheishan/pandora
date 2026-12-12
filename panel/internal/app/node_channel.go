@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	nodechannel "github.com/aegispanel/aegis/internal/module/node/channel"
 	nodegrpc "github.com/aegispanel/aegis/internal/module/node/grpc"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
@@ -19,6 +21,7 @@ import (
 // channel 为 nil 表示没配 grpc.node.channel_addr（或没有 public_host），只有 gRPC 一条通道。
 type nodeChannel struct {
 	sessions *nodesvc.Sessions
+	fleet    *fleetsvc.Service
 	server   *nodegrpc.Server
 	channel  *nodechannel.Server
 }
@@ -39,7 +42,7 @@ func setupNodeChannel(ctx context.Context, r *runtime, svc *services, reg promet
 	sess := svc.node.NewSessions(nodesvc.SessionOptions{})
 	svc.node.UseSessions(sess)
 	registerSessionsGauge(reg, sess)
-	nc := &nodeChannel{sessions: sess}
+	nc := &nodeChannel{sessions: sess, fleet: svc.fleet}
 	if gc.PublicHost == "" {
 		r.log.Warn("grpc.node.public_host 为空，节点 gRPC 与 WebSocket / HTTPS 通道不启动")
 		return nc, nil
@@ -78,6 +81,12 @@ func (nc *nodeChannel) run(ctx context.Context, goFn func(func() error)) {
 		nc.sessions.Run(ctx)
 		return nil
 	})
+	if nc.fleet != nil {
+		goFn(func() error {
+			nc.fleet.RunUpgradeWaves(ctx, 5*time.Second)
+			return nil
+		})
+	}
 	if nc.server != nil {
 		goFn(func() error {
 			if err := nc.server.Serve(ctx); err != nil {

@@ -42,9 +42,10 @@ type ExpireStats struct {
 	Expired            int
 	Closed             int
 	RevokedCredentials int
+	EndedProxyGraces   int
 }
 
-// ExpireDue 跑一轮到期扫描（见文件头）。
+// ExpireDue 跑一轮到期扫描（见文件头），并顺带把已到期的代理身份宽限标为已结束、推进名单纪元。
 func (s *Service) ExpireDue(ctx context.Context) (ExpireStats, error) {
 	var st ExpireStats
 	for batch := 0; batch < expireMaxBatches; batch++ {
@@ -71,6 +72,19 @@ func (s *Service) ExpireDue(ctx context.Context) (ExpireStats, error) {
 		st.Closed += closed
 		st.RevokedCredentials += revoked
 		if selected < expireBatchSize {
+			break
+		}
+	}
+	for batch := 0; batch < expireMaxBatches; batch++ {
+		if err := ctx.Err(); err != nil {
+			return st, err
+		}
+		ended, err := s.expireGraceBatch(ctx)
+		if err != nil {
+			return st, fmt.Errorf("回收代理身份宽限: %w", err)
+		}
+		st.EndedProxyGraces += ended
+		if ended < expireBatchSize {
 			break
 		}
 	}
@@ -193,6 +207,22 @@ func (s *Service) closeBatch(ctx context.Context) (selected, closed, revoked int
 		return nil
 	})
 	return selected, closed, revoked, err
+}
+
+// expireGraceBatch 在一个事务里把一批已到期的代理宽限标为 ended_at = now（保留归属行，只停名单下发），并推进名单纪元。
+func (s *Service) expireGraceBatch(ctx context.Context) (ended int, err error) {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		subIDs, err := s.repo.EndExpiredProxyGraces(ctx, s.clock(), expireBatchSize)
+		if err != nil {
+			return subErr(err)
+		}
+		ended = len(subIDs)
+		if ended > 0 {
+			s.notifyRosterBatch(ctx, subIDs)
+		}
+		return nil
+	})
+	return ended, err
 }
 
 // without 返回 ids 里不在 drop 中的那些（保持原顺序）。

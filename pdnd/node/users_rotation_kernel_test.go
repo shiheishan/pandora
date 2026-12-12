@@ -140,6 +140,84 @@ func runRealKernelRotation(t *testing.T, protocol string, dial tunnelDialer, del
 	_ = bobTunnel.Close()
 }
 
+// 双凭据重叠宽限期（影子 grace_node_uid）的零误踢端到端用例：
+//  1. 初始名单含 (aliceID, aliceOld)，老连接在线；
+//  2. 按服务器换身份（健康服务器）下发增量：upserted = [(aliceID, aliceNew), (aliceGraceID, aliceOld)]，
+//     新旧两套凭据在现网未改代码的 pdnd 上可同时握手建连（normalizeUsers 按不同 ID 保留两条）；
+//  3. 客户端刷新订阅切到 aliceNew 建立长连接传输数据，同时仍有未刷新设备持 aliceOld 在线；
+//  4. 宽限期到期下发 UsersDelta{RemovedUids: [aliceGraceID]}：
+//     断言 aliceNew 在途长连接零误踢不断流，aliceOld 在途连接被准确踢断且再次握手被拒。
+func TestDualProxyUUIDGraceZeroFalseKickOnRealKernel(t *testing.T) {
+	outbound.SetBlockPrivateDestinations(false)
+	t.Cleanup(func() { outbound.SetBlockPrivateDestinations(true) })
+	forms := []struct {
+		name     string
+		protocol string
+		dial     tunnelDialer
+	}{
+		{name: "UUID 型（vless）", protocol: "vless", dial: dialVLESSTunnel},
+		{name: "口令型（socks）", protocol: "socks", dial: dialSOCKSTunnel},
+	}
+	for _, form := range forms {
+		t.Run(form.name, func(t *testing.T) {
+			const (
+				aliceID      = int64(7)
+				aliceGraceID = int64(10007)
+				aliceOld     = "6f1e0c1a-2b3d-4c5e-8f70-000000000011"
+				aliceNew     = "6f1e0c1a-2b3d-4c5e-8f70-000000000012"
+			)
+			echo := startEchoServer(t)
+			kernel := newNativeKernel(t)
+			ts := newTestServer(t, kernel, "")
+			ts.welcome()
+			n := ts.newNode("9", form.protocol)
+			ts.nodes["9"] = n
+			ts.order = []string{"9"}
+			port := reservePort(t)
+			if err := kernel.AddInbound(&core.InboundConfig{Tag: n.tag, Protocol: form.protocol, Listen: "127.0.0.1", Port: port}); err != nil {
+				t.Fatal(err)
+			}
+			n.started = true
+			if err := n.applyUsers([]core.User{{ID: aliceID, UUID: aliceOld}}); err != nil {
+				t.Fatal(err)
+			}
+			n.userVersion = "v1"
+
+			// 阶段 1：进入双凭据宽限期，面板对未受影响的健康服务器下发主新凭据 + 影子 UID 旧凭据
+			ts.usersDelta("9", "v1", "v2", []*nodev1.User{
+				protoUser(aliceID, aliceNew),
+				protoUser(aliceGraceID, aliceOld),
+			})
+			if n.userVersion != "v2" {
+				t.Fatalf("宽限增量未应用（userVersion=%q）", n.userVersion)
+			}
+
+			// 宽限期内新旧两套凭据同时可连并各自建立长连接
+			newTunnel := mustTunnel(t, form.dial, port, aliceNew, echo)
+			oldGraceTunnel := mustTunnel(t, form.dial, port, aliceOld, echo)
+
+			// 阶段 2：宽限期到期，面板下发 RemovedUids=[aliceGraceID] 摘除旧凭据
+			ts.usersDelta("9", "v2", "v3", nil, aliceGraceID)
+			if n.userVersion != "v3" {
+				t.Fatalf("到期回收增量未应用（userVersion=%q）", n.userVersion)
+			}
+
+			// 核心断言：已切到 aliceNew 的在途长连接不断流（零误踢），aliceOld 在途连接被断开且重连被拒
+			if !tunnelClosed(oldGraceTunnel, 3*time.Second) {
+				t.Fatal("宽限到期后旧凭据在途连接未断开")
+			}
+			if conn, err := form.dial(t, port, aliceOld, echo); err == nil {
+				_ = conn.Close()
+				t.Fatal("宽限到期后旧凭据仍能握手重连")
+			}
+			if !tunnelEchoes(newTunnel) {
+				t.Fatal("宽限到期摘除旧凭据时误踢了已切到新凭据的在途长连接")
+			}
+			_ = mustTunnel(t, form.dial, port, aliceNew, echo).Close()
+		})
+	}
+}
+
 // addHookKernel 是真 NativeCore，AddUsers 返回后回调 afterAdd（节点主循环同一 goroutine）。
 type addHookKernel struct {
 	*nativekernel.NativeCore

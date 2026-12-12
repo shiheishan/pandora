@@ -233,6 +233,49 @@ func (r *Repo) ServersByIDs(ctx context.Context, ids []uuid.UUID) ([]model.Serve
 	return out, nil
 }
 
+// UpgradeServerRow 是供在线升级前置判断与分波打散用的单条 SQL 服务器事实。
+type UpgradeServerRow struct {
+	ID           uuid.UUID `gorm:"column:id"`
+	Status       string    `gorm:"column:status"`
+	RegionCode   string    `gorm:"column:region_code"`
+	IsChainEntry bool      `gorm:"column:is_chain_entry"`
+	HasChainLink bool      `gorm:"column:has_chain_link"`
+	ActiveNodes  int       `gorm:"column:active_nodes"`
+}
+
+// UpgradeServersByIDs 一条 SQL 批量读出未删除服务器的状态、地区、链式入口/内部链路特征与在役节点数。
+func (r *Repo) UpgradeServersByIDs(ctx context.Context, ids []uuid.UUID) ([]UpgradeServerRow, error) {
+	if len(ids) == 0 {
+		return []UpgradeServerRow{}, nil
+	}
+	var out []UpgradeServerRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT s.id,
+		       s.status,
+		       coalesce(s.region_code, '') AS region_code,
+		       (s.role = 'entry' OR EXISTS (
+		           SELECT 1 FROM nodes n
+		           JOIN chain_groups cg ON cg.entry_node_id = n.id
+		           WHERE n.server_id = s.id AND n.deleted_at IS NULL
+		       )) AS is_chain_entry,
+		       EXISTS (
+		           SELECT 1 FROM nodes n
+		           JOIN chain_members cm ON cm.link_node_id = n.id
+		           WHERE n.server_id = s.id AND n.deleted_at IS NULL
+		       ) AS has_chain_link,
+		       (SELECT count(*)::int FROM nodes n
+		        WHERE n.server_id = s.id AND n.deleted_at IS NULL AND n.serving_status = 'active') AS active_nodes
+		  FROM servers s
+		 WHERE s.id IN ? AND s.deleted_at IS NULL`, ids).Scan(&out).Error
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []UpgradeServerRow{}
+	}
+	return out, nil
+}
+
 // ServerAddrRow 是一台服务器记的公网地址与 DDNS 域名（都可能为空串）。
 type ServerAddrRow struct {
 	IPv4     string `gorm:"column:ipv4"`

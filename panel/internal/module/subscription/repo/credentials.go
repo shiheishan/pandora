@@ -217,13 +217,18 @@ type SubscriptionOwner struct {
 	UserID uuid.UUID `gorm:"column:user_id"`
 }
 
-// SubscriptionsByNodeUIDs 按节点用户号（node_uid，唯一）读订阅与账号，不看状态与资格；按 id 升序。
+// SubscriptionsByNodeUIDs 按节点用户号（正式 node_uid 或宽限 grace_node_uid）读订阅与账号，不看状态与资格；按 id 升序去重。
 func (r *Repo) SubscriptionsByNodeUIDs(ctx context.Context, uids []int64) ([]SubscriptionOwner, error) {
 	if len(uids) == 0 {
 		return nil, nil
 	}
 	var out []SubscriptionOwner
-	err := r.d.Conn(ctx).Raw(`SELECT id, user_id FROM subscriptions WHERE node_uid IN ? ORDER BY id`, uids).Scan(&out).Error
+	err := r.d.Conn(ctx).Raw(`
+		SELECT DISTINCT s.id, s.user_id
+		  FROM subscriptions s
+		 WHERE s.node_uid IN ?
+		    OR EXISTS (SELECT 1 FROM subscription_proxy_graces g WHERE g.subscription_id = s.id AND g.grace_node_uid IN ?)
+		 ORDER BY s.id`, uids, uids).Scan(&out).Error
 	return out, mapErr(err)
 }
 
@@ -252,8 +257,9 @@ func (r *Repo) ExposedSubscriptions(ctx context.Context, planIDs, adminIDs, node
 }
 
 // RotateProxyUUIDs 给这批订阅各换一个新的节点身份（每行各自 gen_random_uuid()），返回实际换了的订阅 id（不存在的跳过）。
-// 要在事务里调：先按 id 升序锁行（与 lockOwned 同序，免得和锁同一用户多份订阅的路径反序），再一条 UPDATE。
-func (r *Repo) RotateProxyUUIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+// 要在事务里调：先按 id 升序锁行（与 lockOwned 同序，免得和锁同一用户多份订阅的路径反序），结束既有在途宽限，
+// 若 graceUntil 晚于 at 则把换前的 proxy_uuid 写入 subscription_proxy_graces（配独立 grace_node_uid 与涉事排除服务器），再一条 UPDATE 换新 proxy_uuid。
+func (r *Repo) RotateProxyUUIDs(ctx context.Context, ids []uuid.UUID, at time.Time, graceUntil *time.Time, excludedServerIDs []uuid.UUID) ([]uuid.UUID, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -264,23 +270,89 @@ func (r *Repo) RotateProxyUUIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UU
 	if len(locked) == 0 {
 		return nil, nil
 	}
-	if err := r.d.Conn(ctx).Exec(`UPDATE subscriptions SET proxy_uuid = gen_random_uuid(), updated_at = now() WHERE id IN ?`, locked).Error; err != nil {
+	if err := r.d.Conn(ctx).Exec(
+		`UPDATE subscription_proxy_graces SET ended_at = ? WHERE subscription_id IN ? AND ended_at IS NULL`,
+		at, locked,
+	).Error; err != nil {
+		return nil, mapErr(err)
+	}
+	if graceUntil != nil && graceUntil.After(at) {
+		if err := r.d.Conn(ctx).Exec(`
+			INSERT INTO subscription_proxy_graces (grace_node_uid, subscription_id, grace_proxy_uuid, excluded_server_ids, expires_at, created_at)
+			SELECT nextval(pg_get_serial_sequence('subscriptions', 'node_uid')), s.id, s.proxy_uuid, ?::uuid[], ?, ?
+			  FROM subscriptions s
+			 WHERE s.id IN ?
+			 ORDER BY s.id`,
+			uuidArray(excludedServerIDs), *graceUntil, at, locked,
+		).Error; err != nil {
+			return nil, mapErr(err)
+		}
+	}
+	if err := r.d.Conn(ctx).Exec(`UPDATE subscriptions SET proxy_uuid = gen_random_uuid(), updated_at = ? WHERE id IN ?`, at, locked).Error; err != nil {
 		return nil, mapErr(err)
 	}
 	return locked, nil
 }
 
-// RotateProxyUUID 给订阅换一个新的节点身份，返回新值；订阅不存在返回 uuid.Nil 与 nil 错误。
+// RotateProxyUUID 给单份订阅换一个新的节点身份并立即结束在途宽限（保留历史归属行），返回新值；订阅不存在返回 uuid.Nil 与 nil 错误。
 func (r *Repo) RotateProxyUUID(ctx context.Context, subID uuid.UUID) (uuid.UUID, error) {
 	var out struct {
 		ProxyUUID uuid.UUID `gorm:"column:proxy_uuid"`
 	}
-	err := r.d.Conn(ctx).Raw(
-		"UPDATE subscriptions SET proxy_uuid = gen_random_uuid(), updated_at = now() WHERE id = ? RETURNING proxy_uuid",
-		subID,
+	err := r.d.Conn(ctx).Raw(`
+		WITH end_grace AS (
+			UPDATE subscription_proxy_graces
+			   SET ended_at = now()
+			 WHERE subscription_id = ? AND ended_at IS NULL
+		)
+		UPDATE subscriptions
+		   SET proxy_uuid = gen_random_uuid(), updated_at = now()
+		 WHERE id = ?
+		RETURNING proxy_uuid`,
+		subID, subID,
 	).Scan(&out).Error
 	if err != nil {
 		return uuid.Nil, mapErr(err)
 	}
 	return out.ProxyUUID, nil
+}
+
+// EndActiveProxyGraces 立即结束这些订阅的在途宽限下发（只写 ended_at，不删历史归属行）；返回实际结束的条数。
+func (r *Repo) EndActiveProxyGraces(ctx context.Context, subIDs []uuid.UUID, at time.Time) (int64, error) {
+	if len(subIDs) == 0 {
+		return 0, nil
+	}
+	res := r.d.Conn(ctx).Exec(
+		`UPDATE subscription_proxy_graces SET ended_at = ? WHERE subscription_id IN ? AND ended_at IS NULL`,
+		at, subIDs,
+	)
+	if res.Error != nil {
+		return 0, mapErr(res.Error)
+	}
+	return res.RowsAffected, nil
+}
+
+// EndExpiredProxyGraces 批量把已到期的在途宽限标为 ended_at = now（保留归属行，只停名单下发），返回涉及的订阅 id。
+func (r *Repo) EndExpiredProxyGraces(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	var out []uuid.UUID
+	err := r.d.Conn(ctx).Raw(`
+		WITH due AS (
+			SELECT grace_node_uid
+			  FROM subscription_proxy_graces
+			 WHERE ended_at IS NULL AND expires_at <= ?
+			 ORDER BY expires_at, grace_node_uid
+			 LIMIT ?
+			 FOR UPDATE SKIP LOCKED
+		)
+		UPDATE subscription_proxy_graces g
+		   SET ended_at = ?
+		  FROM due
+		 WHERE g.grace_node_uid = due.grace_node_uid
+		RETURNING g.subscription_id`,
+		now, limit, now,
+	).Scan(&out).Error
+	return out, mapErr(err)
 }

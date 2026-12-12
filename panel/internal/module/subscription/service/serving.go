@@ -2,10 +2,18 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+// ProxyGrace 是订阅在按服务器轮换宽限期内并行下发给未受影响服务器的旧代理凭据。
+type ProxyGrace struct {
+	NodeUID           int64
+	ProxyUUID         uuid.UUID
+	ExcludedServerIDs []uuid.UUID
+}
 
 // ServingSubscription 是一份订阅侧可服务的订阅：生效中（status=active 且未到期），流量没耗尽（本期窗口里
 // 没有任何一行限量流量配额用满，剩余含本期送的量；一次性套餐流量用完后订阅仍 active，但不进名单，直到期末；
@@ -21,6 +29,8 @@ type ServingSubscription struct {
 	NodeUID int64
 	// ProxyUUID 是协议层的用户标识
 	ProxyUUID uuid.UUID
+	// Grace 非空表示这份订阅还有未到期的旧代理凭据宽限（仅下发给不在 ExcludedServerIDs 里的服务器）
+	Grace *ProxyGrace
 	// DeviceLimit 是管理员在这一份上的设备数覆盖：nil = 沿用套餐版本，0 = 不限
 	DeviceLimit *int
 	// ThrottleOverride 是后台设的限速覆盖（kbps）：nil = 沿用套餐版本，0 = 不限速（overrides.go）
@@ -50,6 +60,14 @@ func (s *Service) ServingSubscriptions(ctx context.Context) ([]ServingSubscripti
 	}
 	out := make([]ServingSubscription, len(rows))
 	for i, r := range rows {
+		var grace *ProxyGrace
+		if r.GraceNodeUID != nil && r.GraceProxyUUID != nil {
+			grace = &ProxyGrace{
+				NodeUID:           *r.GraceNodeUID,
+				ProxyUUID:         *r.GraceProxyUUID,
+				ExcludedServerIDs: parseCSVUUIDs(r.GraceExcludedServers),
+			}
+		}
 		out[i] = ServingSubscription{
 			Admin:            isAdmin[r.UserID],
 			ID:               r.ID,
@@ -58,6 +76,7 @@ func (s *Service) ServingSubscriptions(ctx context.Context) ([]ServingSubscripti
 			PlanVersionID:    r.PlanVersionID,
 			NodeUID:          r.NodeUID,
 			ProxyUUID:        r.ProxyUUID,
+			Grace:            grace,
 			DeviceLimit:      r.DeviceLimit,
 			ThrottleOverride: r.ThrottleKbpsOverride,
 			PeriodEnd:        r.PeriodEnd,
@@ -68,4 +87,18 @@ func (s *Service) ServingSubscriptions(ctx context.Context) ([]ServingSubscripti
 		}
 	}
 	return out, nil
+}
+
+func parseCSVUUIDs(raw string) []uuid.UUID {
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]uuid.UUID, 0, len(parts))
+	for _, p := range parts {
+		if id, err := uuid.Parse(strings.TrimSpace(p)); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out
 }

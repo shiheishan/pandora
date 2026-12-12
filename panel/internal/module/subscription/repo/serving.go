@@ -11,20 +11,23 @@ import (
 
 // ServingRow 是一份订阅侧可服务的订阅（节点名单用）。
 type ServingRow struct {
-	ID                   uuid.UUID `gorm:"column:id"`
-	UserID               uuid.UUID `gorm:"column:user_id"`
-	PlanID               uuid.UUID `gorm:"column:plan_id"`
-	PlanVersionID        uuid.UUID `gorm:"column:plan_version_id"`
-	NodeUID              int64     `gorm:"column:node_uid"`
-	ProxyUUID            uuid.UUID `gorm:"column:proxy_uuid"`
-	DeviceLimit          *int      `gorm:"column:device_limit"`
-	ThrottleKbpsOverride *int      `gorm:"column:throttle_kbps_override"`
-	PeriodEnd            time.Time `gorm:"column:period_end"`
+	ID                   uuid.UUID  `gorm:"column:id"`
+	UserID               uuid.UUID  `gorm:"column:user_id"`
+	PlanID               uuid.UUID  `gorm:"column:plan_id"`
+	PlanVersionID        uuid.UUID  `gorm:"column:plan_version_id"`
+	NodeUID              int64      `gorm:"column:node_uid"`
+	ProxyUUID            uuid.UUID  `gorm:"column:proxy_uuid"`
+	DeviceLimit          *int       `gorm:"column:device_limit"`
+	ThrottleKbpsOverride *int       `gorm:"column:throttle_kbps_override"`
+	PeriodEnd            time.Time  `gorm:"column:period_end"`
+	GraceNodeUID         *int64     `gorm:"column:grace_node_uid"`
+	GraceProxyUUID       *uuid.UUID `gorm:"column:grace_proxy_uuid"`
+	GraceExcludedServers string     `gorm:"column:grace_excluded_servers"`
 	// GrantOnly 为真表示这份订阅本身不服务（已过期，或生效中但套餐流量用完），只因绑着能用的独立节点授权才进名单（只放行授权节点）
 	GrantOnly bool `gorm:"column:grant_only"`
 }
 
-// ServingSubscriptions 一条 SQL 取全部订阅侧可服务的订阅，按 node_uid 升序：
+// ServingSubscriptions 一条 SQL 取全部订阅侧可服务的订阅（左联仍在有效宽限期内的旧代理凭据），按 node_uid 升序：
 // status = 'active' 且到期时间晚于 now、不是待激活（分销订阅客户第一次拉取才激活，激活时通知名单）；流量没耗尽——本期窗口（trafficQuotaSubCond）里没有任何一行
 // remaining <= 0（remaining 是生成列 = limit + bonus − consumed，含本期送的量；不限量行为 NULL 不算）。
 // 一个指标可以有多个周期（如 total + day），任一限量行用满都算耗尽，与扣量取「最紧的那行」同一口径；
@@ -34,18 +37,26 @@ type ServingRow struct {
 // 为空时与没有管理员一样，SQL 里不带这个条件。
 //
 // 计划：subscriptions 按 status 过滤（生效中的几乎就是全部在用订阅，顺序扫或 subscriptions_active_end_idx），
-// 每行的配额走 quota_balances_sub_metric_period_key 前缀探测；不需要新索引。
+// 每行的配额走 quota_balances_sub_metric_period_key 前缀探测；在途宽限走 subscription_proxy_graces_active_sub_uidx。
 func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs []uuid.UUID) ([]ServingRow, error) {
 	var out []ServingRow
 	served, servedArgs := servedCond(now, adminIDs)
 	grantOnly, grantOnlyArgs := grantOnlyCond(now, adminIDs)
-	args := append(append([]any{}, servedArgs...), servedArgs...)
+	args := make([]any, 0, 2*len(servedArgs)+1+len(grantOnlyArgs))
+	args = append(args, servedArgs...)
+	args = append(args, now)
+	args = append(args, servedArgs...)
 	args = append(args, grantOnlyArgs...)
 	err := r.d.Conn(ctx).Raw(`
 		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit, s.throttle_kbps_override,
 		       s.current_period_end AS period_end,
-		       NOT `+served+` AS grant_only
+		       NOT `+served+` AS grant_only,
+		       pg.grace_node_uid,
+		       pg.grace_proxy_uuid,
+		       COALESCE(array_to_string(pg.excluded_server_ids, ','), '') AS grace_excluded_servers
 		  FROM subscriptions s
+		  LEFT JOIN subscription_proxy_graces pg
+		    ON pg.subscription_id = s.id AND pg.ended_at IS NULL AND pg.expires_at > ?
 		 WHERE NOT s.activation_pending
 		   AND (`+served+` OR (`+grantOnly+`))
 		 ORDER BY s.node_uid`, args...).Scan(&out).Error

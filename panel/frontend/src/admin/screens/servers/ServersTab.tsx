@@ -35,6 +35,7 @@ import {
   upgradeTarget,
 } from './upgrade'
 import { InstallModal } from './InstallModal'
+import { ServerProxyRotateModal } from './ServerProxyRotateModal'
 import x from '../nodes/infra.module.css'
 import serversCss from './ServersTab.module.css'
 import { heartbeatLabel } from '../nodes/logic'
@@ -42,7 +43,7 @@ import css from '../nodes/nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from '../nodes/queries'
 import { serverSchema, type Server } from './schemas'
 import { Meters, serverStatusTone, ServerFields } from './ServerDetailPage'
-import { useDeleteServer, useIssueServerToken, useSetServerStatus, useUpgradeServers, type InstallSecret } from './server-actions'
+import { useCancelQueuedUpgrades, useDeleteServer, useIssueServerToken, useSetServerStatus, useUpgradeServers, type InstallSecret } from './server-actions'
 
 /** 状态与覆盖合成一组筛选（12-06）：覆盖项的值带前缀，地址里照旧分 f 与 coverage 两个键 */
 type FilterValue = ServerFilter | `c:${Exclude<ServerCoverageFilter, 'all'>}`
@@ -61,12 +62,14 @@ export function ServersTab() {
   const [adding, setAdding] = useState(false)
   const [install, setInstall] = useState<InstallSecret | null>(null)
   const [removing, setRemoving] = useState<Server | null>(null)
+  const [rotatingIds, setRotatingIds] = useState<readonly string[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   // 升级哪些：勾选的（批量栏）或全部能升级的（页顶「一键升级」）
   const [confirmUpgrade, setConfirmUpgrade] = useState<'picked' | 'all' | null>(null)
   const token = useIssueServerToken(setInstall)
   const status = useSetServerStatus()
   const upgrade = useUpgradeServers(() => setPicked(new Set()))
+  const cancelUpgrade = useCancelQueuedUpgrades()
   // 删掉的服务器，它的安装命令也没用了
   const remove = useDeleteServer((gone) => setInstall((cur) => (cur?.serverId === gone.id ? null : cur)))
   const tags = useMemo(() => nodesByServer(nodes.data?.nodes ?? []), [nodes.data])
@@ -75,6 +78,8 @@ export function ServersTab() {
   const live = useMemo(() => pruneUpgradePicks(picked, list), [picked, list])
   const picks = useMemo(() => list.filter((s) => live.has(s.id)), [list, live])
   const upgradable = useMemo(() => list.filter(upgradeSelectable), [list])
+  const queuedCount = useMemo(() => list.filter((s) => s.last_upgrade?.status === 'queued').length, [list])
+  const upgradingCount = useMemo(() => list.filter((s) => s.last_upgrade?.status === 'sent' || s.last_upgrade?.status === 'staged').length, [list])
   const chosen = confirmUpgrade === 'all' ? upgradable.slice(0, UPGRADE_BATCH_MAX) : picks
 
   // 筛选与搜索都在地址里；搜索框是本地文字，停手再回写（每个键都 replace 地址会让受控输入框跳光标）
@@ -121,10 +126,23 @@ export function ServersTab() {
   return (
     <div className={css.stack}>
       <PageActions>
+        {list.length > 0 && (
+          <Button variant="secondary" onClick={() => setRotatingIds([...live])}>
+            按服务器换身份
+          </Button>
+        )}
         <Button variant="primary" icon={PlusSignIcon} onClick={() => setAdding(true)}>
           添加服务器
         </Button>
       </PageActions>
+      {queuedCount > 0 && (
+        <StatusBanner
+          tone="neutral"
+          title={`分批升级进行中：${upgradingCount} 台升级中，${queuedCount} 台排队待发`}
+          body="前序波次若出现失败、回退或超时会自动停止后续排队；也可随时手动停止尚未下发的波次。"
+          action={{ label: '停止后续波次', disabled: cancelUpgrade.isPending, onClick: () => cancelUpgrade.mutate() }}
+        />
+      )}
       {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」）；没有能升级的就不出现 */}
       {target && upgradable.length > 0 && live.size === 0 && (
         <StatusBanner
@@ -196,6 +214,7 @@ export function ServersTab() {
                     onOpen={() => navigate(`/servers/${s.id}`)}
                     onToken={() => token.mutate(s)}
                     onToggle={(t) => status.mutate({ server: s, to: t.to, done: t.done })}
+                    onRotateIdentity={() => setRotatingIds([s.id])}
                     onRemove={() => setRemoving(s)}
                   />
                 )
@@ -206,6 +225,13 @@ export function ServersTab() {
       </QueryView>
 
       {install && <InstallModal secret={install} onClose={() => setInstall(null)} />}
+      {rotatingIds !== null && (
+        <ServerProxyRotateModal
+          servers={list}
+          initialServerIds={rotatingIds}
+          onClose={() => setRotatingIds(null)}
+        />
+      )}
       <AddServer
         open={adding}
         onClose={() => setAdding(false)}
@@ -269,6 +295,7 @@ function ServerRow({
   onOpen,
   onToken,
   onToggle,
+  onRotateIdentity,
   onRemove,
 }: {
   server: Server
@@ -284,6 +311,7 @@ function ServerRow({
   onOpen: () => void
   onToken: () => void
   onToggle: (t: NonNullable<ReturnType<typeof quickToggle>>) => void
+  onRotateIdentity: () => void
   onRemove: () => void
 }) {
   const toggle = quickToggle(s.status)
@@ -377,6 +405,7 @@ function ServerRow({
             ...(s.status !== 'retired' && !needsToken ? [{ key: 'token', label: '安装令牌', disabled: busy, onSelect: onToken }] : []),
             ...(canCreateNode ? [] : s.status === 'ready' ? [{ key: 'node', label: '新建节点', onSelect: goNewNode }] : []),
             ...(toggle ? [{ key: 'toggle', label: toggle.label, disabled: busy, onSelect: () => onToggle(toggle) }] : []),
+            { key: 'rotate-identity', label: '按服务器换身份', disabled: busy, onSelect: onRotateIdentity },
             { kind: 'separator' as const, key: 'sep' },
             { key: 'delete', label: '删除', danger: true, disabled: busy, onSelect: onRemove },
           ]}

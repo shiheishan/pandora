@@ -3,12 +3,15 @@ import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
 import { useToast } from '../../../ui'
 import { instanceUpgradeToast, upgradeResultToast } from './upgrade'
+import { proxyRotationResultToast } from './proxy-rotation'
 import { useFailure, useIntentKey, useInvalidateNodes } from '../nodes/queries'
 import {
   bootstrapTokenResponse,
+  proxyRotationResponse,
   serverCutoverResponse,
   serverDeleted,
   serverSchema,
+  serverUpgradeCancelResponse,
   serverUpgradeResponse,
   type Server,
   type ServerStatus,
@@ -194,5 +197,47 @@ export function useUpgradeInstance() {
       fail(error, { intent })
       if (isApiError(error, 'conflict')) void invalidate()
     },
+  })
+}
+
+/** 停止后续排队中的分波升级任务（已发出的当前波次不受影响） */
+export function useCancelQueuedUpgrades() {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: () =>
+      api.post('v1/servers/upgrade/cancel', serverUpgradeCancelResponse, {
+        body: {},
+        idempotencyKey: intent.keyFor(['cancel']),
+      }),
+    onSuccess: (r) => {
+      intent.reset()
+      toast(r.cancelled > 0 ? `已停止 ${r.cancelled} 台排队中的后续升级` : '当前没有排队中的升级任务')
+      void invalidate()
+    },
+    onError: (error) => fail(error, { intent }),
+  })
+}
+
+/** 按服务器更换代理身份（节点机疑似泄露名单时）：支持可选宽限小时数（0 / 6 / 24 / 72） */
+export function useRotateServerProxyIdentities(onDone?: () => void) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: (v: { serverIds: readonly string[]; graceHours: number }) =>
+      api.post('v1/servers/rotate-proxy-identities', proxyRotationResponse, {
+        body: { server_ids: [...v.serverIds], dry_run: false, grace_hours: v.graceHours },
+      }),
+    onSuccess: (r) => {
+      toast(proxyRotationResultToast(r))
+      void invalidate()
+      onDone?.()
+    },
+    onError: (error) => fail(error),
   })
 }

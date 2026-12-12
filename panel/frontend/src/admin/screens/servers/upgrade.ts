@@ -14,6 +14,7 @@ export const UPGRADE_REASON_TEXT: Readonly<Record<string, string>> = {
   in_progress: '正在升级',
   not_ready: '服务器不在服务中',
   not_connected: '节点端没有连着面板',
+  no_canary_available: '无可用金丝雀，已停止后续排队升级',
   no_upgrade_support: '节点端版本太旧或没装升级助手，重装一次后才能在线升级',
   arch_unsupported: '发布清单里没有这台机器的架构',
   up_to_date: '已是最新版本',
@@ -24,6 +25,8 @@ export const UPGRADE_REASON_TEXT: Readonly<Record<string, string>> = {
   signature_invalid: '发布清单的签名验不过',
   busy: '这台已有一次升级在进行',
   apply_failed: '替换程序或重启失败，已保持旧版',
+  batch_aborted: '前序批次升级未通过，后续排队已自动停止',
+  cancelled_by_admin: '已手动停止后续排队波次',
   confirm_timeout: '新版本没能连上面板，已自动装回旧版',
   rollback_failed: '装回旧版失败，需要登录服务器处理',
   unknown: '节点端没有给出原因',
@@ -44,12 +47,14 @@ export function installCommandWith(command: string, kernelDefense: boolean): str
 }
 
 export const UPGRADE_STATUS: Readonly<Record<UpgradeStatus, { label: string; tone: Tone }>> = {
+  queued: { label: '排队中', tone: 'neutral' },
   sent: { label: '升级中', tone: 'neutral' },
   staged: { label: '升级中', tone: 'neutral' },
   succeeded: { label: '已升级', tone: 'neutral' },
   failed: { label: '失败', tone: 'danger' },
   rolled_back: { label: '已装回旧版', tone: 'warn' },
   timed_out: { label: '超时', tone: 'warn' },
+  cancelled: { label: '已取消', tone: 'neutral' },
 }
 
 export function upgradeOffer(s: Pick<Server, 'upgrade'>): string | null {
@@ -111,11 +116,13 @@ function lastUpgradePresentation(
   now: Date,
 ): { label: string; tone: Tone; text: string } | null {
   const { status, target_version, reason_code, updated_at } = lu
-  if (hideSucceededAfter24h && status === 'succeeded' && now.getTime() - new Date(updated_at).getTime() >= MS_24H) return null
+  if (hideSucceededAfter24h && (status === 'succeeded' || status === 'cancelled') && now.getTime() - new Date(updated_at).getTime() >= MS_24H) return null
   const { label, tone } = UPGRADE_STATUS[status]
   let text: string
-  if (status === 'sent' || status === 'staged') text = `正在升级到 ${target_version}`
+  if (status === 'queued') text = `排队等待分批升级到 ${target_version}`
+  else if (status === 'sent' || status === 'staged') text = `正在升级到 ${target_version}`
   else if (status === 'succeeded') text = `已升级到 ${target_version}`
+  else if (status === 'cancelled') text = `已停止升级到 ${target_version}：${upgradeReasonText(reason_code)}`
   else if (status === 'rolled_back') text = `升级到 ${target_version}没成功：${upgradeReasonText(reason_code)}`
   else if (status === 'timed_out' && reason_code === null) text = `升级到 ${target_version}超时：十几分钟内没有结果，请查看节点端日志`
   else text = `升级到 ${target_version}${UPGRADE_STATUS[status].label}：${upgradeReasonText(reason_code)}`

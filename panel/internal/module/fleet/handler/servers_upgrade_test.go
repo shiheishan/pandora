@@ -64,6 +64,12 @@ func TestUpgradeServersValidation(t *testing.T) {
 	w = doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+one+`"],"instance_ids":["nope"]}`)
 	expectErr(t, w, errs.ValidationFailed, "instance_ids")
 
+	w = doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"],"strategy":"turbo"}`)
+	expectErr(t, w, errs.ValidationFailed, "strategy")
+
+	w = doReq(e, http.MethodPost, "/v1/servers/upgrade/cancel", `{"batch_id":"nope"}`)
+	expectErr(t, w, errs.ValidationFailed, "batch_id")
+
 	w = doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"]}`)
 	expectErr(t, w, errs.Unavailable, "")
 }
