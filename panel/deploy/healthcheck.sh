@@ -306,6 +306,11 @@ fi
 # 却没有新样本时记一条告警（定时器没了），不进心跳的 gate。
 CHANGE_MARKER="${HEALTHCHECK_CHANGE_MARKER:-/var/lib/pandora-upgrade/change-in-progress}"
 ROUND_DIR="${HEALTHCHECK_ROUND_DIR:-/var/lib/pandora-node-round}"
+node_tool="${HEALTHCHECK_UPGRADE_STATE:-/var/lib/pandora-upgrade}/tool/node-round.sh"
+# 重启后临时定时器丢失。巡检的文件系统只读，只请 systemd 恢复定时器。
+if [ -f "$node_tool" ] && ! systemctl is-active pandora-node-gate.timer >/dev/null 2>&1; then
+  timeout 10 bash "$node_tool" timer >/dev/null || note "节点放量暂停（健康闸定时器恢复失败）"
+fi
 MAINT="" GATE="" GATE_SERVER="" PROGRESS=""
 if [ -f "$CHANGE_MARKER" ]; then
   until_epoch="$(date -u -d "$(file_value "$CHANGE_MARKER" until)" +%s 2>/dev/null || echo 0)"
@@ -324,12 +329,12 @@ if [ -f "$ROUND_DIR/round.env" ]; then
     GATE=bad
     GATE_SERVER="$(file_value "$ROUND_DIR/gate.env" BAD)"
     [[ "$GATE_SERVER" =~ ^[0-9a-f,-]*$ ]] || GATE_SERVER=""
-    note "节点健康闸判坏：$(file_value "$ROUND_DIR/gate.env" PROBLEMS)（值班线程跑 node-upgrade.sh round-stop）"
+    note "节点健康闸判坏：$(file_value "$ROUND_DIR/gate.env" PROBLEMS)（面板机定向退回）"
   elif [ "$(file_value "$ROUND_DIR/gate.env" VERDICT)" = hold ]; then
     GATE=hold
     GATE_SERVER="$(file_value "$ROUND_DIR/gate.env" HOLD)"
     [[ "$GATE_SERVER" =~ ^[0-9a-f,-]*$ ]] || GATE_SERVER=""
-    note "节点放量暂停：$(file_value "$ROUND_DIR/gate.env" PROBLEMS)（值班线程复核，不是版本的错跑 node-upgrade.sh round-resume，是就 round-stop）"
+    note "节点放量暂停：$(file_value "$ROUND_DIR/gate.env" PROBLEMS)（面板机持续复查）"
   else
     GATE=ok
   fi

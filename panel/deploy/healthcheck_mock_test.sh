@@ -477,7 +477,12 @@ rm -rf "$MF/upgrade"
 # 节点轮次：健康闸刚跑过、ok → gate=ok、不告警；判坏 → 告警、gate=bad 带服务器；超过 5 分钟没跑 → 告警、gate=bad 不带服务器
 mkdir -p "$MF/round"; printf 'VERSION=v9\nSERIAL=9\n' >"$MF/round/round.env"
 printf 'AT=%s\nVERDICT=ok\nBAD=\nPROBLEMS=\n' "$(date +%s)" >"$MF/round/gate.env"
+mkdir -p "$MF/upgrade/tool"
+printf 'echo "$1" >>%q\n' "$MF/timer.calls" >"$MF/upgrade/tool/node-round.sh"
+touch "$MF/k/inactive.pandora-node-gate.timer"; main_flow ''
+rm -f "$MF/k/inactive.pandora-node-gate.timer"
 rm -f "$MF/hb.args"; main_flow ''
+[ "$(cat "$MF/timer.calls")" = timer ] || fail '重启后只恢复一次节点定时器'
 [ "$rc" -eq 0 ] && grep -q 'gate=ok' "$MF/hb.args" && ! grep -q 'gate_server=' "$MF/hb.args" \
   || fail "round with a fresh ok gate (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
 # 进度：round.env 没有 WAVE、gate.env 没有 GREEN 时形状不对，不带；带全了就带 progress=<版本>,<步>,<绿灯分钟>,<下一步>

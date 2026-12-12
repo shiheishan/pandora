@@ -80,8 +80,14 @@ EOF
 # 面板机上没有在跑的升级单元
 printf '#!/usr/bin/env bash\nexit 0\n' >"$W/bin/systemctl"
 printf '#!/usr/bin/env bash\ncase "$*" in "release view"*) echo v2 ;; "release download"*) echo sums ;; esac\n' >"$W/bin/gh"
-# 等一会儿 = 面板机的定时器跑一次 tick
-printf '#!/usr/bin/env bash\nNODE_ROUND_SANDBOX="$SB" bash "$NR" tick >>"$FAKE/ticks.log" 2>&1 || true\n' >"$W/bin/sleep"
+# 每次等到定时器的下一分钟。同一分钟的 tick 会被去重。
+echo "$NOW" >"$W/clock"
+cat >"$W/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+read -r t <"$FAKE/clock"
+echo "$((t+60))" >"$FAKE/clock"
+NODE_ROUND_NOW=$((t+60)) NODE_ROUND_SANDBOX="$SB" bash "$NR" tick >>"$FAKE/ticks.log" 2>&1
+EOF
 chmod 0755 "$W/bin"/*
 run() { local rc=0; bash "$PU" "$@" >"$W/out" 2>&1 || rc=$?; return "$rc"; }
 plan_id() { sed -n 's/^计划号：\(p[0-9a-f]*\).*/\1/p' "$W/out"; }

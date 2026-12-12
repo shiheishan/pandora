@@ -56,14 +56,10 @@
 # 判据（只判已升完的步里的服务器）。面板升级时只有真正重启的那一段不判、不计数也不清零（paused）：pandora-serve 停着，或起来
 # 不到 2 分钟（节点在重连；与 upgrade.sh 的 PANDORA_UPGRADE_SIGNAL_GRACE 同值）。下载、备份、观察窗口、守护期照判照数：
 # 12-11 九次面板升级，重启前 3 分钟到后 10 分钟在线服务器、在跑节点、在线用户、连接都没有下跌，而整段暂停让节点每一步白等一版面板。
-#   硬故障 → bad（值班线程 round-stop 退回那几台）：
-#     连续 2 分钟：掉线（心跳超过 90 秒）、没有样本、在跑的节点比基线少、在线的机器比基线少
-#     （一个服务器 id 下可以有几台机器，在线升级一起下发；服务器的心跳是任一台在就算在线，掉了一台只有这一项看得见）；
-#     探测站经它在役的某个节点真连：升级前 3 小时内连通过，升完后最近两次都连不通（探测站在放量期间每 2 分钟测一次升过的节点）
+#   只有本轮升级成功且摘要匹配的程序故障才判 bad，由面板机定向退回。
 #     面板的变更还没完（变更标记 kind=panel 没到期）时碰上硬故障：分不清是面板新版还是节点新版的错，先只暂停（HOLD_PANEL，
 #     不退回，面板自己的守护期会先处理面板的问题）；标记没了以后还坏着，下一分钟照判坏
-#     失联（掉线、没有样本、探测站连不通）只有一台、又没有程序故障的迹象时只暂停（hold，原因说不准：线路、机房，12-12 审查），
-#     同时两台以上失联按版本的错判坏；在跑的节点、在线的机器比基线少（人在线、程序没起来）一台也判坏
+#     失联、机器减少不论台数只暂停。在线且程序起不来，或真连连续失败、同轮旧版通且实际用户与连接持续下跌才退。
 #   影响用户 → hold（暂停放量、叫值班线程复核，不退回）：在线用户、TCP 连接连续 10 分钟，本机「现在 / 基线」低于
 #     对照组（还没升、在线的服务器）比值的一半；对照组比值取各台「现在 / 基线」的中位数（偶数台取偏小的那个），只算基线够大的。
 #     基线太小（用户 < 10、连接 < 50）的那一项不判；在线用户基线 < 10 的服务器两项都不判、也不进对照组，只靠上面的硬故障与
@@ -71,7 +67,7 @@
 #     发送速率照样取样（复核时看），不判：12-11 拿 14 小时生产取样重放，它在用户 < 10、< 30 的门槛下都误报，峰值是平均的
 #     10 到 100 倍（12-10 两台、12-11 华为曼谷都是它误停的）；去掉它、再不判用户 < 10 的连接，重放零误报。
 #     取样失败（psql）也是 hold：判断不了，不当通过，也不退回
-# bad 与 hold 一旦出现就留着（BAD_IDS、HOLD_IDS、HOLD_PANEL、HOLD_LOST），直到 round-stop 或 resume：不会自己变回 ok 让放量接着走。
+# bad 锁住轮次直至恢复。取样、失联、流量暂停随新证据复查，恢复后从头计绿。
 # 发送速率只用同一台机器的相邻两点（开机秒数之差与时间差对得上）：一个服务器 id 下多台机器交替上报时，两台的累计字节互减会算出
 # 每秒几 TB，这种记为缺数据（12-10 第 1 波就是这样误判的）。
 # 下一步到点：第 1、2、4 步升完后健康闸连续绿满 30 分钟；第 3 步升完后再盯 24 小时（DUE_AT 是这两个时刻）。轮次期间面板带来了
@@ -101,7 +97,7 @@ LOCK="$SB/run/pandora-upgrade.lock"
 DEPLOY_ENV="$SB/etc/pandora/deploy.env"
 SELF="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 GATE_UNIT=pandora-node-gate
-MIN_USERS=10 MIN_CONNS=50 HARD_STRIKES=2 SOFT_STRIKES=10 LOST_BAD=2
+MIN_USERS=10 MIN_CONNS=50 HARD_STRIKES=2 SOFT_STRIKES=10
 # 下发前的可达性与自动排除（12-12 审查）：最近 REACH 秒里在线不到一半的自动排除（暂不升名单里记 auto），掉过线的这一步先不升；
 # 一轮里自动排除的累计超过 max(SKIP_AUTO_MIN, 全部服务器的 SKIP_AUTO_PCT%) 就暂停放量（像是面板、网络的问题，不像单台坏了）。
 # 自动排除的连续 RECOVER 秒在线、取样不缺（至少 RECOVER_POINTS 个点）、探测站至少 RECOVER_PROBES 次连通且没有不通，自动放开、记进
@@ -252,8 +248,17 @@ probe_sync() { # <epoch>：记下升过的服务器在役节点的名字，请�
   # 升过的、自动排除的（恢复要看探测站连没连通）与待恢复清单里的（退回后要核真连）
   ids="$( { cat "$DIR"/wave[0-9] 2>/dev/null; awk -F '\t' '$3 == "auto" { print $1 }' "$DIR/skip.tsv" 2>/dev/null; cut -f1 "$DIR/revert.tsv" 2>/dev/null; } | grep -E '^[0-9a-f-]{36}$' | awk '!seen[$0]++' | sed "s/.*/'&'/" | paste -sd, -)"
   [ -n "$ids" ] || return 0
-  psql_ro "SELECT server_id, name FROM nodes WHERE deleted_at IS NULL AND serving_status = 'active' AND server_id IN ($ids)" \
-    | awk -F '\t' 'NF == 2' >"$DIR/probe-names.tsv.tmp" 2>/dev/null && mv -f -- "$DIR/probe-names.tsv.tmp" "$DIR/probe-names.tsv" || rm -f -- "$DIR/probe-names.tsv.tmp"
+  # 同一轮真连顺带测还在旧版的对照。版本来自发布清单，进入 SQL 前限制字符集。
+  local version controls=''
+  version="$(kv "$DIR/round.env" VERSION)"
+  if [[ "$version" =~ ^[a-zA-Z0-9._+-]+$ ]]; then
+    controls="OR server_id IN (SELECT id FROM servers WHERE deleted_at IS NULL AND status = 'ready' AND agent_version <> '$version' AND agent_version <> '' AND last_heartbeat_at > now() - interval '90 seconds')"
+  fi
+  psql_ro "SELECT server_id, name FROM nodes WHERE deleted_at IS NULL AND serving_status = 'active' AND (server_id IN ($ids) $controls)" \
+    | awk -F '\t' 'NF == 2' >"$DIR/probe-names.tsv.tmp" 2>/dev/null && mv -f -- "$DIR/probe-names.tsv.tmp" "$DIR/probe-names.tsv" || {
+      rm -f -- "$DIR/probe-names.tsv.tmp" "$DIR/probe-names.tsv" "$DIR/probe.tsv"
+      return 1
+    }
   [ -s "$DIR/probe-names.tsv" ] || return 0
   cut -f2 "$DIR/probe-names.tsv" | sort -u >"$DIR/.probe-ask"
   probe_ask $((t + 900)) "$DIR/.probe-ask"
@@ -373,7 +378,7 @@ auto_recover() {
 
 #--- 定向退回与待恢复清单（12-12 审查）---
 # revert.tsv 一行一台：id 状态(wait|gaveup) 加入时刻 目标摘要 在跑节点的基线 已发退回次数 上次发的时刻 回到目标的时刻 原因。
-# 健康闸判坏里有程序故障迹象的（在跑的节点、在线的机器比基线少）tick 当场加进来；值班 round-stop 处理过的也加进来复核。
+# 健康闸判坏后只由 tick 加入并推进，告警接收方不另发退回。
 # 每分钟：没回到目标（主机器最近一次成功的在线升级之前的摘要，与面板经通道退回的同一个）就经本机套接字 pandora fleet revert，
 # 每 REVERT_GAP 秒至多一次、至多 REVERT_TRIES 次；回到了就核四项：摘要是目标、心跳在线、在跑的节点不少于基线、
 # 升前探测站连通过的节点回到之后真连都通。四项都过就移出（记进 revert-log.tsv）；退不回去、或回到了 REVERT_VERIFY 秒还没
@@ -456,7 +461,16 @@ revert_drive() {
           st=gaveup why="退了 $tries 次还没回到旧版（最近一次 ${lst:--}${row:+ $(cut -f10 <<<"$row")}）"
           revert_log "$id" gaveup "$why"; echo "推进：$(names <<<"$id") $why，交值班"
         elif [ -z "$last" ] || [ $((t - last)) -ge "$REVERT_GAP" ]; then
-          rc=0; out="$(fleet revert "$id" </dev/null 2>"$DIR/.fleet.err")" || rc=$?
+          # 退回只认本轮的升级。机器已换成别的版本、面板正在变更、目标有变都不发。
+          if [ -f "$DIR/round.env" ] && { [ "$(cut -f4 <<<"$row")" != "$(kv "$DIR/round.env" VERSION)" ] || [ "$(revert_target "$id")" != "$tgt" ]; }; then
+            st=gaveup why="版本或退回目标已变，暂停核对"
+            revert_log "$id" gaveup "$why"
+          else
+          rc=0; out="$(
+            exec 9>"$LOCK" || exit 4
+            flock -n 9 && ! panel_changing && [ ! -f "$FREEZE" ] || exit 4
+            fleet revert "$id" </dev/null 2>"$DIR/.fleet.err"
+          )" || rc=$?
           if [ "$rc" != 4 ]; then
             tries=$((tries + 1)) last=$t
             res="$(awk -F '\t' -v id="$id" '$1 == id { print $2 }' <<<"$out")"
@@ -467,6 +481,7 @@ revert_drive() {
                 revert_log "$id" gaveup "$why"; echo "推进：$(names <<<"$id") $why" ;;
               *) echo "推进：$(names <<<"$id") 退回没下发（${res:-fleet 退出码 $rc：$(ferr)}），$((REVERT_GAP / 60)) 分钟后再试" ;;
             esac
+          fi
           fi
         fi ;;
       esac
@@ -603,7 +618,7 @@ open_round() {
   fi
   rm -rf -- "$DIR/dist" "$DIR/dist.new" "$DIR/pending-dist" "$DIR/dist-invalid" "$DIR"/wave[0-9]* "$DIR"/base[0-9]*.tsv \
     "$DIR/strikes.tsv" "$DIR/gate.env" "$DIR/probe-names.tsv" "$DIR/probe.tsv" "$DIR/samples.tsv" "$DIR"/probe-before[0-9]*.tsv \
-    "$DIR"/sent[0-9]*.tsv "$DIR/manual-ids"
+    "$DIR"/sent[0-9]*.tsv "$DIR/manual-ids" "$DIR/sending"
   cp -a "$INSTALL_DIR/pdnd-dist" "$DIR/dist.new" && mv -- "$DIR/dist.new" "$DIR/dist"
   : >"$DIR/strikes.tsv"
   # 点名的服务器先写好再写 round.env：round.env 一出现，tick 就会按它推进
@@ -642,8 +657,11 @@ cmd_wave() {
   # 基线：每台最近 30 分钟样本的平均（缺数据的不算），在跑的节点与在线机器取最新一点。取样点不够就不开
   points="$(base_points "$t")"
   [ "$points" -ge "$BASE_POINTS" ] || die "基线还在攒：最近 30 分钟只有 $points 个取样点（要 $BASE_POINTS 个），$(( BASE_POINTS - points + 1 )) 分钟后再开" 7
+  probe_before "$n" "$t" "$ids" || die "升前探测基线查询失败，下一分钟重试" 7
+  if [ -n "$(probe_base)" ] && grep -vxF -f "$DIR/probe-before$n.tsv" "$DIR/.before-names" >/dev/null; then
+    die "升前部分节点没有成功真连样本，下一分钟重试" 7
+  fi
   printf '%s\n' "$ids" >"$DIR/wave$n"
-  probe_before "$n" "$t" "$ids" || : >"$DIR/probe-before$n.tsv"
   recent $((t - 1800)) "$t" | awk -F '\t' '
     {
       id = $2; if ($1 >= at[id]) { at[id] = $1; run[id] = $4; mach[id] = (NF >= 8 ? $8 : "-") }
@@ -689,7 +707,7 @@ cmd_resume() {
   kv_set "$DIR/round.env" HOLD_IDS= HOLD_SAMPLE= HOLD_PANEL= HOLD_LOST= HOLD_WAVE= HOLD_WHY= "EXEMPT=$ids" GREEN=0
   # 影响用户那两项的计数清零（硬故障的照留）
   if [ -f "$DIR/strikes.tsv" ]; then
-    awk -F '\t' '$2 == "hard"' "$DIR/strikes.tsv" >"$DIR/strikes.tsv.tmp"
+    awk -F '\t' '$2 == "startup" || $2 == "lost"' "$DIR/strikes.tsv" >"$DIR/strikes.tsv.tmp"
     mv -f -- "$DIR/strikes.tsv.tmp" "$DIR/strikes.tsv"
   fi
   kv_set "$DIR/gate.env" VERDICT=ok HOLD= PROBLEMS= GREEN=0 DUE_AT=
@@ -746,6 +764,22 @@ round_outcome() {
   printf '\t%s\n' "$(printf '%s\n' "$ids" | grep -vxF -f <(printf '%s\nx\n' "$sent") | paste -sd, - || true)"
 }
 
+record_failure() {
+  local serial round_id
+  [ -z "$(kv "$DIR/round.env" FAILED_LOGGED)" ] || return 0
+  serial="$(kv "$DIR/round.env" SERIAL)"; round_id="$(kv "$DIR/round.env" FAILURE_ID)"
+  # 日志替换后、写回轮次前被打断，重试也能认出这一轮。
+  if [ -z "$round_id" ]; then
+    round_id="$(cat /proc/sys/kernel/random/uuid)"
+    kv_set "$DIR/round.env" "FAILURE_ID=$round_id"
+  fi
+  if [ ! -f "$DIR/failed-serials" ] || ! awk -F '\t' -v id="$round_id" '$4 == id {seen=1} END {exit !seen}' "$DIR/failed-serials"; then
+    { [ ! -f "$DIR/failed-serials" ] || cat "$DIR/failed-serials"; printf '%s\t%s\t%s\t%s\n' "$serial" "$(iso "$(now)")" "${1:-没写原因}" "$round_id"; } >"$DIR/failed-serials.tmp"
+    mv -f -- "$DIR/failed-serials.tmp" "$DIR/failed-serials"
+  fi
+  kv_set "$DIR/round.env" FAILED_LOGGED=1
+}
+
 cmd_end() {
   local how="${1:-}" why
   case "$how" in ok | failed) ;; *) die "end ok|failed [原因]" 64 ;; esac
@@ -755,10 +789,7 @@ cmd_end() {
   [ -f "$DIR/round.env" ] || { echo "没有在进行的轮次"; return 0; }
   # 失败先记（后面等锁超时、换包失败时轮次留着，之后被当成 ok 收掉也不漏），记过就在 round.env 标上 FAILED_LOGGED：
   # 同一轮再跑 end failed（等锁超时后重跑、两个 round-stop 撞车）不重复记。round.env 随收轮删掉，下一轮从头算
-  if [ "$how" = failed ] && [ -z "$(kv "$DIR/round.env" FAILED_LOGGED)" ]; then
-    printf '%s\t%s\t%s\n' "$(kv "$DIR/round.env" SERIAL)" "$(iso "$(now)")" "${why:-没写原因}" >>"$DIR/failed-serials"
-    kv_set "$DIR/round.env" FAILED_LOGGED=1
-  fi
+  if [ "$how" = failed ]; then record_failure "$why"; fi
   # 轮次期间面板升级带来的节点升级包现在换上：与 upgrade.sh 同一把锁，不和面板升级同时动 pdnd-dist
   exec 9>"$LOCK"
   # 推进（drive）收轮时不等：带 END_WAIT=0，面板升级占着锁就下一分钟再收
@@ -996,6 +1027,16 @@ WHERE n.deleted_at IS NULL AND n.serving_status = 'active' AND n.server_id IS NO
 drive_send() {
   local n=$1 todo rc out ids=() refused kind
   kind="$(kv "$DIR/round.env" KIND)"
+  # 请求发出后进程退出，回执可能没落盘。按这一批的名单和目标对账，已有任务只等结局。
+  if [ -s "$DIR/sending" ]; then
+    fleet_servers || return 3
+    awk -F '\t' -v v="$(kv "$DIR/round.env" VERSION)" '
+      FILENAME == ARGV[1] {pending[$1]=1; next}
+      FILENAME == ARGV[2] {delete pending[$1]; next}
+      ($1 in pending) && $11 == v && $9 != "-" {print $1 "\tsent"}
+    ' "$DIR/sending" "$DIR/sent$n.tsv" "$DIR/.servers" >>"$DIR/sent$n.tsv"
+    rm -f -- "$DIR/sending"
+  fi
   # 每一批下发前再看一次（点名升级照名单发，不看这两样）：开轮后进了暂不升名单的记成这一步不发（skip）；「节点先不动」时
   # 补升整个不发，自动的轮次把这一步还没发的记成不发（已发的照等结局、照判，留下的由之后的步升）
   if [ "$kind" != manual ]; then
@@ -1040,8 +1081,10 @@ drive_send() {
     if [ "$rc" = 6 ]; then echo "推进：第 $n 步这一分钟不接着发（$(ferr)）"; return 3; fi
     [ "$rc" = 0 ] || { drive_hold "拿不到变更标记（node-round.sh lease 退出码 $rc：$(ferr)）"; return 0; }
     mapfile -t ids < <(printf '%s\n' "$todo" | head -n "$SEND_BATCH")
+    printf '%s\n' "${ids[@]}" >"$DIR/sending.tmp" && mv -f -- "$DIR/sending.tmp" "$DIR/sending" || return 3
     rc=0; out="$(fleet upgrade "${ids[@]}" 2>"$DIR/.fleet.err")" || rc=$?
     if [ "$rc" = 4 ]; then
+      rm -f -- "$DIR/sending"
       # 面板没在跑或正在重启：下一分钟再发，连着 5 分钟发不出去才暂停
       t0="$(now)"
       [ $((t0 - $(streak SOCK "$t0"))) -lt "$SEND_WAIT" ] \
@@ -1053,6 +1096,7 @@ drive_send() {
     printf '%s\n' "$out" | awk -F '\t' 'NF >= 2 && $1 ~ /^[0-9a-f-]{36}$/ {
       print $1 "\t" ($2 == "sent" ? "sent" : ($2 == "up_to_date" || $2 == "serial_not_newer" ? "skip" : "no:" $2)) }' >>"$DIR/sent$n.tsv"
     kv_set "$DIR/round.env" "WAVE${n}_SENT=$(now)"
+    rm -f -- "$DIR/sending"
     # 面板的回应里没有这几台：不再重发（重发会碰上它们已在途的任务），交值班
     awk -F '\t' 'FILENAME == ARGV[1] { d[$1] = 1; next } !($1 in d)' "$DIR/sent$n.tsv" <(printf '%s\n' "${ids[@]}") | grep -q . \
       && { drive_hold "第 $n 步：面板的回应里少了几台（$(awk -F '\t' 'FILENAME == ARGV[1] { d[$1] = 1; next } !($1 in d)' "$DIR/sent$n.tsv" <(printf '%s\n' "${ids[@]}") | names)）"; return 0; }
@@ -1222,7 +1266,12 @@ cmd_drive() {
 cmd_tick() {
   local t sampled=1
   install -d -m 0755 "$DIR"
+  round_lock
   t="$(now)"
+  local previous
+  previous="$(kv "$DIR/tick.env" AT)"
+  [ "$(( ${previous:-0} / 60 ))" != "$(( t / 60 ))" ] || return 0
+  kv_set "$DIR/tick.env" "AT=$t"
   take_sample "$t" || sampled=0
   export IN_TICK=1
   if [ ! -f "$DIR/round.env" ]; then
@@ -1245,6 +1294,11 @@ cmd_tick() {
   local wave green prev verdict bad="" hold="" problems="" checked="" due="" i at done wat="" wdone="" bad_ids hold_ids hold_sample hold_panel
   wave="$(kv "$DIR/round.env" WAVE)"; green="$(kv "$DIR/round.env" GREEN)"
   bad_ids="$(kv "$DIR/round.env" BAD_IDS)"; hold_ids="$(kv "$DIR/round.env" HOLD_IDS)"; hold_sample="$(kv "$DIR/round.env" HOLD_SAMPLE)"
+  # 旧判据可能只凭两台失联就判坏，不能沿用它自动登记失败或派发退回。
+  if [ -n "$bad_ids" ] && [ -z "$(kv "$DIR/round.env" CONFIRMED)" ]; then
+    kv_set "$DIR/gate.env" VERDICT=hold "HOLD=$bad_ids" BAD= GREEN=0 DUE_AT= 'PROBLEMS=旧轮次判坏，需复核原始证据与待恢复清单'
+    return 0
+  fi
   hold_panel="$(kv "$DIR/round.env" HOLD_PANEL)"
   local hold_lost
   hold_lost="$(kv "$DIR/round.env" HOLD_LOST)"
@@ -1288,7 +1342,7 @@ cmd_tick() {
           while ((getline l < f) > 0) inwave[l] = 1
           close(f)
           f = dir "/probe-before" w ".tsv"
-          while ((getline l < f) > 0) pbefore[w, l] = 1
+          while ((getline l < f) > 0) { pbefore[w, l] = 1; expected[l] = 1 }
           close(f)
         }
         while ((getline l < recent_file) > 0) {
@@ -1304,10 +1358,20 @@ cmd_tick() {
         close(f)
         # 探测：服务器 → 节点名；节点名 → 按时间排好的结果
         f = dir "/probe-names.tsv"
-        while ((getline l < f) > 0) { split(l, a, "\t"); pn[a[1]] = pn[a[1]] "\t" a[2] }
+        while ((getline l < f) > 0) { split(l, a, "\t"); pn[a[1]] = pn[a[1]] "\t" a[2]; owner[a[2]] = a[1] }
         close(f)
+        for (x in expected) if (!(x in owner)) { incomplete=1; break }
         f = dir "/probe.tsv"
-        while ((getline l < f) > 0) { split(l, a, "\t"); k = ++pc[a[1]]; pt[a[1], k] = a[2] + 0; po[a[1], k] = (a[3] == "ok") }
+        while ((getline l < f) > 0) {
+          split(l, a, "\t"); x = a[1]; at = a[2]+0
+          if (at > t || at < t-360 || !((x) in owner)) continue
+          k = ++pc[x]; pt[x, k] = at; po[x, k] = (a[3] == "ok")
+          id = owner[x]
+          if (!(id in inwave) && on[id] == 1 && last[id] == t) {
+            if (a[3] == "ok") control[at,id] = 1
+            else failed[at] = 1
+          }
+        }
         close(f)
         name[1] = "在线用户"; name[2] = "TCP 连接"
         min[1] = mu; min[2] = mc
@@ -1327,7 +1391,8 @@ cmd_tick() {
       # small <服务器> <步>：这一步开始时在线用户基线不到 MIN_USERS（缺数据的不算小）
       function small(w, id) { return ((w, id, 1) in bv) && bv[w, id, 1] != "-" && bv[w, id, 1] + 0 < min[1] }
       # probe_bad <服务器> <步>：它名下某个节点在这一步开始时记下的「升前 3 小时内连通过」里、升完后最近两次都连不通
-      function probe_bad(id, w,   nn, nm, j, k, x, f1, f2, a1, a2) {
+      function probe_bad(id, w,   nn, nm, j, k, x, f1, f2, a1, a2, ref) {
+        confirmed = missing = 0
         nn = split(substr(pn[id], 2), nm, "\t")
         for (j = 1; j <= nn; j++) {
           x = nm[j]; f1 = f2 = -1; a1 = a2 = 0
@@ -1335,25 +1400,31 @@ cmd_tick() {
           for (k = 1; k <= pc[x]; k++) {
             if (pt[x, k] > wd[w]) {
               if (pt[x, k] > a1) { a2 = a1; f2 = f1; a1 = pt[x, k]; f1 = po[x, k] }
-              else if (pt[x, k] > a2) { a2 = pt[x, k]; f2 = po[x, k] }
+              else if (pt[x, k] < a1 && pt[x, k] > a2) { a2 = pt[x, k]; f2 = po[x, k] }
             }
           }
-          if (f1 == 0 && f2 == 0) return x
+          if (f1 == 0 && f2 == 0) {
+            if (!failed[a1] && !failed[a2] && a1-a2 >= 60)
+              for (ref in ids) if (control[a1,ref] && control[a2,ref] && bv[w,ref,1] >= mu && bv[w,ref,2] >= mc &&
+                n[ref,1] && n[ref,2] && s[ref,1]/n[ref,1] >= 0.5*bv[w,ref,1] && s[ref,2]/n[ref,2] >= 0.5*bv[w,ref,2]) confirmed = 1
+            return x
+          }
+          if (f1 != 1 || f2 != 1) missing = 1
         }
         return ""
       }
       {
         id = $1; w = $2
-        # 硬故障分两类（第 4 列）：lost 失联（掉线、没有样本、探测站连不通），一台时原因说不准（线路、机房），先暂停复核；
-        # crash 程序故障的迹象（人在线、在跑的节点或在线的机器比基线少），照判坏。几台一起失联也按版本的错判坏（shell 里数）
-        hard = ""; cls = "crash"
-        if (!(id in ids)) { hard = "没有样本（不在就绪服务器里或心跳表没有它）"; cls = "lost" }
+        hard = ""; cls = "lost"
+        if (last[id] != t) { hard = "没有样本（不在就绪服务器里或心跳表没有它）"; cls = "lost" }
         else if (on[id] != 1) { hard = "掉线（心跳超过 90 秒）"; cls = "lost" }
-        else if (run[id] < br[w, id]) hard = "在跑的节点 " run[id] "，基线 " br[w, id]
         else if (mach[id] != "-" && bm[w, id] != "-" && mach[id] + 0 < bm[w, id] + 0) hard = "在线的机器 " mach[id] " 台，基线 " bm[w, id] " 台"
-        c = (hard != "" ? old[id, "hard"] + 1 : 0); print "S\t" id "\thard\t" c
+        else if (run[id] < br[w, id]) { hard = "在跑的节点 " run[id] "，基线 " br[w, id]; cls = "startup" }
+        c = (hard != "" ? old[id, cls] + 1 : 0); print "S\t" id "\t" cls "\t" c
+        if (incomplete) { print "B\t" id "\t升前真连名单缺失\tlost"; next }
         if (c >= hs) print "B\t" id "\t" hard "（连续 " c " 分钟）\t" cls
-        if ((x = probe_bad(id, w)) != "") print "B\t" id "\t探测站经节点「" x "」连不通：升级前通过，升完后连续两次不通\tlost"
+        if (hard != "" && c < hs) print "P\t" id "\t" hard
+        drops = 0
         for (m = 1; m <= 2; m++) {
           b = bv[w, id, m]; why = ""
           if (!(id in isex) && !small(w, id) && b != "-" && b >= min[m]) {
@@ -1362,30 +1433,51 @@ cmd_tick() {
           }
           c = (why != "" ? old[id, m] + 1 : 0); print "S\t" id "\t" m "\t" c
           if (c >= ss) print "H\t" id "\t" name[m] why "（连续 " c " 分钟）"
+          if (c >= ss && n[id,m] >= 4 && s[id,m]/n[id,m] < 0.5*b) drops++
         }
+        x = probe_bad(id,w)
+        if (x != "") print "B\t" id "\t探测站经节点「" x "」连不通：" (confirmed ? "同轮旧版正常" : "探测站或旧版对照未通过") "\t" (hard == "" && confirmed && drops == 2 ? "crash" : "lost")
+        else if (missing) print (t-wd[w] > 360 ? "B" : "P") "\t" id "\t真连样本不足\tlost"
       }')"
     printf '%s\n' "$out" | awk -F '\t' '$1 == "S" { print $2 "\t" $3 "\t" $4 }' >"$DIR/strikes.tsv.tmp"
     mv -f -- "$DIR/strikes.tsv.tmp" "$DIR/strikes.tsv"; chmod 0644 "$DIR/strikes.tsv"
-    # 只有一台失联、没有程序故障的迹象：暂停复核，不退回；两台以上一起失联按版本的错判坏（LOST_BAD 台起）
-    bad="$(printf '%s\n' "$out" | awk -F '\t' -v lb="$LOST_BAD" '
-      $1 == "B" { if ($4 == "lost") { if (!(($2) in l)) { l[$2] = 1; nl++ } } else c[$2] = 1 }
-      END { for (i in c) print i; if (nl >= lb) for (i in l) if (!(i in c)) print i }' | sort | paste -sd, -)"
+    # 数量下降也可能是停用、证书或端口冲突。先查本轮成功任务、当前摘要和明确的启动错误。
+    local candidates evidence='' serial started
+    candidates="$(awk -F '\t' '$1 == "B" && $4 != "lost" {print $2}' <<<"$out" | sort -u | sed "s/.*/'&'/" | paste -sd, -)"
+    if [ -n "$candidates" ]; then
+      serial="$(kv "$DIR/round.env" SERIAL)"; started="$(kv "$DIR/round.env" STARTED)"
+      [[ "$serial" =~ ^[0-9]+$ && "$started" =~ ^[0-9]+$ ]] || die "轮次序号或开轮时间无效"
+      evidence="$(psql_ro "SELECT /* gate evidence */ DISTINCT s.id, CASE WHEN EXISTS (
+        SELECT 1 FROM nodes n WHERE n.server_id=s.id AND n.deleted_at IS NULL AND n.serving_status='active'
+          AND n.runtime_status IN ('degraded','down') AND n.runtime_state_at >= u.created_at
+          AND split_part(n.runtime_reason, ':', 1) IN ('not_started','config_apply_failed')) THEN 1 ELSE 0 END
+        FROM servers s JOIN server_instance_upgrades u ON u.server_id=s.id AND u.instance_id=s.id
+        WHERE s.id IN ($candidates) AND u.kind='upgrade' AND u.status='succeeded' AND u.created_at >= to_timestamp($started)
+          AND u.target_serial=$serial AND u.target_sha256=s.binary_sha256 AND u.target_version=s.agent_version")" || evidence=''
+      out="$(awk -F '\t' 'FILENAME == ARGV[1] {valid[$1]=1; startup[$1]=$2; next}
+        $1 == "B" && $4 != "lost" && (!valid[$2] || ($4 == "startup" && !startup[$2])) {print $1 "\t" $2 "\t" $3 "，缺少本轮程序故障证据\tlost"; next}
+        {print}' <(printf '%s\n' "$evidence") - <<<"$out")"
+    fi
+    bad="$(printf '%s\n' "$out" | awk -F '\t' '$1 == "B" && $4 != "lost" {print $2}' | sort -u | paste -sd, -)"
     hold="$(printf '%s\n' "$out" | awk -F '\t' '$1 == "H" && !seen[$2]++ { print $2 }' | paste -sd, -)"
     # 单台失联的暂停另记（HOLD_LOST）：resume 只解除，不进 EXEMPT，影响用户的两项之后照判
-    hold_lost="$(merge_ids "$hold_lost" "$(printf '%s\n' "$out" | awk -F '\t' -v bad=",$bad," '$1 == "B" && index(bad, "," $2 ",") == 0 { print $2 }' | paste -sd, -)")"
+    hold_lost="$(printf '%s\n' "$out" | awk -F '\t' '$1 == "B" && $4 == "lost" && !seen[$2]++ {print $2}' | paste -sd, -)"
+    hold_sample=''
     problems="$(printf '%s\n' "$out" | awk -F '\t' '$1 == "B" || $1 == "H" { printf "%s%s：%s", (n++ ? "；" : ""), substr($2, 1, 8), $3 }')"
     verdict=ok
+    if grep -q $'^P\t' <<<"$out"; then verdict=paused; green=0; fi
     # 面板的变更还没完时的硬故障先只暂停：计数照留，标记没了以后还坏着，下一分钟就判坏
     if [ -n "$bad" ] && panel_changing; then
       hold_panel="$(merge_ids "$hold_panel" "$bad")"; bad=""
       problems="$problems（面板的变更还没完，先只暂停、不退回）"
     fi
-    # 判坏里有程序故障迹象的（在跑的节点、在线的机器比基线少）面板机当场定向退回，不等值班；只是失联的归因不清，交值班
-    [ -z "$bad" ] || revert_add "$(printf '%s\n' "$out" | awk -F '\t' -v bad=",$bad," '$1 == "B" && $4 == "crash" && index(bad, "," $2 ",") { print $2 }')" "健康闸判坏：程序故障迹象"
+    if [ -n "$bad" ]; then
+      revert_add "$(tr ',' '\n' <<<"$bad" | grep -vxF -f <(tr ',' '\n' <<<"$bad_ids") || true)" "健康闸判坏：程序故障迹象"
+    fi
   fi
-  revert_drive || echo "推进：待恢复清单出错"
-  # 判坏与暂停留着，直到 round-stop 或 resume
-  bad_ids="$(merge_ids "$bad_ids" "$bad")"; hold_ids="$(merge_ids "$hold_ids" "$hold")"
+  # 先保存判定，再发退回。轮次锁内只有 tick 能为健康闸发起操作。
+  bad_ids="$(merge_ids "$bad_ids" "$bad")"
+  if [ "$sampled" = 1 ] && [ -n "${out:-}" ]; then hold_ids=$hold; fi
   if [ -n "$bad_ids" ]; then verdict=bad
   elif [ -n "$hold_ids$hold_panel$hold_lost$hold_why" ] || [ -n "$hold_sample" ]; then verdict=hold
   fi
@@ -1402,7 +1494,7 @@ cmd_tick() {
     else due=$((done + WATCH_SECONDS)); fi
   fi
   [ "$verdict" != ok ] || problems=""
-  kv_set "$DIR/round.env" "GREEN=$green" "BAD_IDS=$bad_ids" "HOLD_IDS=$hold_ids" "HOLD_SAMPLE=$hold_sample" "HOLD_PANEL=$hold_panel" "HOLD_LOST=$hold_lost"
+  kv_set "$DIR/round.env" "GREEN=$green" "BAD_IDS=$bad_ids" "CONFIRMED=$bad_ids" "HOLD_IDS=$hold_ids" "HOLD_SAMPLE=$hold_sample" "HOLD_PANEL=$hold_panel" "HOLD_LOST=$hold_lost"
   kv_set "$DIR/gate.env" "AT=$t" "VERDICT=$verdict" "BAD=$bad_ids" "HOLD=$(merge_ids "$(merge_ids "$(merge_ids "$hold_ids" "$hold_panel")" "$hold_lost")" "$hold_wave")" "PROBLEMS=$problems" \
     "GREEN=$green" "DUE_AT=$due"
   # 刚变坏或刚暂停：马上跑一轮巡检，心跳带上 gate=bad|hold，不等 10 分钟一次的定时器
@@ -1410,6 +1502,13 @@ cmd_tick() {
     systemctl start --no-block pandora-health.service || true
   fi
   echo "健康闸：$verdict${problems:+：$problems}"
+  if [ "$verdict" = bad ]; then
+    record_failure "$problems"
+    revert_drive
+    if [ ! -s "$DIR/revert.tsv" ]; then ( END_WAIT=0 cmd_end failed "$problems" ); fi
+    return 0
+  fi
+  revert_drive || echo "推进：待恢复清单出错"
   cmd_drive || echo "推进出错"
 }
 
@@ -1461,6 +1560,7 @@ cmd_status() {
 }
 
 case "${1:-}" in
+  timer) gate_timer_start ;;
   tick | gate) cmd_tick ;;
   lease) shift; cmd_lease "$@" ;;
   unlease) cmd_unlease ;;

@@ -264,17 +264,17 @@ func (p *prober) heartbeatCheck(ctx context.Context) (result, beat) {
 }
 
 // gateResult 把心跳里节点轮次健康闸的结论变成一项检查（kind gate）。判坏一次就推，变更进行中也推：
-// 值班线程据此停轮（有 gate_server 跑 node-upgrade.sh round-stop，空的是健康闸没跑，跑 round-status）。
+// 面板机负责复查与退回，消息只报告状态，迟到或重复投递都不指挥下一步。
 // 心跳里没有 gate（没有进行中的轮次）时：之前是 down 就记恢复，否则不出结论。
 func gateResult(b beat, prev string) (result, bool) {
 	r := result{Key: "gate", Kind: "gate", Name: "节点轮次健康闸", Need: 1}
 	switch {
 	case b.Gate == "bad" && b.GateServer != "":
-		r.State, r.Message = stateDown, "健康闸判坏：服务器 "+gateServers(b)+"（值班：node-upgrade.sh round-stop）"
+		r.State, r.Message = stateDown, "健康闸判坏：服务器 "+gateServers(b)+"（面板机负责定向退回，进度见 node-upgrade.sh round-status）"
 	case b.Gate == "bad":
 		r.State, r.Message = stateDown, "健康闸 5 分钟没跑（值班：node-upgrade.sh round-status，会重新拉起定时器）"
 	case b.Gate == "hold":
-		r.State, r.Message = stateDown, "节点放量暂停：服务器 "+gateServers(b)+"（值班复核：不是版本的错跑 node-upgrade.sh round-resume，是就 round-stop）"
+		r.State, r.Message = stateDown, "节点放量暂停：服务器 "+gateServers(b)+"（面板机持续复查，原因见 node-upgrade.sh round-status）"
 	case b.Gate == "ok":
 		r.State, r.Message = stateOK, "轮次进行中，健康闸正常"
 		if p := progressText(b.Progress); p != "" {
