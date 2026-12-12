@@ -324,7 +324,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		promoh.New(svc.promo),
 		subH,
 		nodeh.New(svc.node),
-		fleeth.New(svc.fleet),
+		fleeth.New(svc.fleet).WithMaxPdndDownloads(r.cfg.Pdnd.MaxConcurrentDownloads),
 		usageh.New(svc.usage),
 		paymenth.New(svc.payment, svc.limiter),
 		orderh.New(svc.order, svc.limiter),

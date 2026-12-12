@@ -245,6 +245,8 @@ type Singbox struct {
 type Pdnd struct {
 	// DistDir 是节点端二进制 pandora-native-linux-{amd64,arm64} 的存放目录（发布包的 pdnd-dist/），绝对路径
 	DistDir string `mapstructure:"dist_dir"`
+	// MaxConcurrentDownloads 是 /pdnd/bin 同时写出二进制的最大并发连接数（缺省 8），超出回 503 + Retry-After
+	MaxConcurrentDownloads int `mapstructure:"max_concurrent_downloads"`
 }
 
 // Backup 是系统状态页探测备份产物用的配置；备份本身由部署脚本的定时任务做，面板只读目录。

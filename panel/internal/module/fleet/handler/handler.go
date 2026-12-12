@@ -15,13 +15,48 @@ var (
 	_ route.OpsModule  = (*Handler)(nil)
 )
 
+// DefaultMaxPdndDownloads 是 /pdnd/bin 默认允许的同时传输连接数（防多机并发下载灌满内核套接字发送缓冲冲穿 cgroup）。
+const DefaultMaxPdndDownloads = 8
+
 // Handler 是 fleet 模块的 HTTP 入口。
 type Handler struct {
-	svc *service.Service
+	svc   *service.Service
+	dlSem chan struct{}
 }
 
-// New 构造 Handler。
-func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
+// New 构造 Handler（默认并发下载上限 DefaultMaxPdndDownloads）。
+func New(svc *service.Service) *Handler {
+	return &Handler{
+		svc:   svc,
+		dlSem: make(chan struct{}, DefaultMaxPdndDownloads),
+	}
+}
+
+// WithMaxPdndDownloads 配置 /pdnd/bin 同时传输的最大并发路数（n > 0 生效）。
+func (h *Handler) WithMaxPdndDownloads(n int) *Handler {
+	if n > 0 {
+		h.dlSem = make(chan struct{}, n)
+	}
+	return h
+}
+
+func (h *Handler) tryAcquireDownload() bool {
+	if h.dlSem == nil {
+		return true
+	}
+	select {
+	case h.dlSem <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *Handler) releaseDownload() {
+	if h.dlSem != nil {
+		<-h.dlSem
+	}
+}
 
 // RegisterPublic 用户端 /v1 下没有 fleet 的路由。
 func (h *Handler) RegisterPublic(*gin.RouterGroup, route.Kit) {}

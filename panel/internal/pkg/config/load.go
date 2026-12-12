@@ -181,6 +181,7 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("subscription.singbox.block_ads", false)
 
 	v.SetDefault("pdnd.dist_dir", "/opt/pandora/pdnd-dist")
+	v.SetDefault("pdnd.max_concurrent_downloads", 8)
 
 	v.SetDefault("backup.dir", DefaultBackupDir)
 

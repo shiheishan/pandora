@@ -141,6 +141,8 @@ assert_release_tree() {
   [ -f "$root/bin/pandora" ] || fail "missing bin/pandora ($arch)"
   [ -f "$root/pdnd-dist/pandora-native-linux-amd64" ] || fail "missing amd64 native ($arch)"
   [ -f "$root/pdnd-dist/pandora-native-linux-arm64" ] || fail "missing arm64 native ($arch)"
+  [ -f "$root/pdnd-dist/pandora-native-linux-amd64.gz" ] || fail "missing amd64 native .gz ($arch)"
+  [ -f "$root/pdnd-dist/pandora-native-linux-arm64.gz" ] || fail "missing arm64 native .gz ($arch)"
   [ -f "$root/geoip/ip2region_v4.xdb" ] || fail "missing geoip ($arch)"
   [ -f "$root/geoip/ip2region_v6.xdb" ] || fail "missing geoip v6 ($arch)"
   [ -f "$root/deploy/release-artifact.env" ] || fail "missing release-artifact.env ($arch)"
@@ -183,6 +185,12 @@ assert_release_tree() {
   grep -Fq '"version": "toolchain-test",' "$root/pdnd-dist/pdnd-manifest.json" || fail "manifest version ($arch)"
   grep -Fq '"schema": 1,' "$root/pdnd-dist/pdnd-manifest.json" || fail "manifest schema ($arch)"
   grep -q 'pdnd-dist/pdnd-manifest.json' "$root/SHA256SUMS" || fail "SHA256SUMS missing manifest ($arch)"
+  grep -q 'pdnd-dist/pandora-native-linux-amd64.gz' "$root/SHA256SUMS" || fail "SHA256SUMS missing amd64 .gz ($arch)"
+  grep -q 'pdnd-dist/pandora-native-linux-arm64.gz' "$root/SHA256SUMS" || fail "SHA256SUMS missing arm64 .gz ($arch)"
+  [ "$(gzip -dc "$root/pdnd-dist/pandora-native-linux-amd64.gz" | sha256sum | awk '{print $1}')" = "$amd64_sha" ] \
+    || fail "amd64 .gz uncompressed sha mismatch ($arch)"
+  [ "$(gzip -dc "$root/pdnd-dist/pandora-native-linux-arm64.gz" | sha256sum | awk '{print $1}')" = "$arm64_sha" ] \
+    || fail "arm64 .gz uncompressed sha mismatch ($arch)"
   # 迁移清单：go run 出来的原样进包、进 SHA256SUMS
   [ "$(cat "$root/deploy/MIGRATE-MANIFEST")" = "$(printf '1 00001_base.sql %064d\n2 00002_next.sql %s' 0 "$(printf '%064d' 2 | tr 0 a)")" ] \
     || fail "deploy/MIGRATE-MANIFEST content ($arch): $(cat "$root/deploy/MIGRATE-MANIFEST")"
@@ -288,6 +296,8 @@ printf 'module example.test/panel\ngo %s\n' "$PANEL_TC_VERSION" >"$T/tree/panel/
 # --- 8. 只构建节点端；带外签名经 PDND_SIGNATURE_DIR 放进包里 ---
 run_build PANDORA_PDND_ONLY=1 || { cat "$T/stderr" >&2; fail 'pdnd-only build failed'; }
 [ -f "$T/out/pdnd-dist/pdnd-manifest.json" ] || fail 'pdnd-only build wrote no manifest'
+[ -f "$T/out/pdnd-dist/pandora-native-linux-amd64.gz" ] || fail 'pdnd-only build wrote no amd64 .gz'
+[ -f "$T/out/pdnd-dist/pandora-native-linux-arm64.gz" ] || fail 'pdnd-only build wrote no arm64 .gz'
 [ ! -e "$T/out/pandora-panel_toolchain-test_linux_amd64" ] || fail 'pdnd-only build must not build the panel package'
 [ ! -s "$T/curl.log" ] || fail 'pdnd-only build must not download geoip'
 grep -q '^build|.*/tree/panel|' "$T/go.log" && fail 'pdnd-only build must not build pandora'

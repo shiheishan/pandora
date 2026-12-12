@@ -232,7 +232,22 @@ server {
     limit_req_status 429;
     limit_conn_status 429;
 
-    location ~ ^/pdnd/(install\.sh|bin/[A-Za-z0-9._-]+|sha256/[A-Za-z0-9._-]+)$ {
+    location ~ ^/pdnd/(install\.sh|sha256/[A-Za-z0-9._-]+)$ {
+        limit_except GET { deny all; }
+        limit_req zone=pandora_api burst=20 nodelay;
+        proxy_pass http://pandora_public;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              \$host;
+        proxy_set_header X-Real-IP         \$remote_addr;
+        proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 120s;
+    }
+
+    location ~ ^/pdnd/bin/[A-Za-z0-9._-]+$ {
         limit_except GET { deny all; }
         limit_req zone=pandora_api burst=20 nodelay;
         proxy_pass http://pandora_public;

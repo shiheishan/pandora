@@ -98,6 +98,7 @@ NODE_ROUND_SRC="${NODE_ROUND_HEAD:-0 -} $(sha256sum "$NODE_ROUND_SRC_FILE" | awk
 
 command -v grep >/dev/null 2>&1 || { echo "missing grep for release validation" >&2; exit 1; }
 command -v cmp >/dev/null 2>&1 || { echo "missing cmp for the pdnd manifest check" >&2; exit 1; }
+command -v gzip >/dev/null 2>&1 || { echo "missing gzip for release packaging" >&2; exit 1; }
 
 if [[ ! "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || [ "$VERSION" = . ] || [ "$VERSION" = .. ]; then
   echo "PANDORA_VERSION must match [A-Za-z0-9._-]+ and cannot be . or .." >&2
@@ -267,6 +268,19 @@ done
     "$(sha256sum "$PDND_STAGE/pandora-native-linux-arm64" | awk '{print $1}')"
   printf '  }\n}\n'
 } > "$PDND_STAGE/pdnd-manifest.json"
+for node_arch in amd64 arm64; do
+  pdnd_name="pandora-native-linux-$node_arch"
+  gzip -9 -n -k -f "$PDND_STAGE/$pdnd_name"
+  [ -s "$PDND_STAGE/$pdnd_name.gz" ] || {
+    echo "empty precompressed node binary: linux/$node_arch $pdnd_name.gz" >&2
+    exit 1
+  }
+  gz_uncompressed_sha="$(gzip -dc "$PDND_STAGE/$pdnd_name.gz" | sha256sum | awk '{print $1}')"
+  grep -Fq "\"linux-$node_arch\": { \"file\": \"$pdnd_name\", \"sha256\": \"$gz_uncompressed_sha\" }" "$PDND_STAGE/pdnd-manifest.json" || {
+    echo "$pdnd_name.gz uncompressed SHA-256 ($gz_uncompressed_sha) does not match pdnd-manifest.json" >&2
+    exit 1
+  }
+done
 if [ -n "${PDND_SIGNATURE_DIR:-}" ]; then
   if ! cmp -s "$PDND_SIGNATURE_DIR/pdnd-manifest.json" "$PDND_STAGE/pdnd-manifest.json"; then
     echo "pdnd 没能复现构建：这里构建出的 pdnd-manifest.json 与签过名的那份不同（同一提交、同一工具链应逐字节相同）" >&2
@@ -343,6 +357,7 @@ for arch in amd64 arm64; do
   require_binary_toolchain "$PANEL_TOOLCHAIN" "$target/bin/pandora"
 
   cp -- "$PDND_STAGE/pandora-native-linux-amd64" "$PDND_STAGE/pandora-native-linux-arm64" \
+    "$PDND_STAGE/pandora-native-linux-amd64.gz" "$PDND_STAGE/pandora-native-linux-arm64.gz" \
     "$PDND_STAGE/pdnd-manifest.json" "$target/pdnd-dist/"
   if [ -f "$PDND_STAGE/pdnd-manifest.json.sig" ]; then
     cp -- "$PDND_STAGE/pdnd-manifest.json.sig" "$target/pdnd-dist/"
@@ -393,7 +408,7 @@ for arch in amd64 arm64; do
   chmod 0644 "$target/deploy/MIGRATE-MANIFEST"
 
   chmod 0755 "$target/bin/pandora" "$target/pdnd-dist/pandora-native-linux-amd64" "$target/pdnd-dist/pandora-native-linux-arm64"
-  chmod 0644 "$target/pdnd-dist/pdnd-manifest.json"
+  chmod 0644 "$target/pdnd-dist/pandora-native-linux-amd64.gz" "$target/pdnd-dist/pandora-native-linux-arm64.gz" "$target/pdnd-dist/pdnd-manifest.json"
   if [ -f "$target/pdnd-dist/pdnd-manifest.json.sig" ]; then
     chmod 0644 "$target/pdnd-dist/pdnd-manifest.json.sig"
   fi
@@ -459,7 +474,10 @@ for arch in amd64 arm64; do
     "$target_base/pdnd-dist/pandora-native-linux-amd64" \
     "$target_base/pdnd-dist/pandora-native-linux-arm64"
   tar -C "$OUT" --owner=0 --group=0 --numeric-owner \
-    --mode=0644 -rf "$archive_tar" "$target_base/pdnd-dist/pdnd-manifest.json"
+    --mode=0644 -rf "$archive_tar" \
+    "$target_base/pdnd-dist/pandora-native-linux-amd64.gz" \
+    "$target_base/pdnd-dist/pandora-native-linux-arm64.gz" \
+    "$target_base/pdnd-dist/pdnd-manifest.json"
   if [ -f "$target/pdnd-dist/pdnd-manifest.json.sig" ]; then
     tar -C "$OUT" --owner=0 --group=0 --numeric-owner \
       --mode=0644 -rf "$archive_tar" "$target_base/pdnd-dist/pdnd-manifest.json.sig"
