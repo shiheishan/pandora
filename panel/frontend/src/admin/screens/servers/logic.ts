@@ -128,7 +128,17 @@ export function serverRowFlag(s: Server, now: Date = new Date()): { label: strin
     .join('\n')
   const flag = (label: string, tone: Tone) => ({ label, tone, hint })
   if (state.label !== '在线') return flag(state.label, state.tone)
-  if (upgradeLine && upgradeLine.label !== '已升级') return flag(upgradeLine.label === '升级中' ? '升级中' : '升级没成功', upgradeLine.tone)
+  if (upgradeLine && upgradeLine.label !== '已升级') {
+    const short =
+      upgradeLine.label === '升级中'
+        ? '升级中'
+        : upgradeLine.label === '排队中'
+          ? '排队升级'
+          : upgradeLine.label === '已取消'
+            ? '升级已取消'
+            : '升级没成功'
+    return flag(short, upgradeLine.tone)
+  }
   if (blockNote) return flag('不能在线升级', 'warn')
   if (s.never_seen_node_count > 0) return flag('节点端未上报', 'warn')
   if (coverage?.label === '仅 gRPC') return flag('需补备用通道', 'warn')

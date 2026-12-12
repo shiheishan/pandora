@@ -134,25 +134,29 @@ func serverUpgradePlan(t PdndTarget, m UpgradeServer, sessions []SessionUpgradeI
 // upgradeRollbackFailed 是节点回报的「装回旧版失败」：要上机处理，汇总时排在别的失败前面。
 const upgradeRollbackFailed = "rollback_failed"
 
-// jobRank 定一次发起的几台机器汇总成服务器的结果时谁说了算：没结束的最先，其次是要人上机的（装回旧版失败、超时），
-// 再是失败、已装回旧版，全部成功才算成功。
+// jobRank 定一次发起的几台机器汇总成服务器的结果时谁说了算：没结束（正在升、排队待发）的最先，其次是要人上机的（装回旧版失败、超时），
+// 再是失败、已装回旧版、已取消，全部成功才算成功。
 func jobRank(m model.ServerUpgrade) int {
 	switch m.Status {
 	case UpgradeSent:
 		return 0
 	case UpgradeStaged:
 		return 1
+	case UpgradeQueued:
+		return 2
 	case UpgradeFailed:
 		if m.ReasonCode != nil && *m.ReasonCode == upgradeRollbackFailed {
-			return 2
+			return 3
 		}
-		return 4
-	case UpgradeTimedOut:
-		return 3
-	case UpgradeRolledBack:
 		return 5
-	default:
+	case UpgradeTimedOut:
+		return 4
+	case UpgradeRolledBack:
 		return 6
+	case UpgradeCancelled:
+		return 7
+	default:
+		return 8
 	}
 }
 
@@ -206,7 +210,7 @@ func upgradeJobView(m model.ServerUpgrade) ServerUpgradeJob {
 }
 
 func upgradeOpen(status string) bool {
-	return status == UpgradeSent || status == UpgradeStaged
+	return status == UpgradeQueued || status == UpgradeSent || status == UpgradeStaged
 }
 
 func pdndTargetReasonText(code string) string {
@@ -329,11 +333,21 @@ func (s *Service) InstanceUpgradeViews(ctx context.Context, m UpgradeServer, ins
 	return opts, jobs, nil
 }
 
-// RequestUpgrades 批量发起在线升级：逐台服务器判前置，过了前置的给它每台能升的机器在一个事务里各建一条任务，
-// 提交后经各台机器的会话下发。一台服务器有一台机器建上并排上了发送就算 OK。
-// instanceIDs 非空时只升这几台机器（按机器升级）：每台服务器只看它下面被选中的机器，没选中的不动；
-// 选中的机器不在任何一台所列服务器下时，那台服务器按「没在线会话」回（面板只认得连着的机器属于哪台服务器）。
+// RequestUpgrades 批量发起在线升级（默认启用分波次滚动策略：≥ 3 台可升服务器时首波金丝雀 1 台立即下发，后续波次排队滚动）。
 func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []uuid.UUID) (UpgradeBatch, error) {
+	return s.RequestUpgradesWithStrategy(ctx, serverIDs, instanceIDs, UpgradeStrategyRolling)
+}
+
+// RequestUpgradesWithStrategy 按指定策略（rolling / immediate）批量发起在线升级：
+// 逐台服务器判前置，过了前置的在单事务内按分波次建任务（Wave 0 标 sent 立即下发，Wave ≥ 1 标 queued 排队待发）；
+// 一台服务器有一台机器建上任务（已排队或排上发送）就算 OK。
+func (s *Service) RequestUpgradesWithStrategy(ctx context.Context, serverIDs, instanceIDs []uuid.UUID, strategy string) (UpgradeBatch, error) {
+	if strategy == "" {
+		strategy = UpgradeStrategyRolling
+	}
+	if strategy != UpgradeStrategyRolling && strategy != UpgradeStrategyImmediate {
+		return UpgradeBatch{}, errs.Invalid(map[string]string{"strategy": "升级策略只能是 rolling 或 immediate"})
+	}
 	ids := uniqueUUIDsInOrder(serverIDs)
 	if len(ids) == 0 || len(ids) > UpgradeBatchMax {
 		return UpgradeBatch{}, errs.Invalid(map[string]string{"server_ids": "一次选 1 到 50 台服务器"})
@@ -380,13 +394,12 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 		}
 		byServer := upgradesByServer(latest)
 
-		// candidate 是一台要建任务的机器；idx 是它的服务器在 results 里的位置
-		type candidate struct {
-			insert repo.ServerUpgradeInsert
-			file   string
-			idx    int
+		type serverPlan struct {
+			srv  UpgradeServer
+			plan []machineUpgrade
+			idx  int
 		}
-		var candidates []candidate
+		var planned []serverPlan
 		for i, id := range ids {
 			m, ok := byID[id]
 			if !ok {
@@ -398,11 +411,36 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 				results[i].Reason = reason
 				continue
 			}
-			for _, mu := range plan {
+			planned = append(planned, serverPlan{srv: m, plan: plan, idx: i})
+		}
+
+		plannedServers := make([]UpgradeServer, len(planned))
+		for i, p := range planned {
+			plannedServers[i] = p.srv
+		}
+		batchID, waveOf := planUpgradeWaves(plannedServers, strategy)
+
+		// candidate 是一台要建任务的机器；idx 是它的服务器在 results 里的位置
+		type candidate struct {
+			insert repo.ServerUpgradeInsert
+			file   string
+			idx    int
+		}
+		var candidates []candidate
+		for _, p := range planned {
+			wave := waveOf[p.srv.ID]
+			st := UpgradeSent
+			if wave > 0 {
+				st = UpgradeQueued
+			}
+			for _, mu := range p.plan {
 				candidates = append(candidates, candidate{
 					insert: repo.ServerUpgradeInsert{
-						ServerID:      id,
+						ServerID:      p.srv.ID,
 						InstanceID:    mu.Session.InstanceID,
+						BatchID:       batchID,
+						WaveIndex:     wave,
+						Status:        st,
 						TargetVersion: t.Version,
 						TargetSerial:  int64(t.Serial), //nolint:gosec // 读清单时已限定 serial ≤ MaxInt64（pdnd_manifest.go）
 						TargetSHA256:  mu.Artifact.SHA256,
@@ -413,7 +451,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 						DeadlineAt:    now.Add(UpgradeDeadline),
 					},
 					file: mu.Artifact.File,
-					idx:  i,
+					idx:  p.idx,
 				})
 			}
 		}
@@ -427,13 +465,15 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 			return err
 		}
 
-		// dispatch 是建上了任务的机器，按请求里服务器的先后
+		// dispatch 是首波立即下发（status == sent）的机器，按请求里服务器的先后
 		type dispatch struct {
 			serverID, instanceID, jobID uuid.UUID
 			file                        string
 			idx                         int
 		}
 		var sends []dispatch
+		var instStr []string
+		touched := make(map[uuid.UUID]bool, len(ids))
 		for _, c := range candidates {
 			jobID, ok := created[c.insert.InstanceID]
 			if !ok {
@@ -441,7 +481,11 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 				continue
 			}
 			results[c.idx].OK = true
-			sends = append(sends, dispatch{serverID: c.insert.ServerID, instanceID: c.insert.InstanceID, jobID: jobID, file: c.file, idx: c.idx})
+			instStr = append(instStr, c.insert.InstanceID.String())
+			touched[c.insert.ServerID] = true
+			if c.insert.Status == UpgradeSent {
+				sends = append(sends, dispatch{serverID: c.insert.ServerID, instanceID: c.insert.InstanceID, jobID: jobID, file: c.file, idx: c.idx})
+			}
 		}
 		var createdServers []string
 		for i := range results {
@@ -451,38 +495,40 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 				results[i].Reason = UpgradeBlockInProgress
 			}
 		}
-		instStr := make([]string, len(sends))
-		for i, d := range sends {
-			instStr[i] = d.instanceID.String()
+		if instStr == nil {
+			instStr = []string{}
+		}
+		auditData := map[string]any{
+			"server_ids":     createdServers,
+			"instance_ids":   instStr,
+			"machine_filter": len(only) > 0,
+			"target_version": t.Version,
+			"target_serial":  t.Serial,
+			"requested":      len(ids),
+			"rejected":       len(ids) - len(createdServers),
+		}
+		if batchID != nil {
+			auditData["batch_id"] = batchID.String()
+			auditData["strategy"] = strategy
 		}
 		if err := s.audit.Write(ctx, auditsvc.Event{
 			Action:       "server.upgrade_requested",
 			ResourceType: "server_set",
-			Data: map[string]any{
-				"server_ids":     createdServers,
-				"instance_ids":   instStr,
-				"machine_filter": len(only) > 0,
-				"target_version": t.Version,
-				"target_serial":  t.Serial,
-				"requested":      len(ids),
-				"rejected":       len(ids) - len(createdServers),
-			},
+			Data:         auditData,
 		}); err != nil {
 			return err
 		}
 
-		batch = UpgradeBatch{TargetVersion: t.Version, Results: results}
-		if len(sends) == 0 {
+		batch = UpgradeBatch{BatchID: batchID, TargetVersion: t.Version, Results: results}
+		if len(touched) == 0 {
 			return nil
 		}
 
 		tx.AfterCommit(ctx, "node:upgrade_dispatch", func(ctx context.Context) {
 			log := plog.From(ctx)
 			base := s.pdndDownloadBase(ctx)
-			sentAny := make(map[int]bool, len(ids))
-			touched := make(map[uuid.UUID]bool, len(ids))
+			sentAny := make(map[int]bool, len(sends))
 			for _, d := range sends {
-				touched[d.serverID] = true
 				cmd := UpgradeCommand{
 					JobID:            d.jobID,
 					Manifest:         t.Manifest,
@@ -499,7 +545,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 					continue
 				}
 				reason := UpgradeBlockNotConnected
-				if _, err := s.repo.FinishServerUpgrade(ctx, d.jobID, d.serverID, d.instanceID, []string{UpgradeSent}, UpgradeFailed, &reason, nil, s.now()); err != nil {
+				if _, _, err := s.repo.FinishServerUpgrade(ctx, d.jobID, d.serverID, d.instanceID, []string{UpgradeSent}, UpgradeFailed, &reason, nil, s.now()); err != nil {
 					log.Warn("下发失败时结束升级任务失败", append(fields, zap.Error(err))...)
 				}
 			}
@@ -556,16 +602,17 @@ func (s *Service) RecordUpgradeReport(ctx context.Context, serverID, instanceID 
 	}
 
 	var changed bool
+	var batchID *uuid.UUID
 	var err error
 	switch r.Phase {
 	case UpgradePhaseStaged:
 		changed, err = s.repo.StageServerUpgrade(ctx, r.JobID, serverID, instanceID, at)
 	case UpgradePhaseFailed:
-		changed, err = s.repo.FinishServerUpgrade(ctx, r.JobID, serverID, instanceID,
+		changed, batchID, err = s.repo.FinishServerUpgrade(ctx, r.JobID, serverID, instanceID,
 			[]string{UpgradeSent, UpgradeStaged, UpgradeSucceeded, UpgradeTimedOut}, UpgradeFailed, &reason, detail, at)
 	case UpgradePhaseRolledBack:
 		// 新进程已连上并判 succeeded 后，仍可能因未写 healthy 被助手装回旧版；以节点回报为准。
-		changed, err = s.repo.FinishServerUpgrade(ctx, r.JobID, serverID, instanceID,
+		changed, batchID, err = s.repo.FinishServerUpgrade(ctx, r.JobID, serverID, instanceID,
 			[]string{UpgradeSent, UpgradeStaged, UpgradeSucceeded, UpgradeTimedOut}, UpgradeRolledBack, &reason, detail, at)
 	default:
 		return nil
@@ -575,6 +622,11 @@ func (s *Service) RecordUpgradeReport(ctx context.Context, serverID, instanceID 
 	}
 	if changed {
 		s.servers.ServerChanged(ctx, serverID)
+		if batchID != nil {
+			if _, aerr := s.abortFailedBatches(ctx, at); aerr != nil {
+				plog.From(ctx).Warn("回报失败后自动熔断后续升级波次出错", zap.String("batch_id", batchID.String()), zap.Error(aerr))
+			}
+		}
 	}
 	return nil
 }
@@ -592,19 +644,18 @@ func (s *Service) SucceedUpgradeBySHA(ctx context.Context, serverID, instanceID 
 	return nil
 }
 
-// WatchUpgrades 超时巡检（worker 任务 node:upgrade_watch 每分钟经 node 调）。
+// WatchUpgrades 超时巡检与分波推进（worker 任务 node:upgrade_watch 每分钟经 node 调；没有排队批次时只跑一条 SQL）。
 func (s *Service) WatchUpgrades(ctx context.Context) (int, error) {
-	ids, err := s.repo.TimeoutServerUpgrades(ctx, s.now(), upgradeWatchBatch)
+	now := s.now()
+	ids, hasQueued, err := s.repo.TimeoutServerUpgrades(ctx, now, upgradeWatchBatch)
 	if err != nil {
 		return 0, err
 	}
-	seen := make(map[uuid.UUID]bool, len(ids))
-	for _, id := range ids {
-		if seen[id] {
-			continue
+	s.notifyServersChanged(ctx, ids)
+	if hasQueued {
+		if _, err := s.AdvanceUpgradeWaves(ctx); err != nil {
+			return len(ids), err
 		}
-		seen[id] = true
-		s.servers.ServerChanged(ctx, id)
 	}
 	return len(ids), nil
 }

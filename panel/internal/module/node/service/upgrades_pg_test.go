@@ -145,7 +145,7 @@ func upgradeJobID(t *testing.T, e *invEnv, ctx context.Context, serverID uuid.UU
 func upgradeOpenCount(t *testing.T, e *invEnv, ctx context.Context, serverID uuid.UUID) int {
 	t.Helper()
 	var n int
-	if err := e.row(ctx, `SELECT count(*) FROM server_instance_upgrades WHERE server_id = ? AND status IN ('sent', 'staged')`, serverID).Scan(&n); err != nil {
+	if err := e.row(ctx, `SELECT count(*) FROM server_instance_upgrades WHERE server_id = ? AND status IN ('queued', 'sent', 'staged')`, serverID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -165,7 +165,7 @@ func TestRequestUpgradesCreatesAndDispatches(t *testing.T) {
 	sess.setRefuse(c.ID)
 
 	missing := uuid.New()
-	batch, err := e.fleet.RequestUpgrades(ctx, []uuid.UUID{a.ID, b.ID, missing, a.ID, c.ID}, nil)
+	batch, err := e.fleet.RequestUpgradesWithStrategy(ctx, []uuid.UUID{a.ID, b.ID, missing, a.ID, c.ID}, nil, fleetsvc.UpgradeStrategyImmediate)
 	if err != nil {
 		t.Fatal(err)
 	}

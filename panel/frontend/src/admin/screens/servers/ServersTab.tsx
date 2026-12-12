@@ -42,7 +42,7 @@ import css from '../nodes/nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from '../nodes/queries'
 import { serverSchema, type Server } from './schemas'
 import { Meters, serverStatusTone, ServerFields } from './ServerDetailPage'
-import { useDeleteServer, useIssueServerToken, useSetServerStatus, useUpgradeServers, type InstallSecret } from './server-actions'
+import { useCancelQueuedUpgrades, useDeleteServer, useIssueServerToken, useSetServerStatus, useUpgradeServers, type InstallSecret } from './server-actions'
 
 /** 状态与覆盖合成一组筛选（12-06）：覆盖项的值带前缀，地址里照旧分 f 与 coverage 两个键 */
 type FilterValue = ServerFilter | `c:${Exclude<ServerCoverageFilter, 'all'>}`
@@ -67,6 +67,7 @@ export function ServersTab() {
   const token = useIssueServerToken(setInstall)
   const status = useSetServerStatus()
   const upgrade = useUpgradeServers(() => setPicked(new Set()))
+  const cancelUpgrade = useCancelQueuedUpgrades()
   // 删掉的服务器，它的安装命令也没用了
   const remove = useDeleteServer((gone) => setInstall((cur) => (cur?.serverId === gone.id ? null : cur)))
   const tags = useMemo(() => nodesByServer(nodes.data?.nodes ?? []), [nodes.data])
@@ -75,6 +76,8 @@ export function ServersTab() {
   const live = useMemo(() => pruneUpgradePicks(picked, list), [picked, list])
   const picks = useMemo(() => list.filter((s) => live.has(s.id)), [list, live])
   const upgradable = useMemo(() => list.filter(upgradeSelectable), [list])
+  const queuedCount = useMemo(() => list.filter((s) => s.last_upgrade?.status === 'queued').length, [list])
+  const upgradingCount = useMemo(() => list.filter((s) => s.last_upgrade?.status === 'sent' || s.last_upgrade?.status === 'staged').length, [list])
   const chosen = confirmUpgrade === 'all' ? upgradable.slice(0, UPGRADE_BATCH_MAX) : picks
 
   // 筛选与搜索都在地址里；搜索框是本地文字，停手再回写（每个键都 replace 地址会让受控输入框跳光标）
@@ -125,6 +128,14 @@ export function ServersTab() {
           添加服务器
         </Button>
       </PageActions>
+      {queuedCount > 0 && (
+        <StatusBanner
+          tone="neutral"
+          title={`分批升级进行中：${upgradingCount} 台升级中，${queuedCount} 台排队待发`}
+          body="前序波次若出现失败、回退或超时会自动停止后续排队；也可随时手动停止尚未下发的波次。"
+          action={{ label: '停止后续波次', disabled: cancelUpgrade.isPending, onClick: () => cancelUpgrade.mutate() }}
+        />
+      )}
       {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」）；没有能升级的就不出现 */}
       {target && upgradable.length > 0 && live.size === 0 && (
         <StatusBanner

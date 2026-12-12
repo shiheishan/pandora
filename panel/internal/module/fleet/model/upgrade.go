@@ -13,6 +13,8 @@ type ServerUpgrade struct {
 	InstanceID uuid.UUID `gorm:"column:instance_id"`
 	// Kind 是 upgrade 或 revert（迁移 00229：经通道退回上一版，revert 行的目标是退回到的那一版）
 	Kind          string     `gorm:"column:kind"`
+	BatchID       *uuid.UUID `gorm:"column:batch_id"`
+	WaveIndex     int16      `gorm:"column:wave_index"`
 	TargetVersion string     `gorm:"column:target_version"`
 	TargetSerial  int64      `gorm:"column:target_serial"`
 	TargetSHA256  string     `gorm:"column:target_sha256"`

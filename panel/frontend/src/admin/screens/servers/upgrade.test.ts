@@ -25,13 +25,16 @@ describe('在线升级', () => {
   const EXPECTED_REASON_CODES = [
     'apply_failed',
     'arch_unsupported',
+    'batch_aborted',
     'binary_mismatch',
     'busy',
+    'cancelled_by_admin',
     'confirm_timeout',
     'download_failed',
     'in_progress',
     'manifest_invalid',
     'manifest_missing',
+    'no_canary_available',
     'no_upgrade_support',
     'not_connected',
     'not_found',
@@ -131,6 +134,18 @@ describe('在线升级', () => {
       last_upgrade: { status: 'staged' as const, target_version: 'v2026.10.21', reason_code: null, updated_at: '2026-10-21T11:00:00Z' },
     }
     expect(lastUpgradeLine(staged, now)).toEqual({ label: '升级中', tone: 'neutral', text: '正在升级到 v2026.10.21' })
+    const queued = {
+      last_upgrade: { status: 'queued' as const, target_version: 'v2026.10.21', reason_code: null, updated_at: '2026-10-21T11:00:00Z' },
+    }
+    expect(lastUpgradeLine(queued, now)).toEqual({ label: '排队中', tone: 'neutral', text: '排队等待分批升级到 v2026.10.21' })
+    const aborted = {
+      last_upgrade: { status: 'cancelled' as const, target_version: 'v2026.10.21', reason_code: 'batch_aborted', updated_at: '2026-10-21T11:00:00Z' },
+    }
+    expect(lastUpgradeLine(aborted, now)).toEqual({
+      label: '已取消',
+      tone: 'neutral',
+      text: '已停止升级到 v2026.10.21：前序批次升级未通过，后续排队已自动停止',
+    })
   })
 
   it('upgradeConfirmBody', () => {
