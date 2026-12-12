@@ -43,6 +43,8 @@ type chainRouteEnv struct {
 	groups  map[uuid.UUID]chainRouteGroup
 	resolve ruleSetResolver
 	gate    func(NodeConfigDoc) string
+	// external 报告这台服务器能不能下发这种类型的外部落地（chainExternalAllowed）；nil 时一律不下发
+	external func(typ string) bool
 }
 
 // chainRouteGroups 读这些入口用到的路由组（只读开关打开的组；没有时不查库）。
@@ -128,6 +130,7 @@ func chainRouteSections(g chainRouteGroup, prefix string, members []chainRouteMe
 		if err := json.Unmarshal([]byte(o.Settings), &settings); err != nil {
 			return nil, nil, nil, fmt.Errorf("路由组出站 %s 的 settings 解码失败: %w", o.Tag, err)
 		}
+		stripReservedOutboundKeys(settings)
 		if o.Type == outboundGroupType {
 			members := make([]any, 0, len(groupMembers[o.Tag]))
 			for _, tag := range groupMembers[o.Tag] {
@@ -353,6 +356,9 @@ func chainRouteGroupIDs(g ChainGroup) []uuid.UUID {
 // fillChainRouteNotes 给开关开着的组填「为什么没生效」：按入口所在服务器现算一遍配置文档（与下发同一条路径）。
 // 没有开着的组时不查库。
 func (s *Service) fillChainRouteNotes(ctx context.Context, groups []ChainGroup) error {
+	if err := s.fillChainExternalNotes(ctx, groups); err != nil {
+		return err
+	}
 	var entries []uuid.UUID
 	for _, g := range groups {
 		if len(chainRouteGroupIDs(g)) > 0 {

@@ -145,7 +145,8 @@ func (s *Service) serverConfigsBuild(ctx context.Context, serverIDs []uuid.UUID)
 					return resolve(kind, value)
 				}
 				gate := func(d NodeConfigDoc) string { return s.docFeatureProblem(serverID, d.JSON) }
-				bad, routeNotes, err := applyChainSections(docs, entries, s.psk, chainRouteEnv{groups: routeGroups, resolve: serverResolve, gate: gate})
+				bad, routeNotes, err := applyChainSections(docs, entries, s.psk, chainRouteEnv{groups: routeGroups, resolve: serverResolve, gate: gate,
+					external: func(typ string) bool { return s.chainExternalAllowed(serverID, typ) }})
 				if err != nil {
 					return nil, nil, nil, err
 				}
@@ -314,10 +315,11 @@ func routingDocPart(nodeID uuid.UUID, layers []routingLayer) (map[string]any, er
 	}
 	obAny := make([]any, 0, len(outs))
 	for _, o := range outs {
-		var settings any
+		var settings map[string]any
 		if err := json.Unmarshal(o.Settings, &settings); err != nil {
 			return nil, fmt.Errorf("节点 %s 出站 %s settings 解码失败: %w", nodeID, o.Tag, err)
 		}
+		stripReservedOutboundKeys(settings) // nil map 上 delete 无操作，null 照旧下发 null
 		obAny = append(obAny, map[string]any{
 			"tag": o.Tag, "type": o.Type, "settings": settings,
 		})

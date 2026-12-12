@@ -98,6 +98,11 @@ const FeatureCertACME = "cert_acme_v1"
 // 带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 已不在清单里（2026-11-03 删）。
 const FeatureDNSProviders = "dns_providers_v1"
 
+// FeatureChainExternal 是 Hello 里「出站认 settings.public_only（连上游只连公网，kernel 读走）」的能力名。
+// 面板给链式组的外部落地下发 public_only: true；旧节点端不认这个键会静默放行内网目标，所以面板只给服务器全部
+// 在线机器都报了它的入口下发外部落地。
+const FeatureChainExternal = "chain_external_v1"
+
 // DNSProviderPrefix 是清单里每一项的前缀，例如 "dns:cloudflare"。
 const DNSProviderPrefix = "dns:"
 

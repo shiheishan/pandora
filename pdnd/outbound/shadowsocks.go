@@ -37,7 +37,6 @@ var secureShadowsocksMethods = map[string]bool{
 	"2022-blake3-aes-128-gcm":       true,
 	"2022-blake3-aes-256-gcm":       true,
 	"2022-blake3-chacha20-poly1305": true,
-	"2022-blake3-chacha8-poly1305":  true,
 }
 
 func newShadowsocks(o Options) (Outbound, error) {
