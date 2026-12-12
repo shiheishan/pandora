@@ -50,7 +50,7 @@ gin、GORM + PostgreSQL 18、Redis（go-redis）、asynq、viper、zap + lumberj
 
 - 改代码前先读 `LESSONS.md`（错题本）。
 - 修缺陷先复现再改（用户 12-12 定）：动代码前先在出问题的入口上用测试或命令跑出错误结果；改完跑同一个看到通过。复现不了就说明原因和改用的检查。细则见 engineering-rigorously skill。
-- 写代码的模型不审自己的改动（用户 12-08 定）：承重改动（认证、权限、钱、迁移、节点通道、安装发版与生产脚本、密钥与安全防护）合进 `dev` 前调一次 oracle 工具（GPT-6.3 Astra）审一轮；普通改动跑完本地检查就合。细则见 reviewing-changes skill。
+- 写代码的模型不审自己的改动（用户 12-08、12-12 定）。普通改动不审。承重任务（认证、权限、钱、迁移、节点通道、安装发版与生产脚本、密钥与安全防护）做完整后，合进 `dev` 前把全部提交交给 oracle（GPT-6.3 Astra）一次审完。先查已有报告，修审查意见、单纯修 CI 不复审。新增承重逻辑和去重见 reviewing-changes skill「选哪种」。
 - 拆给子代理或别的线程前，先定好接口、数据结构、迁移和各自改哪些文件；并行时一个文件只归一路，共享文件（公共类型、路由表、proto、迁移）先单独做完。
 - Ship 按钮的交付步骤只在 `.agents/ship.md`。PR 描述末尾单独一行 `Amp-Thread-ID: <本线程链接>`；提交的同名尾注由 `.githooks/prepare-commit-msg` 补。
 
