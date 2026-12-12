@@ -135,31 +135,44 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 	return rt, nil
 }
 
-// upstreamDialer 给出站挑连上游用的拨号器：settings 带非空的 send_through 时另建一个绑了这个 IP 的直连，
-// 并把这个键从交给出站构造的 settings 里去掉（严格解析键的出站不认它）。direct 自己读这个键，原样交下去。
+// upstreamDialer 给出站挑连上游用的拨号器：settings 带非空的 send_through 时另建一个绑了这个 IP 的直连；
+// 带 public_only: true 时再包成只连公网的拨号器（链式组外部落地，outbound/public_only.go）。两个键都从交给
+// 出站构造的 settings 里去掉（严格解析键的出站不认它们）。direct 自己读 send_through，原样交下去。
 func upstreamDialer(item core.Outbound, shared outbound.Dialer) (outbound.Dialer, map[string]any, error) {
-	if _, present := item.Settings[outbound.SendThroughKey]; !present || strings.EqualFold(strings.TrimSpace(item.Type), DirectTag) {
+	_, hasSource := item.Settings[outbound.SendThroughKey]
+	_, hasPublic := item.Settings[outbound.PublicOnlyKey]
+	if (!hasSource && !hasPublic) || strings.EqualFold(strings.TrimSpace(item.Type), DirectTag) {
 		return shared, item.Settings, nil
 	}
 	source, err := outbound.SendThrough(item.Settings)
 	if err != nil {
 		return nil, nil, err
 	}
-	settings := make(map[string]any, len(item.Settings))
-	for k, v := range item.Settings {
-		if k != outbound.SendThroughKey {
-			settings[k] = v
-		}
-	}
-	if !source.IsValid() {
-		return shared, settings, nil
-	}
-	bound, err := outbound.New(outbound.Options{Tag: item.Tag + "/upstream", Type: DirectTag,
-		Settings: map[string]any{outbound.SendThroughKey: source.String()}})
+	publicOnly, err := outbound.PublicOnly(item.Settings)
 	if err != nil {
 		return nil, nil, err
 	}
-	return bound.(outbound.Dialer), settings, nil
+	settings := make(map[string]any, len(item.Settings))
+	for k, v := range item.Settings {
+		if k != outbound.SendThroughKey && k != outbound.PublicOnlyKey {
+			settings[k] = v
+		}
+	}
+	upstream := shared
+	if source.IsValid() {
+		bound, err := outbound.New(outbound.Options{Tag: item.Tag + "/upstream", Type: DirectTag,
+			Settings: map[string]any{outbound.SendThroughKey: source.String()}})
+		if err != nil {
+			return nil, nil, err
+		}
+		upstream = bound.(outbound.Dialer)
+	}
+	if publicOnly {
+		if upstream, err = outbound.PublicDialer(upstream); err != nil {
+			return nil, nil, err
+		}
+	}
+	return upstream, settings, nil
 }
 
 // buildGroups 解析全部 type=group 的出站：成员只能是普通出站（含内建 direct），不能是 block、组（组不嵌套）。

@@ -1,0 +1,28 @@
+{
+  "comment": "链式组外部落地的面板与节点端契约。panel 读这张表：panel=true 的必须通过 validateChainExternal、false 的必须被拒；pdnd 读同一张表：panel=true 的必须能 outbound.New 构造成功，node=false 的必须构造失败（node 不写表示节点端不在这一层拦）。settings 按面板规范化后的样子写。",
+  "cases": [
+    {"name": "ss aead", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "aes-128-gcm", "password": "pw"}, "panel": true},
+    {"name": "ss xchacha", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "xchacha20-ietf-poly1305", "password": "pw"}, "panel": true},
+    {"name": "ss2022 aes-128", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-aes-128-gcm", "password": "AQEBAQEBAQEBAQEBAQEBAQ=="}, "panel": true},
+    {"name": "ss2022 aes-256 多段", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-aes-256-gcm", "password": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="}, "panel": true},
+    {"name": "ss2022 chacha20", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-chacha20-poly1305", "password": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="}, "panel": true},
+    {"name": "socks 认证", "type": "socks", "settings": {"server": "203.0.113.9", "server_port": 1080, "username": "u", "password": "p"}, "panel": true},
+    {"name": "socks 无认证", "type": "socks", "settings": {"server": "b.example", "server_port": 1080}, "panel": true},
+    {"name": "https", "type": "http", "settings": {"server": "c.example", "server_port": 443, "tls": true, "sni": "d.example", "username": "u", "password": "p"}, "panel": true},
+    {"name": "http 明文", "type": "http", "settings": {"server": "c.example", "server_port": 8080}, "panel": true},
+
+    {"name": "ss2022 密钥不是 base64", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-aes-128-gcm", "password": "not*base64*key"}, "panel": false, "node": false},
+    {"name": "ss2022 密钥长度不对", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-aes-128-gcm", "password": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="}, "panel": false, "node": false},
+    {"name": "ss2022 多段有一段坏", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-aes-256-gcm", "password": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=:AQEBAQEBAQEBAQEBAQEBAQ=="}, "panel": false, "node": false},
+    {"name": "chacha8 节点端不支持", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "2022-blake3-chacha8-poly1305", "password": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="}, "panel": false, "node": false},
+    {"name": "ss 口令全空白", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "aes-128-gcm", "password": "   "}, "panel": false},
+    {"name": "ss 口令首尾空白", "type": "shadowsocks", "settings": {"server": "a.example", "server_port": 8388, "method": "aes-128-gcm", "password": " pw "}, "panel": false},
+    {"name": "跳过证书校验", "type": "http", "settings": {"server": "c.example", "server_port": 443, "tls": true, "insecure": true}, "panel": false},
+    {"name": "回环地址", "type": "socks", "settings": {"server": "127.0.0.1", "server_port": 1080}, "panel": false},
+    {"name": "内网地址", "type": "socks", "settings": {"server": "10.1.2.3", "server_port": 1080}, "panel": false},
+    {"name": "IPv6 回环", "type": "socks", "settings": {"server": "::1", "server_port": 1080}, "panel": false},
+    {"name": "云元数据段", "type": "http", "settings": {"server": "100.100.100.200", "server_port": 80}, "panel": false},
+    {"name": "localhost", "type": "http", "settings": {"server": "localhost", "server_port": 8080}, "panel": false},
+    {"name": "子域 localhost", "type": "http", "settings": {"server": "x.localhost", "server_port": 8080}, "panel": false}
+  ]
+}

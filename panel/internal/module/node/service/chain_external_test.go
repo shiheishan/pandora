@@ -16,14 +16,14 @@ func TestValidateChainExternal(t *testing.T) {
 		in   ChainExternal
 		want string
 	}{
-		{"ss2022", ChainExternal{"shadowsocks", json.RawMessage(`{"server":" a.example ","server_port":8388,"method":"2022-BLAKE3-AES-128-GCM","password":"k"}`)},
-			`{"settings":{"method":"2022-blake3-aes-128-gcm","password":"k","server":"a.example","server_port":8388},"type":"shadowsocks"}`},
+		{"ss2022", ChainExternal{"shadowsocks", json.RawMessage(`{"server":" a.example ","server_port":8388,"method":"2022-BLAKE3-AES-128-GCM","password":"AQEBAQEBAQEBAQEBAQEBAQ=="}`)},
+			`{"settings":{"method":"2022-blake3-aes-128-gcm","password":"AQEBAQEBAQEBAQEBAQEBAQ==","server":"a.example","server_port":8388},"type":"shadowsocks"}`},
 		{"ss 别名", ChainExternal{"ss", json.RawMessage(`{"server":"1.2.3.4","server_port":1,"method":"aes-256-gcm","password":"p"}`)},
 			`{"settings":{"method":"aes-256-gcm","password":"p","server":"1.2.3.4","server_port":1},"type":"shadowsocks"}`},
 		{"socks5 无认证", ChainExternal{"socks5", json.RawMessage(`{"server":"b.example","server_port":1080,"username":"","password":null}`)},
 			`{"settings":{"server":"b.example","server_port":1080},"type":"socks"}`},
 		{"https", ChainExternal{"http", json.RawMessage(`{"server":"c.example","server_port":443,"tls":true,"sni":"d.example","insecure":false,"username":"u","password":"p"}`)},
-			`{"settings":{"insecure":false,"password":"p","server":"c.example","server_port":443,"sni":"d.example","tls":true,"username":"u"},"type":"http"}`},
+			`{"settings":{"password":"p","server":"c.example","server_port":443,"sni":"d.example","tls":true,"username":"u"},"type":"http"}`},
 	}
 	for _, c := range ok {
 		got, err := validateChainExternal(c.in)
@@ -48,6 +48,14 @@ func TestValidateChainExternal(t *testing.T) {
 		{"NUL", ChainExternal{"socks", json.RawMessage(`{"server":"a\u0000","server_port":1}`)}, "空字符"},
 		{"不是对象", ChainExternal{"socks", json.RawMessage(`[1]`)}, "JSON 对象"},
 		{"类型错", ChainExternal{"http", json.RawMessage(`{"server":"a","server_port":1,"tls":"yes"}`)}, "true 或 false"},
+		{"跳过证书校验", ChainExternal{"http", json.RawMessage(`{"server":"a","server_port":443,"tls":true,"insecure":true}`)}, "证书校验"},
+		{"回环", ChainExternal{"socks", json.RawMessage(`{"server":"127.0.0.1","server_port":1}`)}, "内网"},
+		{"带方括号的 IPv6 内网", ChainExternal{"socks", json.RawMessage(`{"server":"[fd00::1]","server_port":1}`)}, "内网"},
+		{"localhost 带点", ChainExternal{"socks", json.RawMessage(`{"server":"LOCALHOST.","server_port":1}`)}, "内网"},
+		{"口令全空白", ChainExternal{"shadowsocks", json.RawMessage(`{"server":"a","server_port":1,"method":"aes-128-gcm","password":"  "}`)}, "缺少 password"},
+		{"口令首尾空白", ChainExternal{"socks", json.RawMessage(`{"server":"a","server_port":1,"username":"u","password":" p"}`)}, "首尾"},
+		{"2022 密钥坏", ChainExternal{"shadowsocks", json.RawMessage(`{"server":"a","server_port":1,"method":"2022-blake3-aes-128-gcm","password":"k"}`)}, "base64"},
+		{"2022 chacha20 多段", ChainExternal{"shadowsocks", json.RawMessage(`{"server":"a","server_port":1,"method":"2022-blake3-chacha20-poly1305","password":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=:AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="}`)}, "一段"},
 	}
 	for _, c := range bad {
 		_, err := validateChainExternal(c.in)

@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -14,6 +16,8 @@ import (
 
 // 外部落地成员：不建内部链路，入口文档里 chain-<编号> 出站直接是填的外部出站，和自己的落地并存；
 // 名称必填、不能和落地节点同时给、自己的落地不能改成外部；改外部出站后文档跟着变。
+// 能力门：入口服务器在线却没报 chain_external_v1 时加成员拒绝；报了才能加，下发的出站带 public_only；
+// 之后入口换成旧版节点端，下发与订阅都跳过外部成员（自己的落地照常），组上给出原因。
 func TestChainExternalMemberPG(t *testing.T) {
 	e, ctx := newInvEnv(t)
 	keys, err := crypto.NewKeys(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x03}, 32)))
@@ -36,6 +40,19 @@ func TestChainExternalMemberPG(t *testing.T) {
 	if err := e.row(ctx, `INSERT INTO chain_groups (name, entry_node_id) VALUES (?, ?) RETURNING id`, e.name("组"), entry.ID).Scan(&gid); err != nil {
 		t.Fatal(err)
 	}
+	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
+	e.svc.UseSessions(m)
+	if err := e.svc.repo.EnsureMainInstance(ctx, srvE.ID, "", false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	open := func(features ...string) *Session {
+		t.Helper()
+		sess, err := m.OpenInstanceVerified(ctx, srvE.ID, srvE.ID, Hello{Features: features}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sess
+	}
 	ss := &ChainExternal{Type: "ss", Settings: json.RawMessage(`{"server":"ext.example","server_port":8388,"method":"aes-128-gcm","password":"pw1"}`)}
 	name := "外部甲"
 
@@ -54,6 +71,13 @@ func TestChainExternalMemberPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	old := open(FeatureOutboundGroup)
+	if _, err := e.svc.AddChainMember(ctx, gid, ChainMemberInput{External: ss, Name: &name}); err == nil ||
+		!strings.Contains(errFieldMsg(err), "不支持外部落地") {
+		t.Fatalf("入口在线却不支持外部落地时应拒绝：%v", err)
+	}
+	old.Close(ErrSessionPeerGone)
+	sess := open(FeatureChainExternal)
 	ext, err := e.svc.AddChainMember(ctx, gid, ChainMemberInput{External: ss, Name: &name})
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +111,7 @@ func TestChainExternalMemberPG(t *testing.T) {
 	outs := outByTag()
 	got := outs[fmt.Sprintf("chain-%d", ext.Code)]
 	set, _ := got["settings"].(map[string]any)
-	if got["type"] != "shadowsocks" || set["server"] != "ext.example" || set["server_port"] != float64(8388) || set["password"] != "pw1" {
+	if got["type"] != "shadowsocks" || set["server"] != "ext.example" || set["server_port"] != float64(8388) || set["password"] != "pw1" || set["public_only"] != true {
 		t.Fatalf("外部成员的出站不对：%v", got)
 	}
 	if outs[fmt.Sprintf("chain-%d", inner.Code)]["settings"].(map[string]any)["method"] != chainLinkCipher {
@@ -113,6 +137,30 @@ func TestChainExternalMemberPG(t *testing.T) {
 	}
 	if _, err := e.svc.PatchChainMember(ctx, inner.ID, ChainMemberPatch{RowVersion: cur.RowVersion, External: socks}); err == nil {
 		t.Fatal("自己的落地改成外部应拒绝")
+	}
+
+	// 入口换成旧版节点端：外部成员不下发、不进订阅，自己的落地照常；组上写原因
+	sess.Close(ErrSessionPeerGone)
+	open(FeatureOutboundGroup)
+	cfg, err := e.svc.ServerConfigs(ctx, []uuid.UUID{srvE.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(cdFindDoc(cfg[srvE.ID], entry.ID).JSON, &body); err != nil {
+		t.Fatal(err)
+	}
+	if members, _ := body["chain"].(map[string]any)["members"].([]any); len(members) != 1 {
+		t.Fatalf("旧版入口只应下发自己的落地：%v", body["chain"])
+	}
+	groups, err := e.svc.ListChainGroups(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range groups {
+		if g.ID == gid && !strings.Contains(g.RouteNote, "不支持外部落地") {
+			t.Fatalf("组上应写外部落地没下发的原因：%q", g.RouteNote)
+		}
 	}
 
 	// 删外部成员：没有链路要回收，照常删掉

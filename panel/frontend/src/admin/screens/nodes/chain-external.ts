@@ -26,8 +26,42 @@ export const CHAIN_SS_METHODS = [
   '2022-blake3-aes-128-gcm',
   '2022-blake3-aes-256-gcm',
   '2022-blake3-chacha20-poly1305',
-  '2022-blake3-chacha8-poly1305',
 ] as const
+
+/** 2022 系列每段密钥 base64 解出来的字节数（与节点端、后端同口径）；chacha20 只能一段 */
+const SS2022_KEY_LEN: Record<string, number> = {
+  '2022-blake3-aes-128-gcm': 16,
+  '2022-blake3-aes-256-gcm': 32,
+  '2022-blake3-chacha20-poly1305': 32,
+}
+
+function ss2022KeyError(method: string, password: string): string | null {
+  const want = SS2022_KEY_LEN[method]
+  if (!want) return null
+  const parts = password.split(':')
+  if (method.includes('chacha20') && parts.length > 1) return '2022-blake3-chacha20-poly1305 不支持多段密钥'
+  for (const part of parts) {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(part)) return '2022 密钥要是 base64'
+    try {
+      if (atob(part).length !== want) return `2022 密钥长度不对（要 ${want} 字节）`
+    } catch {
+      return '2022 密钥要是 base64'
+    }
+  }
+  return null
+}
+
+/** 本机、内网、保留地址（后端按完整规则再判一次，这里只挡常见的） */
+function privateHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '')
+  if (h === 'localhost' || h.endsWith('.localhost')) return true
+  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+  }
+  return h === '::' || h === '::1' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h)
+}
 
 const UNSUPPORTED = ['vless', 'vmess', 'trojan', 'hysteria2', 'hy2', 'hysteria', 'tuic', 'anytls', 'wireguard', 'mieru', 'naive', 'ssr', 'snell']
 
@@ -68,21 +102,26 @@ function build(name: string, type: ChainExternalType, f: { server: string; port:
   const server = hostOf(f.server.trim())
   const port = portOf(f.port)
   if (!server || /[\s/\\?#@]/.test(server)) return '地址不对'
+  if (privateHost(server)) return '地址不能是本机、内网或保留地址'
   if (port === null) return '端口要在 1 到 65535 之间'
+  if (f.insecure) return '不能跳过证书校验'
+  if (f.password && f.password.trim() && f.password.trim() !== f.password) return '密码首尾不能有空白'
+  const password = f.password?.trim() ? f.password : ''
   const settings: ChainExternalItem['settings'] = { server, server_port: port }
   if (type === 'shadowsocks') {
     const method = (f.method ?? '').trim().toLowerCase()
     if (!(CHAIN_SS_METHODS as readonly string[]).includes(method)) return `加密方式不支持：${method || '空'}（只收 AEAD 与 2022 系列）`
-    if (!f.password) return '缺少密码'
+    if (!password) return '缺少密码'
+    const keyErr = ss2022KeyError(method, password)
+    if (keyErr) return keyErr
     settings.method = method
-    settings.password = f.password
+    settings.password = password
   } else {
     if (f.username) settings.username = f.username
-    if (f.password) settings.password = f.password
+    if (password) settings.password = password
     if (type === 'http' && f.tls) {
       settings.tls = true
       if (f.sni) settings.sni = f.sni
-      if (f.insecure) settings.insecure = true
     }
   }
   return { name: name.trim() || `${server}:${port}`, type, settings }
@@ -104,7 +143,7 @@ export function parseExternalLink(raw: string): ChainExternalParsed {
   const type: ChainExternalType = scheme.startsWith('socks') ? 'socks' : 'http'
   const name = decodeURIComponent(u.hash.replace(/^#/, ''))
   const sni = u.searchParams.get('sni') ?? u.searchParams.get('peer') ?? ''
-  const insecure = ['1', 'true'].includes(u.searchParams.get('allowInsecure') ?? u.searchParams.get('insecure') ?? '')
+  const insecure = ['allowInsecure', 'insecure', 'skip-cert-verify'].some((k) => ['1', 'true'].includes((u.searchParams.get(k) ?? '').toLowerCase()))
   const got = build(name, type, {
     server: u.hostname,
     port: u.port || (scheme === 'https' ? 443 : scheme === 'http' ? 80 : 1080),
@@ -124,6 +163,7 @@ function parseSS(raw: string, source: string): ChainExternalParsed {
   const name = hashAt >= 0 ? decodeURIComponent(body.slice(hashAt + 1)) : ''
   let main = (hashAt >= 0 ? body.slice(0, hashAt) : body).split('?')[0]!.replace(/\/$/, '')
   if (/[?&]plugin=/.test(body)) return { source, error: '带 plugin 的 Shadowsocks 入口节点不支持' }
+  if (/[?&](allowInsecure|insecure|skip-cert-verify)=(1|true)\b/i.test(body)) return { source, error: '不能跳过证书校验' }
   if (!main.includes('@')) {
     const dec = decodeBase64(main)
     if (!dec || !dec.includes('@')) return { source, error: 'ss 链接解不开' }
@@ -217,7 +257,7 @@ export function fromClash(p: Record<string, string>): ChainExternalParsed {
   const yes = (v?: string) => v === 'true'
   if (type === 'ss') {
     if (p.plugin) return { source, error: '带 plugin 的 Shadowsocks 入口节点不支持' }
-    const got = build(name, 'shadowsocks', { server: p.server ?? '', port: p.port, method: p.cipher, password: p.password })
+    const got = build(name, 'shadowsocks', { server: p.server ?? '', port: p.port, method: p.cipher, password: p.password, insecure: yes(p['skip-cert-verify']) })
     return typeof got === 'string' ? { source, error: got } : { source, item: got }
   }
   if (type === 'socks5' || type === 'http') {

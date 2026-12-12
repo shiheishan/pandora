@@ -61,16 +61,28 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 		outs := make([]any, 0, len(rows))
 		routes := make([]any, 0, len(rows))
 		var failed error
+		var skipped []string
+		kept := make([]repo.ChainEntryRow, 0, len(rows))
 		for _, r := range rows {
 			tag := "chain-" + strconv.Itoa(r.Code)
 			if r.External != nil {
-				// 外部落地：出站直接用管理员填的（已按 chain_external.go 校验）；坏数据跳过这个成员，别的照常
+				// 外部落地：出站直接用管理员填的（已按 chain_external.go 校验），加 public_only 让入口节点连它只连公网；
+				// 坏数据跳过这个成员，入口节点端不支持时也跳过并记原因，别的成员照常
 				ext := parseChainExternal(r.External)
 				if ext == nil {
 					continue
 				}
+				if env.external == nil || !env.external(ext.Type) {
+					skipped = append(skipped, strconv.Itoa(r.Code))
+					continue
+				}
+				settings, ok := chainExternalDelivered(ext.Settings)
+				if !ok {
+					continue
+				}
+				kept = append(kept, r)
 				members = append(members, map[string]any{"code": r.Code})
-				outs = append(outs, map[string]any{"tag": tag, "type": ext.Type, "settings": ext.Settings})
+				outs = append(outs, map[string]any{"tag": tag, "type": ext.Type, "settings": settings})
 				routes = append(routes, map[string]any{"outbound": tag, "matcher": map[string]any{"chain_code": r.Code}})
 				continue
 			}
@@ -79,6 +91,7 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 				failed = perr
 				break
 			}
+			kept = append(kept, r)
 			members = append(members, map[string]any{"code": r.Code})
 			outs = append(outs, map[string]any{"tag": tag, "type": "shadowsocks", "settings": map[string]any{
 				"server": r.Host, "server_port": r.LinkPort, "method": chainLinkCipher, "password": pw,
@@ -92,6 +105,13 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 			bad[docs[i].NodeID] = fmt.Sprintf("节点 %s 的链式组凭据生成失败: %v", docs[i].NodeID, failed)
 			continue
 		}
+		if len(members) == 0 {
+			// 成员全被跳过：同没有成员，三处都不加
+			if len(skipped) > 0 {
+				notes[docs[i].NodeID] = chainExternalSkipNote(skipped)
+			}
+			continue
+		}
 		chain, err := json.Marshal(map[string]any{"group_id": rows[0].GroupID.String(), "members": members})
 		if err != nil {
 			return nil, nil, err
@@ -101,16 +121,32 @@ func applyChainSections(docs []NodeConfigDoc, entries map[uuid.UUID][]repo.Chain
 			return nil, nil, err
 		}
 		docs[i] = plain
-		routed, note, err := applyChainRouteGroups(plain, rows, env)
+		routed, note, err := applyChainRouteGroups(plain, kept, env)
 		if err != nil {
 			return nil, nil, err
 		}
 		docs[i] = routed
+		if len(skipped) > 0 {
+			if note != "" {
+				note += "；"
+			}
+			note += chainExternalSkipNote(skipped)
+		}
 		if note != "" {
 			notes[docs[i].NodeID] = note
 		}
 	}
 	return bad, notes, nil
+}
+
+// chainExternalDelivered 是下发给入口节点的外部落地 settings：存库的配置加 public_only: true（节点端连这个上游只连公网）。
+func chainExternalDelivered(raw json.RawMessage) (map[string]any, bool) {
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return nil, false
+	}
+	m["public_only"] = true
+	return m, true
 }
 
 // applyChainRouteGroups 按成员选的路由组逐个注入（按成员编号首次出现的顺序）；某个路由组注入失败或过不了能力门时

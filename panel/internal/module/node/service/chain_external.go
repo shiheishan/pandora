@@ -4,15 +4,21 @@ package service
 // 类型只放节点端（pdnd/outbound 注册表）真能拨出去的 shadowsocks、socks、http，与 routingOutboundTypes 同一前提：
 // 放行节点端不认识的类型，面板能存、入口节点却会因「不支持的出站类型」把整份配置当坏版本。
 // settings 只收白名单里的键，键名与节点端 outbound 包一致（server / server_port / method / password / username / tls / sni / insecure）。
+// 值规则与节点端构造一致（chain_external_contract_test.go 对照）：面板收下的，入口节点必能构造；不收跳过证书校验，
+// 地址不收回环、内网、保留 IP 与 localhost（解析后的真实目标由节点端 public_only 再拦一道，见 chain_config.go）。
 // 外部落地没有内部链路，也就没有成员用量小时汇总（chain_usage.go 按落地上的链路节点记）；扣量照旧在入口节点按两级倍率记。
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/netip"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/aegispanel/aegis/internal/pkg/safehttp"
 )
 
 // ChainExternal 是外部落地的出站：类型与 settings（口径同 node_outbounds）。
@@ -39,7 +45,12 @@ var chainExternalSSMethods = map[string]bool{
 	"aes-128-gcm": true, "aes-192-gcm": true, "aes-256-gcm": true,
 	"chacha20-ietf-poly1305": true, "xchacha20-ietf-poly1305": true,
 	"2022-blake3-aes-128-gcm": true, "2022-blake3-aes-256-gcm": true,
-	"2022-blake3-chacha20-poly1305": true, "2022-blake3-chacha8-poly1305": true,
+	"2022-blake3-chacha20-poly1305": true,
+}
+
+// chainExternalSS2022KeyLen 是 2022 方法每段密钥的字节数（sing-shadowsocks2 按 base64 解出后核长度）。
+var chainExternalSS2022KeyLen = map[string]int{
+	"2022-blake3-aes-128-gcm": 16, "2022-blake3-aes-256-gcm": 32, "2022-blake3-chacha20-poly1305": 32,
 }
 
 func chainExternalErr(msg string) error { return inventoryInvalid("external", msg) }
@@ -89,16 +100,27 @@ func validateChainExternal(in ChainExternal) (string, error) {
 			}
 			m[k] = int(f)
 		case "tls", "insecure":
-			if _, ok := v.(bool); !ok {
+			b, ok := v.(bool)
+			if !ok {
 				return "", chainExternalErr(fmt.Sprintf("外部落地的 %s 要是 true 或 false", k))
+			}
+			if k == "insecure" {
+				if b {
+					return "", chainExternalErr("外部落地不能跳过证书校验")
+				}
+				delete(m, k)
+				continue
 			}
 		default:
 			s, ok := v.(string)
 			if !ok {
 				return "", chainExternalErr(fmt.Sprintf("外部落地的 %s 要是文本", k))
 			}
-			if k != "password" {
-				s = strings.TrimSpace(s)
+			// 节点端读文本一律去首尾空白（outbound.Str）：口令首尾有空白会与节点端不一致，直接拒；全是空白当没填
+			if t := strings.TrimSpace(s); k != "password" || t == "" {
+				s = t
+			} else if t != s {
+				return "", chainExternalErr("外部落地的口令首尾不能有空白")
 			}
 			if utf8.RuneCountInString(s) > chainExternalMaxField || strings.ContainsRune(s, '\x00') {
 				return "", chainExternalErr(fmt.Sprintf("外部落地的 %s 太长或含非法字符", k))
@@ -128,6 +150,9 @@ func chainExternalCheckValues(typ string, m map[string]any) error {
 	if strings.ContainsAny(server, " \t/\\?#@") || len(server) > 253 {
 		return chainExternalErr("外部落地的地址要是域名或 IP")
 	}
+	if !chainExternalPublicHost(server) {
+		return chainExternalErr("外部落地的地址不能是本机、内网或保留地址")
+	}
 	switch typ {
 	case "shadowsocks":
 		method := strings.ToLower(m["method"].(string))
@@ -135,12 +160,42 @@ func chainExternalCheckValues(typ string, m map[string]any) error {
 			return chainExternalErr(fmt.Sprintf("Shadowsocks 加密方式不支持：%s（只收 AEAD 与 2022 系列）", method))
 		}
 		m["method"] = method
+		if keyLen, ok := chainExternalSS2022KeyLen[method]; ok {
+			if err := chainExternalCheckSS2022Key(method, m["password"].(string), keyLen); err != nil {
+				return err
+			}
+		}
 	case "http":
 		if _, has := m["sni"]; has && m["tls"] != true {
 			return chainExternalErr("没开 TLS 时不能填 SNI")
 		}
-		if _, has := m["insecure"]; has && m["tls"] != true {
-			return chainExternalErr("没开 TLS 时不能设跳过证书校验")
+	}
+	return nil
+}
+
+// chainExternalPublicHost 报告地址是不是可当外部落地的主机：IP 字面量要是公网地址（与 safehttp、pdnd core 同表），
+// 域名不收 localhost。域名解析到内网的情况由入口节点拨号时（public_only）拦。
+func chainExternalPublicHost(server string) bool {
+	host := strings.TrimSuffix(strings.ToLower(server), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if a, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
+		return safehttp.IsPublicAddr(a)
+	}
+	return true
+}
+
+// chainExternalCheckSS2022Key 按节点端（sing-shadowsocks2）的口径核 2022 密钥：冒号分隔的每段都是标准 base64，
+// 解出来正好 keyLen 字节；chacha20 版不支持多段（SIP023 身份头只有 AES 版）。
+func chainExternalCheckSS2022Key(method, password string, keyLen int) error {
+	parts := strings.Split(password, ":")
+	if len(parts) > 1 && strings.Contains(method, "chacha20") {
+		return chainExternalErr("2022-blake3-chacha20-poly1305 的密钥只能是一段")
+	}
+	for _, p := range parts {
+		if b, err := base64.StdEncoding.DecodeString(p); err != nil || len(b) != keyLen {
+			return chainExternalErr(fmt.Sprintf("%s 的密钥要是 %d 字节的 base64（多段用冒号分隔）", method, keyLen))
 		}
 	}
 	return nil

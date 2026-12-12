@@ -46,9 +46,22 @@ func TestDeliverableNodesChainPG(t *testing.T) {
 		t.Fatalf("应只出两条成员线路（乙在前），实际 %+v", got)
 	}
 
-	// 外部落地成员（没有落地节点）：也出一条线路，名字用成员名
+	// 外部落地成员（没有落地节点）：入口服务器不支持 chain_external_v1（这里还没会话）时不进订阅；支持时也出一条线路，名字用成员名
 	e.mustExec(t, ctx, `INSERT INTO chain_members (group_id, code, name, external_outbound, sort_order)
 		VALUES (?, 3, '外部丙', '{"type":"socks","settings":{"server":"x.example","server_port":1080}}', 3)`, gid)
+	if got := lines(); len(got) != 2 {
+		t.Fatalf("入口不支持外部落地时外部成员不该进订阅，实际 %+v", got)
+	}
+	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
+	e.svc.UseSessions(m)
+	if err := e.svc.repo.EnsureMainInstance(ctx, srv, "", false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := m.OpenInstanceVerified(ctx, srv, srv, Hello{Features: []string{FeatureChainExternal}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close(ErrSessionPeerGone)
 	if got := lines(); len(got) != 3 || got[2] != (line{"外部丙", 3}) {
 		t.Fatalf("外部成员应排在最后出一条线路，实际 %+v", got)
 	}
