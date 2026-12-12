@@ -212,6 +212,15 @@ rm -f "$SB/opt/pandora/install.sha256"
 run PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" rollback || fail '14: 从没有安装记录时旧格式快照应照常回滚'
 [ "$(bin_max)" = 3 ] && [ "$(db_top)" = 3 ] || fail "14: 没回到 v1 bin=$(bin_max) db=$(db_top)"
 
+# 同一程序、改过安装脚本并重算清单的回滚包不能靠自校验过关。
+reset
+make_tree "$T/v2" v2.0.0 5 UNIT2
+echo '# changed' >>"$T/v1/deploy/install.sh"
+(cd "$T/v1" && find bin deploy geoip pdnd-dist -type f -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
+if run PANDORA_UPGRADE_TREE="$T/v2" PANDORA_UPGRADE_SIGNED_PULL=1 bash "$UP" install; then fail '回滚安装脚本被换仍放行'; fi
+grep -q '回滚包与安装记录' "$T/out" || fail '应明确拒绝不可信回滚包'
+unchanged 14b
+
 # 15. install 回到旧版（13 的局面：v2 经 upgrade.sh、之后 install.sh 换了单元）：没确认拒绝、什么都不动、不备份；
 #     确认后先备份，停服，用当前程序（认识 5）把迁移退到 3，再跑 v1 的 install.sh，安装记录换成 v1 的
 reset

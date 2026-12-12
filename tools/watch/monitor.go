@@ -290,6 +290,23 @@ func (m *monitor) runNodes(ctx context.Context, all []map[string]any) bool {
 	return failing
 }
 
+// 放量时每轮现取订阅，不能拿一小时前的 UUID 判新版。刷新失败也不再用旧缓存上报普通探测。
+func (m *monitor) freshNodes(ctx context.Context) []map[string]any {
+	for _, s := range m.cfg.Subscriptions {
+		if s.Name == m.cfg.NodeSubscription {
+			r, nodes := m.p.subCheck(ctx, s)
+			if r.State != stateOK {
+				nodes = nil
+			}
+			m.mu.Lock()
+			m.nodes = nodes
+			m.mu.Unlock()
+			return nodes
+		}
+	}
+	return nil
+}
+
 // runWatched：节点放量期间，面板机报来的、刚升过的节点每 2 分钟真连一轮，结果只报给心跳接收端（node-round.sh 据此判
 // 「升前通、升后连续两次不通」），不进状态页、不推送：平时 30 分钟一轮的节点检查照旧管告警。
 func (m *monitor) runWatched(ctx context.Context, now time.Time) {
@@ -297,15 +314,16 @@ func (m *monitor) runWatched(ctx context.Context, now time.Time) {
 	if err != nil || len(names) == 0 || !m.isDue("watchrun", now) {
 		return
 	}
-	m.mu.Lock()
-	proxies := m.cfg.pickWatched(m.nodes, names)
-	m.mu.Unlock()
-	if len(proxies) == 0 || !m.nodeMu.TryLock() {
+	if !m.nodeMu.TryLock() {
 		return
 	}
 	m.schedule("watchrun", cadWatchRun, now, false)
 	go func() {
 		defer m.nodeMu.Unlock()
+		proxies := m.cfg.pickWatched(m.freshNodes(ctx), names)
+		if len(proxies) == 0 {
+			return
+		}
 		got, err := m.mih.testNodes(ctx, proxies, m.cfg.NodeTestURL)
 		if err != nil {
 			log.Printf("放量名单上的节点没测成：%v", err)

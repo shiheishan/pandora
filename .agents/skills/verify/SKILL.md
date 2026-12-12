@@ -93,7 +93,7 @@ git push origin HEAD:dev                                      # 快进进 dev；
   - 改到的东西只有 CI 能验：要 root 或真机的部署测试（`upgrade-drill.yml`、`panel-deploy.yml` 里要 root 的几项）、真 nginx、全量 race，或者 orb 里复现不了、只在 CI 上红的。
 
   做法：推工作分支，`gh pr create --base dev --draft --fill`（base 必须写 dev，默认分支是 main），等 PR 头提交的 CI 全绿，再按上面 rebase、推 `dev`。各 workflow（release.yml 除外）的 `push` 只在 `dev` 上触发（推 `main` 只跑 gitleaks.yml：进 `main` 的提交都在 `dev` 上跑过），推工作分支本身不跑；PR 的 run 测的是分支合进目标分支之后的样子。
-- 承重改动合之前按 reviewing-changes skill 调一次 oracle 审一轮，交付说明里写一句调了 oracle（或审查线程的链接）、审了哪个头、怎么处理的。普通改动不审。
+- 普通改动不审。承重任务按 reviewing-changes skill「选哪种」去重，交付说明写明审过的头、结论和处理结果，复用报告时注明来源。
 - 迁移号在合入前最后一次 rebase 时定（new-migration skill「取号」），带迁移的 PR 一次只合一个。
 - 推进 `dev` 以后订阅并等 `dev` 上这次推送的 CI，它管几路合到一起才出现的问题。红了按 ci-triage 查，往前加提交修，不回退 `dev` 的历史。
 - 往 `dev` 只用普通的 `git push`，被拒就 fetch、rebase 再推；`--force`、`--force-with-lease` 只用在自己的工作分支上。

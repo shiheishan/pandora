@@ -208,6 +208,15 @@ make_tree "$T/v2" v2.0.0 5 SWAPFROM=v1.0.0
 run PANDORA_UPGRADE_TREE="$T/v2" bash "$UP" upgrade || true
 rc=0; run PANDORA_UPGRADE_SIGNAL_INTERVAL=0 PANDORA_UPGRADE_SIGNAL_GRACE=0 bash "$UP" judge || rc=$?
 check N '健康时判定健康、退出码 0' test "$rc/$(tail -n 1 "$T/out")" = '0/判定：健康'
+# 两轮都看得到同一批跨 10 秒的错误，第二轮没有新行。
+touch -d '2 minutes ago' "$T/running"
+printf 'errs=0\nt0=0\nonline=\n' >"$st/baseline.env"
+mkdir -p "$SB/var/log/pandora"
+for i in {1..60}; do
+  printf '{"level":"error","ts":"%s","msg":"故障 %d"}\n' "$(date -d "$((i%10+1)) seconds ago" +%FT%T)" "$i"
+done >"$SB/var/log/pandora/serve.log"
+rc=0; run PANDORA_UPGRADE_SIGNAL_INTERVAL=0 PANDORA_UPGRADE_SIGNAL_GRACE=0 bash "$UP" judge || rc=$?
+check N '同一批旧报错不能算两次' test "$rc/$(tail -n 1 "$T/out")" = '0/判定：健康'
 make_bin "$SB/opt/pandora/bin/pandora" 5 LOGINBAD
 rc=0; run PANDORA_UPGRADE_SIGNAL_INTERVAL=0 PANDORA_UPGRADE_SIGNAL_GRACE=0 bash "$UP" judge || rc=$?
 check N '登录接口 500 两次：程序故障、退出码 1' test "$rc/$(tail -n 1 "$T/out")" = '1/判定：程序故障'

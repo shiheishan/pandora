@@ -488,9 +488,21 @@ GIT_COMMITTER_DATE="$(ago 10800)" git tag -a -m t prod-guard/x5 x5; git push -q 
 uv
 if [ "$rc" = 0 ] && grep -q "x5 ${c_q:0:12} panel missing" <<<"$got"; then echo "PASS unverified：只有 prod-guard/ 的版本照样查"
 else echo "FAIL unverified 只有 prod-guard：$rc「$got」"; FAILED=1; fi
+bash "$RS" verified "$c_q" panel x5 ok "$(T a1)" '守护期中正常' >/dev/null
 git tag prod-failed/x5 x5; git push -q origin refs/tags/prod-failed/x5
 uv
 if [ "$rc" = 3 ]; then echo "PASS unverified：回滚了的版本不算生效"; else echo "FAIL unverified 回滚了的：$rc「$got」"; FAILED=1; fi
+if bash "$RS" verified "$c_q" panel x5 ok "$(T a1)" '迟到的核验' >/dev/null 2>&1; then echo 'FAIL 已回滚仍能登记通过'; FAILED=1; fi
+git tag x6; GIT_COMMITTER_DATE="$(ago 10000)" git tag -a -m t prod/x6 x6; git push -q origin x6 refs/tags/prod/x6
+uv
+if [ "$rc" = 0 ] && grep -q "x6 ${c_q:0:12} panel missing" <<<"$got"; then echo 'PASS 回滚再上线必须重新核验'
+else echo "FAIL 回滚再上线漏核验 $rc「$got」"; FAILED=1; fi
+# 旧格式同样不能抵掉下一次上线。x3 未满两小时，另补一个满两小时的后续版本。
+git tag prod-failed/x2 x2; git tag prod-failed/x3 x3
+git push -q origin refs/tags/prod-failed/x2 refs/tags/prod-failed/x3
+uv
+if grep -q "x6 ${c_l:0:12} panel missing" <<<"$got"; then echo 'PASS 已回滚的旧核验失效'
+else echo 'FAIL 已回滚的旧核验仍生效'; FAILED=1; fi
 # 读不到就是出错（退出码 1），不能当成都核过了：prod/ 指向的版本标签没了
 git tag prod/x8 x2; git push -q origin refs/tags/prod/x8
 uv

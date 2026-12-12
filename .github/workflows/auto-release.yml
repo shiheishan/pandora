@@ -163,6 +163,15 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "交升级：${version}（${sha:0:9}）" >> "$GITHUB_STEP_SUMMARY"
+      # 签名认领与旧入口共用第一个认领号。照旧敲 webhook，它看到认领后只去重。
+      - name: Sign the panel claim
+        if: steps.handoff.outputs.version != '' && vars.PANEL_PULL == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PANEL_SIGNING_KEY: ${{ secrets.PANEL_SIGNING_KEY }}
+          VERSION: ${{ steps.handoff.outputs.version }}
+          SHA: ${{ steps.handoff.outputs.sha }}
+        run: bash .agents/skills/prod-ops/panel-pull/sign.sh "$VERSION" "$SHA"
       # 只核一遍（手动触发、check 勾上）：App 令牌对 main 有写权限（receive-pack 要写权限，--dry-run 不改任何 ref），
       # 再让下一步发一个签名的 ping 给交接 webhook，插件只记一笔、不开线程
       - name: Check the App can push main

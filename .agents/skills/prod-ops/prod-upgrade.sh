@@ -444,6 +444,10 @@ apply_panel() {
   local e
   for e in $(compgen -e | grep '^PANDORA_UPGRADE_' || true); do unset "$e"; done
   unset PANDORA_MIGRATIONS_VERIFIED # 跳过迁移对账没有放行入口
+  if [[ ${PANDORA_PANEL_PULL:-} == 1 ]]; then
+    export PANDORA_UPGRADE_SIGNED_PULL=1
+    export PANDORA_UPGRADE_PREV_SUMS="${PANDORA_PANEL_PREV_SUMS:-}"
+  fi
   [ -z "$guard" ] || export PANDORA_UPGRADE_GUARD_SECONDS="$guard"
   PANDORA_UPGRADE_EXPECT_FROM="$(kv "$p" FROM)" PANDORA_UPGRADE_EXPECT_SUMS="$(kv "$p" SUMS)" \
     bash "$here/deploy.sh" "$mode" "$v" || rc=$?

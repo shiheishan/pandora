@@ -1,0 +1,11 @@
+[Unit]
+Description=Pandora signed panel release
+After=network-online.target
+ConditionPathExists=/var/lib/pandora-panel-pull/enabled
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/lib/pandora-panel-pull
+ExecStart=/usr/bin/env -i HOME=/var/lib/pandora-panel-pull PATH=/var/lib/pandora-panel-pull/bin:/usr/sbin:/usr/bin:/sbin:/bin GIT_TERMINAL_PROMPT=0 /bin/bash run.sh
+TimeoutStartSec=2h
+PrivateTmp=yes

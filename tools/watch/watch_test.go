@@ -298,7 +298,7 @@ func TestMaintQuietsFlapsButNotGate(t *testing.T) {
 		t.Fatalf("beat fields: %+v", b)
 	}
 	g, ok := gateResult(b, stateUnknown)
-	if !ok || g.State != stateDown || !strings.Contains(g.Message, "12,31") || !strings.Contains(g.Message, "round-stop") {
+	if !ok || g.State != stateDown || !strings.Contains(g.Message, "12,31") || !strings.Contains(g.Message, "定向退回") || strings.Contains(g.Message, "round-stop") {
 		t.Fatalf("gate bad: %+v", g)
 	}
 	if g, _ := gateResult(beat{Gate: "bad"}, stateOK); g.State != stateDown || !strings.Contains(g.Message, "round-status") {
@@ -414,7 +414,7 @@ func TestProbeWatchAndResults(t *testing.T) {
 	if c := post("/hb/"+token, url.Values{"status": {"alert"}, "problems": {"1"}, "gate": {"hold"}, "gate_server": {"0190a0b1-0000"}}); c != 204 {
 		t.Fatalf("hold heartbeat got %d", c)
 	}
-	if r, ok := gateResult(hb.last, stateOK); !ok || r.State != stateDown || !strings.Contains(r.Message, "round-resume") {
+	if r, ok := gateResult(hb.last, stateOK); !ok || r.State != stateDown || !strings.Contains(r.Message, "持续复查") || strings.Contains(r.Message, "round-resume") {
 		t.Fatalf("hold gate: %+v", r)
 	}
 	// 轮次进度：gate=ok 时写进状态页那一行（版本、第几步、绿灯分钟、下一步北京时间）；形状不对整个心跳拒收

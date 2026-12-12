@@ -392,7 +392,7 @@ wait_ready() {
 #     - 服务被 systemd 重启过一次；readyz 或服务状态连续两次不对
 #     - 新的程序报错：最近 5 分钟（从这次观察开始、且 pandora-serve 起来满 SIGNAL_GRACE 秒之后算起）error 及以上的日志
 #       多于 50 条、多于发布前 5 分钟的 10 倍，其中有发布前 24 小时没出现过的消息，散在至少 SPREAD_SECONDS 个不同的秒里，
-#       而且这些新报错不全是对外连接类（见 EXTERNAL_RE）。一两秒的爆发（12-10 PG 崩溃恢复 1.5 秒冒出 58 条）不算
+#       而且至少一种非对外连接类的新消息在下一次检查时有更新的时间戳。重叠窗口里的旧行只算一次
 #     - 业务探测：登录接口、订阅拉取路径回 5xx 或连不上（readyz 正常时；只发不改任何东西的请求）
 #     - 就绪服务器在线数比发布前少 20% 以上，而且本机节点端口 9443 连不上或同时有新的程序报错
 #   疑似外部故障 → 只暂停（WATCH_VERDICT=external）：新版留着、冻结后续变更、告警，不回滚
@@ -468,6 +468,9 @@ serve_started_at() {
 # 原因写进 SIG_WHY_<类>
 signals_once() {
   local out total fresh new spread now_on secs from prog_new=""
+  local prior="$previous_errors"
+  previous_errors=""
+  SIG_REPEAT=""
   SIG_PROG_ERR="" SIG_ONLINE_PROG="" SIG_EXT="" SIG_PROBE="" SIG_MONEY=""
   from=$(( $(serve_started_at) + SIGNAL_GRACE )); (( from >= SIGNAL_T0 )) || from=$SIGNAL_T0
   secs=$(( $(date +%s) - from )); (( secs <= 300 )) || secs=300
@@ -485,6 +488,14 @@ signals_once() {
       if (( spread < SPREAD_SECONDS )); then
         log "观察窗口：最近 $secs 秒 error 级日志 $total 条，新出现的只集中在 $spread 个秒里，算一次短暂爆发、不判：$new"
       elif [ -n "$prog_new" ]; then
+        # 每轮都留作下一轮的基准。文件轮转后行序会变，按归一化消息取最大秒。
+        previous_errors=$(awk -F'\t' '$1 > t[$2] {t[$2]=$1} END {for (m in t) print t[m] "\t" m}' <<<"$prog_new")
+        if [ -n "$prior" ] && awk -F'\t' '
+          NR==FNR {t[$2]=$1; next}
+          ($2 in t) && $1 > t[$2] {advanced=1}
+          END {exit !advanced}' <(printf '%s\n' "$prior") - <<<"$previous_errors"; then
+          SIG_REPEAT=1
+        fi
         SIG_PROG_ERR=1 SIG_WHY_PROG_ERR="最近 $secs 秒 error 级日志 $total 条（发布前 5 分钟 $BASE_ERRS 条），新出现的散在 $spread 个不同的秒里：$new"
       else
         SIG_EXT=1 SIG_WHY_EXT="最近 $secs 秒 error 级日志 $total 条，新出现的全是对外连接类（超时、连接被拒、解析失败）：$new"
@@ -508,6 +519,8 @@ signals_once() {
 }
 # 观察：返回 0 健康；1 不健康，WATCH_VERDICT 是 program|external|money、WATCH_WHY 是原因
 watch_window() {
+  # 只把新版观察的最后一次取样交给紧接着的守护期。回滚后重新观察，从空基准开始。
+  if [ "${2:-}" != guard ]; then previous_errors=""; fi
   local secs="${1:-$WATCH_SECONDS}" base now bad=0 last_sig=$SECONDS i checks k
   local -A cnt=([PROG_ERR]=0 [ONLINE_PROG]=0 [EXT]=0 [PROBE]=0 [MONEY]=0)
   WATCH_VERDICT="" WATCH_WHY=""
@@ -532,6 +545,7 @@ watch_window() {
     if (( SECONDS - last_sig >= SIGNAL_INTERVAL )); then
       last_sig=$SECONDS
       signals_once
+      if [ -n "$SIG_REPEAT" ]; then cnt[PROG_ERR]=1; else cnt[PROG_ERR]=0; fi
       for k in PROG_ERR ONLINE_PROG EXT PROBE MONEY; do
         local v="SIG_$k" w="SIG_WHY_$k"
         if [ -n "${!v}" ]; then
@@ -1085,7 +1099,7 @@ restart_current() {
 guard_period() {
   (( GUARD_SECONDS > 0 )) || return 0
   log "守护期：再按观察窗口的口径盯 ${GUARD_SECONDS} 秒"
-  watch_window "$GUARD_SECONDS" || return 1
+  watch_window "$GUARD_SECONDS" guard || return 1
   log "守护期过了，没有异常"
 }
 # 回到快照会不会丢数据：库还在快照时的迁移版本，或者 rollback_to 会选只换程序（与它的判据相同）
@@ -1195,6 +1209,13 @@ cmd_install() {
     if [ -z "$prev" ]; then
       [ -n "$cur_ver" ] || die "读不出现在装着的版本（$INSTALL_DIR/release.env），没法准备出事时回滚用的包；没有改任何东西"
       prev="$(PANDORA_UPGRADE_TREE='' fetch_tree "$cur_ver")"
+    fi
+    # 签名交接只信上次验签留下的摘要或本机安装记录，不能用下载包自带的摘要作凭据。
+    if [ "${PANDORA_UPGRADE_SIGNED_PULL:-}" = 1 ]; then
+      local trusted="${PANDORA_UPGRADE_PREV_SUMS:-}"
+      [ -n "$trusted" ] || trusted=$(install_record_sum)
+      [[ $trusted =~ ^[0-9a-f]{64}$ && $(sha256sum "$prev/SHA256SUMS" | cut -c1-64) == "$trusted" ]] \
+        || die '回滚包与安装记录或上次签名不符，拒绝安装'
     fi
     verify_tree "$prev"
     [ -f "$prev/deploy/install.sh" ] || die "回滚用的包 $prev 缺 deploy/install.sh；没有改任何东西"
@@ -1420,6 +1441,7 @@ resume_rollback() { # <快照> <原因> [swap]
 # 判定（只读，值班用 deploy.sh judge）：同观察窗口的判据，按升级时存下的基线隔 SIGNAL_INTERVAL 秒看两次，同一类两次都异常才下结论。
 # 最后一行「判定：健康|程序故障|疑似外部故障|付款异常|没有基线」，退出码 0、1、10、11、12
 cmd_judge() {
+  local previous_errors=""
   [ -f "$BASELINE" ] || { echo "判定：没有基线（$BASELINE：面板机上还没跑过带它的升级）"; exit 12; }
   BASE_ONLINE="$(env_value "$BASELINE" online)"; BASE_ERRS="$(env_value "$BASELINE" errs)"; SIGNAL_T0="$(env_value "$BASELINE" t0)"
   [[ "$SIGNAL_T0" =~ ^[0-9]+$ ]] || SIGNAL_T0=0
@@ -1432,6 +1454,7 @@ cmd_judge() {
     if [ "$i" = 1 ]; then hits=("${h1[@]+"${h1[@]}"}"); sleep "$SIGNAL_INTERVAL"; fi
   done
   for k in READY PROG_ERR ONLINE_PROG PROBE MONEY EXT; do
+    if [ "$k" = PROG_ERR ] && [ -z "$SIG_REPEAT" ]; then continue; fi
     [[ " ${hits[*]-} " == *" $k "* && " ${h1[*]-} " == *" $k "* ]] || continue
     v="SIG_WHY_$k"; why="${!v:-服务没在跑或 readyz 不是 200}"
     case "$k" in

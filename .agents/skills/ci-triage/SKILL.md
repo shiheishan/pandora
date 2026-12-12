@@ -7,6 +7,8 @@ description: pandora 的 CI 变红后怎么查：一条命令把某个提交各�
 
 目标：几分钟内回答三件事——哪些测试红了、首条报错是什么、是偶发还是要改代码。各 job 管什么见 `.agents/skills/verify/ci-jobs.md`；本 skill 只管「红了之后」。
 
+单纯修 CI 只重跑相关检查。修复引入新的承重逻辑时按 reviewing-changes skill「选哪种」判断新增范围。
+
 ## 一条命令
 
 ```bash
