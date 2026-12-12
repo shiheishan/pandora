@@ -5,6 +5,34 @@ umask 077
 root=$PWD
 exec 9>lock
 flock -n 9 || exit 0
+emit() {
+  local tmp=$root/events.new
+  cat "$root/events" >"$tmp"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$v" "$from" "$unit" "$1" "${2:-$EPOCHSECONDS}" >>"$tmp"
+  chmod 644 "$tmp"
+  mv "$tmp" "$root/events"
+  sync -f "$root"
+}
+# 等待进程可能比升级单元先退出。联网前按原单元和目标版查结果，只补记，不再 apply。
+results=$root/../pandora-upgrade/results.log
+if [[ -s $results ]]; then
+  for pending in "$root"/v*/pending; do
+    [[ -f $pending ]] || continue
+    read -r v from <"$pending"
+    unit=$(sed -nE 's/^deploy: 已起单元 (pandora-upgrade-[0-9]{8}T[0-9]{6}Z)（.*/\1/p' "${pending%/*}/log")
+    [[ $unit =~ ^pandora-upgrade-[0-9]{8}T[0-9]{6}Z$ ]] || continue
+    row=$(awk -F '\t' -v u="$unit" -v v="$v" '$2==u && ($3=="install" || $3=="upgrade") && $4==v {print $1,$5}' "$results")
+    [[ -n $row && $row != *$'\n'* ]] || continue
+    read -r at result <<<"$row"
+    case $result in
+      ok) stage=ok ;;
+      rolled-back|failed|operator|paused) stage=failed ;;
+      *) continue ;;
+    esac
+    if ! grep -Fq "$unit"$'\t'"$stage"$'\t' "$root/events"; then emit "$stage" "$(date -d "$at" +%s)"; fi
+    rm "$pending"
+  done
+fi
 [[ -f enabled ]] || exit 0
 cd repo
 git fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/dev:refs/remotes/origin/dev' 'refs/tags/*:refs/tags/*'
@@ -43,11 +71,12 @@ latest=$(git ls-remote --refs origin "refs/tags/prod-claim/$v-*" "refs/tags/prod
 [[ $latest == "$(git rev-parse "$ref")"$'\t'"$ref" && -f $root/enabled ]]
 fresh
 mkdir "$dir"
+echo "$sum" >"$dir/sums"
+echo "$v $from" >"$dir/pending"
+: >"$dir/log"
+export PANDORA_PANEL_PULL=1
+if [[ -f $root/$from/sums ]]; then export PANDORA_PANEL_PREV_SUMS="$(cat "$root/$from/sums")"; fi
 sync -f "$root"
-emit() {
-  printf '%s\t%s\t%s\t%s\t%s\n' "$v" "$from" "$unit" "$1" "$(date +%s)" >>"$root/events"
-  chmod 644 "$root/events"
-}
 rc=0
 bash "$ops/prod-upgrade.sh" apply "$plan" >"$dir/log" 2>&1 || rc=$?
 unit=$(sed -nE 's/^deploy: 已起单元 (pandora-upgrade-[0-9]{8}T[0-9]{6}Z)（.*/\1/p' "$dir/log")
@@ -61,3 +90,4 @@ case $rc in
   2|3|10) emit failed ;;
   *) exit "$rc" ;;
 esac
+rm "$dir/pending"

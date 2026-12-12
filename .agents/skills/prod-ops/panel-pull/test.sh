@@ -52,6 +52,7 @@ test "$(git tag -l 'prod-claim/*' | wc -l)" = 1
 rc=0; bash .agents/skills/release/release.sh claim "$v" T-00000000-0000-0000-0000-000000000001 || rc=$?
 test "$rc" = 4
 cd "$W/state"
+touch events
 git clone -qb main "$W/origin" repo
 run() { bash "$here/run.sh"; }
 run; test ! -e "$W/count"
@@ -69,4 +70,35 @@ echo AUTO_RELEASE=on >"$W/pause"
 run; run
 test "$(wc -l <"$W/count")" = 1
 test "$(cut -f4 events | paste -sd,)" = guard,ok
+unit=$(head -1 events | cut -f3)
+grep -Fq 'PANDORA_UPGRADE_SIGNED_PULL=1' "$W/units/$unit/argv"
+mkdir -p "$W/pandora-upgrade"
+for result in ok rolled-back failed; do
+  echo "$v v1.0.0" >"$v/pending"
+  sed -i '2,$d' events
+  printf '2026-12-12T12:00:00Z\t%s\tupgrade\t%s\t%s\twhy\n' "$unit" "$v" "$result" >"$W/pandora-upgrade/results.log"
+  run; run
+  expected=failed; if [[ $result == ok ]]; then expected=ok; fi
+  test "$(cut -f4 events | paste -sd,)" = "guard,$expected"
+  test "$(wc -l <"$W/count")" = 1
+done
 echo 'PASS 签名认领、旧入口互斥、未启用、错公钥、错摘要、暂停、重复交接、守护与终态'
+
+# 安装器只替换系统路径和远端地址。用真实 git 与文件权限，systemctl 只记请求。
+mkdir "$W/stage" "$W/system"
+cd "$W/stage"
+rm "$W/bin/chmod"
+cp "$here"/{local.sh,run.sh,pandora-panel-pull.*} .
+cp "$W/key.pub" signing.pub
+sed -e "s|/var/lib/pandora-panel-pull|$W/host|g" -e "s|/etc/systemd/system/|$W/system/|g" \
+  -e "s|https://github.com/shiheishan/pandora.git|$W/origin|g" "$here/install.sh" >install.sh
+printf '%s\n' '#!/bin/bash' 'echo "$*" >>"$FAKE_DIR/actions"' >"$W/bin/systemctl"
+bash install.sh install
+[[ ! -e $W/host/enabled && $(stat -c %a "$W/host/events") == 644 && $(stat -c %a "$W/host/repo") == 700 ]]
+echo record >"$W/host/events"
+"$W/host/manage.sh" enable
+[[ -f $W/host/enabled ]]
+"$W/host/manage.sh" disable
+[[ ! -e $W/host/enabled && $(cat "$W/host/events") == record ]]
+diff -u <(printf '%s\n' daemon-reload 'enable --now pandora-panel-pull.timer' 'disable --now pandora-panel-pull.timer') "$W/actions"
+echo 'PASS 安装默认关闭，启停只动定时器，保留事件'

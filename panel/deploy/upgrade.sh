@@ -1210,6 +1210,13 @@ cmd_install() {
       [ -n "$cur_ver" ] || die "读不出现在装着的版本（$INSTALL_DIR/release.env），没法准备出事时回滚用的包；没有改任何东西"
       prev="$(PANDORA_UPGRADE_TREE='' fetch_tree "$cur_ver")"
     fi
+    # 签名交接只信上次验签留下的摘要或本机安装记录，不能用下载包自带的摘要作凭据。
+    if [ "${PANDORA_UPGRADE_SIGNED_PULL:-}" = 1 ]; then
+      local trusted="${PANDORA_UPGRADE_PREV_SUMS:-}"
+      [ -n "$trusted" ] || trusted=$(install_record_sum)
+      [[ $trusted =~ ^[0-9a-f]{64}$ && $(sha256sum "$prev/SHA256SUMS" | cut -c1-64) == "$trusted" ]] \
+        || die '回滚包与安装记录或上次签名不符，拒绝安装'
+    fi
     verify_tree "$prev"
     [ -f "$prev/deploy/install.sh" ] || die "回滚用的包 $prev 缺 deploy/install.sh；没有改任何东西"
     cmp -s "$prev/bin/pandora" "$INSTALL_DIR/bin/pandora" \
