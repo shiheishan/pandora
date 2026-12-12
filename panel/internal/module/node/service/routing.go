@@ -397,6 +397,9 @@ func validateRoutingInput(in *RoutingInput) (map[string]bool, error) {
 		if err != nil {
 			return nil, errs.Invalid(map[string]string{"outbounds": fmt.Sprintf("第 %d 条出站的 settings 必须是 JSON 对象", i+1)})
 		}
+		if err = rejectReservedOutboundKeys(o.Tag, settings); err != nil {
+			return nil, errs.Invalid(map[string]string{"outbounds": err.Error()})
+		}
 		if settings, err = normalizeSendThrough(o.Tag, o.Type, settings); err != nil {
 			return nil, errs.Invalid(map[string]string{"outbounds": err.Error()})
 		}

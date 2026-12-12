@@ -315,10 +315,11 @@ func routingDocPart(nodeID uuid.UUID, layers []routingLayer) (map[string]any, er
 	}
 	obAny := make([]any, 0, len(outs))
 	for _, o := range outs {
-		var settings any
+		var settings map[string]any
 		if err := json.Unmarshal(o.Settings, &settings); err != nil {
 			return nil, fmt.Errorf("节点 %s 出站 %s settings 解码失败: %w", nodeID, o.Tag, err)
 		}
+		stripReservedOutboundKeys(settings) // nil map 上 delete 无操作，null 照旧下发 null
 		obAny = append(obAny, map[string]any{
 			"tag": o.Tag, "type": o.Type, "settings": settings,
 		})

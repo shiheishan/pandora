@@ -97,7 +97,7 @@ export function ChainExternalAdd({ group: g, onClose }: { group: ChainGroup; onC
                 </div>
               ) : (
                 <div key={i} role="listitem" className={css.faint}>
-                  跳过 {p.source}：{p.error}
+                  跳过 {p.where}：{p.error}
                 </div>
               ),
             )}

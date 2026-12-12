@@ -130,6 +130,7 @@ func chainRouteSections(g chainRouteGroup, prefix string, members []chainRouteMe
 		if err := json.Unmarshal([]byte(o.Settings), &settings); err != nil {
 			return nil, nil, nil, fmt.Errorf("路由组出站 %s 的 settings 解码失败: %w", o.Tag, err)
 		}
+		stripReservedOutboundKeys(settings)
 		if o.Type == outboundGroupType {
 			members := make([]any, 0, len(groupMembers[o.Tag]))
 			for _, tag := range groupMembers[o.Tag] {

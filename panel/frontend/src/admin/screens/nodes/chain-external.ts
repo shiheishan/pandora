@@ -13,8 +13,11 @@ export interface ChainExternalItem {
   settings: Record<string, string | number | boolean>
 }
 
-/** 一条解析结果：成功是 item，失败是 error（带原文的前一截，便于对上是哪一条） */
-export type ChainExternalParsed = { item: ChainExternalItem; error?: undefined; source: string } | { item?: undefined; error: string; source: string }
+/**
+ * 一条解析结果：成功是 item，失败是 error。where 只用来对上是哪一条：序号、协议、地址:端口，
+ * 不带原链接（原文里常有用户名、密码、令牌，不能回显到界面）。
+ */
+export type ChainExternalParsed = { item: ChainExternalItem; error?: undefined; where: string } | { item?: undefined; error: string; where: string }
 
 /** 与节点端 outbound.secureShadowsocksMethods 同表 */
 export const CHAIN_SS_METHODS = [
@@ -76,7 +79,23 @@ export function externalSummary(ext: { type: string; settings: Record<string, un
   return `${label}${tls} · ${host}:${String(ext.settings.server_port ?? '')}`
 }
 
-const short = (s: string) => (s.length > 48 ? `${s.slice(0, 48)}…` : s)
+/** 「第 3 条 · socks5 · b.example:1080」：只拼序号、协议、主机与端口，不含用户名密码与参数 */
+function whereOf(n: number | undefined, proto: string, host?: string, port?: unknown): string {
+  const parts: string[] = []
+  if (n) parts.push(`第 ${n} 条`)
+  parts.push(proto || '未知协议')
+  const h = (host ?? '').trim().replace(/^\[|\]$/g, '')
+  if (h) parts.push(`${h.includes(':') ? `[${h}]` : h}${port ? `:${String(port)}` : ''}`)
+  return parts.join(' · ')
+}
+
+/** 从任意 scheme://[userinfo@]host[:port]… 里只取主机与端口（用于报错定位，取不出就不显示地址） */
+function hostPortOf(raw: string): { host?: string; port?: string } {
+  const rest = raw.replace(/^[a-z0-9+.-]+:\/\//i, '')
+  // 取最后一个 @ 之后：密码里没转义的 @ 也不会把凭据当成地址
+  const m = /^(\[[^\]]+\]|[^:/?#]+)(?::(\d+))?/.exec(rest.slice(rest.lastIndexOf('@') + 1))
+  return m ? { host: m[1], port: m[2] } : {}
+}
 
 function decodeBase64(s: string): string | null {
   try {
@@ -127,19 +146,21 @@ function build(name: string, type: ChainExternalType, f: { server: string; port:
   return { name: name.trim() || `${server}:${port}`, type, settings }
 }
 
-/** 解析一条分享链接（ss / socks5 / socks / http / https） */
-export function parseExternalLink(raw: string): ChainExternalParsed {
-  const source = short(raw)
+/** 解析一条分享链接（ss / socks5 / socks / http / https）；n 是第几条（从 1 起，报错定位用） */
+export function parseExternalLink(raw: string, n?: number): ChainExternalParsed {
   const scheme = /^([a-z0-9+.-]+):\/\//i.exec(raw)?.[1]?.toLowerCase() ?? ''
-  if (UNSUPPORTED.includes(scheme)) return { source, error: `入口节点暂不能拨 ${scheme} 出站，只支持 Shadowsocks、SOCKS5、HTTP(S)` }
-  if (scheme === 'ss') return parseSS(raw, source)
-  if (!['socks5', 'socks', 'http', 'https'].includes(scheme)) return { source, error: '认不出的链接' }
+  const hp = hostPortOf(raw)
+  const where = whereOf(n, scheme, scheme === 'ss' ? undefined : hp.host, hp.port)
+  if (UNSUPPORTED.includes(scheme)) return { where, error: `入口节点暂不能拨 ${scheme} 出站，只支持 Shadowsocks、SOCKS5、HTTP(S)` }
+  if (scheme === 'ss') return parseSS(raw, n)
+  if (!['socks5', 'socks', 'http', 'https'].includes(scheme)) return { where: whereOf(n, ''), error: '认不出的链接' }
   let u: URL
   try {
     u = new URL(raw.replace(/^socks5?:/i, 'http:'))
   } catch {
-    return { source, error: '链接格式不对' }
+    return { where, error: '链接格式不对' }
   }
+  const at = whereOf(n, scheme, u.hostname, u.port || undefined)
   const type: ChainExternalType = scheme.startsWith('socks') ? 'socks' : 'http'
   const name = decodeURIComponent(u.hash.replace(/^#/, ''))
   const sni = u.searchParams.get('sni') ?? u.searchParams.get('peer') ?? ''
@@ -153,32 +174,35 @@ export function parseExternalLink(raw: string): ChainExternalParsed {
     sni,
     insecure,
   })
-  return typeof got === 'string' ? { source, error: got } : { source, item: got }
+  return typeof got === 'string' ? { where: at, error: got } : { where: at, item: got }
 }
 
 /** ss://BASE64(method:pass)@host:port#name（SIP002），或整段 BASE64(method:pass@host:port)#name */
-function parseSS(raw: string, source: string): ChainExternalParsed {
+function parseSS(raw: string, n?: number): ChainExternalParsed {
+  // 地址在解开 BASE64 之后才知道；解开前报错只给序号和协议
+  let where = whereOf(n, 'ss')
   const body = raw.slice(5)
   const hashAt = body.indexOf('#')
   const name = hashAt >= 0 ? decodeURIComponent(body.slice(hashAt + 1)) : ''
   let main = (hashAt >= 0 ? body.slice(0, hashAt) : body).split('?')[0]!.replace(/\/$/, '')
-  if (/[?&]plugin=/.test(body)) return { source, error: '带 plugin 的 Shadowsocks 入口节点不支持' }
-  if (/[?&](allowInsecure|insecure|skip-cert-verify)=(1|true)\b/i.test(body)) return { source, error: '不能跳过证书校验' }
+  if (/[?&]plugin=/.test(body)) return { where, error: '带 plugin 的 Shadowsocks 入口节点不支持' }
+  if (/[?&](allowInsecure|insecure|skip-cert-verify)=(1|true)\b/i.test(body)) return { where, error: '不能跳过证书校验' }
   if (!main.includes('@')) {
     const dec = decodeBase64(main)
-    if (!dec || !dec.includes('@')) return { source, error: 'ss 链接解不开' }
+    if (!dec || !dec.includes('@')) return { where, error: 'ss 链接解不开' }
     main = dec
   }
   const at = main.lastIndexOf('@')
   let user = decodeURIComponent(main.slice(0, at))
   if (!user.includes(':')) user = decodeBase64(user) ?? ''
   const colon = user.indexOf(':')
-  if (colon < 0) return { source, error: 'ss 链接里没有加密方式与密码' }
+  if (colon < 0) return { where, error: 'ss 链接里没有加密方式与密码' }
   const hostPort = main.slice(at + 1)
   const m = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(hostPort)
-  if (!m) return { source, error: 'ss 链接里的地址端口不对' }
+  if (!m) return { where, error: 'ss 链接里的地址端口不对' }
+  where = whereOf(n, 'ss', m[1], m[2])
   const got = build(name, 'shadowsocks', { server: m[1]!, port: m[2], method: user.slice(0, colon), password: user.slice(colon + 1) })
-  return typeof got === 'string' ? { source, error: got } : { source, item: got }
+  return typeof got === 'string' ? { where, error: got } : { where, item: got }
 }
 
 /** 去掉 YAML 标量的引号 */
@@ -250,33 +274,35 @@ export function clashProxies(text: string): Record<string, string>[] | null {
 }
 
 /** 一项 Clash proxy 转成外部出站 */
-export function fromClash(p: Record<string, string>): ChainExternalParsed {
+export function fromClash(p: Record<string, string>, n?: number): ChainExternalParsed {
   const name = p.name ?? ''
-  const source = short(name || `${p.server ?? ''}:${p.port ?? ''}`)
   const type = (p.type ?? '').toLowerCase()
+  const where = [whereOf(n, type, p.server, p.port), name.trim()].filter(Boolean).join(' · ')
   const yes = (v?: string) => v === 'true'
   if (type === 'ss') {
-    if (p.plugin) return { source, error: '带 plugin 的 Shadowsocks 入口节点不支持' }
+    if (p.plugin) return { where, error: '带 plugin 的 Shadowsocks 入口节点不支持' }
     const got = build(name, 'shadowsocks', { server: p.server ?? '', port: p.port, method: p.cipher, password: p.password, insecure: yes(p['skip-cert-verify']) })
-    return typeof got === 'string' ? { source, error: got } : { source, item: got }
+    return typeof got === 'string' ? { where, error: got } : { where, item: got }
   }
   if (type === 'socks5' || type === 'http') {
+    // 节点端的 SOCKS5 出站不支持套 TLS：带 tls: true 的逐条报错，不降级成明文 SOCKS5（否则凭据走明文）
+    if (type === 'socks5' && yes(p.tls)) return { where, error: '入口节点不支持 SOCKS5 over TLS，不能按明文 SOCKS5 导入' }
     const tls = type === 'http' && yes(p.tls)
     const got = build(name, type === 'socks5' ? 'socks' : 'http', { server: p.server ?? '', port: p.port, username: p.username, password: p.password, tls, sni: p.sni, insecure: yes(p['skip-cert-verify']) })
-    return typeof got === 'string' ? { source, error: got } : { source, item: got }
+    return typeof got === 'string' ? { where, error: got } : { where, item: got }
   }
-  return { source, error: `入口节点暂不能拨 ${type || '未知'} 出站，只支持 Shadowsocks、SOCKS5、HTTP(S)` }
+  return { where, error: `入口节点暂不能拨 ${type || '未知'} 出站，只支持 Shadowsocks、SOCKS5、HTTP(S)` }
 }
 
 /** 解析粘贴的整段文本：Clash 配置取 proxies，否则按行当分享链接（整段 BASE64 订阅先解开） */
 export function parseExternalText(text: string): ChainExternalParsed[] {
   const proxies = clashProxies(text)
-  if (proxies) return proxies.map(fromClash)
+  if (proxies) return proxies.map((p, i) => fromClash(p, i + 1))
   let body = text.trim()
   if (body && !body.includes('://')) body = decodeBase64(body.replace(/\s+/g, '')) ?? body
   return body
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
-    .map(parseExternalLink)
+    .map((l, i) => parseExternalLink(l, i + 1))
 }
