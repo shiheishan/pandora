@@ -369,6 +369,8 @@ elif a[1] == "upgrade":
         print("%s\tsent\t%s" % (i, st["target"]))
     save()
 elif a[1] == "revert":
+    if a[3:] != ["--instance", a[2]]: sys.exit("退回必须限定实例")
+    a = a[:3]
     open(F + "/events", "a").write("revert " + " ".join(a[2:]) + "\n")
     for i in a[2:]:
         r = st.get("refuse_revert", {}).get(i)
@@ -388,6 +390,7 @@ cat >"$SB/opt/pandora/deploy/psql.sh" <<EOF
 [ ! -f "$W/psql_fail" ] || exit 2
 case "\$*" in
   *"/* coverage */"*) cat "$W/coverage"; exit 0 ;;
+  *"/* wave jobs */"*) [ -f "$W/historical" ] || cut -f1 "$W/rows"; exit 0 ;;
   *"/* gate evidence */"*) cat "$W/evidence" 2>/dev/null; exit 0 ;;
   *"/* revert target */"*) cat "$W/revert_target" 2>/dev/null; exit 0 ;;
   *"/* pools */"*) [ ! -f "$W/pools_fail" ] || exit 1; cat "$W/pools"; exit 0 ;;
@@ -416,6 +419,8 @@ tick
 [ "$(kv "$M" kind)" = node-wave ] || fail "14a: 下发时应拿着变更标记"
 # 模拟下发已提交，面板进程在收到回执前退出。下一分钟先核对，不能向 B 重发。
 printf '%s\n' "$B" >"$G/sending"; : >"$G/sent1.tsv"
+touch "$W/historical"; tick; rm "$W/historical"
+[ -z "$(kv "$G/round.env" WAVE1_DONE)" ] && [ "$(fev)" = "upgrade $B" ] || fail '14a: 仅有历史成功不能放行或重发'
 tick; [ -n "$(kv "$G/round.env" WAVE1_DONE)" ] && [ ! -e "$M" ] || fail "14a: B 成功后应记升完、放掉变更标记：$(cat "$G/round.env")"
 [ "$(fev)" = "upgrade $B" ] && grep -qx "$B"$'\tsent' "$G/sent1.tsv" || fail '14a: 回执丢失不应重发或丢失记录'
 green 29; [ "$(kv "$G/round.env" WAVE)" = 1 ] || fail "14a: 绿不满 30 分钟不该开第 2 步"
@@ -555,6 +560,8 @@ for result in fail fail fail fail fail fail fail ok ok; do
   [ ! -s "$G/failed-serials" ] && [ ! -s "$W/fleet/events" ] || fail '14r: 没有两次同轮成功的旧版对照不应退'
   tick
 done
+[ "$(verdict)" = hold ] && [ ! -s "$G/failed-serials" ] && [ ! -s "$W/fleet/events" ] || fail '14r: 入口断网但管理通道在线，不能退'
+printf '%s\t1\n' "$B" >"$W/evidence"; tick
 [ "$(verdict)" = bad ] && [ "$(cat "$W/fleet/events")" = "revert $B" ] || fail "14r: 仅退真实连接下降的 B：$(cat "$G/gate.env")"
 tick; printf 'B节点\t%s\tok\n' "$T" >>"$W/probe/nodes.tsv"; tick
 [ ! -e "$G/round.env" ] && [ "$(wc -l <"$G/failed-serials")" = 1 ] && [ "$(cut -f6 "$G/history.tsv")" = failed ] || fail '14r: 恢复后应自动收轮且只记一次失败'

@@ -469,7 +469,7 @@ revert_drive() {
           rc=0; out="$(
             exec 9>"$LOCK" || exit 4
             flock -n 9 && ! panel_changing && [ ! -f "$FREEZE" ] || exit 4
-            fleet revert "$id" </dev/null 2>"$DIR/.fleet.err"
+            fleet revert "$id" --instance "$id" </dev/null 2>"$DIR/.fleet.err"
           )" || rc=$?
           if [ "$rc" != 4 ]; then
             tries=$((tries + 1)) last=$t
@@ -1124,17 +1124,33 @@ streak() {
 streak_clear() { [ -z "$(kv "$DIR/round.env" "STREAK_$1")" ] || kv_set "$DIR/round.env" "STREAK_$1=" "STREAK_${1}_SEEN="; }
 sent_at() { local t; t="$(kv "$DIR/round.env" "WAVE${1}_SENT")"; printf '%s\n' "${t:-$(kv "$DIR/round.env" "WAVE${1}_AT")}"; }
 
-# wave_res <n>：第 n 步已发出去的每台的结局（「ok|pending|bad Tab id [Tab 结局]」），按 $DIR/.servers 里的最近一次升级
+# fleet 列表包含历史结局。验收要求本步有升级任务，各实例都确认装上目标摘要。
+wave_jobs() {
+  local at serial version ids
+  at="$(kv "$DIR/round.env" "WAVE${1}_AT")"; serial="$(kv "$DIR/round.env" SERIAL)"; version="$(kv "$DIR/round.env" VERSION)"
+  [[ "$at" =~ ^[0-9]+$ && "$serial" =~ ^[0-9]+$ && "$version" =~ ^[a-zA-Z0-9._+-]+$ ]] || return 1
+  ids="$(grep -E "$UUID_RE" "$DIR/wave$1" | sed "s/.*/'&'/" | paste -sd, -)"
+  [ -n "$ids" ] || return 1
+  psql_ro "SELECT /* wave jobs */ u.server_id FROM server_instance_upgrades u
+    LEFT JOIN server_instances i ON i.server_id=u.server_id AND i.id=u.instance_id
+    WHERE u.server_id IN ($ids) AND u.created_at >= to_timestamp($at)
+    GROUP BY u.server_id HAVING bool_and(coalesce(u.kind='upgrade' AND u.status='succeeded'
+      AND u.target_version='$version' AND u.target_serial=$serial AND i.agent_version=u.target_version
+      AND i.binary_sha256=u.target_sha256,false))"
+}
+
+# wave_res <n>：第 n 步已发出去的每台的结局（「ok|pending|bad Tab id [Tab 结局]」）
 wave_res() {
   awk -F '\t' -v v="$(kv "$DIR/round.env" VERSION)" '
     FILENAME == ARGV[1] { st[$1] = $2; next }
+    FILENAME == ARGV[2] { verified[$1] = 1; next }
     ($1 in st) { seen[$1] = 1; s = st[$1]
       if (s == "skip" || s ~ /^no:/) next
       if ($11 != v) print "pending\t" $1
-      else if ($9 == "succeeded") print "ok\t" $1
+      else if ($9 == "succeeded" && $4 == v && verified[$1]) print "ok\t" $1
       else if ($9 == "failed" || $9 == "rolled_back" || $9 == "timed_out") print "bad\t" $1 "\t" $9 ($10 == "-" ? "" : " " $10)
       else print "pending\t" $1 }
-    END { for (i in st) if (st[i] == "sent" && !(i in seen)) print "bad\t" i "\t不在服务器列表里" }' "$DIR/sent$1.tsv" "$DIR/.servers"
+    END { for (i in st) if (st[i] == "sent" && !(i in seen)) print "bad\t" i "\t不在服务器列表里" }' "$DIR/sent$1.tsv" <(wave_jobs "$1") "$DIR/.servers"
 }
 
 # hold_bad <n> [wave_res 的输出]：已发的有没升成的就暂停（那几台进 HOLD_WAVE）、返回 0；没有返回 1
@@ -1453,9 +1469,11 @@ cmd_tick() {
           AND split_part(n.runtime_reason, ':', 1) IN ('not_started','config_apply_failed')) THEN 1 ELSE 0 END
         FROM servers s JOIN server_instance_upgrades u ON u.server_id=s.id AND u.instance_id=s.id
         WHERE s.id IN ($candidates) AND u.kind='upgrade' AND u.status='succeeded' AND u.created_at >= to_timestamp($started)
-          AND u.target_serial=$serial AND u.target_sha256=s.binary_sha256 AND u.target_version=s.agent_version")" || evidence=''
+          AND u.target_serial=$serial AND u.target_sha256=s.binary_sha256 AND u.target_version=s.agent_version
+          AND NOT EXISTS (SELECT 1 FROM server_instances i WHERE i.server_id=s.id AND i.id<>s.id
+            AND EXISTS (SELECT 1 FROM server_identities k WHERE k.instance_id=i.id AND k.status='active'))")" || evidence=''
       out="$(awk -F '\t' 'FILENAME == ARGV[1] {valid[$1]=1; startup[$1]=$2; next}
-        $1 == "B" && $4 != "lost" && (!valid[$2] || ($4 == "startup" && !startup[$2])) {print $1 "\t" $2 "\t" $3 "，缺少本轮程序故障证据\tlost"; next}
+        $1 == "B" && $4 != "lost" && (!valid[$2] || !startup[$2]) {print $1 "\t" $2 "\t" $3 "，缺少本轮程序故障证据\tlost"; next}
         {print}' <(printf '%s\n' "$evidence") - <<<"$out")"
     fi
     bad="$(printf '%s\n' "$out" | awk -F '\t' '$1 == "B" && $4 != "lost" {print $2}' | sort -u | paste -sd, -)"
