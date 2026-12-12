@@ -4,6 +4,7 @@ package service
 // 面板自己发二进制（落地机只需要面板地址，不需要任何代码仓库凭据）；产物名只认白名单，公开端点不拼用户给的路径。
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -47,7 +48,8 @@ type pdndDist struct {
 	origin    string // 规范化后的面板地址；originErr 非空时为空
 	originErr error
 	digests   *pdndDigestCache
-	files     *pdndFileCache // 发布清单与签名的原字节缓存，pdnd_manifest.go
+	gzDigests *pdndDigestCache // 预压缩 .gz 按（大小、修改时间）缓存其解压后的 SHA-256，防陈旧 .gz 错配
+	files     *pdndFileCache   // 发布清单与签名的原字节缓存，pdnd_manifest.go
 }
 
 // pdndDigestCache 按（大小、修改时间）缓存产物的 SHA-256：公开的校验和接口不能每个匿名请求都把几十 MB 读一遍。
@@ -66,9 +68,10 @@ type pdndDigest struct {
 // UsePdndDist 只在启动装配时调用：dir 是二进制目录，publicBaseURL 是 config 的 public_base_url。
 func (s *Service) UsePdndDist(dir, publicBaseURL string) {
 	d := pdndDist{
-		dir:     dir,
-		digests: &pdndDigestCache{entries: map[string]pdndDigest{}},
-		files:   &pdndFileCache{entries: map[string]pdndFile{}},
+		dir:       dir,
+		digests:   &pdndDigestCache{entries: map[string]pdndDigest{}},
+		gzDigests: &pdndDigestCache{entries: map[string]pdndDigest{}},
+		files:     &pdndFileCache{entries: map[string]pdndFile{}},
 	}
 	d.origin, d.originErr = pdndOrigin(publicBaseURL)
 	s.pdnd = d
@@ -147,6 +150,83 @@ func (d pdndDist) digest(name string, f *os.File, info os.FileInfo) (string, err
 		d.digests.mu.Lock()
 		d.digests.entries[name] = pdndDigest{size: info.Size(), modTime: info.ModTime(), hex: sum}
 		d.digests.mu.Unlock()
+	}
+	return sum, nil
+}
+
+// OpenPdndGzipArtifact 打开分发目录里构建期预生成的 <name>.gz（只读，绝不往 DistDir 写文件），
+// 并校验其解压后的 SHA-256 必须等于 expectedSHA（有发布清单时也须等于清单里的摘要）；不存在或摘要不符返回错误由调用方回退。
+func (s *Service) OpenPdndGzipArtifact(ctx context.Context, name, expectedSHA string) (*os.File, error) {
+	if !PdndArtifactAllowed(name) || s.pdnd.dir == "" || expectedSHA == "" {
+		return nil, os.ErrNotExist
+	}
+	if t := s.PdndTarget(ctx); len(t.Artifacts) > 0 {
+		for _, art := range t.Artifacts {
+			if art.File == name && art.SHA256 != "" && art.SHA256 != expectedSHA {
+				return nil, errors.New("pdnd artifact digest differs from manifest")
+			}
+		}
+	}
+	gzName := name + ".gz"
+	f, err := os.OpenInRoot(s.pdnd.dir, gzName)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || info.IsDir() || info.Size() == 0 {
+		_ = f.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, os.ErrNotExist
+	}
+	sum, err := s.pdnd.gzipUncompressedDigest(gzName, f, info)
+	if err != nil || sum != expectedSHA {
+		_ = f.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("precompressed gzip uncompressed digest mismatch")
+	}
+	return f, nil
+}
+
+// maxPdndArtifactBytes 是预压缩 .gz 校验解压摘要时的字节上限（与节点端 MaxBinaryBytes 同级余量，防损坏压缩包无限膨胀）。
+const maxPdndArtifactBytes = 256 << 20
+
+func (d pdndDist) gzipUncompressedDigest(gzName string, f *os.File, info os.FileInfo) (string, error) {
+	if d.gzDigests != nil {
+		d.gzDigests.mu.Lock()
+		e, ok := d.gzDigests.entries[gzName]
+		d.gzDigests.mu.Unlock()
+		if ok && e.size == info.Size() && e.modTime.Equal(info.ModTime()) {
+			return e.hex, nil
+		}
+	}
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	written, copyErr := io.Copy(h, io.LimitReader(zr, maxPdndArtifactBytes+1))
+	closeErr := zr.Close()
+	if copyErr != nil {
+		return "", copyErr
+	}
+	if written > maxPdndArtifactBytes {
+		return "", errors.New("precompressed gzip exceeds max artifact size")
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	if d.gzDigests != nil {
+		d.gzDigests.mu.Lock()
+		d.gzDigests.entries[gzName] = pdndDigest{size: info.Size(), modTime: info.ModTime(), hex: sum}
+		d.gzDigests.mu.Unlock()
 	}
 	return sum, nil
 }

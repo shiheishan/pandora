@@ -36,6 +36,10 @@ type Agent struct {
 	BinPath      string           // 空即 DefaultBinPath；退回预检读旁边的 .prev
 	Now          func() time.Time // nil 即 time.Now
 	Log          *slog.Logger
+
+	// 测试钩子：零值均取线上缺省（downloadTimeout = 5min，retryBackoff = 带抖动的 2s/5s/12s 及 Retry-After≤30s）
+	downloadTimeout time.Duration
+	retryBackoff    func(attempt int, retryAfter time.Duration) time.Duration
 }
 
 func (a *Agent) binPath() string {

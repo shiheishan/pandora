@@ -87,10 +87,14 @@ events_block() {
 }
 pub_events="$(events_block 'location = /v1/events')"
 adm_events="$(events_block "location = /$path/v1/events")"
+pdnd_bin_main="$(events_block 'location ~ ^/pdnd/bin/[A-Za-z0-9._-]+$')"
 grep -Fq 'proxy_buffering off;' <<<"$pub_events"
 grep -Fq 'proxy_read_timeout 1h;' <<<"$pub_events"
 grep -Fq 'proxy_buffering off;' <<<"$adm_events"
 grep -Fq 'proxy_read_timeout 1h;' <<<"$adm_events"
+grep -Fq 'proxy_buffering off;' <<<"$pdnd_bin_main"
+grep -Fq 'limit_req zone=pandora_api burst=20 nodelay;' <<<"$pdnd_bin_main"
+grep -Fq 'limit_except GET { deny all; }' <<<"$pdnd_bin_main"
 
 assert_proxy_headers_per_location "$OUT"
 
@@ -301,9 +305,13 @@ PANDORA_NODE_TLS_DIR="$TEST_DIR/nodetls" "$SCRIPT_DIR/render-nginx.sh" \
 [[ "$(grep -c 'server_name node-a.example.test;' "$TEST_DIR/node.conf")" -eq 2 ]]
 [[ "$(grep -c 'server_name node-b.example.test;' "$TEST_DIR/node.conf")" -eq 1 ]]
 grep -Fq 'no certificate for node domain node-b.example.test' "$TEST_DIR/node.err"
-[[ "$(grep -c 'location ~ ^/pdnd/' "$TEST_DIR/node.conf")" -eq 1 ]]
-# 通信域名的 443 不放订阅、探测与后台
+[[ "$(grep -c 'location ~ ^/pdnd/' "$TEST_DIR/node.conf")" -eq 3 ]]
+# 通信域名的 443：/pdnd/bin/ 单独 location 关缓冲且保持 burst=20，install.sh 与 sha256 维持原样不加 proxy_buffering off，不放订阅、探测与后台
 node_443="$(awk '/# 通信域名 node-a.example.test 的 443/{f=1} f' "$TEST_DIR/node.conf")"
+printf '%s' "$node_443" | grep -Fq 'location ~ ^/pdnd/(install\.sh|sha256/[A-Za-z0-9._-]+)$'
+printf '%s' "$node_443" | grep -Fq 'location ~ ^/pdnd/bin/[A-Za-z0-9._-]+$'
+[[ "$(printf '%s\n' "$node_443" | grep -c 'limit_req zone=pandora_api burst=20 nodelay;')" -eq 2 ]]
+[[ "$(printf '%s\n' "$node_443" | grep -c 'proxy_buffering off;')" -eq 1 ]]
 printf '%s' "$node_443" | grep -Fq 'return 404;'
 ! printf '%s' "$node_443" | grep -Fq 'sub-probe'
 

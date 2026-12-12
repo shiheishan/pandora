@@ -4,7 +4,6 @@
 package handler
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,11 +46,16 @@ func (h *Handler) pdndBinary(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%s", name))
 	c.Header("Vary", "Accept-Encoding")
 	if acceptsGzip(c.GetHeader("Accept-Encoding")) {
-		if z, err := gzipArtifact(a.SHA256, a.File); err == nil {
+		gzFile, err := h.svc.OpenPdndGzipArtifact(c.Request.Context(), name, a.SHA256)
+		if err != nil {
+			gzFile, err = gzipArtifactFile("", a.SHA256, a.File)
+		}
+		if err == nil {
+			defer gzFile.Close()
 			// 压缩表示用另一个 ETag，缓存里原文与压缩版互不串
 			c.Header("ETag", `"`+a.SHA256+`-gzip"`)
 			c.Header("Content-Encoding", "gzip")
-			http.ServeContent(c.Writer, c.Request, name, a.ModTime, bytes.NewReader(z))
+			http.ServeContent(c.Writer, c.Request, name, a.ModTime, gzFile)
 			return
 		}
 		if _, err := a.File.Seek(0, io.SeekStart); err != nil {

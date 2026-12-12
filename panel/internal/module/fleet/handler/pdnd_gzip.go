@@ -1,25 +1,33 @@
 package handler
 
-// 节点端二进制的 gzip 分发：经 Cloudflare 到慢线路（如韩国 CN2 约 90 KB/s）时，32 MB 超过节点端 5 分钟
-// 下载上限；压缩后约 1/3，老版本节点也能升级。Go 的 http.Transport 默认带 Accept-Encoding: gzip 并透明解压，
-// 节点端校验的仍是解压后的摘要；一键安装用的 curl 不带该头，照旧收原文。
+// 节点端二进制的磁盘落盘 gzip 分发：
+// 优先直出构建期预生成的 <artifact>.gz；若无预生成文件（老构建包或测试夹具），在 singleflight 内流式压缩写入可写临时缓存目录
+// （绝不往只读的 DistDir 写文件），每次下载打开独立的 *os.File 交给 http.ServeContent，不在 Go 堆内常驻 []byte 或整包 bytes.Buffer。
 
 import (
-	"bytes"
+	"cmp"
 	"compress/gzip"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
+	"time"
 
 	"golang.org/x/sync/singleflight"
 )
 
-// gzipCache 按内容摘要缓存压缩结果（摘要变了就是另一份，不会错配）；每个架构一份，只两三个条目。
-var gzipCache sync.Map // sha256 hex → []byte
+const (
+	pdndGzipCacheSubdir   = "pandora-pdnd-gzip"
+	pdndGzipCacheMaxFiles = 4
+)
 
-// gzipFlight 让同一份产物同时只压一次：下载路由不登录，缓存还没建好时（面板刚启动、刚换版本）并发来的请求
-// 各压一遍 32 MB 的最高压缩等于放大，后到的等第一个的结果。
+// gzipFlight 让同一份产物在缓存文件尚未建好时同时只流式压缩一次，后到的等待落盘完成后各开自己的 *os.File。
 var gzipFlight singleflight.Group
+
+func defaultGzipCacheDir() string {
+	return filepath.Join(os.TempDir(), pdndGzipCacheSubdir)
+}
 
 func acceptsGzip(h string) bool {
 	for _, part := range strings.Split(h, ",") {
@@ -32,32 +40,107 @@ func acceptsGzip(h string) bool {
 	return false
 }
 
-// gzipArtifact 返回产物的 gzip 压缩结果；第一次请求时压缩，之后读缓存。同一摘要并发来时只有一个去读 src 并压缩，
-// 其余的等它的结果、不读自己的 src；压缩失败不进缓存，下一次请求重压。
-func gzipArtifact(sha string, src io.Reader) ([]byte, error) {
-	if v, ok := gzipCache.Load(sha); ok {
-		return v.([]byte), nil
+func openNonEmptyFile(path string) (*os.File, error) {
+	f, err := os.Open(path) //nolint:gosec // path 由内部受控缓存目录与 64 位摘要拼成
+	if err != nil {
+		return nil, err
 	}
-	v, err, _ := gzipFlight.Do(sha, func() (any, error) {
-		if v, ok := gzipCache.Load(sha); ok {
-			return v, nil
+	st, err := f.Stat()
+	if err != nil || st.IsDir() || st.Size() == 0 {
+		_ = f.Close()
+		if err != nil {
+			return nil, err
 		}
-		var buf bytes.Buffer
-		zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		return nil, os.ErrNotExist
+	}
+	return f, nil
+}
+
+// gzipArtifactFile 在可写缓存目录 cacheDir（空串取系统临时目录下的子目录）查找或原子流式生成 <sha>.gz，返回独立打开的 *os.File。
+func gzipArtifactFile(cacheDir, sha string, src io.Reader) (*os.File, error) {
+	if cacheDir == "" {
+		cacheDir = defaultGzipCacheDir()
+	}
+	finalPath := filepath.Join(cacheDir, sha+".gz")
+	if f, err := openNonEmptyFile(finalPath); err == nil {
+		return f, nil
+	}
+
+	_, err, _ := gzipFlight.Do(finalPath, func() (any, error) {
+		if f, err := openNonEmptyFile(finalPath); err == nil {
+			_ = f.Close()
+			return finalPath, nil
+		}
+		if err := os.MkdirAll(cacheDir, 0o700); err != nil {
+			return nil, err
+		}
+		tmp, err := os.CreateTemp(cacheDir, sha+".*.tmp")
+		if err != nil {
+			return nil, err
+		}
+		tmpPath := tmp.Name()
+		cleanup := true
+		defer func() {
+			if cleanup {
+				_ = tmp.Close()
+				_ = os.Remove(tmpPath)
+			}
+		}()
+
+		zw, err := gzip.NewWriterLevel(tmp, gzip.BestCompression)
 		if err != nil {
 			return nil, err
 		}
 		if _, err := io.Copy(zw, src); err != nil {
+			_ = zw.Close()
 			return nil, err
 		}
 		if err := zw.Close(); err != nil {
 			return nil, err
 		}
-		gzipCache.Store(sha, buf.Bytes())
-		return buf.Bytes(), nil
+		if err := tmp.Close(); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(tmpPath, finalPath); err != nil {
+			return nil, err
+		}
+		cleanup = false
+		pruneGzipCacheDir(cacheDir, pdndGzipCacheMaxFiles)
+		return finalPath, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return v.([]byte), nil
+	return openNonEmptyFile(finalPath)
+}
+
+func pruneGzipCacheDir(cacheDir string, keep int) {
+	entries, err := os.ReadDir(cacheDir)
+	if err != nil {
+		return
+	}
+	type item struct {
+		path    string
+		modTime time.Time
+	}
+	var gzFiles []item
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".gz") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		gzFiles = append(gzFiles, item{path: filepath.Join(cacheDir, e.Name()), modTime: info.ModTime()})
+	}
+	if len(gzFiles) <= keep {
+		return
+	}
+	slices.SortFunc(gzFiles, func(a, b item) int {
+		return cmp.Compare(b.modTime.UnixNano(), a.modTime.UnixNano())
+	})
+	for _, old := range gzFiles[keep:] {
+		_ = os.Remove(old.path)
+	}
 }
