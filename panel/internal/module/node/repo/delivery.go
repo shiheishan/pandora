@@ -32,6 +32,8 @@ type DeliveryChainMember struct {
 	Name        string          `json:"name"`
 	CountryCode string          `json:"country_code"`
 	Factor      decimal.Decimal `json:"factor"`
+	// ExternalType 是外部落地的出站类型（自己的落地为空）；订阅按入口节点端能力决定出不出（chain_external_gate.go）
+	ExternalType string `json:"external_type"`
 }
 
 // DeliveryChain 是入口节点的链式组（组与成员都启用才有）。
@@ -153,12 +155,13 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 		                                 ORDER BY r.sort_order, r.id)
 		                  FROM node_relays r WHERE r.parent_node_id = n.id AND r.enabled), '[]'::jsonb)::text AS relays,
 		       (SELECT jsonb_build_object('group_id', g.id, 'members', jsonb_agg(
-                               jsonb_build_object('code', cm.code, 'name', coalesce(cm.name, nullif(ln.display_name, ''), ln.name),
-                                                  'country_code', ln.country_code, 'factor', cm.traffic_rate_factor) ORDER BY cm.sort_order, cm.code))::text
+                               jsonb_build_object('code', cm.code, 'name', coalesce(cm.name, nullif(ln.display_name, ''), ln.name, '#' || cm.code),
+                                                  'country_code', ln.country_code, 'factor', cm.traffic_rate_factor,
+                                                  'external_type', coalesce(cm.external_outbound->>'type', '')) ORDER BY cm.sort_order, cm.code))::text
                       FROM chain_groups g
                       JOIN chain_members cm ON cm.group_id = g.id AND cm.enabled
-                      JOIN nodes ln ON ln.id = cm.landing_node_id AND ln.deleted_at IS NULL AND ln.serving_status <> 'retired'
-                     WHERE g.entry_node_id = n.id AND g.enabled
+                      LEFT JOIN nodes ln ON ln.id = cm.landing_node_id AND ln.deleted_at IS NULL AND ln.serving_status <> 'retired'
+                     WHERE g.entry_node_id = n.id AND g.enabled AND (ln.id IS NOT NULL OR cm.external_outbound IS NOT NULL)
                      GROUP BY g.id) AS chain,
                    coalesce(s.last_heartbeat_at >= ?, false) AS heartbeat_fresh,
 		       `+NodeDegradedCond+` AS degraded,

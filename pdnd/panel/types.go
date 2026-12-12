@@ -70,6 +70,10 @@ const FeatureConnLimit = "conn_limit_v1"
 // FeatureAccess 是 Hello / Welcome 里「能收发访问留证上报」的能力名（docs/pdnd-access-log.md）。
 const FeatureAccess = "access_v1"
 
+// FeatureOutboundProto 是 Hello 里「出站能拨 vless / vmess / trojan」的能力名
+// （outbound 包的客户端出站）。旧节点端不认这几种出站类型，会把整份配置当坏版本，面板据此设门。
+const FeatureOutboundProto = "outbound_proto_v1"
+
 // FeatureRuleSets 是 Hello 里「能收分流规则集（RuleSets 消息、配置文档 rule_sets 与 rule_set 匹配器）」的能力名。
 const FeatureRuleSets = "rule_sets_v1"
 
@@ -97,6 +101,11 @@ const FeatureCertACME = "cert_acme_v1"
 // 清单是各项 DNSProviderPrefix+正名。没有这个标记的旧版节点端清单未知，面板不得据此判断它不支持某家。
 // 带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 已不在清单里（2026-11-03 删）。
 const FeatureDNSProviders = "dns_providers_v1"
+
+// FeatureChainExternal 是 Hello 里「出站认 settings.public_only（连上游只连公网，kernel 读走）」的能力名。
+// 面板给链式组的外部落地下发 public_only: true；旧节点端不认这个键会静默放行内网目标，所以面板只给服务器全部
+// 在线机器都报了它的入口下发外部落地。
+const FeatureChainExternal = "chain_external_v1"
 
 // DNSProviderPrefix 是清单里每一项的前缀，例如 "dns:cloudflare"。
 const DNSProviderPrefix = "dns:"

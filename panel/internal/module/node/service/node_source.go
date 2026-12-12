@@ -178,6 +178,8 @@ func (s *Service) deliverableFromRowsLoc(ctx context.Context, rows []repo.Delive
 		return nil, err
 	}
 	markRealitySID(rows, s.realitySIDMarkSupported)
+	// 外部落地的能力门：与下发同一个判断（chain_external_gate.go），入口节点端不支持时这条成员线路不进订阅
+	rows = gateChainExternal(rows, s.chainExternalAllowed)
 	return deliverableFromRows(rows, userGroupID, s.now(), loc, s.psk)
 }
 

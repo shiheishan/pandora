@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aegispanel/nodeagent/core"
 	"github.com/aegispanel/nodeagent/internal/udpbatch"
 
 	M "github.com/sagernet/sing/common/metadata"
@@ -169,9 +168,7 @@ func (d *Direct) DialContext(ctx context.Context, network string, dest M.Socksad
 // 不连本机（DNS 指向内网、本机网卡地址、本地路由都拦），连上后再核对没连回本机。不看 allow_private_destinations
 // （那是给用户目标的开关）。源 IP 与地址族照旧。
 func (d *Direct) DialTCPPublic(ctx context.Context, dest M.Socksaddr) (net.Conn, error) {
-	return d.dialVia(ctx, "tcp", dest, false, func(ctx context.Context, dialer *net.Dialer, network, address string) (net.Conn, error) {
-		return core.DialPublic(ctx, *dialer, network, address)
-	})
+	return d.dialPublic(ctx, "tcp", dest)
 }
 
 func (d *Direct) dial(ctx context.Context, network string, dest M.Socksaddr, guard bool) (net.Conn, error) {
