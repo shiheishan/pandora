@@ -11,7 +11,7 @@ const SERVER_STATUSES = ['draft', 'ready', 'draining', 'maintenance', 'retired']
 
 export type ServerStatus = (typeof SERVER_STATUSES)[number]
 
-export const UPGRADE_STATUSES = ['sent', 'staged', 'succeeded', 'failed', 'rolled_back', 'timed_out'] as const
+export const UPGRADE_STATUSES = ['queued', 'sent', 'staged', 'succeeded', 'failed', 'rolled_back', 'timed_out', 'cancelled'] as const
 
 export type UpgradeStatus = (typeof UPGRADE_STATUSES)[number]
 
@@ -83,6 +83,12 @@ export const serverUpgradeResponse = z.object({
 })
 
 export type ServerUpgradeResponse = z.output<typeof serverUpgradeResponse>
+
+export const serverUpgradeCancelResponse = z.object({
+  cancelled: z.number().int(),
+})
+
+export type ServerUpgradeCancelResponse = z.output<typeof serverUpgradeCancelResponse>
 
 export const bootstrapTokenResponse = z.object({ token: z.string(), expires_at: iso, install_command: z.string() })
 

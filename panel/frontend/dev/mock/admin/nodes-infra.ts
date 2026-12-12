@@ -337,6 +337,19 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         return { status: 200, body: { target_version: UPGRADE_TARGET.version, results } }
       })
     },
+    'POST /v1/servers/upgrade/cancel': async (ctx) => {
+      await ctx.idempotent('server_upgrade_cancel', async () => {
+        let cancelled = 0
+        const now = mockDate().toISOString()
+        for (const s of servers) {
+          if (s.last_upgrade?.status === 'queued') {
+            s.last_upgrade = { ...s.last_upgrade, status: 'cancelled', reason_code: 'cancelled_by_admin', updated_at: now }
+            cancelled++
+          }
+        }
+        return { status: 200, body: { cancelled } }
+      })
+    },
     'GET /v1/servers/:id': (ctx) => {
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())

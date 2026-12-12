@@ -213,7 +213,7 @@ func (s *Service) RequestReverts(ctx context.Context, serverIDs, instanceIDs []u
 					continue
 				}
 				reason := UpgradeBlockNotConnected
-				if _, err := s.repo.FinishServerUpgrade(ctx, d.jobID, d.serverID, d.instanceID, []string{UpgradeSent}, UpgradeFailed, &reason, nil, s.now()); err != nil {
+				if _, _, err := s.repo.FinishServerUpgrade(ctx, d.jobID, d.serverID, d.instanceID, []string{UpgradeSent}, UpgradeFailed, &reason, nil, s.now()); err != nil {
 					log.Warn("下发失败时结束退回任务失败", append(fields, zap.Error(err))...)
 				}
 			}

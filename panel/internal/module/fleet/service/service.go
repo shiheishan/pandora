@@ -41,6 +41,13 @@ func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service) *Service {
 	return &Service{repo: r, tx: txm, audit: audit, now: time.Now}
 }
 
+// UseClock 替换时钟（供确定性烘烤观察窗与排队不超时测试注入假时钟）。
+func (s *Service) UseClock(now func() time.Time) {
+	if now != nil {
+		s.now = now
+	}
+}
+
 // MissingPorts 返回还没注入的必需端口名（装配完成后由 internal/app 统一检查）。
 // 不算必需：pdnd（UsePdndDist 是配置值，不是端口）。
 func (s *Service) MissingPorts() []string {

@@ -17,6 +17,7 @@ func (fakeServers) RetiredInstances(context.Context, []uuid.UUID) (map[uuid.UUID
 	panic("不该调")
 }
 func (fakeServers) UpgradeSessions(uuid.UUID) []SessionUpgradeInfo        { panic("不该调") }
+func (fakeServers) CanDispatchUpgrade() bool                              { return false }
 func (fakeServers) SendUpgrade(uuid.UUID, uuid.UUID, UpgradeCommand) bool { panic("不该调") }
 func (fakeServers) ServerChanged(context.Context, uuid.UUID)              { panic("不该调") }
 func (f fakeServers) InstallBaseURL(context.Context) string               { return f.base }

@@ -19,14 +19,33 @@ const UpgradeDeadline = UpgradeConfirmWithinSec*time.Second + 10*time.Minute
 // UpgradeBatchMax 是一次批量发起最多的服务器数。
 const UpgradeBatchMax = 50
 
-// 任务状态（server_instance_upgrades.status）。sent、staged 是未结束，其余是结束态。
+// 分波次滚动编排参数：单次可升级服务器 ≥ RollingWaveMinServers 时默认启用分波滚动。
 const (
+	RollingWaveMinServers = 3
+	WaveMaxServers        = 4
+	CanaryBakeDuration    = 90 * time.Second
+	WaveBakeDuration      = 30 * time.Second
+
+	UpgradeStrategyRolling   = "rolling"
+	UpgradeStrategyImmediate = "immediate"
+)
+
+// 任务状态（server_instance_upgrades.status）。queued、sent、staged 是未结束，其余是结束态。
+const (
+	UpgradeQueued     = "queued"
 	UpgradeSent       = "sent"
 	UpgradeStaged     = "staged"
 	UpgradeSucceeded  = "succeeded"
 	UpgradeFailed     = "failed"
 	UpgradeRolledBack = "rolled_back"
 	UpgradeTimedOut   = "timed_out"
+	UpgradeCancelled  = "cancelled"
+)
+
+// 排队任务被停止的原因码（server_instance_upgrades.reason_code）。
+const (
+	UpgradeReasonBatchAborted     = "batch_aborted"      // 前序波次出现失败、回退或超时，自动熔断停止后续排队
+	UpgradeReasonCancelledByAdmin = "cancelled_by_admin" // 管理员手动停止后续排队波次
 )
 
 // 面板侧「不能在线升级」的原因码（后台按码出中文文案，表在前端 servers/upgrade.ts）。
@@ -145,8 +164,9 @@ type UpgradeResult struct {
 	Reason string
 }
 
-// UpgradeBatch 是一次批量发起的结果：Results 与请求里的服务器同序（去重后）。
+// UpgradeBatch 是一次批量发起的结果：Results 与请求里的服务器同序（去重后）；分波滚动时 BatchID 非空。
 type UpgradeBatch struct {
+	BatchID       *uuid.UUID
 	TargetVersion string
 	Results       []UpgradeResult
 }
