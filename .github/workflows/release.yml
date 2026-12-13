@@ -218,6 +218,10 @@ jobs:
           persist-credentials: false
           # 同 pdnd job：节点端的发版序号要完整历史，两边算出同一个值，清单才逐字节相同
           fetch-depth: 0
+      - name: Match candidate source identity but use original packager
+        run: |
+          git checkout --detach 031a459c291fc65dfa6a006a1cf8b6bbbbb0cd08
+          git restore --source="$GITHUB_SHA" -- panel/deploy/build-release.sh
       - uses: actions/download-artifact@v8
         with:
           name: pdnd-manifest-${{ needs.preflight.outputs.version }}
