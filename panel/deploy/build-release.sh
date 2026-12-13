@@ -354,6 +354,7 @@ GEOIP_V4_CACHE_FILE="$OUT/v4.xdb"
 GEOIP_V6_CACHE_FILE="$OUT/v6.xdb"
 resolve_geoip_source V4
 resolve_geoip_source V6
+compressors=()
 for arch in amd64 arm64; do
   target="$OUT/pandora-panel_${VERSION}_linux_${arch}"
   mkdir -p "$target/pdnd-dist" "$target/geoip" "$target/deploy/systemd"
@@ -490,13 +491,19 @@ for arch in amd64 arm64; do
     --mode=0755 -rf "$archive_tar" "${tar_release_scripts[@]}"
   tar -C "$OUT" --owner=0 --group=0 --numeric-owner \
     --mode=0644 -rf "$archive_tar" "${tar_release_data[@]}" "${tar_release_units[@]}" "$target_base/SHA256SUMS"
-  gzip -n "$archive_tar"
   (
+    gzip -n "$archive_tar"
     cd "$OUT"
     sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256"
     printf '%s  SHA256SUMS\n' "$manifest_digest" \
       > "$(basename "$archive").manifest.sha256"
-  )
+  ) &
+  compressors+=("$!")
 done
 
+rc=0
+for pid in "${compressors[@]}"; do
+  wait "$pid" || rc=$?
+done
+if [ "$rc" -ne 0 ]; then exit "$rc"; fi
 echo "release artifacts written to $OUT"
