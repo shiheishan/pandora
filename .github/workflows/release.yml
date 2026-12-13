@@ -185,6 +185,11 @@ jobs:
         run: |
           base=v2026.12.1797167309
           echo "演练固定基准：$base"
+          if [[ "$GITHUB_REF_NAME" == ci/bench-block-26f8d ]]; then
+            echo "base=$base" > panel/db/ROLLBACK-BREAKING
+          fi
+          docker pull postgres:18 > "$RUNNER_TEMP/pg.log" & pg=$!
+          docker pull redis:8 > "$RUNNER_TEMP/redis.log" & redis=$!
           verdict="" from=""
           for attempt in 1 2; do
             rc=0; out="$RUNNER_TEMP/rollback-compat.$attempt.log"
@@ -196,15 +201,21 @@ jobs:
             echo "::warning::回滚兼容检查第 $attempt 次没有结论（退出码 $rc），重试"
           done
           [ ! -f "$RUNNER_TEMP/rollback-compat.env" ] || from="$(sed -n 's/^PANDORA_ROLLBACK_SWAP_FROM=//p' "$RUNNER_TEMP/rollback-compat.env")"
+          wait "$pg"
+          wait "$redis"
+          test "$rc" = 0 && test "$verdict" = ok && test "$from" = "$base" || exit 1
           case "$verdict" in
             ok | skipped) echo "swap_from=$from" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::回滚兼容检查结论 ${verdict:-出错}：生产的程序跑不了这一版的库，回滚要退迁移。这一版不出包，拆成扩展再收缩（先加新的、保留旧的，下一版再删）"
                exit 1 ;;
           esac
 
-  compile:
+  build:
     name: Compile both architectures
     needs: preflight
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -236,29 +247,18 @@ jobs:
         run: |
           git show "$GITHUB_SHA:panel/deploy/build-release.sh" > panel/deploy/build-release.sh
           bash panel/deploy/build-release.sh "$RUNNER_TEMP/dist" --compile
-      - uses: actions/upload-artifact@v7
-        with:
-          name: compiled
-          path: ${{ runner.temp }}/dist/
-          compression-level: 0
-          retention-days: 1
-
-  build:
-    name: Build release packages
-    needs: [preflight, pdnd, rollback-compat, compile]
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ needs.preflight.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: 2912f899b4ff794c64856b6b914303e228e0ad31
-      - uses: actions/download-artifact@v8
-        with:
-          name: compiled
-          path: ${{ runner.temp }}/dist
+      - name: Wait for both checks in this attempt
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" | jq -c '[.jobs[]|select(.name=="Production release on this schema" or .name=="Build and sign the node binaries")|{name,conclusion}]')
+            echo "$jobs"
+            jq -e 'all(.[]; .conclusion==null or .conclusion=="success")' <<<"$jobs" >/dev/null
+            if jq -e '(map(.name)|unique|length)==2 and all(.[];.conclusion=="success")' <<<"$jobs" >/dev/null; then break; fi
+            sleep 5
+          done
       - uses: actions/download-artifact@v8
         with:
           name: pdnd-manifest-${{ needs.preflight.outputs.version }}
@@ -266,7 +266,7 @@ jobs:
       - name: Assemble dry run
         env:
           PANDORA_VERSION: ${{ needs.preflight.outputs.version }}
-          PANDORA_ROLLBACK_SWAP_FROM: ${{ needs.rollback-compat.outputs.swap_from }}
+          PANDORA_ROLLBACK_SWAP_FROM: v2026.12.1797167309
         run: |
           git show "$GITHUB_SHA:panel/deploy/build-release.sh" > panel/deploy/build-release.sh
           cmp -- "$RUNNER_TEMP/pdnd-signed/pdnd-manifest.json" "$RUNNER_TEMP/dist/pdnd-dist/pdnd-manifest.json"
