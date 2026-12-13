@@ -95,10 +95,16 @@ jobs:
           done
           # 去掉构建路径会改变调试信息。用另一份空缓存独立构建旧版，检查没有误用新代码。
           export GOCACHE="$RUNNER_TEMP/clean" GOFLAGS=-trimpath CGO_ENABLED=0
+          base="$RUNNER_TEMP/rollback-benchmark/base"
+          git worktree add --detach "$base" refs/tags/v2026.12.1797167309
+          (cd "$base/panel" && go build -v -mod=readonly -o "$RUNNER_TEMP/pandora-old" ./cmd/pandora)
+          (cd "$base/pdnd" && go build -v -mod=readonly -o "$RUNNER_TEMP/nodesim-old" ./release/nodesim)
           git checkout --detach v2026.12.1797167309
-          go -C panel build -mod=readonly -o "$RUNNER_TEMP/pandora-old" ./cmd/pandora
-          go -C pdnd build -mod=readonly -o "$RUNNER_TEMP/nodesim-old" ./release/nodesim
+          git status --short
+          go -C panel build -mod=readonly -o "$RUNNER_TEMP/main-tree" ./cmd/pandora
           cd "$RUNNER_TEMP"
+          go version -m pandora-old nodesim-old main-tree | grep -E 'go1\.|vcs|trimpath'
+          sha256sum pandora-old main-tree
           grep -- '-old$' trimmed.sha256 | sha256sum --strict -c -
       - uses: actions/upload-artifact@v7
         if: failure()
