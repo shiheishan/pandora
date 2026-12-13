@@ -82,16 +82,24 @@ jobs:
         run: |
           cp .github/scripts/rollback-compat.sh "$RUNNER_TEMP/bench.sh"
           git checkout --detach 2912f899b4ff794c64856b6b914303e228e0ad31
-          modes=(serial parallel)
-          if (( PAIR % 2 == 0 )); then modes=(parallel serial); fi
+          modes=(serial trimmed)
+          if (( PAIR % 2 == 0 )); then modes=(trimmed serial); fi
           export GOMODCACHE="$RUNNER_TEMP/benchmark-mod"
           for mode in "${modes[@]}"; do
             export GOCACHE="$RUNNER_TEMP/cache-$mode"
+            export GOFLAGS=''
+            if [[ $mode == trimmed ]]; then export GOFLAGS=-trimpath; fi
             MODE="$mode" bash "$RUNNER_TEMP/bench.sh" v2026.12.1797167309 | tee "$RUNNER_TEMP/$mode.txt"
             grep -Fx 'rollback-compat: ok v2026.12.1797167309' "$RUNNER_TEMP/$mode.txt"
             mv "$GOMODCACHE" "$GOMODCACHE-$mode"
           done
-          diff -u "$RUNNER_TEMP/serial.sha256" "$RUNNER_TEMP/parallel.sha256"
+          # 去掉构建路径会改变调试信息。用另一份空缓存独立构建旧版，检查没有误用新代码。
+          export GOCACHE="$RUNNER_TEMP/clean" GOFLAGS=-trimpath CGO_ENABLED=0
+          git checkout --detach v2026.12.1797167309
+          go -C panel build -mod=readonly -o "$RUNNER_TEMP/pandora-old" ./cmd/pandora
+          go -C pdnd build -mod=readonly -o "$RUNNER_TEMP/nodesim-old" ./release/nodesim
+          cd "$RUNNER_TEMP"
+          grep -- '-old$' trimmed.sha256 | sha256sum --strict -c -
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
