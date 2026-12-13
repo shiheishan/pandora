@@ -58,6 +58,10 @@ defaults:
 jobs:
   compat:
     name: Previous release on this schema
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -70,22 +74,28 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 单独的缓存名：这里还编上一个 Release 的源码，不往 panel-build 里掺
-      - uses: ./.github/actions/go-cache
-        with:
-          name: rollback-compat
-          files: |
-            panel/go.sum
-            pdnd/go.sum
       - name: Run the previous release against this schema
         env:
+          PAIR: ${{ matrix.pair }}
           GH_TOKEN: ${{ github.token }}
           ROLLBACK_COMPAT_LOGS: ${{ runner.temp }}/rollback-compat-logs
-        run: bash .github/scripts/rollback-compat.sh
+        run: |
+          cp .github/scripts/rollback-compat.sh "$RUNNER_TEMP/bench.sh"
+          git checkout --detach 2912f899b4ff794c64856b6b914303e228e0ad31
+          modes=(serial parallel)
+          if (( PAIR % 2 == 0 )); then modes=(parallel serial); fi
+          export GOMODCACHE="$RUNNER_TEMP/benchmark-mod"
+          for mode in "${modes[@]}"; do
+            export GOCACHE="$RUNNER_TEMP/cache-$mode"
+            MODE="$mode" bash "$RUNNER_TEMP/bench.sh" v2026.12.1797167309 | tee "$RUNNER_TEMP/$mode.txt"
+            grep -Fx 'rollback-compat: ok v2026.12.1797167309' "$RUNNER_TEMP/$mode.txt"
+            mv "$GOMODCACHE" "$GOMODCACHE-$mode"
+          done
+          diff -u "$RUNNER_TEMP/serial.sha256" "$RUNNER_TEMP/parallel.sha256"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: rollback-compat-logs
+          name: rollback-compat-logs-${{ matrix.pair }}
           path: ${{ runner.temp }}/rollback-compat-logs
           if-no-files-found: ignore
           retention-days: 14

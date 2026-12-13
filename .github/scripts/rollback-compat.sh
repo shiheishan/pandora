@@ -86,7 +86,8 @@ if [ "$registered" = "$base_tag" ]; then
 fi
 [ -z "$registered" ] || echo "::notice::$MARKER 登记的是 $registered，基准已是 $base_tag：这份登记失效了，可以删掉"
 
-T="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rollback-compat.XXXXXX")"
+T="${RUNNER_TEMP:?}/rollback-benchmark"
+mkdir -m 700 "$T"
 PG_C="pandora-rbc-pg-$$"
 REDIS_C="pandora-rbc-redis-$$"
 PIDS=()
@@ -103,12 +104,30 @@ mkdir -p "$T/bin" "$T/logs"
 
 say "取出 $base_tag 的源码，编新旧两套 pandora 与 nodesim（CGO_ENABLED=0，-mod=readonly）"
 git worktree add --quiet --detach "$T/base" "refs/tags/${base_tag}^{commit}"
-build() { # <源码根> <后缀>
-  ( cd "$1/panel" && CGO_ENABLED=0 go build -mod=readonly -o "$T/bin/pandora-$2" ./cmd/pandora )
-  ( cd "$1/pdnd" && CGO_ENABLED=0 go build -mod=readonly -o "$T/bin/nodesim-$2" ./release/nodesim )
+compile() (
+  cd "$1/$2"
+  start_ms=$(date +%s%3N)
+  CGO_ENABLED=0 go build -v -mod=readonly -o "$T/bin/$3" "$4" 2> "$T/$3.log" || { cat "$T/$3.log"; exit 1; }
+  echo "timing $MODE $3 $(( $(date +%s%3N) - start_ms ))ms packages=$(grep -vc '^go:' "$T/$3.log")"
+)
+build() {
+  if [[ $MODE == parallel ]]; then
+    compile "$1" panel pandora-"$2" ./cmd/pandora & a=$!
+    compile "$1" pdnd nodesim-"$2" ./release/nodesim & b=$!
+    rc=0
+    wait "$a" || rc=$?
+    wait "$b" || rc=$?
+    if ((rc)); then exit "$rc"; fi
+  else
+    compile "$1" panel pandora-"$2" ./cmd/pandora
+    compile "$1" pdnd nodesim-"$2" ./release/nodesim
+  fi
 }
+start_ms=$(date +%s%3N)
 build "$ROOT" new
 build "$T/base" old
+echo "timing $MODE total $(( $(date +%s%3N) - start_ms ))ms"
+(cd "$T/bin" && sha256sum * ) | tee "$RUNNER_TEMP/$MODE.sha256"
 
 say "起一次性 PostgreSQL 18 与 Redis 8"
 rand() { openssl rand -hex 24; }
