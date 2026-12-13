@@ -240,6 +240,7 @@ fi
 
 # 节点端两架构只构建一份，两个发布包放同样的字节。
 PDND_STAGE="$OUT/pdnd-dist"
+if [ "${1:+${2:-}}" != --assemble ]; then
 rm -rf "$PDND_STAGE"
 mkdir -p "$PDND_STAGE"
 for node_arch in amd64 arm64; do
@@ -341,6 +342,21 @@ for arch in amd64 arm64; do
     go build -buildvcs=false -trimpath -ldflags="$PANEL_LDFLAGS" \
     -o "$target/bin/pandora" ./cmd/pandora)
   require_binary_toolchain "$PANEL_TOOLCHAIN" "$target/bin/pandora"
+done
+printf '%s\n' "$MIGRATE_MANIFEST" > "$OUT/MIGRATE-MANIFEST"
+cp "$GEOIP_V4_CACHE_FILE" "$OUT/v4.xdb"
+cp "$GEOIP_V6_CACHE_FILE" "$OUT/v6.xdb"
+if [ "${2:-}" = --compile ]; then exit 0; fi
+fi
+
+MIGRATE_MANIFEST="$(cat "$OUT/MIGRATE-MANIFEST")"
+GEOIP_V4_CACHE_FILE="$OUT/v4.xdb"
+GEOIP_V6_CACHE_FILE="$OUT/v6.xdb"
+resolve_geoip_source V4
+resolve_geoip_source V6
+for arch in amd64 arm64; do
+  target="$OUT/pandora-panel_${VERSION}_linux_${arch}"
+  mkdir -p "$target/pdnd-dist" "$target/geoip" "$target/deploy/systemd"
 
   cp -- "$PDND_STAGE/pandora-native-linux-amd64" "$PDND_STAGE/pandora-native-linux-arm64" \
     "$PDND_STAGE/pdnd-manifest.json" "$target/pdnd-dist/"
