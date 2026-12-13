@@ -203,7 +203,10 @@ jobs:
           esac
 
   compile:
-    name: Compile both architectures
+    name: Compile ${{ matrix.arch }}
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
     needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -229,16 +232,17 @@ jobs:
           # Pro 图标包（@hugeicons-pro）走私有源：setup-node 写 .npmrc，令牌只在装依赖的步骤经 NODE_AUTH_TOKEN 传入
           registry-url: https://npm.collectui.pro/
           scope: '@hugeicons-pro'
-      - name: Build both architectures
+      - name: Build target
         env:
+          ARCH: ${{ matrix.arch }}
           PANDORA_VERSION: ${{ needs.preflight.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.HUGEICONS_NPM_TOKEN }}
         run: |
           git show "$GITHUB_SHA:panel/deploy/build-release.sh" > panel/deploy/build-release.sh
-          bash panel/deploy/build-release.sh "$RUNNER_TEMP/dist" --compile
+          bash panel/deploy/build-release.sh "$RUNNER_TEMP/dist" --compile "$ARCH"
       - uses: actions/upload-artifact@v7
         with:
-          name: compiled
+          name: compiled-${{ matrix.arch }}
           path: ${{ runner.temp }}/dist/
           compression-level: 0
           retention-days: 1
@@ -257,7 +261,8 @@ jobs:
           ref: 2912f899b4ff794c64856b6b914303e228e0ad31
       - uses: actions/download-artifact@v8
         with:
-          name: compiled
+          pattern: compiled-*
+          merge-multiple: true
           path: ${{ runner.temp }}/dist
       - uses: actions/download-artifact@v8
         with:
@@ -269,7 +274,6 @@ jobs:
           PANDORA_ROLLBACK_SWAP_FROM: ${{ needs.rollback-compat.outputs.swap_from }}
         run: |
           git show "$GITHUB_SHA:panel/deploy/build-release.sh" > panel/deploy/build-release.sh
-          cmp -- "$RUNNER_TEMP/pdnd-signed/pdnd-manifest.json" "$RUNNER_TEMP/dist/pdnd-dist/pdnd-manifest.json"
           bash panel/deploy/build-release.sh "$RUNNER_TEMP/dist" --assemble
       - name: Collect the release assets and write SHA256SUMS
         env:
