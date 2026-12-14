@@ -58,7 +58,14 @@ permissions:
 
 jobs:
   drill:
-    name: Install, break, and roll back for real (install and upgrade)
+    name: Drill (${{ matrix.lane }}, ${{ matrix.round }})
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [ABCDFE, ABC, BDFE, AB, BCD, BFE]
+        round: [1, 2]
+    env:
+      DRILL_LANE: ${{ matrix.lane }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -69,12 +76,14 @@ jobs:
         with:
           go-version-file: panel/go.mod
       - name: Build the drill versions from this commit
-        run: bash panel/deploy/upgrade-rollback_real_test.sh build "$RUNNER_TEMP/drill"
+        run: |
+          bash panel/deploy/upgrade-rollback_real_test.sh build "$RUNNER_TEMP/drill"
+          (cd "$RUNNER_TEMP/drill/bin" && sha256sum pandora-*)
       - name: Download the latest published release (what production runs)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          tag=v2026.12.1797219429
           echo "v1 = $tag"
           mkdir -p "$RUNNER_TEMP/v1"
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/v1" \
@@ -88,11 +97,12 @@ jobs:
           sudo -n setfacl -b /opt 2>/dev/null || true
           sudo -n chmod 0755 /opt
           ls -ld /opt
-          sudo -n env "PATH=$PATH" bash panel/deploy/upgrade-rollback_real_test.sh run "$RUNNER_TEMP/drill" "$V1_PKG"
+          sha256sum "$V1_PKG"
+          sudo -n env "PATH=$PATH" "DRILL_LANE=$DRILL_LANE" bash panel/deploy/upgrade-rollback_real_test.sh run "$RUNNER_TEMP/drill" "$V1_PKG"
       - name: Upload drill logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: upgrade-drill-logs
+          name: upgrade-drill-logs-${{ matrix.lane }}-${{ matrix.round }}
           path: ${{ runner.temp }}/drill/logs
           if-no-files-found: ignore

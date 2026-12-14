@@ -254,6 +254,9 @@ cmd_run() {
   (( (8#$(stat -c %a /opt/pandora) & 0022) == 0 )) \
     || { ls -ld /opt /opt/pandora; getfacl -p /opt /opt/pandora 2>/dev/null || true; fail "0：/opt/pandora 组或他人可写，这台机器的 /opt 与生产机不一样"; }
 
+  local lane=${DRILL_LANE:-ABCDFE}
+  case $lane in ABCDFE|ABC|BDFE|AB|BCD|BFE) ;; *) fail "未知实验组 $lane" ;; esac
+  if [[ $lane == *A* ]]; then
   say "A install 起不来的新版（带 D1）：应自动退掉 D1、装回 v1"
   drill A 2 已自动回滚 env "${ENVS[@]}" PANDORA_UPGRADE_MONITOR_SECONDS=0 PANDORA_UPGRADE_TREE="$BROKEN" PANDORA_UPGRADE_PREV_TREE="$V1" \
     bash "$UP" install
@@ -265,6 +268,7 @@ cmd_run() {
   say "B0 冻结中 install 新版本：拒绝，什么都不动"
   drill B0 11 冻结中 env "${ENVS[@]}" PANDORA_UPGRADE_TREE="$GOOD" PANDORA_UPGRADE_PREV_TREE="$V1" bash "$UP" install
   expect 'B0 冻结中没动' "$v1ver" "$V1/bin/pandora" "$V1MAX"
+  fi
 
   say "B install 健康的新版（带 D1）：两次稳定检查过了就成功"
   drill B 0 成功 env "${ENVS[@]}" PANDORA_UPGRADE_UNFREEZE="$(freeze_kv id)" PANDORA_UPGRADE_MONITOR_SECONDS=0 PANDORA_UPGRADE_TREE="$GOOD" PANDORA_UPGRADE_PREV_TREE="$V1" \
@@ -273,12 +277,15 @@ cmd_run() {
   ops_socket 'B 装上 good'
   [ ! -e "$STATE/freeze" ] || fail "B：放行后成功了，冻结记录应归档"
 
+  if [[ $lane == *C* ]]; then
   say "C upgrade 起不来的新版（带 D2）：应自动退掉 D2、换回 good"
   drill C 2 已自动回滚 env "${ENVS[@]}" PANDORA_UPGRADE_MONITOR_SECONDS=0 PANDORA_UPGRADE_TREE="$UPBROKEN" bash "$UP" upgrade
   crashed C; has C "migrate down --to $D1（从 $D2）"; has C '升级失败（起服务后90秒内不健康）'
   expect 'C 自动回到 good' v9999.1.1 "$GOOD/bin/pandora" "$D1"
   frozen C rolled-back v9999.1.3
+  fi
 
+  if [[ $lane == *D* ]]; then
   say "D upgrade 稳定检查之后才崩的新版（没有新迁移）：升级先成功，后台检测应自动换回 good"
   drill D 0 成功 env "${ENVS[@]}" PANDORA_UPGRADE_UNFREEZE="$(freeze_kv id)" PANDORA_UPGRADE_TREE="$LATE" bash "$UP" upgrade
   monitor_drill D 2 已自动回滚
@@ -287,10 +294,12 @@ cmd_run() {
   # 两次只换程序的自动回滚之后（服务被停、起了好几回），入口还在
   ops_socket 'D 自动回到 good'
   frozen D rolled-back v9999.1.4
+  fi
 
+  if [[ $lane == *F* ]]; then
   say "F upgrade 迁移跑到一半断电（整组进程 kill -9、PG 重启）：resume 应回到 good、恢复开机自启"
   local pid i unf
-  unf="$(freeze_kv id)"; SINCE="$(date '+%Y-%m-%d %H:%M:%S')"
+  unf=''; if [[ -f $STATE/freeze ]]; then unf="$(freeze_kv id)"; fi; SINCE="$(date '+%Y-%m-%d %H:%M:%S')"
   setsid env "${ENVS[@]}" PANDORA_UPGRADE_UNFREEZE="$unf" PANDORA_UPGRADE_MONITOR_SECONDS=0 PANDORA_UPGRADE_TREE="$UPSLOW" \
     bash "$UP" upgrade >"$LOGS/F.log" 2>&1 &
   pid=$!
@@ -321,6 +330,7 @@ cmd_run() {
   [ "$(ver_now)" = v9999.1.6 ] && cmp -s /opt/pandora/bin/pandora "$UPLATE/bin/pandora" || fail "E：新版应留着"
   [ "$(db_now)" = "$D2" ] || fail "E：库里迁移应留在 $D2（是 $(db_now)）"
   frozen E rollback-failed v9999.1.6
+  fi
 
   printf '\n用时：\n'; cat "$LOGS/timing.txt"
   printf 'upgrade-rollback real: PASS（共 %s 秒）\n' "$(( $(date +%s) - t0 ))"
