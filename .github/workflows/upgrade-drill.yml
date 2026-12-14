@@ -58,7 +58,12 @@ permissions:
 
 jobs:
   drill:
-    name: Install, break, and roll back for real (install and upgrade)
+    name: Drill (${{ matrix.mode }}, ${{ matrix.round }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, cached]
+        round: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -68,8 +73,16 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: panel/go.mod
+          cache: ${{ matrix.mode == 'baseline' }}
+      - uses: ./.github/actions/go-cache
+        if: matrix.mode == 'cached'
+        with:
+          name: panel-build
+          files: panel/go.sum
       - name: Build the drill versions from this commit
-        run: bash panel/deploy/upgrade-rollback_real_test.sh build "$RUNNER_TEMP/drill"
+        run: |
+          bash panel/deploy/upgrade-rollback_real_test.sh build "$RUNNER_TEMP/drill"
+          (cd "$RUNNER_TEMP/drill/bin" && sha256sum pandora-*)
       - name: Download the latest published release (what production runs)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,6 +106,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: upgrade-drill-logs
+          name: upgrade-drill-logs-${{ matrix.mode }}-${{ matrix.round }}
           path: ${{ runner.temp }}/drill/logs
           if-no-files-found: ignore

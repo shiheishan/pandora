@@ -113,7 +113,12 @@ jobs:
   # 截图对比：base 提交的页面先截一遍，再和这次的比。有意改的端在提交说明里写 `UI-Changed: customer` / `admin`，
   # 不同照样记进报告与 summary，只是不判红。编排都在 panel/frontend/tests/ui/run.sh
   ui-guard:
-    name: Panel UI guard (runtime styles and screenshots, both apps)
+    name: UI (${{ matrix.mode }}, ${{ matrix.round }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, screens, runtime]
+        round: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -176,9 +181,18 @@ jobs:
       - name: UI guard
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
+          MODE: ${{ matrix.mode }}
         run: |
           npx playwright install --only-shell chromium
-          tests/ui/run.sh "$BASE_SHA"
+          case $MODE in
+            baseline) tests/ui/run.sh "$BASE_SHA" ;;
+            screens) tests/ui/run.sh "$BASE_SHA" HEAD ;;
+            runtime) tests/ui/run.sh ;;
+          esac
+          if [[ $MODE != runtime ]]; then
+            (cd "$UI_OUT/snapshots" && find . -name '*.png' -print0 | sort -z | xargs -0 sha256sum | tee "$UI_OUT/manifest" | sha256sum)
+            wc -l "$UI_OUT/manifest"
+          fi
       - name: Job summary
         if: always()
         run: |
@@ -187,8 +201,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ui-guard
+          name: ui-guard-${{ matrix.mode }}-${{ matrix.round }}
           path: |
+            ${{ runner.temp }}/ui/manifest
             ${{ runner.temp }}/ui/html
             ${{ runner.temp }}/ui/test-results
             ${{ runner.temp }}/ui/summary.md
