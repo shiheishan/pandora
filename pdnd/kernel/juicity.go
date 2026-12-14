@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"fmt"
+	"github.com/aegispanel/nodeagent/internal/handoff"
 	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
@@ -104,13 +105,13 @@ func (a *juicityAdapter) Start(parent context.Context, spec InboundSpec, hooks A
 	if listen == "" {
 		listen = "0.0.0.0"
 	}
-	packet, err := net.ListenPacket("udp", net.JoinHostPort(listen, strconv.Itoa(spec.Config.Port)))
+	packet, err := handoff.ListenPacket("udp", net.JoinHostPort(listen, strconv.Itoa(spec.Config.Port)))
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(parent)
 	tlsConfig := &tls.Config{GetCertificate: getCert, MinVersion: tls.VersionTLS13, NextProtos: []string{"h3"}}
-	transport := &quic.Transport{Conn: packet}
+	transport := &quic.Transport{Conn: packet, ConnectionIDGenerator: handoff.QUICIDs(packet, quic.ConnectionIDFromBytes)}
 	listener, err := transport.Listen(tlsConfig, &quic.Config{
 		MaxIncomingStreams:    100,
 		MaxIncomingUniStreams: 100,
@@ -303,8 +304,12 @@ func (a *juicityAdapter) handleTCPStream(ctx context.Context, conn *quic.Conn, s
 	// 会话按整条 QUIC 连接登记，handleConn 不等流结束就注销：流在转发期间自己占住计数器，
 	// 否则注销后的那次快照把计数器删掉，流最后搬的字节就丢了（同 sing-mux 子流）。
 	counter := a.sessions.retain(user)
+	if counter == nil {
+		stream.CancelRead(0)
+		return
+	}
 	defer a.sessions.release(counter)
-	core.Relay(client, upstream, core.RelayOptions{Limiter: a.limiters.For(user), NoHalfClose: true, Up: &counter.up, Down: &counter.down})
+	core.Relay(client, upstream, core.RelayOptions{Limiter: a.limiters.For(user), NoHalfClose: true, Up: counter.up, Down: counter.down})
 }
 
 func (a *juicityAdapter) AddUsers(users []core.User) error {
@@ -377,6 +382,8 @@ func (a *juicityAdapter) DelUsers(ids []string) error {
 func (a *juicityAdapter) SnapshotTraffic() ([]core.UserTraffic, error) {
 	return a.sessions.snapshot(), nil
 }
+
+func (a *juicityAdapter) deviceTracker() *onlineDevices { return &a.online }
 
 func (a *juicityAdapter) OnlineIPs() map[int64][]string { return a.online.snapshot() }
 

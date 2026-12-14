@@ -37,11 +37,19 @@ import (
 // 用户生效速度 = min(用户值, nodeCap)，用户本身不限速就取 nodeCap。桶按（用户, 生效速度）分，
 // 同速的入站共用一个桶，节点上限不同的入站各算各的。
 type SpeedLimiters struct {
+	// 节点桶另扣面板用户总桶，不能按生效速度把不同节点合并。
+	panel  *SpeedLimiters
 	mu     sync.RWMutex
 	m      map[int64][]*speedLimiterEntry
 	shared atomic.Pointer[SpeedLimiters]
 	// nodeCap 是本入站的节点级限速（kbps），0 = 不限。
 	nodeCap atomic.Int64
+}
+
+func NewNodeSpeedLimiters(panel *SpeedLimiters, kbps int) *SpeedLimiters {
+	s := &SpeedLimiters{panel: panel}
+	s.nodeCap.Store(int64(kbps))
+	return s
 }
 
 type speedLimiterEntry struct {
@@ -79,10 +87,24 @@ func (s *SpeedLimiters) effectiveKbps(userKbps int) int {
 //
 // 限速值变了就重建桶：面板随时可能改套餐，改完之后还按老速率跑就是错的。
 func (s *SpeedLimiters) For(user User) *rate.Limiter {
-	user.SpeedLimit = s.effectiveKbps(user.SpeedLimit)
 	if p := s.shared.Load(); p != nil {
+		if p.panel != nil {
+			return p.For(user)
+		}
+		user.SpeedLimit = s.effectiveKbps(user.SpeedLimit)
 		return p.forEffective(user)
 	}
+	if s.panel != nil {
+		total := s.panel.For(user)
+		if total != nil && user.SpeedLimit <= int(s.nodeCap.Load()) {
+			return total
+		}
+		user.SpeedLimit = int(s.nodeCap.Load())
+		l := s.forEffective(user)
+		linkTotal(l, total)
+		return l
+	}
+	user.SpeedLimit = s.effectiveKbps(user.SpeedLimit)
 	return s.forEffective(user)
 }
 
@@ -193,7 +215,7 @@ func SpeedLimitedCopy(dst io.Writer, src io.Reader, limiter *rate.Limiter) (int6
 		nr, readErr := src.Read(buf)
 		if nr > 0 {
 			// 先收下再等：数据已经在内核缓冲里，拖着不读只会让对端重传。
-			if waitErr := limiter.WaitN(context.Background(), nr); waitErr != nil {
+			if waitErr := WaitSpeed(context.Background(), limiter, nr); waitErr != nil {
 				return written, waitErr
 			}
 			nw, writeErr := dst.Write(buf[:nr])
@@ -238,7 +260,7 @@ func (c *SpeedLimitedConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	if n > 0 {
 		// 先收下再等：数据已经在内核缓冲里，拖着不读只会让对端重传。
-		if waitErr := c.limiter.WaitN(context.Background(), n); waitErr != nil && err == nil {
+		if waitErr := WaitSpeed(context.Background(), c.limiter, n); waitErr != nil && err == nil {
 			err = waitErr
 		}
 	}
@@ -248,7 +270,7 @@ func (c *SpeedLimitedConn) Read(p []byte) (int, error) {
 func (c *SpeedLimitedConn) Write(p []byte) (int, error) {
 	// 写方向可以先等再发，不存在丢数据的问题。
 	if len(p) > 0 {
-		if err := c.limiter.WaitN(context.Background(), len(p)); err != nil {
+		if err := WaitSpeed(context.Background(), c.limiter, len(p)); err != nil {
 			return 0, err
 		}
 	}

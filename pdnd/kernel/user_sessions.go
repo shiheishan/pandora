@@ -4,12 +4,14 @@ import (
 	"errors"
 	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
+	"log/slog"
 	"net"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/aegispanel/nodeagent/core"
+	"github.com/aegispanel/nodeagent/internal/meter"
 )
 
 // 按用户的在途连接表与原子流量计数，每个适配器一份（userSessions）。
@@ -44,6 +46,8 @@ type trafficKey struct {
 }
 
 type userSessions struct {
+	meter   *meter.Writer
+	nodeID  string
 	mu      sync.Mutex
 	seq     uint64
 	conns   map[sessionKey]map[*userSession]struct{}
@@ -65,7 +69,8 @@ type revocation struct {
 // 加没有上限。这类路径用 addUp：先累加、再看 retired，看到已退役就在锁内把余额挪回表里
 // 同一个键的计数器（见 addUp、rehome）。与上报周期无关，不靠时间余量。
 type userCounter struct {
-	up, down atomic.Int64
+	up, down *atomic.Int64
+	mapped   bool
 	refs     int
 	key      trafficKey
 	// retired 只在快照的临界区里、从表里删掉之前置真，之后不再变回假；置真的计数器
@@ -97,11 +102,16 @@ func (s *userSessions) epoch() uint64 {
 }
 
 // open 登记一条已认证的连接，closers 是被踢时要关的对象（通常是客户端连接）。
-// 返回 nil 表示凭据在 epoch 之后被撤销，调用方应断开。
+// 凭据被撤销或持久计数分配失败时返回 nil，调用方应断开。
 func (s *userSessions) open(user core.User, epoch uint64, closers ...io.Closer) *userSession {
 	key := user.ID
 	s.mu.Lock()
 	if r, ok := s.revoked[key]; ok && r.seq > epoch {
+		s.mu.Unlock()
+		return nil
+	}
+	counter := s.counterLocked(user)
+	if counter == nil {
 		s.mu.Unlock()
 		return nil
 	}
@@ -113,7 +123,7 @@ func (s *userSessions) open(user core.User, epoch uint64, closers ...io.Closer) 
 		set = make(map[*userSession]struct{})
 		s.conns[key] = set
 	}
-	sess := &userSession{owner: s, key: key, counter: s.counterLocked(user), closers: closers}
+	sess := &userSession{owner: s, key: key, counter: counter, closers: closers}
 	sess.counter.refs++
 	set[sess] = struct{}{}
 	s.live++
@@ -132,6 +142,16 @@ func (s *userSessions) counterAtLocked(k trafficKey) *userCounter {
 	c := s.traffic[k]
 	if c == nil {
 		c = &userCounter{key: k}
+		if s.meter == nil {
+			c.up, c.down = new(atomic.Int64), new(atomic.Int64)
+		} else {
+			m, err := s.meter.Counter(meter.Key{Node: s.nodeID, ID: k.id, Group: k.chainGroup, Code: k.chainCode})
+			if err != nil {
+				slog.Error("无法分配持久计数，拒绝转发", "err", err)
+				return nil
+			}
+			c.up, c.down, c.mapped = &m.Up, &m.Down, true
+		}
 		s.traffic[k] = c
 	}
 	return c
@@ -160,8 +180,8 @@ func (sess *userSession) close() {
 }
 
 // up / down 是转发用的计数器。
-func (sess *userSession) up() *atomic.Int64   { return &sess.counter.up }
-func (sess *userSession) down() *atomic.Int64 { return &sess.counter.down }
+func (sess *userSession) up() *atomic.Int64   { return sess.counter.up }
+func (sess *userSession) down() *atomic.Int64 { return sess.counter.down }
 
 // addUp 记一笔可能落在 close 之后的上行（SS / SS2022 UDP 的读循环与慢路径 worker）。
 // 不丢也不重记：快照退役计数器的顺序是「retired 置真 → 从表里删 → Swap 取走」，这里是
@@ -171,7 +191,7 @@ func (sess *userSession) down() *atomic.Int64 { return &sess.counter.down }
 func (sess *userSession) addUp(n int64) {
 	c := sess.counter
 	c.up.Add(n)
-	if c.retired.Load() {
+	if !c.mapped && c.retired.Load() {
 		sess.owner.rehome(c)
 	}
 }
@@ -184,11 +204,14 @@ func (sess *userSession) relay(client, upstream core.RelayStream, opt core.Relay
 }
 
 // retain 取一个用户的计数器并占住它（快照不会删正在用的计数器），用完 release。
-// 给 mux 子流这类不单独登记会话、但要随搬随计的转发。
+// 给 mux 子流这类不单独登记会话、但要随搬随计的转发。返回 nil 时不能转发。
 func (s *userSessions) retain(user core.User) *userCounter {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.counterLocked(user)
+	if c == nil {
+		return nil
+	}
 	c.refs++
 	return c
 }
@@ -208,6 +231,10 @@ func (s *userSessions) add(user core.User, up, down int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.counterLocked(user)
+	// 逐包路径已在 open 时分配过同一个键，退役后 Writer 仍保留映射。
+	if c == nil {
+		return
+	}
 	if up != 0 {
 		c.up.Add(up)
 	}
@@ -243,6 +270,9 @@ func (s *userSessions) snapshot() []core.UserTraffic {
 			c.retired.Store(true)
 			delete(s.traffic, k)
 		}
+		if c.mapped {
+			continue
+		} // 会话循环直接读累计值，只有回执推进水位。
 		up, down := c.up.Swap(0), c.down.Swap(0)
 		if up != 0 || down != 0 {
 			out = append(out, core.UserTraffic{ID: k.id, ChainCode: k.chainCode, ChainGroup: k.chainGroup, Upload: up, Download: down})

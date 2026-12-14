@@ -25,11 +25,11 @@ func tagScope(tag string) string {
 	return tag[:9]
 }
 
-// shareLimiters 把本面板作用域的共用限速器交给适配器；适配器没有限速能力时什么也不做。
-func (c *NativeCore) shareLimiters(adapter Adapter, cfg *core.InboundConfig) {
+// 面板总桶跨入站共用，节点桶随入站实例发布，候选失败不能替换活动实例的桶。
+func (c *NativeCore) shareLimiters(adapter Adapter, cfg *core.InboundConfig) *core.SpeedLimiters {
 	s, ok := adapter.(limiterSharer)
 	if !ok {
-		return
+		return nil
 	}
 	scope := tagScope(cfg.Tag)
 	c.mu.Lock()
@@ -42,7 +42,12 @@ func (c *NativeCore) shareLimiters(adapter Adapter, cfg *core.InboundConfig) {
 		c.limiters[scope] = l
 	}
 	c.mu.Unlock()
-	s.ShareLimiters(l, nodeSpeedCapKbps(cfg))
+	cap := nodeSpeedCapKbps(cfg)
+	if cap > 0 {
+		l = core.NewNodeSpeedLimiters(l, cap)
+	}
+	s.ShareLimiters(l, cap)
+	return l
 }
 
 // nodeSpeedCapKbps 取面板配置文档里的节点级限速 speed_limit_kbps（每用户上限，kbps）；

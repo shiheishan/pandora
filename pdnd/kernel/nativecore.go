@@ -13,6 +13,7 @@ import (
 
 	"github.com/aegispanel/nodeagent/access"
 	"github.com/aegispanel/nodeagent/core"
+	"github.com/aegispanel/nodeagent/internal/meter"
 	"github.com/aegispanel/nodeagent/outbound"
 	"github.com/aegispanel/nodeagent/route"
 	M "github.com/sagernet/sing/common/metadata"
@@ -55,6 +56,9 @@ type NativeCore struct {
 	// retiredTraffic 是已退场入站（换代、删除、关停）还没交出去的流量，按 tag 记，
 	// 下一次 GetTraffic 一并取走。由 mu 保护。
 	retiredTraffic map[string][]core.UserTraffic
+	meters         map[string]*meter.Writer
+	drainChange    func(string, []string, bool)
+	drainOnline    map[string]map[int64][]string
 	// limiters 按面板作用域（tag 前缀）共用的按用户限速桶：同一面板的各入站共用一份，
 	// 用户同时连多个入站也只有一个桶。由 mu 保护，见 limiter_scope.go。
 	limiters map[string]*core.SpeedLimiters
@@ -67,6 +71,7 @@ type nativeInbound struct {
 	spec    InboundSpec
 	routing *core.Routing
 	adapter Adapter
+	speeds  *core.SpeedLimiters
 	plane   *routedDataPlane
 	runtime *Runtime
 	// certs 是这一代登记的手填证书（InboundCertNotAfter 读）。
@@ -407,6 +412,12 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 	keys := inboundPortKeys(cfg)
 	c.mu.RLock()
 	_, previousExists := c.inbounds[cfg.Tag]
+	// 跨代设备表和带宽桶只绑定在交接时的适配器和数据面上。重建会绕过两项限制，
+	// 所以在预装名单、修改连接配额之前拒绝替换，等排空结束由节点重试。
+	if previousExists && c.drainChange != nil {
+		c.mu.RUnlock()
+		return &core.ConfigApplyError{Err: fmt.Errorf("旧代排空期间不能替换入站 %q", cfg.Tag), PreviousPreserved: true}
+	}
 	conflict := c.portConflictLocked(keys, cfg.Tag)
 	c.mu.RUnlock()
 	if conflict != nil {
@@ -420,7 +431,8 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 	if err != nil {
 		return &core.ConfigApplyError{Err: err, PreviousPreserved: previousExists}
 	}
-	c.shareLimiters(adapter, cfg)
+	speeds := c.shareLimiters(adapter, cfg)
+	c.bindMeter(adapter, cfg.Tag)
 	// 名单装不上（某个用户凭据格式不对之类）不挡入站本身：与原先「装完入站再
 	// 同步用户」失败时一样，入站照起、名单留给下一轮同步，错误单独交回。
 	usersErr := preloadUsers(adapter, users)
@@ -525,7 +537,7 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 		usersErr = postloadUsers(adapter, users)
 	}
 	newInbound := &nativeInbound{
-		spec: spec, routing: routing, adapter: adapter, plane: plane, runtime: runtime, certs: certs,
+		spec: spec, routing: routing, adapter: adapter, speeds: speeds, plane: plane, runtime: runtime, certs: certs,
 	}
 	c.mu.Lock()
 	if c.closed || c.desired[cfg.Tag] != spec.Generation {
@@ -571,6 +583,8 @@ func (c *NativeCore) restoreInbound(ctx context.Context, previous *nativeInbound
 	if err != nil {
 		return nil, err
 	}
+	speeds := c.shareLimiters(adapter, &spec.Config)
+	c.bindMeter(adapter, spec.Config.Tag)
 	runtime, err := Build(previous.routing)
 	if err != nil {
 		_ = adapter.Close()
@@ -584,11 +598,12 @@ func (c *NativeCore) restoreInbound(ctx context.Context, previous *nativeInbound
 		return nil, err
 	}
 	return &nativeInbound{
-		spec: spec, routing: previous.routing, adapter: adapter, plane: plane, runtime: runtime, certs: certs,
+		spec: spec, routing: previous.routing, adapter: adapter, speeds: speeds, plane: plane, runtime: runtime, certs: certs,
 	}, nil
 }
 
 func (c *NativeCore) DelInbound(tag string) error {
+	c.notifyDrain(tag, nil, true)
 	tagLock := c.inboundApplyLock(tag)
 	tagLock.Lock()
 	defer tagLock.Unlock()
@@ -634,6 +649,11 @@ func (c *NativeCore) AddUsers(tag string, users []core.User) error {
 }
 
 func (c *NativeCore) UpsertUsers(tag string, users []core.User) error {
+	for _, u := range users {
+		if u.SpeedLimit > 0 || u.DeviceLimit > 0 {
+			c.notifyDrain(tag, []string{u.UUID}, false)
+		}
+	}
 	in, err := c.getInbound(tag)
 	if err != nil {
 		return err
@@ -652,6 +672,7 @@ func (c *NativeCore) UpsertUsers(tag string, users []core.User) error {
 }
 
 func (c *NativeCore) DelUsers(tag string, uuids []string) error {
+	c.notifyDrain(tag, uuids, false)
 	in, err := c.getInbound(tag)
 	if err != nil {
 		return err
@@ -713,7 +734,7 @@ func (c *NativeCore) OnlineIPs(tag string) map[int64][]string {
 	if in.retired {
 		return nil
 	}
-	return in.adapter.OnlineIPs()
+	return c.mergeOnline(tag, in.adapter.OnlineIPs())
 }
 
 func (c *NativeCore) SetRouting(tag string, cfg *core.Routing) error {

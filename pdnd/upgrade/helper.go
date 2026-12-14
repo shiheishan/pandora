@@ -295,6 +295,15 @@ func (h *Helper) take(ctx context.Context, state *os.Root) error {
 		return nil
 	}
 
+	// 只在两次校验均通过后迁移；失败不动二进制、.prev 或运行中的服务。
+	if svc, ok := h.Service.(interface {
+		PrepareReload(context.Context, string) error
+	}); ok {
+		if err := svc.PrepareReload(ctx, h.unit()); err != nil {
+			h.finish(state, nil, &Result{JobID: req.JobID, Phase: PhaseFailed, ReasonCode: ReasonApplyFailed, Detail: err.Error()})
+			return nil
+		}
+	}
 	return h.install(ctx, state, req, art)
 }
 
@@ -349,8 +358,20 @@ func (h *Helper) confirm(ctx context.Context, state *os.Root, rec workRecord, ru
 		return h.rollbackWith(ctx, state, rec, PhaseFailed, ReasonApplyFailed, fmt.Sprintf("写不了确认标记：%v", err), running)
 	}
 
-	if err := h.Service.Restart(ctx, h.unit()); err != nil {
-		return h.rollback(ctx, state, rec, PhaseFailed, ReasonApplyFailed, fmt.Sprintf("重启失败：%v", err))
+	var hot bool
+	if svc, ok := h.Service.(interface {
+		Reload(context.Context, string) (bool, error)
+	}); ok {
+		var err error
+		hot, err = svc.Reload(ctx, h.unit())
+		if err != nil {
+			return h.rollbackWith(ctx, state, rec, PhaseFailed, ReasonApplyFailed, err.Error(), running)
+		}
+	}
+	if !hot {
+		if err := h.Service.Restart(ctx, h.unit()); err != nil {
+			return h.rollback(ctx, state, rec, PhaseFailed, ReasonApplyFailed, fmt.Sprintf("重启失败：%v", err))
+		}
 	}
 
 	deadline := time.Unix(rec.StartedAt, 0).Add(ClampConfirm(rec.ConfirmWithinSec))
