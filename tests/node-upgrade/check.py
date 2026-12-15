@@ -52,28 +52,29 @@ def post(path, body, token=None, public=False):
         raise RuntimeError(path, e.code, json.load(e).get('error')) from e
 
 
-def fixture():
-    token = post('auth/login', {'email': os.environ['ADMIN_EMAIL'],
-                                'password': Path('/mnt/admin-pass').read_text().strip()})['access_token']
+def login():
+    return post('auth/login', {'email': os.environ['ADMIN_EMAIL'],
+                               'password': Path('/mnt/admin-pass').read_text().strip()})['access_token']
+
+
+def fixture(multi=False):
+    token = login()
 
     def admin(path, **body):
         return post(path, body, token)
 
     pool = admin('node-pools', code='upgrade', name='Upgrade')['id']
     hosts = []
-    for i in NODES:
-        name = f'node-{i}'
-        dns = f'{name}.example.test'
-        server = admin('servers', name=name, hostname=dns, public_ipv4=f'203.0.113.{i}')['id']
-        node = admin('nodes', name=name, server_id=server, pool_ids=[pool], node_type='vless',
-                     server_host=dns, server_port=18000+i, traffic_rate=1, display_name=name,
-                     protocol_config={'network': 'tcp', 'tls': False})
-        boot = admin(f'servers/{server}/bootstrap-token')
+
+    def start(name, server, join=False):
+        boot = admin(f'servers/{server}/bootstrap-token', join=join)
         address = re.search(r"--panel\s+'([^']+)'", boot['install_command'])[1]
         fingerprint = re.search(r"--ca-sha256\s+'([^']+)'", boot['install_command'])[1]
         home = Path('/mnt') / name
         for d in ['bin', 'lib/pandora-native', 'lib/pandora-native-upgrade', 'units']:
             (home / d).mkdir(parents=True)
+        if multi and name in ('node-1', 'node-4'):
+            (home / 'drill-ip').write_text('127.0.0.2' if join else '127.0.0.1')
         shutil.copy(next((BUILD / 'A').glob('pandora-native-*')), home / 'bin/pandora-native')
         shutil.copy(HERE / 'systemctl', home / 'bin/systemctl')
         (home / 'bin/systemctl').chmod(0o700)
@@ -90,6 +91,8 @@ def fixture():
         host.stdin.write(boot['token'].encode() + b'\n')
         host.stdin.close()
         hosts.append((host, notify))
+        if join:
+            return
 
         def enrolled():
             if host.poll() is not None:
@@ -98,7 +101,18 @@ def fixture():
             return f'{name}\toffline\tA\t' in sp.check_output(FLEET, text=True)
 
         wait(enrolled, name + ' 接入')
+
+    for i in NODES:
+        name = f'node-{i}'
+        dns = f'{name}.example.test'
+        server = admin('servers', name=name, hostname=dns, public_ipv4=f'203.0.113.{i}')['id']
+        node = admin('nodes', name=name, server_id=server, pool_ids=[pool], node_type='vless',
+                     server_host=dns, server_port=18000+i, traffic_rate=1, display_name=name,
+                     protocol_config={'network': 'tcp', 'tls': False})
+        start(name, server)
         admin(f"nodes/{node['id']}/activate", row_version=node['row_version'])
+        if multi and i == 1:
+            start('node-4', server, join=True)
     plan = admin('plans', kind='subscription', name='E2E', visibility='public', traffic_bytes=10737418240,
                  pool_ids=[pool], publish=True, prices=[{'billing_interval': 'month', 'interval_count': 1, 'unit_amount': 1000}])['plan']
     reg = post('auth/register/start', {'email': 'member@example.test'}, public=True)
@@ -127,7 +141,8 @@ def exact(s, n):
 
 def connect(i, user):
     # VLESS TCP 首包，目标是同一网络空间里的回声服务。
-    s = socket.create_connection(('127.0.0.1', 18000+i), timeout=3)
+    address = ('127.0.0.2', 18001) if i == 4 else ('127.0.0.1', 18000+i)
+    s = socket.create_connection(address, timeout=3)
     s.sendall(b'\0'+user.bytes+b'\0\1'+struct.pack('!H', 19999)+b'\1'+socket.inet_aton('127.0.0.1')+b'ping')
     if exact(s, 6) != b'\0\0ping':
         s.close()
@@ -194,20 +209,24 @@ def check_tasks(tasks, paths, hashes):
 def installed(*paths):
     hashes = {v: hashlib.sha256(next((BUILD / v).glob('pandora-native-*')).read_bytes()).hexdigest()
               for v in 'ABC'}
-    tasks = sql('''SELECT s.name, u.from_version, u.from_sha256, u.target_version, u.target_serial,
+    tasks = sql('''SELECT CASE WHEN u.instance_id=s.id THEN s.name ELSE 'node-4' END,
+                          u.from_version, u.from_sha256, u.target_version, u.target_serial,
                           u.target_sha256, u.status FROM server_instance_upgrades u
-                   JOIN servers s ON s.id=u.server_id ORDER BY s.name, u.created_at, u.id''')
+                   JOIN servers s ON s.id=u.server_id ORDER BY 1, u.created_at, u.id''')
     check_tasks(tasks.splitlines(), paths, hashes)
     rows = fleet()
     for i, path in enumerate(paths, 1):
         version = path[-1]
         name = f'node-{i}'
-        row = rows[name]
+        row = rows['node-1' if i == 4 else name]
         expected = hashes[version]
         home = Path('/mnt') / name
         received = re.findall(r'^upgrade-received (\S+)$', (home / 'log').read_text(), re.M)
-        jobs = sql("SELECT u.id FROM server_instance_upgrades u JOIN servers s ON s.id=u.server_id "
-                   f"WHERE s.name='{name}' ORDER BY u.created_at").splitlines()
+        op = '<>' if i == 4 else '='
+        instance = sql(f"SELECT id FROM server_instances WHERE server_id='{row[0]}' AND id {op} server_id")
+        assert str(uuid.UUID(instance)) == instance
+        assert sql(f"SELECT agent_version,binary_sha256 FROM server_instances WHERE id='{instance}'") == f'{version}|{expected}'
+        jobs = sql(f"SELECT id FROM server_instance_upgrades WHERE instance_id='{instance}' ORDER BY created_at").splitlines()
         assert received == jobs, (name, received, jobs)
         assert row[2:6] == ['online', version, '1', '1'] and row[11] == expected, row
         assert hashlib.sha256((home / 'bin/pandora-native').read_bytes()).hexdigest() == expected
@@ -257,13 +276,13 @@ def observe(user, flows, kind, members):
         green = green + 1 if out.startswith('健康闸：ok') else 0
         delayed = Path('/mnt/node-1/delay-install')
         if delayed.exists() and target == 'B' and sql('SELECT count(*) FROM server_instance_upgrades') != '0':
-            wait(lambda: fleet()['node-1'][8] == 'staged' and fleet()['node-2'][3] == 'B', 'B 在途')
+            wait(lambda: split_b() and fleet()['node-2'][3] == 'B', 'B 在途')
             assert not history.exists() and not (ROUND / 'last.env').exists()
             return
         if delayed.exists() and target == 'C' and fleet()['node-3'][8] != '-':
             wait(lambda: fleet()['node-3'][3] == 'C', '3 号试点')
-            assert fleet()['node-1'][8] == 'staged'
-            assert sql('SELECT count(*) FROM server_instance_upgrades') == '3'
+            assert split_b()
+            assert sql('SELECT count(*) FROM server_instance_upgrades') == '4'
             print('[ OK ] 3 号已直升 C，1 号 B 仍在途，现在放行迟到安装')
             delayed.unlink()
         # 模拟分钟不能跑在真实下载和热交接前面。只等已经下发的任务，不指定下发对象。
@@ -275,6 +294,11 @@ def observe(user, flows, kind, members):
             return all(row[8] not in ('sent', 'staged') for row in rows.values())
 
         wait(settled, f'{target} 安装超时', 45)
+        if kind == 'catchup' and members == (1,) and minute in (2, 5, 14):
+            print('1 号主实例、版本、C 任务：', sql('''SELECT i.id=i.server_id,i.agent_version,u.status
+                FROM server_instances i JOIN servers s ON s.id=i.server_id
+                LEFT JOIN server_instance_upgrades u ON u.instance_id=i.id AND u.target_version='C'
+                WHERE s.name='node-1' ORDER BY 1 DESC'''))
         if kind == 'auto':
             row = fleet()['node-2']
             assert row[3] == 'B' and row[6:8] == ['draining', 'C'], row
@@ -303,6 +327,13 @@ def observe(user, flows, kind, members):
         assert record[11:] == ['', ''], record
 
 
+def split_b():
+    return sql('''SELECT u.instance_id=s.id,u.target_version,u.status,i.agent_version
+                  FROM server_instance_upgrades u JOIN servers s ON s.id=u.server_id
+                  JOIN server_instances i ON i.id=u.instance_id WHERE s.name='node-1'
+                  ORDER BY 1 DESC''').splitlines() == ['t|B|staged|A', 'f|B|succeeded|B']
+
+
 def main():
     assert os.getpid() > 1 and os.getuid() == 0 and __debug__
     assert sql('SELECT current_database()') == 'pandora_upgrade_e2e'
@@ -310,15 +341,16 @@ def main():
     echo = socketserver.ThreadingTCPServer(('127.0.0.1', 19999), Echo)
     echo.daemon_threads = True
     threading.Thread(target=echo.serve_forever, daemon=True).start()
-    hosts, user = fixture()
-    for i in NODES:
+    hosts, user = fixture(multi=True)
+    instances = (*NODES, 4)
+    for i in instances:
         wait(lambda: ready(i, user), f'节点 {i} 初次真连')
-    print('[ OK ] 三台 A 均已接入，订阅用户真连成功')
+    print('[ OK ] 三台服务器四个 A 实例均已接入，订阅用户真连成功')
     wait(lambda: all(r[4:8] == ['1', '1', 'available', 'B'] for r in fleet().values()), '初始预检')
-    installed('A', 'A', 'A')
+    installed('A', 'A', 'A', 'A')
     Path('/mnt/clock').mkdir()
     set_clock((int(time.time()) // 86400 - 1) * 86400 + 7200)
-    flows = [Flow(i, user) for i in NODES]
+    flows = [Flow(i, user) for i in instances]
     Path('/mnt/node-1/delay-install').touch()
     apply = publish([f'node-{i}' for i in NODES])
     observe(user, flows, 'manual', (1, 2))
@@ -333,7 +365,7 @@ def main():
     sp.run([*FLEET[:-1], 'withdraw', 'B'], check=True)
     set_clock(int(os.environ['NODE_ROUND_NOW']) + 60)
     sp.run(['bash', OPS / 'node-round.sh', 'tick'], check=True)
-    assert sql('SELECT count(*) FROM server_instance_upgrades') == '2'
+    assert split_b() and sql('SELECT count(*) FROM server_instance_upgrades') == '3'
     assert 'VERSION=B\n' in (ROUND / 'round.env').read_text()
     new = publish(['all'])
     print(new.communicate(timeout=10)[0])
@@ -345,24 +377,40 @@ def main():
     assert not (ROUND / 'last.env').exists()
     observe(user, flows, 'auto', (3,))
     assert 'VERSION=C\n' in (ROUND / 'last.env').read_text()
-    installed('AB', 'AB', 'AC')
-    print(f'[ OK ] node-1 主动结束 A 连接，连续回声 {flows[0].close()} 次')
-    flows[0] = Flow(1, user)
+    installed('AB', 'AB', 'AC', 'AB')
+    split = os.environ.get('UPGRADE_DRILL') == 'split'
+    if not split:
+        print(f'[ OK ] node-1 主动结束 A 连接，连续回声 {flows[0].close()} 次')
+        flows[0] = Flow(1, user)
+    print(f'[ OK ] node-1 副实例主动结束 A 连接，连续回声 {flows[3].close()} 次')
+    flows[3] = Flow(4, user)
     wait(lambda: fleet()['node-2'][6:8] == ['draining', 'C'], '旧连接排空中')
-    wait(lambda: fleet()['node-1'][6:8] == ['available', 'C'], '1 号排空完成')
+    server = fleet()['node-1'][0]
+    req = urllib.request.Request(f'http://127.0.0.1:9001/v1/servers/{server}/instances',
+                                 headers={'Authorization': 'Bearer ' + login()})
+
+    def drained():
+        with urllib.request.urlopen(req, timeout=5) as response:
+            machines = json.load(response)['instances']
+        return [m['upgrade']['available'] for m in machines] == [not split, True]
+
+    wait(drained, '1 号逐实例排空')
     sp.run(['bash', OPS / 'node-round.sh', 'pause', 'set', 'T-test'], check=True)
     set_clock(int(os.environ['NODE_ROUND_NOW']) + 60)
     sp.run(['bash', OPS / 'node-round.sh', 'tick'], check=True)
     assert not (ROUND / 'round.env').exists()
-    assert sql('SELECT count(*) FROM server_instance_upgrades') == '3'
+    assert sql('SELECT count(*) FROM server_instance_upgrades') == '4'
     sp.run(['bash', OPS / 'node-round.sh', 'pause', 'clear'], check=True)
+    if split:
+        print(f'[ OK ] 副实例已可升，主实例现在才结束 A 连接，连续回声 {flows[0].close()} 次')
+        flows[0] = Flow(1, user)
     observe(user, flows, 'catchup', (1,))
-    installed('ABC', 'AB', 'AC')
+    installed('ABC', 'AB', 'AC', 'ABC')
     print(f'[ OK ] node-2 主动结束 A 连接，连续回声 {flows[1].close()} 次')
     flows[1] = Flow(2, user)
     wait(lambda: fleet()['node-2'][6:8] == ['available', 'C'], '2 号排空完成')
     observe(user, flows, 'catchup', (2,))
-    installed('ABC', 'ABC', 'AC')
+    installed('ABC', 'ABC', 'AC', 'ABC')
     assert all(host.poll() is None for host, _ in hosts)
     for i, flow in enumerate(flows, 1):
         connect(i, user).close()

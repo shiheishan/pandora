@@ -16,7 +16,16 @@ const receive = 'if u := body.Command.GetUpgrade(); u != nil {'
 const source = readFileSync(session, 'utf8')
 if (source.split(receive).length !== 2) throw new Error('请核对节点升级接收入口')
 writeFileSync(`${work}/session.go`, source.replace(receive, `${receive}\nprintln("upgrade-received", u.GetJobId())`))
-writeFileSync(`${work}/overlay.json`, JSON.stringify({ Replace: { [key]: `${work}/test.pub`, [session]: `${work}/session.go` } }))
+// 同服务器的两份配置端口相同，按独立挂载目录指定回环地址，确保真连能点到各自的进程。
+const config = resolve('pdnd/node/config_apply.go')
+const listen = 'raw, present := cfg["listen_ip"]'
+const apply = readFileSync(config, 'utf8')
+if (apply.split(listen).length !== 2) throw new Error('请核对入站监听地址入口')
+writeFileSync(`${work}/config_apply.go`, apply.replace('import (', 'import (\n"os"').replace(listen,
+  `if ip, err := os.ReadFile("/run/drill-ip"); err == nil { return string(ip), nil }\n${listen}`))
+writeFileSync(`${work}/overlay.json`, JSON.stringify({ Replace: {
+  [key]: `${work}/test.pub`, [session]: `${work}/session.go`, [config]: `${work}/config_apply.go`,
+} }))
 const arch = execFileSync('go', ['env', 'GOARCH'], { encoding: 'utf8' }).trim()
 for (const [index, version] of [...'ABC'].entries()) {
   const serial = 101 + index

@@ -4,6 +4,7 @@ set -euo pipefail
 [[ $(id -u) == 0 && $PWD == /mnt/node-* && $(findmnt -n -o FSTYPE /mnt) == tmpfs ]]
 mount --make-rprivate /
 mount -t tmpfs tmpfs /run
+if [[ -f drill-ip ]]; then cp drill-ip /run/; fi
 mount --bind "$PWD/bin" /usr/local/bin
 mount --bind "$PWD/lib" /var/lib
 mount --bind "$PWD/units" /etc/systemd/system
