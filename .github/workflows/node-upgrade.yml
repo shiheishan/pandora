@@ -64,4 +64,14 @@ jobs:
           files: |
             panel/go.sum
             pdnd/go.sum
+      # Ubuntu 24.04 默认限制非特权用户命名空间。只给一次性 runner 的 unshare 授权。
+      - name: Allow user namespaces for the drill
+        run: |
+          sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          profile node-upgrade-unshare /usr/bin/unshare flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          unshare -Urmpf --mount-proc true
       - run: bash tests/node-upgrade/run.sh
