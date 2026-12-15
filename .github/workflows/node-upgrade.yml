@@ -1,0 +1,67 @@
+name: Node upgrade drill
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - ".github/workflows/node-upgrade.yml"
+      - "tests/node-upgrade/**"
+      - ".agents/skills/prod-ops/node-round*.sh"
+      - ".agents/skills/prod-ops/prod-upgrade*.sh"
+      - "panel/internal/app/fleet*.go"
+      - "panel/internal/module/fleet/**"
+      - "panel/internal/module/node/grpc/**"
+      - "panel/internal/module/node/service/session*.go"
+      - "panel/db/migrations/*upgrade*.sql"
+      - "proto/**"
+      - "nodeapi/pandora/**"
+      - "pdnd/*.go"
+      - "pdnd/node/**"
+      - "pdnd/panel/**"
+      - "pdnd/upgrade/**"
+  pull_request:
+    paths:
+      - ".github/workflows/node-upgrade.yml"
+      - "tests/node-upgrade/**"
+      - ".agents/skills/prod-ops/node-round*.sh"
+      - ".agents/skills/prod-ops/prod-upgrade*.sh"
+      - "panel/internal/app/fleet*.go"
+      - "panel/internal/module/fleet/**"
+      - "panel/internal/module/node/grpc/**"
+      - "panel/internal/module/node/service/session*.go"
+      - "panel/db/migrations/*upgrade*.sql"
+      - "proto/**"
+      - "nodeapi/pandora/**"
+      - "pdnd/*.go"
+      - "pdnd/node/**"
+      - "pdnd/panel/**"
+      - "pdnd/upgrade/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/dev' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    name: Three-node upgrade and connection handoff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: panel/go.mod
+          cache: false
+      - uses: ./.github/actions/go-cache
+        with:
+          name: panel-build
+          files: |
+            panel/go.sum
+            pdnd/go.sum
+      - run: bash tests/node-upgrade/run.sh
