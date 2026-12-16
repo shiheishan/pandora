@@ -1,10 +1,14 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
+
+	resellersvc "github.com/aegispanel/aegis/internal/module/reseller/service"
 )
 
 // 用指针区分接口确实返回了 false、0 和漏了字段。
@@ -70,10 +74,10 @@ func TestResellerGiftSettlement(t *testing.T) {
 		t.Fatalf("已取未兑作废应退 0：%d %s，余额 %d", st, r, e.balance(e.resUID))
 	}
 	e.checkCard(e.resTok, b, "voided", true, 0)
-	if st, _ := e.redeem(codes[b], "redeem-pass-1"); st != http.StatusConflict {
+	if st, _ := e.shopRedeem(codes[b], randHex(64)); st != http.StatusConflict {
 		t.Fatalf("已作废卡兑换 %d", st)
 	}
-	if st, _ := e.redeem(codes[a], "redeem-pass-1"); st != http.StatusOK || e.balance(e.resUID) != before-1200 {
+	if st, _ := e.shopRedeem(codes[a], randHex(64)); st != http.StatusOK || e.balance(e.resUID) != before-1200 {
 		t.Fatalf("改价后兑换 %d，应扣 1600 × 75%%，余额 %d → %d", st, before, e.balance(e.resUID))
 	}
 	e.checkCard(e.resTok, a, "redeemed", true, 1200)
@@ -104,14 +108,15 @@ func TestResellerGiftBalanceRetryAndIsolation(t *testing.T) {
 		t.Fatalf("混入别人的卡作废 %d", st)
 	}
 	e.checkCard(e.resTok, other[0], "stock", true, 0)
-	if st, _ := e.redeem(codes[id], "redeem-pass-1"); st != http.StatusConflict || e.balance(owner) != 799 || e.balance(e.resUID) != 20000 || s.count(`SELECT count(*) FROM subscriptions WHERE user_id=?`, owner) != 0 {
+	token := randHex(64)
+	if st, _ := e.shopRedeem(codes[id], token); st != http.StatusConflict || e.balance(owner) != 799 || e.balance(e.resUID) != 20000 || s.count(`SELECT count(*) FROM subscriptions WHERE user_id=?`, owner) != 0 {
 		t.Fatalf("差一分时兑换 %d，两商户余额 %d、%d", st, e.balance(owner), e.balance(e.resUID))
 	}
 	e.checkCard(tok, id, "revealed", true, 0)
 	if st, b := s.api(s.adm, e.admTok, http.MethodPost, "/v1/users/"+owner.String()+"/balance", `{"amount":1,"reason":"补足礼品卡差额"}`); st != http.StatusOK && st != http.StatusCreated {
 		t.Fatalf("补余额 %d %s", st, b)
 	}
-	if st, _ := e.redeem(codes[id], "redeem-pass-1"); st != http.StatusOK || e.balance(owner) != 0 || e.balance(e.resUID) != 20000 {
+	if st, _ := e.shopRedeem(codes[id], token); st != http.StatusOK || e.balance(owner) != 0 || e.balance(e.resUID) != 20000 {
 		t.Fatalf("充值重试 %d，两商户余额 %d、%d", st, e.balance(owner), e.balance(e.resUID))
 	}
 	e.checkCard(tok, id, "redeemed", true, 800)
@@ -127,7 +132,7 @@ func TestResellerGiftConcurrentCharge(t *testing.T) {
 	if st != http.StatusOK || code == "" {
 		t.Fatalf("取卡失败 %d", st)
 	}
-	const pwd = "redeem-pass-1"
+	token := randHex(64)
 	var results [4]struct {
 		status int
 		body   string
@@ -137,28 +142,114 @@ func TestResellerGiftConcurrentCharge(t *testing.T) {
 	for i := range results {
 		wg.Go(func() {
 			<-start
-			results[i].status, results[i].body = e.redeem(code, pwd)
+			results[i].status, results[i].body = e.shopRedeem(code, token)
 		})
 	}
 	close(start)
 	wg.Wait()
 	var first holding
 	for _, r := range results {
-		if r.status == http.StatusConflict {
-			continue // 同时到的请求可能在锁内发现卡已兑换。
-		}
 		h := decode[holding](t, r.body)
-		if r.status != http.StatusOK || h.Link == "" || h.HolderID == "" || (first.Link != "" && h != first) {
+		if r.status != http.StatusOK || !strings.HasPrefix(h.Link, "https://rsub.example.test/") || strings.Contains(r.body, `"holder_id"`) || (first.Link != "" && h != first) {
 			t.Fatalf("并发兑换未返回同一份订阅：%d", r.status)
 		}
 		first = h
 	}
-	if st, b := e.redeem(code, pwd); first.Link == "" || st != http.StatusOK || decode[holding](t, b) != first {
+	if st, b := e.shopRedeem(code, token); first.Link == "" || st != http.StatusOK || decode[holding](t, b) != first {
 		t.Fatalf("并发兑换后重试未拿回原订阅：%d", st)
 	}
-	if got := e.balance(e.resUID); got != before-800 || e.s.count(`SELECT count(*) FROM subscriptions WHERE user_id=? AND reseller AND gift_card`, e.resUID) != 1 {
+	if got := e.balance(e.resUID); got != before-800 || e.s.count(`SELECT count(*) FROM subscriptions WHERE user_id=? AND reseller AND NOT gift_card AND activation_pending`, e.resUID) != 1 {
 		t.Fatalf("并发兑换应只开一份、扣一次：余额 %d → %d", before, got)
 	}
 	e.checkCard(e.resTok, ids[0], "redeemed", true, 800)
+	if st, _ := e.s.do(e.s.pub, "GET", linkPath(t, first.Link), "", map[string]string{"Host": "rsub.example.test", "User-Agent": "clash-verge/v2.0.0"}); st != 200 || e.s.count(`SELECT count(*) FROM subscriptions WHERE user_id=? AND reseller AND NOT activation_pending`, e.resUID) != 1 {
+		t.Fatalf("首次拉取未激活 %d", st)
+	}
+	e.s.exec(`UPDATE reseller_gift_cards SET redeemed_at=redeemed_at-interval '6 minutes' WHERE id=?`, ids[0])
+	if st, _ := e.shopRedeem(code, token); st != 409 {
+		t.Fatalf("超时重试 %d", st)
+	}
 	e.s.assertLedgerBalanced()
+}
+
+func (e *giftEnv) shopRedeem(code, token string) (int, string) {
+	return e.public("/v1/redeem", fmt.Sprintf(`{"code":%q,"retry_token":%q}`, code, token))
+}
+
+func TestResellerGiftShopManagement(t *testing.T) {
+	e := giftSetup(t)
+	s := e.s
+	otherID, other := e.reseller(1)
+	ids, _ := e.open(e.resTok, 1)
+	_, codes := e.reveal(e.resTok, ids[0])
+	code, token := codes[ids[0]], randHex(64)
+	foreign := resellersvc.WithShopOwner(t.Context(), otherID)
+	if _, err := s.svc.reseller.PreviewGiftCard(foreign, code); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+		t.Fatalf("跨店预览: %v", err)
+	}
+	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+		t.Fatalf("跨店兑换: %v", err)
+	}
+	body := fmt.Sprintf(`{"code":%q}`, code)
+	const cards = "/v1/me/reseller/gift-cards"
+	if st, b := e.public("/v1/redeem/preview", body); st != 200 || !strings.Contains(b, `"shop_managed":true`) {
+		t.Fatalf("预览 %d", st)
+	}
+	if st, _ := s.api(s.pub, e.resTok, "POST", cards+"/lookup", body); st != 404 {
+		t.Fatalf("未兑查单 %d", st)
+	}
+	for _, bad := range []string{"", token[:63], strings.Repeat("A", 64), strings.Repeat("g", 64)} {
+		if st, _ := e.shopRedeem(code, bad); st != 422 {
+			t.Fatalf("无效重试令牌 %d", st)
+		}
+	}
+	before := e.balance(e.resUID)
+	st, b := e.shopRedeem(code, token)
+	if st != 200 {
+		t.Fatalf("兑换 %d", st)
+	}
+	link := decode[holding](t, b).Link
+	own := resellersvc.WithShopOwner(t.Context(), e.resUID)
+	if retry, err := s.svc.reseller.RedeemGiftCard(own, code, "", token); err != nil || retry.View.Link != link {
+		t.Fatalf("本店重试: %v", err)
+	}
+	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+		t.Fatalf("跨店重试: %v", err)
+	}
+	if st, _ := e.shopRedeem(code, randHex(64)); st != 409 {
+		t.Fatalf("异令牌重试 %d", st)
+	}
+	if st, _ := s.api(s.pub, other, "POST", cards+"/lookup", body); st != 404 {
+		t.Fatalf("跨店查单 %d", st)
+	}
+	st, b = s.api(s.pub, e.resTok, "POST", cards+"/lookup", body)
+	id := decode[map[string]string](t, b)["subscription_id"]
+	if st != 200 || id == "" {
+		t.Fatalf("本店查单 %d", st)
+	}
+	if st, b := s.api(s.pub, e.resTok, "GET", cards, ""); st != 200 || !strings.Contains(b, `"subscription_id":"`+id+`"`) || !strings.Contains(b, `"shop_managed":true`) {
+		t.Fatalf("列表缺订阅 %d", st)
+	}
+	root := "/v1/me/reseller/subscriptions/" + id
+	if st, _ := s.api(s.pub, e.resTok, "POST", root+"/rotate", `{}`); st != 200 {
+		t.Fatalf("店铺重置 %d", st)
+	}
+	if st, b := e.shopRedeem(code, token); st != 409 || strings.Contains(b, "rsub.example.test") {
+		t.Fatalf("重置后重试 %d", st)
+	}
+	if st, _ := s.do(s.pub, "GET", linkPath(t, link), "", map[string]string{"Host": "rsub.example.test", "User-Agent": "clash-verge/v2.0.0"}); st == 200 {
+		t.Fatal("重置后旧链接仍可用")
+	}
+	if st, _ := s.api(s.pub, e.resTok, "POST", root+"/destroy", `{}`); st != 200 || e.balance(e.resUID) != before {
+		t.Fatalf("店铺销毁 %d 余额 %d → %d", st, before, e.balance(e.resUID))
+	}
+	old, _ := e.prepaid(1)
+	_, legacy := e.reveal(e.resTok, old[0])
+	if _, err := s.svc.reseller.PreviewGiftCard(own, legacy[old[0]]); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+		t.Fatalf("本店旧卡预览: %v", err)
+	}
+	if _, err := s.svc.reseller.RedeemGiftCard(own, legacy[old[0]], "redeem-pass-1", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+		t.Fatalf("本店旧卡兑换: %v", err)
+	}
+	s.assertLedgerBalanced()
 }
