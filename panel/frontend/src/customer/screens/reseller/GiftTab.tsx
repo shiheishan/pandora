@@ -55,7 +55,7 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
       <section className={cx(css.card, g.stack)} aria-label="兑换码">
         {entry}
         <h2 className={css.h}>还没有兑换码</h2>
-        <p className={css.p}>客户免密码兑换一次，订阅由本店管理。兑换时才从你的余额扣款，未兑换的码可以作废。</p>
+        <p className={css.p}>兑换时才从你的余额扣款，未兑换的码可以作废。</p>
         <Btn tone="hot" disabled={!active || !me.enabled || !me.gift_released} onClick={onOpen}>
           生成第一批兑换码
         </Btn>
@@ -67,7 +67,7 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
     <div className={css.page}>
       <section className={cx(css.card, g.stack)} aria-label="兑换码">
         {entry}
-        <p className={css.p}>新码免密码，只能兑换一次。订阅由本店管理，买家丢了链接可联系你找回。</p>
+        <p className={css.p}>密码卡由买家设密码管理。标有「本店管理」的码可免密码兑换一次，买家丢了链接可联系你找回。</p>
         <form className={g.line} onSubmit={(e) => {
           e.preventDefault()
           if (!code.trim() || lookup.isPending) return
@@ -111,7 +111,7 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
               const group = pickable.filter((c) => giftGroup(c) === kind)
               const checked = group.every((c) => sel.has(c.id))
               return group.length > 0 && (
-                <Checkbox key={kind} label={`全选可取出的${kind === '本店管理' ? '新码' : kind}`} checked={checked}
+                <Checkbox key={kind} label={`全选可取出的${kind === '本店管理' ? '本店管理码' : kind}`} checked={checked}
                   disabled={mode !== undefined && mode !== kind} onChange={() => setSel(new Set(checked ? [] : group.map((c) => c.id)))} />
               )
             })}
@@ -155,14 +155,14 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
         </p>
         {help && (
           <dl className={g.help}>
-            <dt>新码兑换后丢了链接</dt>
+            <dt>本店管理的订阅丢了链接</dt>
             <dd>先核对购买记录，再用完整卡密查订阅或点「管理订阅」，把链接重新发给买家。</dd>
-            <dt>旧卡换手机、链接丢了</dt>
-            <dd>旧卡只能在平台地址兑换，由买家用管理编号和密码自行找回或重置链接。</dd>
-            <dt>旧卡管理密码忘了</dt>
+            <dt>密码卡换手机、链接丢了</dt>
+            <dd>密码卡只能在平台地址兑换，由买家用管理编号和密码自行找回或重置链接。</dd>
+            <dt>密码卡管理密码忘了</dt>
             <dd>我们没法替他找回，也没法替他改。请他带上卡号末尾和购买记录提交工单，客服核实后处理。</dd>
             <dt>已取出、还没兑换的卡说用不了</dt>
-            <dd>先请买家核对卡密。新卡还要检查你的余额、今日剩余额度和套餐是否在售。还不行，提交工单写明卡号末尾，客服核查。</dd>
+            <dd>先请买家核对卡密。兑换时扣款的码还要检查你的余额、今日剩余额度和套餐是否在售。还不行，提交工单写明卡号末尾，客服核查。</dd>
           </dl>
         )}
       </section>

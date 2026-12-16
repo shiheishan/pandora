@@ -242,7 +242,7 @@ export const resellerGift: MockModule = {
           const b: Batch = { id: randomUUID(), planId: plan.id, count, unit, createdAt: mockDate().toISOString(), payOnRedeem: true }
           g.batches.push(b)
           const settlement = { userId: ctx.user.userId, priceId: price.id }
-          for (let i = 0; i < count; i++) g.cards.unshift({ id: randomUUID(), batchId: b.id, planId: plan.id, body: randomBody(16), unit: 0, settlement, shopManaged: true, createdAt: b.createdAt, revealedAt: null, redeemedAt: null, voidedAt: null })
+          for (let i = 0; i < count; i++) g.cards.unshift({ id: randomUUID(), batchId: b.id, planId: plan.id, body: randomBody(16), unit: 0, settlement, shopManaged: r.shopManaged, createdAt: b.createdAt, revealedAt: null, redeemedAt: null, voidedAt: null })
           return { status: 201, body: { batch_id: b.id, count, unit_price: unit, total: 0 } }
         })
       }),

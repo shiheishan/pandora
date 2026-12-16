@@ -2,7 +2,7 @@ import type { GiftCard, GiftStatus } from './schemas'
 
 // 旧卡也可能是兑换时扣款，不能用扣款方式判断管理权或兑换域名。
 export function giftGroup(c: Pick<GiftCard, 'shop_managed' | 'pay_on_redeem'>) {
-  return c.shop_managed ? '本店管理' : c.pay_on_redeem ? '旧卡（兑换扣款）' : '旧卡（已预付）'
+  return c.shop_managed ? '本店管理' : c.pay_on_redeem ? '密码卡（兑换扣款）' : '密码卡（已预付）'
 }
 
 export function giftAddress(cards: readonly Pick<GiftCard, 'shop_managed'>[], current: string, platform: string) {

@@ -45,8 +45,8 @@ export function GiftDomain({ active, url, platform, query }: { active: boolean; 
   }
   return (
     <section className={g.stack} aria-label="兑换入口">
-      {url ? <CopyLine label="兑换地址" value={url} /> : <Meta>暂时没有可用的兑换地址</Meta>}
-      {platform && platform !== url && <CopyLine label="平台备用地址（旧卡只能用此地址）" value={platform} />}
+      {url ? <CopyLine label={url === platform ? '兑换地址' : '本店管理的兑换码地址'} value={url} /> : <Meta>暂时没有可用的兑换地址</Meta>}
+      {platform && platform !== url && <CopyLine label="平台备用地址（密码卡只能用此地址）" value={platform} />}
       <div className={g.line}>
         <Meta>{bound ? `${domain.host} · ${labels[domain.status]}` : '可绑定一个自定义域名'}</Meta>
         {query.isError ? <Btn tone="text" size="sm" onClick={() => void query.refetch()}>重新加载域名</Btn> :
@@ -59,7 +59,7 @@ export function GiftDomain({ active, url, platform, query }: { active: boolean; 
         </> : <Btn busy={change.isPending} disabled={!host.trim()} onClick={() => change.mutate({ host: host.trim() })}>获取解析记录</Btn>
       }>
         <div className={g.stack}>
-          {!bound ? <Input label="自定义域名" placeholder="redeem.example.com" value={host} onChange={(e) => setHost(e.target.value)} hint="启用前仍用平台地址，旧卡始终在平台兑换。" /> : <>
+          {!bound ? <Input label="自定义域名" placeholder="redeem.example.com" value={host} onChange={(e) => setHost(e.target.value)} hint="启用前仍用平台地址，密码卡始终在平台兑换。" /> : <>
             <b className={g.mono}>{domain.host} · {labels[domain.status]}</b>
             {verify && <p className={css.p}>在域名服务商处添加以下两条 DNS 记录，等解析生效后再验证。</p>}
             {domain.status === 'issuing' && <p className={css.p}>证书签发后自动启用。现在请先发平台地址。</p>}
