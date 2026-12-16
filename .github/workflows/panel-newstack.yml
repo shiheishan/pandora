@@ -179,7 +179,7 @@ jobs:
       - name: Build pandora
         if: matrix.shard == 'binary'
         run: go build -mod=readonly -o "$RUNNER_TEMP/pandora" ./cmd/pandora
-      # app 内有两次发布构建，identity 和 order 的连库测试也较重。其余包（含新包）自动进 rest。
+      # app 内有两次发布构建。耗时较长的连库测试分给 services，其余包（含新包）自动进 rest。
       - name: Tests
         if: matrix.shard != 'binary'
         env:
@@ -190,7 +190,8 @@ jobs:
           while IFS= read -r dir; do
             case "${dir#"$PWD"/}" in
               internal/app) group=app ;;
-              internal/module/identity/service|internal/module/order/service) group=services ;;
+              internal/module/identity/service|internal/module/order/service|\
+              internal/module/node/service|internal/module/subscription/service|internal/module/security/service) group=services ;;
               *) group=rest ;;
             esac
             if [[ $group == "$SHARD" ]]; then packages+=("$dir"); fi
