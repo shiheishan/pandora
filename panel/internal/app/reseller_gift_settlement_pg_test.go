@@ -197,7 +197,7 @@ func (e *giftEnv) bindShop(host string) resellersvc.ShopBinding {
 }
 
 func TestShopUnboundDuringRedeem(t *testing.T) {
-	e := giftSetup(t)
+	e := shopGiftSetup(t)
 	ids, _ := e.open(e.resTok, 1)
 	_, codes := e.reveal(e.resTok, ids[0])
 	before := e.balance(e.resUID)
