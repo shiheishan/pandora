@@ -17,6 +17,7 @@ import (
 
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/module/reseller/service"
+	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/domainrole"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
@@ -51,6 +52,7 @@ type GiftService interface {
 	PreviewGiftCard(ctx context.Context, code string) (service.GiftPreview, error)
 	RedeemGiftCard(ctx context.Context, code, secret, retryToken string) (service.GiftHolding, error)
 	GiftSubscriptionID(ctx context.Context, code string) (uuid.UUID, error)
+	ShopRedeemURL(context.Context, uuid.UUID) (string, error)
 	GiftHolder(ctx context.Context, holderID, secret string) (service.GiftHolding, error)
 	GiftHolderRotate(ctx context.Context, holderID, secret string) (service.GiftHolding, error)
 }
@@ -136,6 +138,15 @@ func (h *Handler) giftCards(c *gin.Context) {
 	var cc cents
 	out := giftCardsResponse{Items: make([]giftCardDTO, 0, len(page.Items)), Total: page.Total, Counts: page.Counts, Prefix: page.Prefix, RedeemURL: page.RedeemURL}
 	out.PlatformRedeemURL = page.RedeemURL
+	p, _ := authn.FromGin(c)
+	custom, err := h.svc.ShopRedeemURL(c.Request.Context(), p.UserID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if custom != "" {
+		out.RedeemURL = custom
+	}
 	for _, it := range page.Items {
 		out.Items = append(out.Items, giftCardDTO{
 			ShopManaged: it.ShopManaged, SubscriptionID: it.SubscriptionID,

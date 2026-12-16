@@ -206,26 +206,31 @@ func (h *Handler) honeypot(c *gin.Context) {
 // importPage 是浏览器打开订阅链接时的导入页（import_page.go）。失败与订阅拉取同一份伪装 404；
 // 页面不走 Pull，所以不渲染节点、不占拉取限流额度、不写拉取日志。
 func (h *Handler) importPage(c *gin.Context) {
-	h.showImport(c, service.ImportRequest{Host: c.Request.Host, Prefix: c.Param("prefix"), Token: c.Param("token")})
+	shop, _ := domainrole.CurrentShop(c)
+	h.showImport(c, service.ImportRequest{Host: c.Request.Host, Prefix: c.Param("prefix"), Token: c.Param("token"), ShopOwner: shop.Owner})
 }
 
 func (h *Handler) shopImport(c *gin.Context) {
 	shop, ok := domainrole.CurrentShop(c)
 	if !ok || h.importShell == nil {
+		c.Abort()
 		writeDecoy(c)
 		return
 	}
 	u, err := url.Parse(shop.ImportLink(c))
 	if err != nil || u.Host == "" {
+		c.Abort()
 		writeDecoy(c)
 		return
 	}
 	prefix, token, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
 	if !ok || token == "" {
+		c.Abort()
 		writeDecoy(c)
 		return
 	}
-	h.showImport(c, service.ImportRequest{Host: u.Host, Prefix: prefix, Token: token, ShopOwner: shop.Owner})
+	c.AddParam("prefix", prefix)
+	c.AddParam("token", token)
 }
 
 func (h *Handler) showImport(c *gin.Context, req service.ImportRequest) {
