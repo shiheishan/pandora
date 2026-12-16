@@ -31,7 +31,7 @@ func TestShopImportBoundToBrowserAndShop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shop := domainrole.Shop{Owner: uuid.New(), Host: "shop.example.test", Sealer: sealer}
+	shop := domainrole.Shop{Owner: uuid.New(), Challenge: uuid.New(), Host: "shop.example.test", Sealer: sealer}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	path, err := shop.IssueImport(c, "https://sub.example.test/abcdef123456/demo-token")
@@ -70,6 +70,10 @@ func TestShopImportBoundToBrowserAndShop(t *testing.T) {
 	shop.Host = "another.example.test"
 	get(true, 404)
 	shop.Host = "shop.example.test"
+	challenge := shop.Challenge
+	shop.Challenge = uuid.New()
+	get(true, 404)
+	shop.Challenge = challenge
 	shop.Owner = uuid.New()
 	get(true, 404)
 }

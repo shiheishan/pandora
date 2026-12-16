@@ -15,9 +15,10 @@ import (
 
 // Shop 只由网关在核对域名绑定后写入。导入页和兑换页同源，App 始终使用平台链接。
 type Shop struct {
-	Owner  uuid.UUID
-	Host   string
-	Sealer *crypto.Sealer
+	Owner     uuid.UUID
+	Challenge uuid.UUID
+	Host      string
+	Sealer    *crypto.Sealer
 }
 
 const shopKey = "domainrole.shop"
@@ -35,7 +36,7 @@ func CurrentShop(c *gin.Context) (Shop, bool) {
 // 每次兑换使用不同的 cookie，防止同一浏览器里两张卡的结果互相覆盖。
 // 查询串只是选择器；平台链接只出现在封存的 cookie 和发给买家的响应里。
 func (s Shop) aad(id string) []byte {
-	return []byte("shop-import:" + s.Owner.String() + ":" + s.Host + ":" + id)
+	return []byte("shop-import:" + s.Owner.String() + ":" + s.Challenge.String() + ":" + s.Host + ":" + id)
 }
 
 func (s Shop) IssueImport(c *gin.Context, link string) (string, error) {

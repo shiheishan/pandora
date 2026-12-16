@@ -49,9 +49,14 @@ func (s *Service) liveShop(ctx context.Context, owner uuid.UUID, host string) (r
 	return row, nil
 }
 
-func (s *Service) ShopHost(ctx context.Context, host string) (uuid.UUID, error) {
+type ShopBinding struct {
+	Owner, Challenge uuid.UUID
+	Host             string
+}
+
+func (s *Service) ShopHost(ctx context.Context, host string) (ShopBinding, error) {
 	row, err := s.liveShop(ctx, uuid.Nil, strings.ToLower(host))
-	return row.Owner, err
+	return ShopBinding{Owner: row.Owner, Host: row.Host, Challenge: row.Challenge}, err
 }
 
 func (s *Service) ShopRedeemURL(ctx context.Context, owner uuid.UUID) (string, error) {

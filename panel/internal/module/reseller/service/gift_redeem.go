@@ -106,13 +106,28 @@ func (s *Service) PreviewGiftCard(ctx context.Context, code string) (GiftPreview
 type shopOwnerKey struct{}
 
 // WithShopOwner 只由已核实店铺绑定的中间件设置。平台入口不设置。
-func WithShopOwner(ctx context.Context, owner uuid.UUID) context.Context {
+func WithShopOwner(ctx context.Context, owner ShopBinding) context.Context {
 	return context.WithValue(ctx, shopOwnerKey{}, owner)
 }
 
 func giftAccessible(ctx context.Context, card model.GiftCard) bool {
-	owner, bound := ctx.Value(shopOwnerKey{}).(uuid.UUID)
-	return card.VoidedAt == nil && card.RevealedAt != nil && (!bound || (card.ShopManaged && card.ResellerID == owner))
+	shop, bound := ctx.Value(shopOwnerKey{}).(ShopBinding)
+	return card.VoidedAt == nil && card.RevealedAt != nil && (!bound || (card.ShopManaged && card.ResellerID == shop.Owner))
+}
+
+func (s *Service) lockGiftShop(ctx context.Context) error {
+	shop, bound := ctx.Value(shopOwnerKey{}).(ShopBinding)
+	if !bound {
+		return nil
+	}
+	ok, err := s.repo.LockShopBinding(ctx, shop.Owner, shop.Challenge, shop.Host)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrGiftCodeUnusable
+	}
+	return nil
 }
 
 // GiftSubscriptionID 仅允许本店用完整卡密定位自己管理的订阅。
@@ -181,6 +196,9 @@ func (s *Service) RedeemGiftCard(ctx context.Context, code, secret, retryToken s
 				}
 				return err
 			}
+		}
+		if err := s.lockGiftShop(ctx); err != nil {
+			return err
 		}
 		c, ok, err := s.repo.LockGiftCardByCode(ctx, hash)
 		if err != nil {
@@ -296,7 +314,15 @@ func (s *Service) redeemAgain(ctx context.Context, card model.GiftCard, codeHash
 		if !s.clock().Before(card.RedeemedAt.Add(5 * time.Minute)) {
 			return GiftHolding{}, ErrGiftCodeUnusable
 		}
-		v, err := s.subs.GiftCardView(ctx, card.SubscriptionID, card.ResellerID, true)
+		var v subsvc.GiftCardView
+		err := s.tx.Do(ctx, func(ctx context.Context) error {
+			if err := s.lockGiftShop(ctx); err != nil {
+				return err
+			}
+			var err error
+			v, err = s.subs.GiftCardView(ctx, card.SubscriptionID, card.ResellerID, true)
+			return err
+		})
 		if err != nil {
 			return GiftHolding{}, err
 		}

@@ -14,7 +14,7 @@ import (
 )
 
 // 店铺虚拟主机只提供兑换和临时导入，不能作为主站、订阅拉取或旧卡找回的别名。
-func shopHost(resolve func(context.Context, string) (uuid.UUID, error), sealer *crypto.Sealer) gin.HandlerFunc {
+func shopHost(resolve func(context.Context, string) (resellersvc.ShopBinding, error), sealer *crypto.Sealer) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		host := c.GetHeader("X-Pandora-Shop")
 		if host == "" {
@@ -32,11 +32,11 @@ func shopHost(resolve func(context.Context, string) (uuid.UUID, error), sealer *
 		}
 		ctx := c.Request.Context()
 		owner, err := resolve(ctx, host)
-		if err != nil || owner == uuid.Nil {
+		if err != nil || owner.Owner == uuid.Nil || owner.Host != host || owner.Challenge == uuid.Nil {
 			httpx.NoRoute(c)
 			return
 		}
-		domainrole.Shop{Owner: owner, Host: host, Sealer: sealer}.Set(c)
+		domainrole.Shop{Owner: owner.Owner, Challenge: owner.Challenge, Host: host, Sealer: sealer}.Set(c)
 		c.Request = c.Request.WithContext(resellersvc.WithShopOwner(ctx, owner))
 	}
 }

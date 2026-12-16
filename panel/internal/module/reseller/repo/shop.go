@@ -35,6 +35,15 @@ func (r *Repo) LiveShop(ctx context.Context, owner uuid.UUID, host string) (Shop
 	return row, err
 }
 
+// 验证通过到实际结算之间可能解绑又重绑，按这次绑定的挑战值锁到事务结束。
+func (r *Repo) LockShopBinding(ctx context.Context, owner, challenge uuid.UUID, host string) (bool, error) {
+	var ok bool
+	err := r.d.Conn(ctx).Raw(`SELECT true FROM reseller_shop_domains d JOIN resellers r ON d.owner=r.user_id
+ WHERE d.owner=? AND d.host=? AND d.challenge=? AND d.status='active' AND r.status='active'
+ AND d.valid_until>clock_timestamp() FOR SHARE OF d`, owner, host, challenge).Scan(&ok).Error
+	return ok, err
+}
+
 // 调用方锁住分销商行。同一域名重发保留挑战和证书状态。
 func (r *Repo) SetShop(ctx context.Context, owner uuid.UUID, host string) (bool, error) {
 	q := r.d.Conn(ctx)

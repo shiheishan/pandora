@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	resellersvc "github.com/aegispanel/aegis/internal/module/reseller/service"
 	"github.com/aegispanel/aegis/internal/pkg/domainrole"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 )
@@ -16,11 +17,11 @@ func TestShopGateway(t *testing.T) {
 	const name = "store.example.test"
 	owner := uuid.New()
 	e := gin.New()
-	e.Use(httpx.Errors(), shopHost(func(_ context.Context, host string) (uuid.UUID, error) {
+	e.Use(httpx.Errors(), shopHost(func(_ context.Context, host string) (resellersvc.ShopBinding, error) {
 		if host == name {
-			return owner, nil
+			return resellersvc.ShopBinding{Owner: owner, Host: name, Challenge: uuid.New()}, nil
 		}
-		return uuid.Nil, nil
+		return resellersvc.ShopBinding{}, nil
 	}, nil))
 	for _, tc := range []struct {
 		method, path, host, header string

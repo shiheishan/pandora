@@ -176,6 +176,47 @@ func (e *giftEnv) shopRedeem(code, token string) (int, string) {
 	return e.public("/v1/redeem", fmt.Sprintf(`{"code":%q,"retry_token":%q}`, code, token))
 }
 
+func (e *giftEnv) bindShop(host string) resellersvc.ShopBinding {
+	t := e.s.t
+	t.Helper()
+	if err := e.s.db.Conn(t.Context()).Exec(`INSERT INTO reseller_shop_domains(owner,host,status,valid_until) VALUES (?,?,'active',now()+interval '1 hour')`, e.resUID, host).Error; err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.s.svc.reseller.ShopHost(t.Context(), host)
+	if err != nil || b.Owner != e.resUID {
+		t.Fatalf("绑定失败: %v", err)
+	}
+	return b
+}
+
+func TestShopUnboundDuringRedeem(t *testing.T) {
+	e := giftSetup(t)
+	ids, _ := e.open(e.resTok, 1)
+	_, codes := e.reveal(e.resTok, ids[0])
+	before := e.balance(e.resUID)
+	host := randHex(12) + ".example.test"
+	unbindings := func() {
+		if err := e.s.db.Conn(t.Context()).Exec(`DELETE FROM reseller_shop_domains WHERE owner=?`, e.resUID).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale := resellersvc.WithShopOwner(t.Context(), e.bindShop(host))
+	unbindings()
+	fresh := resellersvc.WithShopOwner(t.Context(), e.bindShop(host))
+	code, token := codes[ids[0]], randHex(64)
+	redeem := e.s.svc.reseller.RedeemGiftCard
+	if _, err := redeem(stale, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) || e.balance(e.resUID) != before {
+		t.Fatalf("解绑后仍允许兑换: %v", err)
+	}
+	if _, err := redeem(fresh, code, "", token); err != nil {
+		t.Fatal(err)
+	}
+	unbindings()
+	if _, err := redeem(fresh, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+		t.Fatalf("解绑后仍允许重试: %v", err)
+	}
+}
+
 func TestResellerGiftShopManagement(t *testing.T) {
 	e := giftSetup(t)
 	s := e.s
@@ -183,7 +224,7 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	ids, _ := e.open(e.resTok, 1)
 	_, codes := e.reveal(e.resTok, ids[0])
 	code, token := codes[ids[0]], randHex(64)
-	foreign := resellersvc.WithShopOwner(t.Context(), otherID)
+	foreign := resellersvc.WithShopOwner(t.Context(), resellersvc.ShopBinding{Owner: otherID})
 	if _, err := s.svc.reseller.PreviewGiftCard(foreign, code); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
 		t.Fatalf("跨店预览: %v", err)
 	}
@@ -209,7 +250,7 @@ func TestResellerGiftShopManagement(t *testing.T) {
 		t.Fatalf("兑换 %d", st)
 	}
 	link := decode[holding](t, b).Link
-	own := resellersvc.WithShopOwner(t.Context(), e.resUID)
+	own := resellersvc.WithShopOwner(t.Context(), e.bindShop(randHex(12)+".example.test"))
 	if retry, err := s.svc.reseller.RedeemGiftCard(own, code, "", token); err != nil || retry.View.Link != link {
 		t.Fatalf("本店重试: %v", err)
 	}

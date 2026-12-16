@@ -43,7 +43,7 @@ func TestShopLifecycle(t *testing.T) {
 		if err != nil || v.Status != want || v.RedeemURL != url {
 			t.Fatalf("want %s got %+v %v", want, v, err)
 		}
-		if got, err := s.ShopHost(ctx, "shop.example.test"); err != nil || got != id {
+		if got, err := s.ShopHost(ctx, "shop.example.test"); err != nil || got.Owner != id {
 			t.Fatalf("ShopHost %v %v", got, err)
 		}
 	}
