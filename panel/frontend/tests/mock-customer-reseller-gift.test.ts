@@ -73,15 +73,29 @@ describe('mock api · customer reseller gift cards', () => {
     expect(await batches()).toContainEqual(expect.objectContaining({ pay_on_redeem: false, total: 9600 }))
   })
 
+  it('默认生成密码卡，打开店家管理后已生成的卡仍须密码', async () => {
+    expect((await call('POST', `${path}/open`, { ...body, count: 1 }, 'password-card')).status).toBe(201)
+    const card = (await cards())[0]!
+    expect(card).toMatchObject({ pay_on_redeem: true, shop_managed: false })
+    expect((await call('POST', '/v1/__mock/reseller', { shop_managed: true })).status).toBe(200)
+    const code = await reveal(card.id)
+    expect(await (await anon('/v1/redeem/preview', { code })).json()).toMatchObject({ shop_managed: false })
+    expect((await anon('/v1/redeem', { code, retry_token: crypto.randomUUID() })).status).toBe(422)
+    expect(await (await anon('/v1/redeem', { code, password: 'buyer-pass-1' })).json()).toHaveProperty('holder_id')
+    expect((await call('POST', `${path}/lookup`, { code })).status).toBe(404)
+  })
+
   it('余额和额度用完仍能开卡；新卡取出可再看、未兑可批量作废，兑换只结算一次', async () => {
     const state = customerState(userId)
     const r = rs(userId)
+    expect((await call('POST', '/v1/__mock/reseller', { shop_managed: true })).status).toBe(200)
     state.balance = 0
     r.openedToday = r.dailyLimit
     const opened = await call('POST', `${path}/open`, body, 'gift-open-1')
     expect(opened.status).toBe(201)
     const result = giftOpenedSchema.parse(await opened.json())
     expect(result).toMatchObject({ count: 3, unit_price: 2320, total: 0 })
+    expect((await call('POST', '/v1/__mock/reseller', { shop_managed: false })).status).toBe(200)
     expect(await (await call('POST', `${path}/open`, body, 'gift-open-1')).json()).toEqual(result)
     const [a, b, c] = await cards()
     expect(a).toMatchObject({ pay_on_redeem: true, unit_price: 0, status: 'stock' })

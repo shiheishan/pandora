@@ -124,7 +124,7 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
         />
         <p className={css.p}>生成不占额度。客户兑换时，按当时的套餐价格和你的折扣从余额扣款，占用兑换当天的开通额度。余额或额度不足、套餐停售时暂停兑换。</p>
         <Meta size="sm">
-          兑换码永不过期，免密码，只能兑换一次。App 第一次连上才开始计时。订阅由本店管理，客户丢了链接可联系你找回。
+          兑换码永不过期，App 第一次连上才开始计时。生成后请看列表标注：「密码卡」由买家设密码管理，「本店管理」免密码兑换。
         </Meta>
         {errors.form && (
           <p className={css.error} role="alert">
@@ -210,7 +210,7 @@ export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard
     >
       {codes ? (
         <>
-          <p className={css.p}>客户在兑换页输入卡密就能兑换。{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '分销专用域名还没配好，暂时没有兑换页地址。'}</p>
+          <p className={css.p}>{list[0]?.shop_managed ? '免密码兑换一次，订阅由本店管理。' : '买家在平台兑换时设置管理密码，请提醒他保存管理编号。'}{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '暂时没有可用的兑换地址。'}</p>
           <pre className={g.codes}>{codes.join('\n')}</pre>
         </>
       ) : (

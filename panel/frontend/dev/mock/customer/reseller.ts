@@ -92,6 +92,7 @@ export interface ResellerState {
   readonly enabled: boolean
   /** 礼品卡发布开关（Go 的 release.reseller.gift_cards）；演示缺省开 */
   giftReleased: boolean
+  shopManaged: boolean
   /** '' = 还不是分销商 */
   status: '' | 'active' | 'suspended'
   brand: string
@@ -142,6 +143,7 @@ function seed(): ResellerState {
   return {
     get enabled() { return resellerEnabled },
     giftReleased: true,
+    shopManaged: false,
     status: 'active',
     brand: '',
     telegram: '',
@@ -717,9 +719,13 @@ export const reseller: MockModule = {
 
     // 只在假后端里：切分销总开关与演示账号的分销身份（'pending' / 'rejected' 是「还不是分销商、申请待审 / 被驳回」）
     'POST /v1/__mock/reseller': async (ctx) => {
-      const body = await readStrict(ctx, ['enabled', 'status', 'gift_released'])
+      const body = await readStrict(ctx, ['enabled', 'status', 'gift_released', 'shop_managed'])
       if (!body) return
       const r = rs(ctx.user.userId)
+      if (body.shop_managed !== undefined) {
+        if (typeof body.shop_managed !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { shop_managed: '必须是布尔值' })
+        r.shopManaged = body.shop_managed
+      }
       if (body.gift_released !== undefined) {
         if (typeof body.gift_released !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { gift_released: '必须是布尔值' })
         r.giftReleased = body.gift_released
