@@ -11,10 +11,88 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestPairSplit(t *testing.T) {
+	name := "pandora-postgres-20260801T031700Z.dump.age"
+	archive := filepath.Join(secureTempDir(t), name)
+	data := []byte("0123456789abcdefghi")
+	sum := []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name))
+	for path, body := range map[string][]byte{archive: data, archive + ".sha256": sum} {
+		if err := os.WriteFile(path, body, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fault := range []string{"retry", "short", "failed", "checksum"} {
+		t.Run(fault, func(t *testing.T) {
+			var mu sync.Mutex
+			objects := map[string][]byte{}
+			verified := map[string]bool{}
+			attempts := 0
+			const marker = ".parts4.sha256"
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				key := strings.TrimPrefix(r.URL.Path, "/vault/"+name)
+				switch r.Method {
+				case "MKCOL":
+					w.WriteHeader(405)
+				case "PUT":
+					b, err := io.ReadAll(r.Body)
+					if err != nil {
+						w.WriteHeader(400)
+						return
+					}
+					if key == marker && len(verified) != 4 {
+						t.Error("checksum before verification")
+					}
+					if key == ".part2" {
+						attempts++
+						if fault == "failed" || fault == "retry" && attempts == 1 {
+							w.WriteHeader(503)
+							return
+						}
+					}
+					objects[key] = b
+				case "HEAD":
+					n := len(objects[key])
+					if fault == "short" && key == ".part1" || fault == "checksum" && key == marker {
+						n--
+					}
+					w.Header().Set("Content-Length", fmt.Sprint(n))
+					verified[key] = true
+				default:
+					t.Error("unexpected method")
+				}
+			}))
+			u, err := url.Parse(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := WebDAVClient{target: Target{Origin: u, BasePath: "/vault"}, http: srv.Client()}
+			var log bytes.Buffer
+			err = c.uploadPair(t.Context(), archive, archive+".sha256", &log, 0, true)
+			srv.Close()
+			if fault != "retry" {
+				if err == nil || fault != "checksum" && objects[marker] != nil || fault == "failed" && attempts != 3 {
+					t.Fatal(log.String())
+				}
+				return
+			}
+			var joined []byte
+			for i := range 4 {
+				joined = append(joined, objects[fmt.Sprintf(".part%d", i)]...)
+			}
+			if err != nil || attempts != 2 || !bytes.Equal(data, joined) || !bytes.Equal(sum, objects[marker]) || !verified[marker] {
+				t.Fatal(err, log.String())
+			}
+		})
+	}
+}
 
 func TestPairUpload(t *testing.T) {
 	archive := filepath.Join(secureTempDir(t), "pandora-postgres-20260801T031700Z.dump.age")
@@ -105,7 +183,7 @@ func TestPairUpload(t *testing.T) {
 			c := &WebDAVClient{target: Target{Origin: u, BasePath: "/vault", username: "test", password: "fixture"}, http: srv.Client()}
 			var log bytes.Buffer
 			start := time.Now()
-			err = c.uploadPair(t.Context(), archive, archive+".sha256", &log, 0)
+			err = c.uploadPair(t.Context(), archive, archive+".sha256", &log, 0, false)
 			t.Log(tc.name, time.Since(start))
 			if (err == nil) != tc.success || int(calls.Load()) != tc.calls {
 				t.Fatalf("calls=%d err=%v %s", calls.Load(), err, log.String())
