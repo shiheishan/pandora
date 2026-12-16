@@ -202,7 +202,7 @@ jobs:
           # 并且必须在本 workflow 里另有一处跑它（`bash …<名字>`，或 root job 那样先 `t=<名字>` 再 `bash "$t"`）；
           # 注释行（# 开头）不算，被注释掉的 `# run: bash …` 不能让它过
           # 两处 grep 都不用 -q：CI 的 bash 带 pipefail，-q 匹配到就退出，前一段偶尔挨 SIGPIPE，整条判失败
-          elsewhere=(backup-provenance_mock_test.sh nginx-error-pages_real_test.sh
+          elsewhere=(backup-provenance_mock_test.sh nginx-error-pages_real_test.sh shop-tls_test.sh
             redis-hardening_versions_docker_test.sh db-roles_pg18_test.sh upgrade_mock_test.sh
             upgrade_rollback_mock_test.sh upgrade-rollback_real_test.sh)
           # 真机回滚演练在自己的 workflow 里跑（只在改到升级、安装脚本时触发），两份都认
