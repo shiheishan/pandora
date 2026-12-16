@@ -2209,6 +2209,14 @@ SELECT s.id AS subscription_id, s.user_id, s.renewal_closed_at
 
 ---
 
+### 店铺自定义兑换域名
+
+默认不绑定。`target` 是分销专用组的稳定入口主机。店主把域名 CNAME 到它（或 A/AAAA 全部指到它的公网地址），按接口给出的名称和值添加 TXT，绑定期间一直保留。仅指向、没有 TXT 不能认领。更换域名或解绑立即停用原入口，重新绑定会生成新 TXT。平台域名及其父子域不能用。
+
+内置 nginx 用 `install.sh` 安装。`pandora-shop-tls.timer` 每分钟根据最近通过验证的域名生成 `/etc/pandora/tls/shops/edge.conf`，80 仅提供 ACME HTTP-01 文件。`shop-tls.sh` 继承面板 ACME 开关、邮箱和服务器，使用独立的 certbot 目录，剩 30 天内尝试续期，签发失败一小时后再试。用 `journalctl -u pandora-shop-tls.service` 查看原因。worker 每两分钟检查 TXT、指向和所有地址的 HTTPS；DNS 失效需重新验证，证书未就绪时继续等签发，检查中断最多 10 分钟后回退。重启或回滚到不支持店铺的版本前，先解绑并确认边缘已撤下对应站点。
+
+**外部反代（`PANDORA_SKIP_NGINX=1`）必须自行签发、续期并同步站点**，安装器不接管。按 `shop-tls.sh` 的 `render` 配置逐域名精确匹配，拒绝 SNI 与 Host 不同的请求。仅向用户端转发 GET `/redeem`、GET `/import`、POST `/v1/redeem` 和 POST `/v1/redeem/preview`，上限 4k，保留查询串、Cookie 和 Set-Cookie；HEAD `/redeem` 由边缘直接回 405 和响应头 `X-Pandora-Shop: $host`，供 worker 确认站点就绪。店铺请求必须用 `$host` 覆盖 Host 和 X-Pandora-Shop，**所有其他入口**（含后台、官网、通信和普通订阅）逐个代理位置清空 `X-Pandora-Shop`，禁止透传。普通订阅域名不放行 `/import`。
+
 ## 22. 数据保留与整理大表
 
 各类数据留多久在后台「设置 › 数据保留」：流量明细与汇总、机器指标、在线来源、设备与来源画像、拉取日志、访问留证、风控与防御统计、通知与投递、审计（登录登出另算）。每项有下限和上限，缺省值就是定下的保留期；页面上列着每类现在占多少。账本、订单、支付不在这里，不提供删除。清理由 worker 每天凌晨分批跑，连续 3 天删到批数上限时告警中心报「保留期清理跟不上：<任务>」：多半是刚把保留期调短、积压一次删不完，几天后自己收口；一直不收口带上表大小提给开发。
