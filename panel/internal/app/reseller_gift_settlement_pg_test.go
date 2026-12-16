@@ -31,8 +31,15 @@ func (e *giftEnv) checkCard(tok, id, status string, deferred bool, cents int64) 
 	t.Fatalf("卡 %s 应为 %s，兑换扣款=%t，实付 %d 分；列表 %d %s", id, status, deferred, cents, st, b)
 }
 
-func TestResellerGiftSettlement(t *testing.T) {
+func shopGiftSetup(t *testing.T) *giftEnv {
 	e := giftSetup(t)
+	e.setGiftSwitch("release.reseller.shop_managed", true)
+	t.Cleanup(func() { e.setGiftSwitch("release.reseller.shop_managed", false) })
+	return e
+}
+
+func TestResellerGiftSettlement(t *testing.T) {
+	e := shopGiftSetup(t)
 	s := e.s
 	for _, extra := range []string{"", `,"pay_on_redeem":false`} {
 		body := fmt.Sprintf(`{"plan_id":"%s","price_id":"%s","count":1%s}`, e.planID, e.priceID, extra)
@@ -88,7 +95,7 @@ func TestResellerGiftSettlement(t *testing.T) {
 }
 
 func TestResellerGiftBalanceRetryAndIsolation(t *testing.T) {
-	e := giftSetup(t)
+	e := shopGiftSetup(t)
 	s := e.s
 	owner, tok := e.reseller(799)
 	ids, _ := e.open(tok, 1)
@@ -124,7 +131,7 @@ func TestResellerGiftBalanceRetryAndIsolation(t *testing.T) {
 }
 
 func TestResellerGiftConcurrentCharge(t *testing.T) {
-	e := giftSetup(t)
+	e := shopGiftSetup(t)
 	before := e.balance(e.resUID)
 	ids, _ := e.open(e.resTok, 1)
 	st, codes := e.reveal(e.resTok, ids[0])
@@ -218,10 +225,16 @@ func TestShopUnboundDuringRedeem(t *testing.T) {
 }
 
 func TestResellerGiftShopManagement(t *testing.T) {
-	e := giftSetup(t)
+	e := shopGiftSetup(t)
 	s := e.s
 	otherID, other := e.reseller(1)
 	ids, _ := e.open(e.resTok, 1)
+	// 关回去不能改变已发卡；后续批次重新走持有人规则。
+	e.setGiftSwitch("release.reseller.shop_managed", false)
+	next, _ := e.open(e.resTok, 1)
+	if s.count(`SELECT count(*) FROM reseller_gift_cards WHERE id=? AND NOT shop_managed AND pay_on_redeem`, next[0]) != 1 {
+		t.Fatal("关闭后仍发行店铺管理卡")
+	}
 	_, codes := e.reveal(e.resTok, ids[0])
 	code, token := codes[ids[0]], randHex(64)
 	foreign := resellersvc.WithShopOwner(t.Context(), resellersvc.ShopBinding{Owner: otherID})
