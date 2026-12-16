@@ -360,7 +360,9 @@ func (h *Handler) setIntro(c *gin.Context) {
 	httpx.NoContent(c)
 }
 
-// ---- 公共兑换 ----
+type giftLookupResponse struct {
+	SubscriptionID uuid.UUID `json:"subscription_id"`
+}
 
 func (h *Handler) giftLookup(c *gin.Context) {
 	var req struct {
@@ -375,8 +377,10 @@ func (h *Handler) giftLookup(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.OK(c, gin.H{"subscription_id": id})
+	httpx.OK(c, giftLookupResponse{SubscriptionID: id})
 }
+
+// ---- 公共兑换 ----
 
 type redeemRequest struct {
 	RetryToken string `json:"retry_token"`
