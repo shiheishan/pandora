@@ -242,7 +242,7 @@ const sources7d = (s: ResellerSub) => (!s.lastFetchedAt ? 0 : parseInt(s.id.slic
 /** 挂靠账号的 id：由订阅 id 换个前缀（假后端里只用来展示） */
 const accountId = (s: ResellerSub) => `0193b000${s.id.slice(8)}`
 
-function linkAccounts(r: ResellerState, only?: readonly string[]): number {
+export function linkAccounts(r: ResellerState, only?: readonly string[]): number {
   let n = 0
   for (const s of [...r.subs].reverse()) {
     if (s.account || s.ended || n >= BATCH_MAX || (only && !only.includes(s.id))) continue
@@ -422,7 +422,7 @@ export const reseller: MockModule = {
       const hits = r.subs.filter(
         (s) =>
           (!state || (state === 'paused' ? !s.ended && !!s.pausedBy : stateOf(s) === state)) &&
-          (!q || s.label.includes(q) || s.account.includes(q) || (!s.ended && linkUrl(s.token).endsWith(q.split('/').pop() ?? q))) &&
+          (!q || s.id === q || s.label.includes(q) || s.account.includes(q) || (!s.ended && linkUrl(s.token).endsWith(q.split('/').pop() ?? q))) &&
           soon(s) &&
           (expiry !== 'permanent' || s.permanent) &&
           (!noAccount || !s.account) &&

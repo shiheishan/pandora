@@ -1,4 +1,4 @@
-// 分销礼品卡的弹层：开卡、取卡密（先提示再取，取出后复制或下载 TXT）、退款（长按确认）。规则见 .agents/rules/module-reseller-gift.md
+// 分销兑换码的弹层：生成、取卡密、退款与作废。
 
 import { useState } from 'react'
 import { copyText } from '../../../core/clipboard'
@@ -64,7 +64,7 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
     <Sheet
       open={open}
       onClose={close}
-      title="开礼品卡"
+      title="生成兑换码"
       size={480}
       dismissible={!mutation.isPending}
       actions={
@@ -73,7 +73,7 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
             再想想
           </Btn>
           <Btn tone="hot" busy={mutation.isPending} onClick={submit}>
-            确认开卡，不扣款
+            确认生成，不扣款
           </Btn>
         </>
       }
@@ -115,16 +115,16 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
           </fieldset>
         )}
         <Input
-          label="开几张"
+          label="生成几张"
           inputMode="numeric"
           hint={`一次 1–${GIFT_BATCH_MAX} 张`}
           value={count}
           onChange={(e) => setCount(e.target.value)}
           error={errors.count}
         />
-        <p className={css.p}>开卡不占额度。客户兑换时，按当时的套餐价格和你的折扣从余额扣款，占用兑换当天的开通额度。余额或额度不足、套餐停售时暂停兑换。</p>
+        <p className={css.p}>生成不占额度。客户兑换时，按当时的套餐价格和你的折扣从余额扣款，占用兑换当天的开通额度。余额或额度不足、套餐停售时暂停兑换。</p>
         <Meta size="sm">
-          卡密永不过期，客户兑换后 App 第一次连上才开始计时。礼品卡不能续费，到期后客户再买一张新卡。
+          兑换码永不过期，免密码，只能兑换一次。App 第一次连上才开始计时。订阅由本店管理，客户丢了链接可联系你找回。
         </Meta>
         {errors.form && (
           <p className={css.error} role="alert">
