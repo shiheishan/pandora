@@ -301,9 +301,15 @@ if run ./backup-postgres.sh >"$WORK/h.out" 2>"$WORK/h.err"; then fail 'remote ho
 grep -Eq '^backup timing: stage=remote-hook seconds=[1-9][0-9]* rc=1$' "$WORK/h.err" || fail 'missing failed hook timing'
 [ -e "$WORK/backups/.offsite-failed" ] && [ ! -e "$WORK/backups/.offsite-ok" ] || fail 'wrong hook failure markers'
 rm -f "$WORK/hook.fail"
+echo 'PANDORA_BACKUP_HOOK_FAST_ZSTD=1' >>"$WORK/etc/deploy.env"
 run ./backup-postgres.sh >"$WORK/h.out" 2>"$WORK/h.err" || fail 'remote hook failed'
 grep -Eq '^backup timing: stage=remote-hook seconds=[1-9][0-9]* rc=0$' "$WORK/h.err" || fail 'missing successful hook timing'
 [ -e "$WORK/backups/.offsite-ok" ] || fail 'missing hook success marker'
+hook_archive="$(sed -n 's/^backup complete: //p' "$WORK/h.out")"
+grep -aqw -- '--compress=zstd:1' "$hook_archive" || fail 'hook compression ignored'
+run ./backup-postgres.sh --local-only >"$WORK/local.out"
+grep -aEq -- '--compress=zstd( |$)' "$(sed -n 's/^backup complete: //p' "$WORK/local.out")" || fail 'hook compression leaked to local-only'
+sed -i '/^PANDORA_BACKUP_HOOK_FAST_ZSTD=/d' "$WORK/etc/deploy.env"
 sed -i '/^PANDORA_BACKUP_REMOTE_HOOK=/d' "$WORK/etc/deploy.env"
 
 echo 'PANDORA_BACKUP_REMOTE_HOOK=managed-pair' >>"$WORK/etc/deploy.env"

@@ -161,6 +161,10 @@ esac
 
 remote_hook="${PANDORA_BACKUP_REMOTE_HOOK:-}"
 failure_hook="${PANDORA_BACKUP_FAILURE_HOOK:-}"
+case "${PANDORA_BACKUP_HOOK_FAST_ZSTD:-0}" in
+  0|1) ;;
+  *) die 'PANDORA_BACKUP_HOOK_FAST_ZSTD must be 0 or 1' ;;
+esac
 if [ "$remote_hook" = managed-pair ]; then
   if [ -e "$webdav_config" ] || [ -L "$webdav_config" ]; then
     die 'managed-pair cannot be combined with signed WebDAV'
@@ -307,9 +311,14 @@ make_archive() {
     exec 3<&-
   ) &
   validator_pid=$!
+  # 含大量十六进制摘要的库用一级可能更小，其他数据可能更大。先在同一快照比过密文大小再启用。
+  local compression=zstd
+  if [[ $dir == "$backup_dir" && $local_only == 0 && -n $remote_hook && $remote_hook != managed-pair && ${PANDORA_BACKUP_HOOK_FAST_ZSTD:-0} == 1 ]]; then
+    compression=zstd:1
+  fi
   # 带属主与权限导出：restore-postgres.sh 照原样还原属主与权限
   pandora_pg pg_dump -d "$POSTGRES_DB" \
-      --format=custom --compress=zstd "$@" \
+      --format=custom --compress="$compression" "$@" \
     | tee "$fifo" \
     | age --encrypt --recipient "$PANDORA_BACKUP_AGE_RECIPIENT" >"$tmp"
   wait "$validator_pid" || die "backup validator process failed"
