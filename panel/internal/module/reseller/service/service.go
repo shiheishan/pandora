@@ -124,7 +124,7 @@ type Subscriptions interface {
 	ResellerCloseExpired(ctx context.Context, id, owner uuid.UUID) (bool, error)
 	MarkGiftCard(ctx context.Context, id, owner uuid.UUID) error
 	ResellerRedeemURL(ctx context.Context) (string, error)
-	GiftCardView(ctx context.Context, id, owner uuid.UUID) (subsvc.GiftCardView, error)
+	GiftCardView(ctx context.Context, id, owner uuid.UUID, shopManaged bool) (subsvc.GiftCardView, error)
 	GiftCardRotate(ctx context.Context, id, owner uuid.UUID) (string, error)
 }
 

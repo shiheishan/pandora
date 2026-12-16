@@ -484,6 +484,8 @@ func TestResellerGiftCardRaces(t *testing.T) {
 func TestResellerGiftHolderLockout(t *testing.T) {
 	e := giftSetup(t)
 	ids, _ := e.open(e.resTok, 1)
+	// 模拟 00232 已开出、升级时尚未兑换的卡。
+	e.s.exec(`UPDATE reseller_gift_cards SET shop_managed=false WHERE id=?`, ids[0])
 	_, codes := e.reveal(e.resTok, ids[0])
 	st, body := e.redeem(codes[ids[0]], "redeem-pass-1")
 	if st != http.StatusOK {

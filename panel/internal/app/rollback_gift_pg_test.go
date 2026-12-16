@@ -29,6 +29,8 @@ func TestRollbackGiftCards(t *testing.T) {
 	var ordinary, gift string
 	s.scan(`SELECT id::text FROM subscriptions WHERE user_id=? AND reseller AND NOT gift_card`, []any{e.resUID}, &ordinary)
 	ids, unit := e.open(e.resTok, 1)
+	// 旧卡必须仍由持有人管理，包括兑换才结算的那一代。
+	s.exec(`UPDATE reseller_gift_cards SET shop_managed=false WHERE id=?`, ids[0])
 	status, codes := e.reveal(e.resTok, ids[0])
 	if status != 200 || codes[ids[0]] == "" {
 		t.Fatalf("取卡 HTTP %d", status)
