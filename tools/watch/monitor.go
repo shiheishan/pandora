@@ -165,9 +165,6 @@ func (m *monitor) tick(ctx context.Context) {
 		} else if r.State == stateOK {
 			m.st.HbDigest = ""
 		}
-		if now.Sub(b.ReceivedAt) <= heartbeatLate && !b.ReceivedAt.After(now) {
-			m.st.recordSamples(b.Samples, now)
-		}
 		// 心跳带来 24 小时内没报过的报错标签：推一条 errors 告警，值班插件据此开一次报错分组（不叫醒值班线程）。
 		// 不走 apply：它不是有好坏状态的一项检查，推完就算
 		if fresh := m.st.wakeErrors(now, b.Errs); len(fresh) > 0 {
@@ -283,7 +280,7 @@ func (m *monitor) runNodes(ctx context.Context, all []map[string]any) bool {
 	}
 	got, err := m.mih.testNodes(ctx, proxies, m.cfg.NodeTestURL)
 	if err == nil {
-		m.reportSamples(ctx, got, m.now())
+		m.p.reportProbes(ctx, got, m.now())
 	}
 	if err != nil {
 		m.record(ctx, []result{{Key: "mihomo", Kind: "mihomo", Name: "节点测试程序（mihomo）", State: stateDown, Message: err.Error(), Need: 2}})
@@ -348,7 +345,7 @@ func (m *monitor) runWatched(ctx context.Context, now time.Time) {
 			log.Printf("放量名单上的节点没测成：%v", err)
 			return
 		}
-		m.reportSamples(ctx, got, m.now(), names...)
+		m.p.reportProbes(ctx, got, m.now(), names...)
 	}()
 }
 

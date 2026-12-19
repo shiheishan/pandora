@@ -116,9 +116,6 @@ func (s *hbServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Rechecking: gate == "hold" && gateServer != "" && !strings.Contains(gateServer, ",") && gc <= 1 && r.PostForm.Get("gate_recheck") == "1",
 			GateOnly:   (gate == "hold" || gate == "bad") && n == 1 && r.PostForm.Get("gate_only") == "1",
 			Upgrade:    upgrade, Digest: digest}
-		if samples := r.PostForm.Get("samples"); len(samples) <= 1680 && sampleList.MatchString(samples) {
-			s.last.Samples = samples
-		}
 		b, _ := json.Marshal(s.last)
 		s.mu.Unlock()
 		if err := os.WriteFile(s.path, b, 0o600); err != nil {

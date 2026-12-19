@@ -110,7 +110,7 @@ run 绿了核一眼附件：`gh release view <版本> --json assets --jq '.asset
 
 **通知改动的线程**（用户 2026-12-10 定；xiaobai 2026-12-19 精简为只在出事时通知）：顺利上线不通知，改动线程照 verify skill「合进 dev 之后」每 15 分钟自己跑 `panel-status`。升级失败、回滚了（打 `prod-failed/` 时），`bash .agents/skills/release/release.sh threads <旧基准> <那个版本>` 列出这一段提交现在的跟进线程（看 `Amp-Thread-ID` 尾注，外部 PR 的合并说明里也有；2026-12-19 之前登记的 `track/` 照读），对每个线程用 send_thread_message 发一句「<版本> 升级失败或回滚了：<原因>，请复核当前生效版本」。发版运行自己、已经归档的线程跳过（send_thread_message 报找不到或已归档就跳过，不重试）。
 
-**核验结果**（xiaobai 2026-12-19 同意的核验登记精简）：跟进线程只看提交的 `Amp-Thread-ID` 尾注（外部 PR 由 pr-intake 的 `pr-merge.sh` 写进合并说明），核验结论写在跟进线程里，不再登记 `checked/`、`follow/`、`after/`、`partial/`，`track/` 只剩 pr-intake 对账补跟进线程一处，release-watch 不再查漏检、不再推样本等待，也没有核验接手运行。远端已有的这些旧标签不删，`release.sh owners`、`threads` 照读旧的 `track/`。
+**核验结果**（xiaobai 2026-12-19 同意的核验登记精简）：跟进线程只看提交的 `Amp-Thread-ID` 尾注（外部 PR 由 pr-intake 的 `pr-merge.sh` 写进合并说明），核验结论写在跟进线程里，不再登记 `checked/`、`follow/`、`after/`、`partial/`，`track/` 只剩 pr-intake 对账补跟进线程一处，release-watch 不再查漏检、不再推样本等待，也没有核验接手运行；`release.sh` 里登记与查询核验的命令（`verified`、`unverified`、`follow`、`after`、`partial`、`pending`、`samples`、`panel-receipts`）已删，面板机心跳也不再带成功样本。远端已有的这些旧标签不删，`release.sh owners`、`threads` 照读旧的 `track/`。
 
 **接手前核实**（xiaobai 12-14 定）：收到 `stuck` 后按 prod-ops 连上面板机。查最新 `prod-claim/<版本>-<序号>`，签名拉取由脚本核实；认领者是线程时，先用 get_thread_status 和 list_schedules 确认它已停且没有恢复日程，才给下面的接手命令单次设置 `PANDORA_STOPPED_CLAIM=prod-claim/<版本>-<序号>`。运行中或查不清不接手。退出码 3 提示已升级成功就核对后只补结果；4 提示未确认就查原单元，续做优先，等原操作结束后重新核实。不要按认领时间强接。
 

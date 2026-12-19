@@ -758,9 +758,8 @@ func TestHeartbeatUpgradeWake(t *testing.T) {
 }
 
 // 发版兜底：读 release-watch 最近一次成功 run 的「结论」步骤；ready 同一个提交连续两次 run 才叫醒一次，中间隔了 none 重新数；
-// stuck 一次就叫；同一个 run 不重复看，同一个结论不重复叫。同一个 run 的「核验」步骤 unverified 一次就叫（kind verify，
-// 与 release 分两条告警），同一个结论不重复叫，换了版本再叫；没有核验步骤（main 上还是旧 workflow）不叫。
-// 核验 error 推 verify-error（不当 none），恢复后再坏再推；最近一次成功的 run 超过 2 小时（兜底停了）也推 verify-error，同一段停摆一次
+// stuck 一次就叫；同一个 run 不重复看，同一个结论不重复叫。2026-12-19 之前的 run 里的「核验」步骤不再叫醒（核验登记撤掉）；
+// 最近一次成功的 run 超过 2 小时（兜底停了）推 verify-error，同一段停摆一次
 func TestReleaseWatchWakes(t *testing.T) {
 	var runID int64
 	var runAt time.Time
@@ -789,13 +788,8 @@ func TestReleaseWatchWakes(t *testing.T) {
 		var a Alert
 		err := json.Unmarshal(body, &a)
 		kind := "release"
-		if err == nil && len(a.Changes) == 1 {
-			switch m := a.Changes[0].Message; {
-			case strings.HasPrefix(m, "unverified:"):
-				kind = "verify"
-			case strings.HasPrefix(m, "error"):
-				kind = "verify-error"
-			}
+		if err == nil && len(a.Changes) == 1 && strings.HasPrefix(a.Changes[0].Message, "error") {
+			kind = "verify-error"
 		}
 		if err != nil || len(a.Changes) != 1 || a.Changes[0].Kind != kind {
 			t.Errorf("release alert: %+v %v", a, err)
@@ -832,15 +826,8 @@ func TestReleaseWatchWakes(t *testing.T) {
 		{8, "stuck:v2026.12.1796952771", "", "stuck:v2026.12.1796952771"},
 		{9, "ready:bad;rm", "", ""}, // 形状不对的不认
 		{10, "none", "none", ""},
-		{11, "stuck:v2026.12.1", "unverified:v2026.12.2", "stuck:v2026.12.1,unverified:v2026.12.2"},
-		{11, "none", "unverified:v2026.12.2", ""}, // 同一个 run
-		{12, "none", "unverified:v2026.12.2", ""}, // 叫过了
-		{13, "none", "unverified:v2026.12.3", "unverified:v2026.12.3"},
-		{14, "none", "unverified:v;rm", ""}, // 形状不对的不认
-		{15, "none", "error", "error"},
-		{16, "none", "error", ""}, // 叫过了
-		{17, "none", "none", ""},  // 恢复
-		{18, "none", "error", "error"},
+		{11, "stuck:v2026.12.1", "unverified:v2026.12.2", "stuck:v2026.12.1"}, // 旧 run 的核验步骤不再叫
+		{12, "none", "error", ""},
 		{0, "", "", ""},      // 读不到成功的 run：2 小时内不叫
 		{0, "", "", ""},      // 2 小时
 		{0, "", "", "error"}, // 超过 2 小时：兜底停了

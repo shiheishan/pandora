@@ -124,7 +124,7 @@ CI 只以 GitHub Actions 为准。
 到点仍没收到 CI 汇总，先按第 1 步查生产，已上线就验收。另用 `gh run list --branch dev --event push --commit <推送头 SHA> --limit 100` 查本批工作流，分别报告上线、验收和 CI 结果。红了按 ci-triage 查；只在确认应跑的工作流全绿且仍未上线时进入第 0 步。缺结果或状态冲突不触发发版；仍在等待时按第 1 步复查，首次绿灯时间未知就从推送时算上限。
 
 0. `dev` CI 绿后从最新 `origin/dev` 取 `release.sh`，跑 `auto`。退出码 0 由 GitHub Actions 发，3 按 release skill「开一次发版运行」判断是否另开发版运行。两种都立即执行第 1 步。业务验收不挡下一版。
-1. 每次醒来刷新脚本，对本线程每个到期提交跑 `bash .agents/skills/release/release.sh panel-status <SHA>`（用最新 `origin/dev` 的脚本，传合入后的 SHA）。顺利上线不再有通知（xiaobai 2026-12-19 定），失败或回滚的通知只触发提前查，不能代替查询。退出 0 输出的第一列是状态、第二列是版本（其余几列是 2026-12-19 之前的登记，不再看），非零是查询失败：
+1. 每次醒来刷新脚本，对本线程每个到期提交跑 `bash .agents/skills/release/release.sh panel-status <SHA>`（用最新 `origin/dev` 的脚本，传合入后的 SHA）。顺利上线不再有通知（xiaobai 2026-12-19 定），失败或回滚的通知只触发提前查，不能代替查询。退出 0 输出「状态 版本」，缺项 `-`，非零是查询失败：
 
    - `no-release` 无需上线；`node-only` 只交节点发布线程按 release 第 4 节核验。混合提交本线程只跟 panel，节点候选包到面板机不算节点生效。
    - `waiting` 还没上线（出包、交接、认领均不算），15 分钟后查。查询失败也重查。自 CI 绿起最多 2 小时，重复事件不重置；到限或日程创建失败时，看 release-watch 最近一次 run 的结论，在本线程报明卡点和恢复条件，`notify_user` 一句，停止续约。

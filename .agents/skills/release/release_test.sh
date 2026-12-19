@@ -528,11 +528,9 @@ rc=0; bash "$RS" plan >"$W/p.out" 2>&1 || rc=$?
 if [ "$rc" != 3 ] && ! grep -q '发版暂停' "$W/p.out"; then echo "PASS 发版暂停已撤：plan 照常（退出码 $rc）"
 else echo "FAIL 发版暂停已撤：$rc：$(tail -n 1 "$W/p.out")"; FAILED=1; fi
 echo AUTO_RELEASE=on >.github/auto-release.env; git add -A; git commit -q -m off; git push -q origin dev
-# 跟进线程与核验结果（track/、checked/ 标签，xiaobai 12-12 定）：x1 → x2 → x3 三个版本，
-#   old 在 TRACK_SINCE 之前；a 尾注 a1、x2 上核验过；b 尾注 a2 后登记接手 b2，没核验；c 是没尾注的 squash 合并、登记 c1、
-#   在更新的 x3 上核验过；d 改了发布包却没有线程；e 只改说明、没有线程；f 尾注 f1、只在不含它的 x1 上「核验过」；
-#   g 在 x3 里，x3 刚过观察窗口 30 分钟，还不到查的时候；h 与 a 同一个线程 a1，a1 只核了 a（12-12：不能顶替）；
-#   l 在 CHECK_V2_SINCE 之前，按旧记法 checked/x2/<线程> 认；m 同样在它之前，用 verified 记了 ok（旧记法已没有命令能写，也要认）；p 只改节点端（pdnd），面板一侧不查，收轮（node/）后单独核
+# 跟进线程（尾注与 2026-12-19 之前登记的 track/）：x1 → x2 → x3 三个版本，old 在 TRACK_SINCE 之前；a 尾注 a1；
+#   b 尾注 a2 后登记接手 b2；c 是没尾注的 squash 合并、登记 c1；d 改了发布包却没有线程；e 只改说明、没有线程；
+#   f、l、m、h 各有尾注（h 与 a 同一个线程）；p 只改节点端（pdnd）；g 在 x3 里
 for t in $(git ls-remote --tags origin 'prod*' | awk '{print $2}' | grep -v '\^{}$'); do git push -q origin ":$t"; done
 git tag -l 'prod*' | xargs -r git tag -d >/dev/null
 T() { printf 'T-00000000-0000-0000-0000-0000000000%s' "$1"; }
@@ -561,24 +559,13 @@ git tag x3
 git push -q origin dev x1 x2 x3
 for v in x1 x2; do GIT_COMMITTER_DATE="$(ago 10800)" git tag -a -m t "prod-guard/$v" "$v"; git tag "prod/$v" "$v"; done
 GIT_COMMITTER_DATE="$(ago 1800)" git tag -a -m t prod-guard/x3 x3; git tag prod/x3 x3
-GIT_COMMITTER_DATE="$(ago 10800)" git tag -a -m t "checked/x1/$(T f1)" x1
-GIT_COMMITTER_DATE="$(ago 10800)" git tag -a -m t "checked/x2/$(T d1)" x2
-git push -q origin 'refs/tags/prod*' "refs/tags/checked/x1/$(T f1)" "refs/tags/checked/x2/$(T d1)"
+git push -q origin 'refs/tags/prod*'
 rc=0; out="$(bash "$RS" track "$c_c" "https://ampcode.com/threads/$(T c1)" '外部 PR #1' 2>&1)" || rc=$?
 rc2=0; bash "$RS" track "$c_c" "$(T c1)" '再登记一次' >/dev/null 2>&1 || rc2=$?
 if [ "$rc:$rc2" = 0:0 ] && [ "$out" = "track ${c_c:0:12} $(T c1)" ] && [ -n "$(git ls-remote --tags origin "track/${c_c:0:12}/$(T c1)")" ]; then echo "PASS track：登记推上去，重跑不出错"
 else echo "FAIL track：$rc:$rc2：$out"; FAILED=1; fi
 sleep 1   # 接手的登记比第一次登记晚（按登记时间取最后一个）
 bash "$RS" track "$c_b" "$(T b2)" '接手：原线程不可用' >/dev/null
-bash "$RS" verified "$c_a" panel x2 ok "$(T a1)" '上线时与 1 小时后都正常' >/dev/null
-bash "$RS" verified "$c_c" panel x3 ok "$(T c1)" '正常' >/dev/null
-bash "$RS" verified "$c_m" panel x2 ok "$(T a3)" 'CHECK_V2_SINCE 之前的提交也认 verified 的 ok' >/dev/null
-vrc() { rc=0; bash "$RS" verified "$@" >/dev/null 2>&1 || rc=$?; echo "$rc"; }
-if [ "$(vrc "$c_c" panel x9 ok "$(T c1)" 正常)" = 1 ] && [ "$(vrc "$c_c" panel x1 ok "$(T c1)" 正常)" = 1 ] \
-  && [ "$(vrc "$c_p" panel x2 ok "$(T e1)" 正常)" = 1 ] && [ "$(vrc "$c_p" pdnd x2 ok "$(T e1)" 正常)" = 1 ] \
-  && [ "$(vrc "$c_c" panel x2 fine "$(T c1)" 正常)" = 1 ]; then
-  echo "PASS verified：没上过生产、不含这个提交、没改这种对象、节点没收轮、结果不认识的都不记"
-else echo "FAIL verified：该拒的没拒"; FAILED=1; fi
 git checkout -q -b local-only; c_x="$(cm x panel/internal/x/t.go)"; git checkout -q dev
 rc=0; bash "$RS" track "$c_x" "$(T c1)" x >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 1 ]; then echo "PASS track：不在 origin/dev 上的提交不登记"; else echo "FAIL track：不在 dev 上的提交退出码 $rc"; FAILED=1; fi
@@ -588,217 +575,31 @@ else echo "FAIL threads：$got"; FAILED=1; fi
 got="$(bash "$RS" owners x1 x2 | paste -sd',')"
 want="${c_p:0:12} $(T e1),${c_h:0:12} $(T a1),${c_m:0:12} $(T a3),${c_l:0:12} $(T d1),${c_f:0:12} $(T f1),${c_d:0:12} -,${c_c:0:12} $(T c1),${c_b:0:12} $(T b2),${c_a:0:12} $(T a1),${c_old:0:12} -"
 if [ "$got" = "$want" ]; then echo "PASS owners：没有线程的写 -，只改说明的不列"; else echo "FAIL owners：期望「$want」，实际「$got」"; FAILED=1; fi
-uv() { rc=0; got="$(bash "$RS" unverified 2>/dev/null | paste -sd',')" || rc=$?; }
-uv
-want="x2 ${c_b:0:12} panel missing $(T b2),x2 ${c_d:0:12} panel missing -,x2 ${c_f:0:12} panel missing $(T f1),x2 ${c_h:0:12} panel missing $(T a1)"
-if [ "$rc" = 0 ] && [ "$got" = "$want" ]; then echo "PASS unverified：按提交与对象报，同一线程核了 a 不顶替 h，旧记法照认"
-else echo "FAIL unverified：期望「$want」，实际 $rc「$got」"; FAILED=1; fi
-first="$(bash "$RS" verified "$c_b" panel x2 no-traffic "$(T b2)" '健康，缺样本')"
-uv
-if [ "$rc" = 0 ] && [[ "$got" = "${want#*,}" ]] && [[ "$first" = *'retry-once' ]]; then echo 'PASS 无样本不接手，仍报其他漏检'
-else echo "FAIL 无样本：$first $got"; FAILED=1; fi
-second="$(bash "$RS" verified "$c_b" panel x3 no-traffic "$(T b2)" '换版仍缺样本')"
-if [[ "$second" = *'stop' ]]; then echo 'PASS 换版不续约'; else echo "FAIL 换版：$second"; FAILED=1; fi
-sleep 1
-bash "$RS" verified "$c_b" panel x3 collect-failed "$(T b2)" '日志读不到' >/dev/null
-uv
-if grep -q "${c_b:0:12} panel collect-failed" <<<"$got"; then echo 'PASS 无样本后采集失败仍接手'; else echo "FAIL 采集失败：$got"; FAILED=1; fi
-sleep 1
-# 核出轻微缺陷不算通过，状态写最后记的结果；修好再记 ok 才清
-bash "$RS" verified "$c_b" panel x2 minor-bug "$(T b2)" '按钮文案错位' >/dev/null
-uv
-if grep -q "x2 ${c_b:0:12} panel minor-bug" <<<"$got"; then echo "PASS unverified：minor-bug 不算核过"; else echo "FAIL unverified minor-bug：$got"; FAILED=1; fi
-stamp="$(ago 0)"
-GIT_COMMITTER_DATE="$stamp" bash "$RS" verified "$c_b" panel x2 severe-bug "$(T b2)" '确认故障' >/dev/null
-GIT_COMMITTER_DATE="$stamp" bash "$RS" verified "$c_b" panel x3 no-traffic "$(T b1)" '迟到的无样本' >/dev/null
-uv
-if grep -q "${c_b:0:12} panel severe-bug" <<<"$got"; then echo 'PASS 跨版同秒无样本不能解除故障'; else echo "FAIL 故障被覆盖：$got"; FAILED=1; fi
-sleep 1
-bash "$RS" verified "$c_b" panel x2 ok "$(T b2)" '修了文案后正常' >/dev/null
-# 节点一侧：收轮（node/）2 小时后才查
-for v in x1 x2; do GIT_COMMITTER_DATE="$(ago 10800)" git tag -a -m t "node/$v" "$v"; done
-git push -q origin refs/tags/node/x1 refs/tags/node/x2
-uv
-if grep -q "x2 ${c_p:0:12} pdnd missing $(T e1)" <<<"$got" && ! grep -q "${c_b:0:12}" <<<"$got"; then echo "PASS unverified：节点收轮后单独核，面板核过不算节点"
-else echo "FAIL unverified 节点：$rc「$got」"; FAILED=1; fi
-for c in "$c_d" "$c_f" "$c_h"; do bash "$RS" track "$c" "$(T e9)" '接手' >/dev/null; bash "$RS" verified "$c" panel x2 ok "$(T e9)" '接手核验正常' >/dev/null; done
-bash "$RS" verified "$c_p" pdnd x2 ok "$(T e1)" '节点那一侧正常' >/dev/null
-uv
-if [ "$rc" = 3 ]; then echo "PASS unverified：每个提交与对象核完才清零"; else echo "FAIL unverified：核完后退出码 $rc「$got」"; FAILED=1; fi
-# 打了 prod-guard/、升级线程断了没补 prod/ 的版本也在生产上：照样查；回滚了的（prod-failed/）不算生效
-c_q="$(cm q panel/internal/x/t.go "$(T a1)")"; git tag x5; git push -q origin dev x5
-GIT_COMMITTER_DATE="$(ago 10800)" git tag -a -m t prod-guard/x5 x5; git push -q origin refs/tags/prod-guard/x5
-uv
-if [ "$rc" = 0 ] && grep -q "x5 ${c_q:0:12} panel missing" <<<"$got"; then echo "PASS unverified：只有 prod-guard/ 的版本照样查"
-else echo "FAIL unverified 只有 prod-guard：$rc「$got」"; FAILED=1; fi
-bash "$RS" verified "$c_q" panel x5 no-traffic "$(T a1)" '守护期中无样本' >/dev/null
-bash "$RS" verified "$c_q" panel x5 ok "$(T a1)" '守护期中正常' >/dev/null
-git tag prod-failed/x5 x5; git push -q origin refs/tags/prod-failed/x5
-uv
-if [ "$rc" = 3 ]; then echo "PASS unverified：回滚了的版本不算生效"; else echo "FAIL unverified 回滚了的：$rc「$got」"; FAILED=1; fi
-if bash "$RS" verified "$c_q" panel x5 ok "$(T a1)" '迟到的核验' >/dev/null 2>&1; then echo 'FAIL 已回滚仍能登记通过'; FAILED=1; fi
-git tag x6; GIT_COMMITTER_DATE="$(ago 10000)" git tag -a -m t prod/x6 x6; git push -q origin x6 refs/tags/prod/x6
-uv
-if [ "$rc" = 0 ] && grep -q "x6 ${c_q:0:12} panel missing" <<<"$got"; then echo 'PASS 回滚再上线必须重新核验'
-else echo "FAIL 回滚再上线漏核验 $rc「$got」"; FAILED=1; fi
-again="$(bash "$RS" verified "$c_q" panel x6 no-traffic "$(T a1)" '重新上线后首次无样本')"
-if [[ "$again" = *retry-once ]]; then echo 'PASS 回滚记录不占复查次数'; else echo "FAIL 回滚后复查：$again"; FAILED=1; fi
-# 旧格式同样不能抵掉下一次上线。x3 未满两小时，另补一个满两小时的后续版本。
-git tag prod-failed/x2 x2; git tag prod-failed/x3 x3
-git push -q origin refs/tags/prod-failed/x2 refs/tags/prod-failed/x3
-uv
-if grep -q "x6 ${c_l:0:12} panel missing" <<<"$got"; then echo 'PASS 已回滚的旧核验失效'
-else echo 'FAIL 已回滚的旧核验仍生效'; FAILED=1; fi
-# 读不到就是出错（退出码 1），不能当成都核过了：prod/ 指向的版本标签没了
-git tag prod/x8 x2; git push -q origin refs/tags/prod/x8
-uv
-if [ "$rc" = 1 ]; then echo "PASS unverified：读不到版本标签退出码 1"; else echo "FAIL unverified 读不到：退出码 $rc"; FAILED=1; fi
-git push -q origin :refs/tags/prod/x8; git tag -d prod/x8 >/dev/null
-# 核验标签不以 v 开头：version 只读到真版本号（v* 会跨 / 匹配，verified/ 这种前缀会混进来）
+# 记录标签不以 v 开头：version 只读到真版本号（v* 会跨 / 匹配，track/ 这种前缀会混进来）
 git tag v9.9.9 x2; git push -q origin v9.9.9
 got="$(bash "$RS" version x2 2>&1 | paste -sd' ')"
-if [ "$got" = v9.9.9 ]; then echo "PASS version：核验标签不混进版本号"; else echo "FAIL version 有核验标签时：$got"; FAILED=1; fi
+if [ "$got" = v9.9.9 ]; then echo "PASS version：记录标签不混进版本号"; else echo "FAIL version 有记录标签时：$got"; FAILED=1; fi
 
-# 新任务才登记，不把现有的待自然验证项当作待办。独立检查待办，避免老任务被重复通知。
+# panel-status：只报面板一侧上线到哪了（核验登记精简后不带核验结果，2026-12-19）
 rs() { bash "$RS" "$@"; }
-empty_queue() { local status=0; rs pending || status=$?; [ "$status" = 3 ]; }
-empty_queue
-parent=$(cm parent panel/internal/x/t.go "$(T a1)")
-agent=$(cm agent pdnd/node/t.go "$(T e1)")
-dep=$(cm dependency panel/internal/x/t.go "$(T c1)")
-git tag x10; git push -q origin dev x10
-for tag in prod/x10 node-failed/x10; do GIT_COMMITTER_DATE="$(ago 10800)" git tag -am "节点验收：$(T d1)" "$tag" x10; git push -q origin "$tag"; done
-empty_queue
-rs follow "$parent"
-rs follow "$agent"
-rs follow "$agent"
-[ "$(rs panel-status "$agent")" = 'node-only - - - - -' ]
-rs pending | grep -Fx "x10 ${parent:0:12} panel missing $(T a1)"
-rs verified "$parent" panel x10 no-traffic "$(T a1)" 等依赖
-rs after "$parent" panel "$dep" panel
-rs verified "$dep" panel x10 no-traffic "$(T c1)" 未验证
-[ "$(rs pending)" = "x10 ${agent:0:12} pdnd partial $(T d1)" ]
-if rs partial "$agent" x10 100 10 2 90; then exit 1; fi
-rs partial "$agent" x10 100 10 0 90
-rs partial "$agent" x10 100 8 2 90
-rs partial "$agent" x10 100 8 2 90
-marker="partial/${agent:0:12}/x10"
-[ "$(git ls-remote --refs origin 'refs/tags/partial/*' | cut -f2)" = "refs/tags/$marker" ] || { echo 'FAIL 公开标签包含节点数量'; exit 1; }
-[ "$(git for-each-ref --format='%(contents:subject)' "refs/tags/$marker")" = "$marker" ]
-[ "$(vrc "$agent" pdnd x10 ok "$(T e1)" 仅部分)" = 1 ]
-empty_queue
-rs verified "$dep" panel x10 ok "$(T c1)" 依赖通过
-rs track "$parent" "$(T e9)" 换人
-ready=$(rs pending)
-[[ $ready == "x10 ${parent:0:12} panel resume-"*" $(T e9)" ]]
-[ "$(rs pending)" = "$ready" ]
-watch_key=$(GITHUB_WORKFLOW='Release watch' rs unverified | awk '{print $1}' | sort -V | tail -1)
-[[ $watch_key =~ ^zasync\.[0-9]+\.[a-f0-9]{12}$ ]]
-read -r _ _ _ token _ <<<"$ready"
-if rs receipt "$parent" panel "$token" >/dev/null 2>&1; then echo 'FAIL 未重核就能签收'; exit 1; fi
-[ "$(rs pending)" = "$ready" ]
-rs verified "$parent" panel x10 no-traffic "$(T e9)" 重核仍缺样本 "$token"
-empty_queue
-GIT_COMMITTER_DATE="$(ago 10800)" git tag -am "节点验收：$(T d2)" node/x10 x10; git push -q origin node/x10
-[ "$(rs pending)" = "x10 ${agent:0:12} pdnd missing $(T d2)" ]
-rs unverified | grep -Fx "x10 ${agent:0:12} pdnd missing $(T d2)"
-rs verified "$agent" pdnd x10 ok "$(T d2)" 已收轮
-empty_queue
-git tag prod-failed/x10 x10; git push -q origin prod-failed/x10
-if rs verified "$parent" panel x10 no-traffic "$(T e9)" 旧回执 "$token"; then exit 1; fi
-empty_queue
-git tag x11; git tag -am test prod/x11 x11; git push -q origin x11 prod/x11
-rs verified "$dep" panel x11 ok "$(T c1)" 重上
-again=$(rs pending)
-[[ $again == "x11 ${parent:0:12} panel resume-"*" $(T e9)" && $again != *"$token"* ]]
-if rs verified "$parent" panel x11 no-traffic "$(T e9)" 旧编号 "$token"; then exit 1; fi
-rs verified "$parent" panel x11 ok "$(T e9)" 重核通过
-empty_queue
-echo 'PASS 新任务按依赖恢复、重复投递直到回执、部分验收不能顶替收轮，旧任务不进队列'
-sample=$(cm sample panel/internal/x/t.go "$(T a1)")
-git tag x12; git tag -am test prod/x12 x12; git push -q origin dev x12 prod/x12
-wait_sample() { rs verified "$sample" panel x12 no-traffic "$(T a1)" 待样本 sample; }
-if wait_sample <<<task:notify:scan; then exit 1; fi
-rs follow "$sample"
-if wait_sample <<<'route:GET:/v1/test?token'; then exit 1; fi
-wait_sample <<<task:notify:scan | grep -Fx wait-sample
-row=$(rs samples); [[ $row =~ ^[a-f0-9]{16}\.de5eeb2f137f77ab\.[0-9]{10}$ ]]
-id=${row%%.*}
-[ "$(rs samples "$id")" = "x12 ${sample:0:12} panel sample.$id $(T a1)" ]
-wait_sample <<<route:GET:/v1/orders/:id
-[[ $(rs samples) == *.ea93f3d6ad230ff3.* ]]
-if rs samples "$id"; then exit 1; fi
-wait_sample <<<'node:fixture'
-[[ $(rs samples) == *.$(printf node:fixture | sha256sum | head -c16).* ]]
-git tag prod-failed/x12 x12; git push -q origin prod-failed/x12
-[ -z "$(rs samples)" ]
-echo 'PASS 仅新任务可等样本，核验更新和回滚后旧提醒失效'
-
-# 原线程不再运行。只从远端历史重建交付清单，由新负责人接手。
-task=$(cm receipts panel/internal/x/t.go "$(T a1)")
-git tag x13; git tag -am handoff prod-start/x13 x13
-git push -q origin dev x13 prod-start/x13
-rs follow "$task"
-rs track "$task" "$(T e9)" 接手
-git clone -q -b dev "$W/origin.git" "$W/recovered"
-cd "$W/recovered"
-ledger() { rs panel-receipts | grep -F " ${task:0:12} "; }
-# 面板已认领且本机成功，值班关闭时 ok 和 stuck 都未入队。远端只有交接和认领。
-git tag -am 'panel-pull-v1 test/pandora x12 x13' prod-claim/x13-1 x13
-git push -q origin prod-claim/x13-1
-before=$(git ls-remote --refs origin)
-status_of_task() { rs panel-status "${task:0:12}"; }
-[ "$(status_of_task)" = "waiting x13 missing - $(T e9) follow" ]
-[ "$(ledger)" = "x13 ${task:0:12} unknown missing pending" ]
-[ "$(ledger)" = "x13 ${task:0:12} unknown missing pending" ]
-empty_queue
-[ "$before" = "$(git ls-remote --refs origin)" ]
-git tag -am ok prod/x13 x13; git push -q origin prod/x13
-[ "$(ledger)" = "x13 ${task:0:12} online missing pending" ]
-rs verified "$task" panel x13 no-traffic "$(T e9)" 待样本 sample <<<task:notify:scan
-row=$(rs samples); id=${row%%.*}
-[ "$(rs samples "$id")" = "x13 ${task:0:12} panel sample.$id $(T e9)" ]
-if rs verified "$task" panel x13 ok "$(T a1)" 迟到; then exit 1; fi
-[ "$(ledger)" = "x13 ${task:0:12} online received no-traffic" ]
-rs verified "$task" panel x13 ok "$(T e9)" 真实样本
-rs verified "$task" panel x13 ok "$(T e9)" 真实样本
-if rs verified "$task" panel x13 no-traffic "$(T e9)" 迟到的无样本; then exit 1; fi
-[ "$(ledger)" = "x13 ${task:0:12} online received ok" ]
-[ -z "$(rs samples)" ]
-git tag prod-failed/x13 x13; git push -q origin prod-failed/x13
-[ "$(status_of_task)" = "failed x13 missing - $(T e9) follow" ]
-[ "$(ledger)" = "x13 ${task:0:12} failed invalid pending" ]
-git tag x14; git tag -am ok prod/x14 x14; git push -q origin x14 prod/x14
-[ "$(status_of_task)" = "online x14 missing - $(T e9) follow" ]
-[ "$(ledger)" = "x14 ${task:0:12} online missing pending" ]
-git tag x15; git tag -am ok prod/x15 x15; git push -q origin x15 prod/x15
-rs verified "$task" panel x15 no-traffic "$(T e9)" 仍缺样本 sample <<<task:notify:scan
-row=$(rs samples)
-local_ok="checked/${task:0:12}/panel/x15/2-ok"
-git tag -am "ok $(T e9)" "$local_ok" "$task"
-if [ "$(ledger)" != "x15 ${task:0:12} online received no-traffic" ] || [ "$(rs samples)" != "$row" ]; then echo 'FAIL 本地未推回执污染清单'; FAILED=1; fi
-git tag -d "$local_ok"
-if rs verified "$task" panel x14 collect-failed "$(T e9)" 旧版采集失败; then echo 'FAIL 旧版采集失败覆盖新回执'; FAILED=1; fi
-if rs verified "$task" panel x14 ok "$(T e9)" 旧版通过; then exit 1; fi
-# 模拟仍在用旧客户端的迟到写入。
-stale="checked/${task:0:12}/panel/x14/3-ok"
-GIT_COMMITTER_DATE="$(ago -60)" git tag -am "ok $(T e9)" "$stale" "$task"
-git push -q origin "$stale"
-[ "$(rs samples)" = "$row" ]
-[ "$(ledger)" = "x15 ${task:0:12} online received no-traffic" ]
-echo 'PASS 归档后重建，交接不算上线，回执不算通过，拒绝旧负责人，回滚撤销通过'
-[ "$(status_of_task)" = "online x15 no-traffic x15 $(T e9) follow" ]
 note=$(cm note docs/test.md)
 mixed=$(cm mixed nodeapi/message.proto "$(T a1)")
-if rs panel-status "$mixed"; then exit 1; fi
+agent=$(cm agent pdnd/node/t.go "$(T e1)")
+if rs panel-status "$mixed" 2>/dev/null; then echo 'FAIL panel-status：不在 dev 上的提交也答了'; FAILED=1; fi
 git push -q origin dev
-[ "$(rs panel-status "$note")" = 'no-release - - - - -' ]
-[ "$(rs panel-status "$mixed")" = "waiting - missing - $(T a1) untracked" ]
-rs follow "$mixed"
-git tag x16; git tag prod-guard/x16; git push -q origin x16 prod-guard/x16
-rs verified "$mixed" panel x16 ok "$(T a1)" 真实样本
-[ "$(rs panel-status "$mixed")" = "online x16 ok x16 $(T a1) follow" ]
-git tag x17; git tag prod/x17; git push -q origin x17 prod/x17
-[ "$(rs panel-status "$mixed")" = "online x17 ok x16 $(T a1) follow" ]
-echo 'PASS 按提交查远端面板状态，区分实际候选与核验版本、节点和无需发布'
+ps() { local got; got=$(rs panel-status "$2" 2>&1) || got="退出码 $?：$got"
+  if [ "$got" = "$3" ]; then echo "PASS panel-status $1"; else echo "FAIL panel-status $1：期望「$3」，实际「$got」"; FAILED=1; fi; }
+ps 只改说明 "$note" 'no-release -'
+ps 只改节点端 "$agent" 'node-only -'
+ps 还没交 "$mixed" 'waiting -'
+git tag x16; git tag -am handoff prod-start/x16 x16; git push -q origin x16 prod-start/x16
+ps 交了还没上线 "$mixed" 'waiting x16'
+git tag prod-guard/x16 x16; git push -q origin prod-guard/x16
+ps 只有守护期标签也算上线 "$mixed" 'online x16'
+git tag x17; git tag prod-failed/x17 x17; git push -q origin x17 prod-failed/x17
+ps 更新的一版失败了仍报生效的那一版 "$mixed" 'online x16'
+git tag prod-failed/x16 x16; git push -q origin prod-failed/x16
+ps 全都回滚了 "$mixed" 'failed x17'
+git tag x18; git tag prod/x18 x18; git push -q origin x18 prod/x18
+ps 重上之后 "$mixed" 'online x18'
 exit "$FAILED"

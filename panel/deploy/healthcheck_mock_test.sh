@@ -421,39 +421,12 @@ knob bk.age_s 185400; knob readyz.9001 503; d3="$(digest_of)"
 [ -n "$d1" ] && [ "$d1" = "$d2" ] && [ "$d3" != "$d1" ] || fail "digest: 50h=$d1 51h=$d2 51h+readyz=$d3"
 rm -f "$MF/hb.args"; main_flow ''
 if grep -q 'digest=' "$MF/hb.args"; then fail "healthy heartbeat carried a digest: $(cat "$MF/hb.args")"; fi
-# 乱序、跨时区、后来的失败与运维探测都不能改写最近成功时刻。
-at=$(($(date +%s) - 60))
-stamp() { date -u -d "@$1" +%FT%T.123Z; }
-ts=$(stamp "$at")
-access='"msg":"access","method":"GET","route":"/v1/orders/:id"'
-cat >"$MF/logs/serve.log" <<LOG
-{"ts":"$(TZ=Asia/Shanghai date -d "@$at" +%FT%T.456%z)",$access,"status":204,"req_id":"private-fixture"}
-{"ts":"$(stamp "$((at-10))")",$access,"status":200}
-{"ts":"$(stamp "$((at+10))")",$access,"status":200,"ops": true}
-{"ts":"$(stamp "$((at+10))")",$access,"status":500}
-{"ts":"$(stamp "$((at+10))")",$access,"status":200,"status":400}
-{"ts":"$(stamp "$((at+10))")",$access,"status":"200"}
-{"ts":"$ts","msg":"access","method":"POST","route":"/v1/test","status":302}
-{"ts":"$ts","msg":"access","method":"GET","route":"/readyz","status":200}
-{"ts":"$ts","msg":"access","method":"GET","route":"/v1/x?secret","status":200}
-LOG
-cat >"$MF/logs/worker.log" <<LOG
-{"ts":"$(stamp "$((at-5))")","msg":"task done","task":"notify:scan"}
-{"ts":"$ts","msg":"task failed","task":"notify:scan"}
-{"ts":"$ts","msg":"task done","task":"bad,task"}
-{"ts":"${ts}junk","msg":"task done","task":"bad"}
-{"ts":"$(stamp "$((at+3600))")","msg":"task done","task":"future"}
-{"ts":"$(stamp "$((at-86400))")","msg":"task done","task":"old"}
-{"ts":"$ts","msg":"task done","task":"partial"
-LOG
+# 核验登记撤掉后（2026-12-19）心跳不再带成功样本：日志里有成功请求与任务也不带 samples=
+at=$(($(date +%s) - 60)); ts=$(date -u -d "@$at" +%FT%T.123Z)
+printf '{"ts":"%s","msg":"access","method":"GET","route":"/v1/orders/:id","status":200}\n' "$ts" >"$MF/logs/serve.log"
+printf '{"ts":"%s","msg":"task done","task":"notify:scan"}\n' "$ts" >"$MF/logs/worker.log"
 rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -eq 0 ] && [ "$(grep -o 'samples=[^ ]*' "$MF/hb.args")" = "samples=ea93f3d6ad230ff3:$at,de5eeb2f137f77ab:$((at-5))" ] || fail 'wrong success samples'
-if grep -Eq 'private-fixture|/v1/|notify:scan' "$MF/hb.args" "$MF/hb.stdin" "$MF/logs/health.log" || [[ $out == *private-fixture* ]]; then fail 'sample plaintext leaked'; fi
-for i in {1..65}; do printf '{"ts":"%s","msg":"task done","task":"job:%d"}\n' "$ts" "$i"; done >>"$MF/logs/worker.log"
-rm -f "$MF/hb.args"; main_flow ''
-grep -Eq ' samples=[0-9a-f]{16}:[0-9]{10}(,[0-9a-f]{16}:[0-9]{10}){59}( |$)' "$MF/hb.args" || fail 'sample format or cap'
-rm -f "$MF/hb.args"; HEALTHCHECK_SCAN_DEADLINE=5 main_flow ''
-[ "$rc" -eq 0 ] && grep -q 'status=ok' "$MF/hb.args" && ! grep -q 'samples=' "$MF/hb.args" || fail 'sample budget'
+[ "$rc" -eq 0 ] && grep -q 'status=ok' "$MF/hb.args" && ! grep -q 'samples=' "$MF/hb.args" || fail 'heartbeat still carries samples'
 rm -f "$MF/logs/worker.log" "$MF/logs/serve.log"
 # 报错标签：装着的 error-groups.sh 读巡检日志目录（health.log 所在的 /var/log/pandora）里的 serve 日志，新的一类进 errs
 cp "$DEPLOY/error-groups.sh" "$MF/deploy/error-groups.sh"

@@ -32,7 +32,7 @@
 
 **新报错叫醒报错分组**：心跳带 `errs=<标签,…>`（生产 `error-groups.sh` 此刻列出的新出现或变多的报错类，只有 `err-<12 位>`）时，24 小时内没报过的标签推一条 `errors` 告警（两次至少隔 30 分钟，其间冒出的攒到下一次一起推；不是检查项，不上状态表，只记进事件），值班插件 `prod-oncall` 收到它不开值班线程，直接在开发定时任务宿主（原报错分组宿主）下开一次报错分组（prod-ops「每小时报错分组」）。同一个标签 24 小时后还在报就再推一次。
 
-**发版兜底**：每 15 分钟读一次 `.github/workflows/release-watch.yml`（全天每 30 分钟只读地看一次标签与 `release.sh plan`）最近一次成功 run 的结论步骤「结论 <结论>」。`ready:<提交>`（只在自动发版关着时有）连续两次 run 是同一个提交、`stuck:<版本>`（交给升级 30 分钟还没过观察窗口，或过了观察窗口 60 分钟还没结果）或 `unclaimed:<版本>`（出包超过 60 分钟没人接）一次，就推一条 `release` 告警：值班插件对 `ready` 开一个独立的一次性发版运行，对 `stuck`、`unclaimed` 在运维项目开接手线程，它先 `notify_user` 再接手（release skill「兜底：接手」）；同一个结论 7 天内只推一次。同一个 run 的「核验 <结论>」步骤是 `unverified:<版本>`（上了生产超过 2 小时、改了发布包的提交还没有核验结果，版本是缺口里最新的那个）时另推一条 `verify` 告警，同一个结论 7 天内只推一次，值班插件在开发项目开核验接手运行（release skill「核验结果」）。仓库公开，GitHub API 不带令牌。
+**发版兜底**：每 15 分钟读一次 `.github/workflows/release-watch.yml`（全天每 30 分钟只读地看一次标签与 `release.sh plan`）最近一次成功 run 的结论步骤「结论 <结论>」。`ready:<提交>`（只在自动发版关着时有）连续两次 run 是同一个提交、`stuck:<版本>`（交给升级 30 分钟还没过观察窗口，或过了观察窗口 60 分钟还没结果）或 `unclaimed:<版本>`（出包超过 60 分钟没人接）一次，就推一条 `release` 告警：值班插件对 `ready` 开一个独立的一次性发版运行，对 `stuck`、`unclaimed` 在运维项目开接手线程，它先 `notify_user` 再接手（release skill「兜底：接手」）；同一个结论 7 天内只推一次。最近一次成功的 run 超过 2 小时（兜底停了或一直失败）推一条 `verify-error`（种类沿用旧名），同一段停摆一次，值班插件在开发项目开修复线程。2026-12-19 之前的 run 里的「核验」「样本」步骤不再读（核验登记撤掉）。仓库公开，GitHub API 不带令牌。
 
 **面板升级结果**由心跳的 `upgrade=` 推 `upgrade` 告警（下面「心跳」），值班插件补结果标签并 `notify_user`；`Panel receipt` 工作流失败时结果标签补不上，由发版兜底的 `stuck` 接手。探测站不再自己读 `prod/`、`prod-failed/` 标签直发消息（xiaobai 2026-12-19 定，去掉 Telegram）。
 
@@ -88,7 +88,7 @@
 - 请求头 `Idempotency-Key` 是 `id`（重试同一条时不变），`X-Watch-Signature` 是 `sha256=<hex(HMAC-SHA256(WATCH_AMP_WEBHOOK_SECRET, 原始正文))>`，收的一方先验签再用。
 - webhook 体检（`hook`）另发 ping：正文 `{"version":1,"source":"pandora-watch","kind":"ping","id":"watch-ping-<秒>-<12 位>","at":"<UTC>"}`，请求头同上。插件收到 `kind=ping` 验签后回 2xx、不开线程。
 - `down` 是推送这一刻还异常的项数；`changes[].state` 是 `down`（变成异常）或 `ok`（从异常恢复），`previous` 是翻转前（`ok` 或 `unknown`）。
-- `check` 是稳定的键：`control`、`http:<名字>`、`cert:<名字>`、`sub:<名字>`、`node:<节点名>`、`mihomo`、`heartbeat`、`gate`、`hook:alerts`、`hook:fallback`（只推主入口，`hook:alerts` 的只推备用入口）、`dispatch`（定时触发发版兜底的两个 workflow）、`errors`（新报错，`message` 是逗号分隔的标签）、`release`（发版兜底，`message` 是结论）、`verify`（上线核验有缺口，`message` 是 `unverified:<版本>`）、`round`（节点轮次收轮，每个节点端版本一次）、`upgrade`（面板升级或回滚的结果，每个升级单元一次，`message` 是 `<单元名>,<版本>,<结局>`）；后五种只有 `down`、没有恢复；`kind` 是冒号前那段。
+- `check` 是稳定的键：`control`、`http:<名字>`、`cert:<名字>`、`sub:<名字>`、`node:<节点名>`、`mihomo`、`heartbeat`、`gate`、`hook:alerts`、`hook:fallback`（只推主入口，`hook:alerts` 的只推备用入口）、`dispatch`（定时触发发版兜底的两个 workflow）、`errors`（新报错，`message` 是逗号分隔的标签）、`release`（发版兜底，`message` 是结论）、`verify-error`（release-watch 停摆，`message` 以 `error：` 开头）、`round`（节点轮次收轮，每个节点端版本一次）、`upgrade`（面板升级或回滚的结果，每个升级单元一次，`message` 是 `<单元名>,<版本>,<结局>`）；后五种只有 `down`、没有恢复；`kind` 是冒号前那段。
 
 ```json
 {

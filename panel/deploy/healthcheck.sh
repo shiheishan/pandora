@@ -444,45 +444,6 @@ error_labels() {
     | cut -f5 | grep -E '^err-[0-9a-f]{12}$' | awk '!seen[$0]++' | head -n 20 | paste -sd, -
 }
 
-# 只读每份当前日志末尾 8 MiB。摘要只用路由模板和任务类型，不含参数、请求号或用户信息。
-success_samples() {
-  (( ${HEALTHCHECK_SCAN_DEADLINE:-90} - SECONDS >= 10 )) || return 0
-  timeout -k 1 6 nice -n 19 python3 -I - "$LOG_DIR" 2>/dev/null <<'PY'
-import datetime, hashlib, json, os, re, sys, time
-
-now, latest = int(time.time()), {}
-for service in ('serve', 'worker'):
-    try:
-        f = open(os.path.join(sys.argv[1], service + '.log'), 'rb')
-    except OSError:
-        continue
-    with f:
-        f.seek(max(0, os.fstat(f.fileno()).st_size - 8388608))
-        for raw in f.read(8388608).splitlines():
-            try:
-                row = json.loads(raw)
-                if not isinstance(row, dict) or row.get('ops', False) is not False:
-                    continue
-                if service == 'serve' and row.get('msg') == 'access':
-                    if type(row['status']) is not int or not 200 <= row['status'] < 300:
-                        continue
-                    if not re.fullmatch('[A-Z]+', row['method']) or not re.fullmatch('/(v1/|:)[a-zA-Z0-9_:/.-]+', row['route']):
-                        continue
-                    key = 'route:' + row['method'] + ':' + row['route']
-                elif service == 'worker' and row.get('msg') == 'task done' and re.fullmatch('[a-z0-9_:.-]+', row['task']):
-                    key = 'task:' + row['task']
-                else:
-                    continue
-                stamp = datetime.datetime.fromisoformat(row['ts'].replace('Z', '+00:00'))
-                if stamp.tzinfo and now-3600 < stamp.timestamp() <= now:
-                    latest[key] = max(latest.get(key, 0), int(stamp.timestamp()))
-            except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
-                continue
-print(','.join(hashlib.sha256(k.encode()).hexdigest()[:16]+':'+str(latest[k])
-               for k in sorted(latest, key=latest.get, reverse=True)[:60]))
-PY
-}
-
 # 这一轮问题集合的摘要（12 位十六进制），告警原文不出本机。探测站在心跳已经是 alert 时见到摘要变了就再推一次
 # （xiaobai 2026-12-19 定：告警持续期间问题集合变了也要叫醒值班），同一组问题持续不变时不重复推。
 # 先去掉括号里的处理提示、服务器 id 这类长串十六进制和所有数字：备份隔了几小时、积压几条、暂停的是哪台都不算变了
@@ -502,9 +463,6 @@ send_heartbeat() {
   local extra=() errs
   errs="$(error_labels)"
   [ -z "$errs" ] || extra+=(--data-urlencode "errs=$errs")
-  local samples
-  samples="$(success_samples)" || samples=''
-  [ -z "$samples" ] || extra+=(--data-urlencode "samples=$samples")
   [ -z "$MAINT" ] || extra+=(--data-urlencode "maint=$MAINT")
   [ -z "$GATE" ] || extra+=(--data-urlencode "gate=$GATE")
   if [ "$GATE" = hold ] && [ -n "$RECHECK" ]; then extra+=(--data-urlencode gate_recheck=1); fi
