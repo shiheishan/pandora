@@ -134,3 +134,26 @@ for next in v1.2.5 v1.2.6; do
   from=$next
 done
 echo 'PASS 无值班渠道：签名、原单元、推送失败重试、重复收件、暂停、后台回滚'
+
+# 定时签名（manage publish）：升级进行中签不出不算失败，没有升级在跑时照样失败
+mkdir -p "$w/rh" "$w/bin" "$w/pull"
+sed -e "s|^home=.*|home=$w/rh|;s|^root=.*|root=$w/pull|;s|^\[\[ \$EUID == 0 \]\]$|true|" "$here/../../panel/deploy/panel-receipt-access.sh" >manage
+printf '#!/bin/sh\nexit 1\n' >"$w/rh/sign"; chmod +x "$w/rh/sign"
+# 假 systemctl：list-units 按名字与状态答；拉取服务是 oneshot，跑着时只在 activating 里
+cat >"$w/bin/systemctl" <<'SH'
+#!/bin/sh
+[ "$1" = list-units ] || exit 1
+for a; do case "$a" in
+  --state=*) case "$a" in *activating*) ;; *) exit 0 ;; esac ;;
+  'pandora-upgrade-*.service') [ "${FAKE_UPGRADE:-}" != 1 ] || echo 'pandora-upgrade-20261219T090147Z.service loaded activating start x' ;;
+  pandora-panel-pull.service) [ "${FAKE_PULL:-}" != 1 ] || echo 'pandora-panel-pull.service loaded activating start x' ;;
+esac; done
+SH
+chmod +x "$w/bin/systemctl"
+mp() { PATH="$w/bin:$PATH" bash manage publish; }
+FAKE_UPGRADE=1 mp || { echo 'FAIL 升级单元在跑时 publish 失败' >&2; exit 1; }
+FAKE_PULL=1 reject mp   # 拉取服务平时每分钟轮询，没有升级在进行：照样报失败
+mkdir -p "$w/pull/v1.2.9"; echo 'v1.2.9 v1.2.8' >"$w/pull/v1.2.9/pending"
+FAKE_PULL=1 mp || { echo 'FAIL 拉取服务在升级（只换前端、或单元退出后还没写 events）时 publish 失败' >&2; exit 1; }
+reject mp               # pending 留着但拉取服务没在跑（卡住）：照样报失败
+echo 'PASS 定时签名：升级进行中跳过，平时签不出照样失败'

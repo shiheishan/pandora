@@ -12,7 +12,18 @@ case ${1:-} in
     tmp=$(mktemp "$home/.result.XXXXXX")
     trap 'rm -f "$tmp"' EXIT
     rm -f "$home/result"
-    "$home/sign" >"$tmp"
+    if ! "$home/sign" >"$tmp"; then
+      # 升级进行中：实装已换、结局还没记进 events，签不出是预期的，下一分钟再签，单元不记 failed（12-19 生产：每次升级
+      # 那一分钟失败一次，巡检正好跑到就报异常）。进行中指有升级单元在跑，或拉取服务在跑且有本次升级的 pending
+      # （只换前端时没有升级单元；整包升级的单元退出后到写进 events 之间也只剩它）。拉取服务是 oneshot，跑着是 activating
+      states=activating,active,reloading,deactivating
+      if [[ -n $(systemctl list-units --no-legend --no-pager --plain --state=$states 'pandora-upgrade-*.service') ]] \
+        || { [[ -n $(systemctl list-units --no-legend --no-pager --plain --state=$states pandora-panel-pull.service) ]] \
+          && compgen -G "$root/v*/pending" >/dev/null; }; then
+        exit 0
+      fi
+      exit 1
+    fi
     chgrp "$account" "$tmp"
     chmod 0640 "$tmp"
     mv -T "$tmp" "$home/result"
