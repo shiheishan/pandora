@@ -5,7 +5,7 @@ globs:
 
 # 分销模块（reseller）
 
-- 分销礼品卡（开卡、取卡密、退款、公共兑换、简介与介绍）的规则在 `module-reseller-gift.md`，这份不重复。
+- 分销礼品卡（开卡、取卡密、作废、公共兑换、简介与介绍）的规则在 `module-reseller-gift.md`，这份不重复。
 - 属主表：`reseller_applications`（申请历史，只追加加审核时改状态；部分唯一索引 `reseller_applications_one_pending` 保证每人同时至多一条待审，`reseller_applications_review_shape` 钉住「待审没有审核时刻、只有驳回带原因」）与 `resellers`（审核通过的分销商，主键 user_id），以及礼品卡的 `reseller_gift_card_batches`、`reseller_gift_cards`（00231）。本模块只记「谁是分销商」：订阅归 subscription、订单与退款归 order、余额归 ledger、设置归 settings，都经 `service/service.go` 里的端口调属主 service，不碰别人的表。
 - 申请 `Apply`（`service/customer.go`）：总开关开着、账号没注销、还不是分销商、没有待审的才收；先查再插，并发由部分唯一索引兜底（repo 翻成 `ErrPendingExists` → 409）。联系方式 1–100 字、渠道 ≤500、预计销量 ≤100（与库里 CHECK 同值，`hasControl` 拒控制字符）。路由按账号每小时 5 次（`applyPerHour`，键 `reseller_apply`）。审计只记有这件事，不记联系方式（个人数据）。
 - 审核 `Approve` / `Reject`（`service/admin.go`）：锁申请行（`lockPending`）、带旧状态条件改（`ReviewApplication` 的 `status = 'pending'`），通过时拒已注销账号，并 `UpsertReseller`（以前通过过、后来暂停的改回 active，品牌名与备注保留，专属折扣与每天上限按这次填的覆盖）。通过时可一并定专属折扣与每天上限（`ApproveInput`，请求体可省，省掉或 null 跟统一值；用户 11-30 定）：折扣范围 0–9000（`ownDiscountProblem`，下限 0 = 按零售价，与库约束 `resellers_discount_bp_check`、统一折扣的范围同值，负数等于加价），上限 1–2000，超范围 422、申请仍待审；用例 `TestApproveWithOwnTerms`、`TestApproveDefaultsFollowUnified`。之后在「分销商」里单独改专属折扣（`AdminUpdateReseller`）同一口径，两处共用 `ownDiscountProblem` 与 `aboveUnified`，前端 `logic.ts` 的 `discountProblem` 与假后端同字。
