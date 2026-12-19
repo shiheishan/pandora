@@ -296,9 +296,22 @@
 }
 
 .search {
+  display: flex;
   flex: 1;
+  gap: var(--space-8);
   min-width: 160px;
-  max-width: 260px;
+  max-width: 320px;
+}
+
+.search > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.list[aria-busy='true'],
+.compact[aria-busy='true'] {
+  opacity: 0.5;
+  transition: opacity var(--motion-dur-fast);
 }
 
 /* 列表：每份一张小白卡，网格排布（用户 12-04 要：链接挪进「查看全部链接」弹层，卡片做小） */

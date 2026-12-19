@@ -152,10 +152,17 @@ export function SubsTab({ me, total, onExport, initialSearch }: { me: ResellerMe
                 role="search"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  change({ q: search.trim() })
+                  // 手机上收起键盘，让人看到结果；同一个词再点就重新查，不然点了没反应像坏了（用户 12-19 反馈要回车好几次才跳）
+                  e.currentTarget.querySelector('input')?.blur()
+                  const q = search.trim()
+                  if (q === filter.q) void list.refetch()
+                  else change({ q })
                 }}
               >
-                <Input size="sm" aria-label="按备注、账号或链接搜索" placeholder="搜备注、账号或链接" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input size="sm" enterKeyHint="search" aria-label="按备注、账号或链接搜索" placeholder="搜备注、账号或链接" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Btn type="submit" size="sm" tone="soft" busy={list.isPlaceholderData}>
+                  搜索
+                </Btn>
               </form>
             </div>
             <div className={subsCss.toolsRow}>
@@ -218,7 +225,8 @@ export function SubsTab({ me, total, onExport, initialSearch }: { me: ResellerMe
         <Empty title={total === 0 ? '还没有开过订阅' : '没有符合条件的订阅'} />
       ) : (
         <>
-          <ul className={view === 'compact' ? subsCss.compact : subsCss.list}>
+          {/* 换了筛选、新结果还没回来时旧列表调暗，看得出在查 */}
+          <ul className={view === 'compact' ? subsCss.compact : subsCss.list} aria-busy={list.isPlaceholderData || undefined}>
             {list.data.items.map((item) => {
               const Row = view === 'compact' ? CompactRow : ItemRow
               return (
