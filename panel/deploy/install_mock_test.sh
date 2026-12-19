@@ -237,8 +237,12 @@ printf '%s\n' "systemctl $*" >>"$T/argv.log"
 case "$1" in
   is-active)
     if [ "$2" = pandora-worker ] && [ -f "$T/flags/worker_down" ]; then exit 3; fi
+    # 停过就不在跑，起过又在跑；stop_fail 时 stop 失败、两个服务照跑
+    if [ -f "$T/flags/stopped" ] && [[ " $* " == *" pandora-serve "* ]]; then exit 3; fi
     exit 0
     ;;
+  stop) case " $* " in *" pandora-serve "*) [ ! -f "$T/flags/stop_fail" ] || exit 1; mkdir -p "$T/flags"; touch "$T/flags/stopped" ;; esac ;;
+  start|restart) rm -f "$T/flags/stopped" ;;
   is-enabled) exit 1 ;;
 esac
 exit 0
@@ -775,6 +779,17 @@ grep -q 'geoip-t3-geo' "$GEO/ip2region_v4.xdb" || fail 'case3b: 包里钉住的 
 grep -q 'geoip6-t3-geo' "$GEO/ip2region_v6.xdb" || fail 'case3b: 包里钉住的 v6 库没有装上'
 [ "$(stat -c %a "$GEO/ip2region_v4.xdb")" = 644 ] || fail 'case3b: xdb mode'
 cmp -s "$REL_GEO/SHA256SUMS" "$SB/opt/pandora/install.sha256" || fail 'case3b: 安装记录没换成这次发布包的'
+
+# --- 用例 3c：升级时停不下服务（stop 失败、服务照跑）：在换程序、迁移、写 pdnd-dist 之前拒绝，什么都没动 ------
+bin_before="$(sha256sum <"$SB/opt/pandora/bin/pandora")"; dist_before="$(cat "$SB/opt/pandora/pdnd-dist/pdnd-manifest.json")"
+rec_before="$(cat "$SB/opt/pandora/install.sha256")"
+mkdir -p "$T/flags"; touch "$T/flags/stop_fail"
+if run_install "$REL_ROOT" ''; then fail 'case3c: 停不下服务也装完了'; fi
+rm -f "$T/flags/stop_fail"
+grep -q '停不下 pandora 服务' "$OUT" || fail "case3c: 没说停不下：$(tail -3 "$OUT")"
+! grep -q '^pandora migrate up' "$EV" || fail 'case3c: 停不下还跑了迁移'
+[ "$(sha256sum <"$SB/opt/pandora/bin/pandora")" = "$bin_before" ] && [ "$(cat "$SB/opt/pandora/pdnd-dist/pdnd-manifest.json")" = "$dist_before" ] \
+  && [ "$(cat "$SB/opt/pandora/install.sha256")" = "$rec_before" ] || fail 'case3c: 停不下还换了程序、节点升级包或安装记录'
 
 # --- 用例 4：首装迁移失败 ----------------------------------------------------
 prepare_sandbox
