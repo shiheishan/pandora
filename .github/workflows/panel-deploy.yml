@@ -28,6 +28,9 @@ on:
       - ".agents/skills/release/auto-release_test.sh"
       - ".agents/skills/pr-intake/pr-merge*.sh"
       - ".github/workflows/auto-release.yml"
+      # release_test.sh 核两边的触发范围盖住会出 Release 的文件
+      - ".github/workflows/panel-candidate.yml"
+      - ".github/workflows/rollback-compat.yml"
       - ".agents/skills/prod-ops/node-upgrade.sh"
       - ".agents/skills/prod-ops/node-upgrade_test.sh"
       - ".agents/skills/prod-ops/deploy.sh"
@@ -68,6 +71,9 @@ on:
       - ".agents/skills/release/auto-release_test.sh"
       - ".agents/skills/pr-intake/pr-merge*.sh"
       - ".github/workflows/auto-release.yml"
+      # release_test.sh 核两边的触发范围盖住会出 Release 的文件
+      - ".github/workflows/panel-candidate.yml"
+      - ".github/workflows/rollback-compat.yml"
       - ".agents/skills/prod-ops/node-upgrade.sh"
       - ".agents/skills/prod-ops/node-upgrade_test.sh"
       - ".agents/skills/prod-ops/deploy.sh"

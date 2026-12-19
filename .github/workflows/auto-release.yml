@@ -1,7 +1,7 @@
 name: Auto release
 
 # 自动发版（用户 2026-12-11 定，仿 Amp「CI 绿了流水线就发」，release skill「自动发版」）：dev 上的 CI 跑完、Release 跑完、
-# 每 30 分钟，或手动触发时，照 release.sh 的全部规则（绿灯闸、出包一次一个、只改说明不出版本）跑一次：
+# 每 30 分钟，或手动触发时，照 release.sh 的全部规则（绿灯闸、只改说明不出版本）跑一次：
 # 面板不分白天夜里（xiaobai 2026-12-18 定），release.sh 不再有「夜里留到早上」的退出码。
 #   plan → 有可发的就 ship（main 快进与 v* 标签，用 GitHub App 的短期令牌推：GITHUB_TOKEN 推不了含 workflow 改动的 main，
 #   它推的标签也触发不了 release.yml）→ handoff → 签名认领，机器拉取。回执完成时重算队列。
@@ -119,7 +119,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 出包一次一个（xiaobai 2026-12-19 定）：上一版出完包就能发下一版，不等它上线；同一次运行接着交接
+          # 不等上一版上线、也不等它出完包（xiaobai 2026-12-19 定；回滚兼容在 release.yml 里等基准发布）；同一次运行接着交接
           rs=.agents/skills/release/release.sh
           rc=0; out="$(bash "$rs" plan 2>&1)" || rc=$?
           printf '%s\n' "$out"

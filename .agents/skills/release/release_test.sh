@@ -3,7 +3,7 @@
 # 生产跳过了版本时逐版升，每一步都能只换程序回滚）。在一次性的 git 仓库与假 gh 上跑，不连 GitHub：
 # 七个 Release，v(n) 的发布包写明回滚兼容检查验证过 v(n-1)（v7 没有结论）：
 #   v2、v3 各一条迁移；v4 一条迁移且改了安装器（走 install）；v5 两条迁移；v6 一条 NO TRANSACTION 迁移；v7 一条迁移
-# RELEASE_SH=<别的版本的 release.sh> 拿它对照跑（2026-12-08 之前的版本在 b、c、d、f 上红；2026-12-10 之前的在排队与守护期几条上红；2026-12-11 之前的在「别的标签还在出包」两条上红；改成自动发版之前的在 night、quiet、handoff、夜里 plan、ship 同时到上红；2026-12-18 之前的在夜里 plan、handoff 上红）。
+# RELEASE_SH=<别的版本的 release.sh> 拿它对照跑（2026-12-08 之前的版本在 b、c、d、f 上红；2026-12-10 之前的在排队与守护期几条上红；2026-12-11 之前的在「别的标签还在出包」两条上红、2026-12-19 之前的在「照样发新提交」「照样推」上红；改成自动发版之前的在 night、quiet、handoff、夜里 plan、ship 同时到上红；2026-12-18 之前的在夜里 plan、handoff 上红）。
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 RS="${RELEASE_SH:-$HERE/release.sh}"
@@ -347,34 +347,30 @@ echo x >>panel/internal/x/a.go; git add -A; git commit -q -m go; git push -q ori
 rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 0 ] && grep -q '部署：启动检查' "$W/plan.out"; then echo "PASS plan 上一版还没上线：照样出下一版，改了清单外的 Go 统一启动检查"
 else echo "FAIL plan 上一版还没上线：期望退出码 0 与统一启动检查，实际 $rc：$(tail -n 3 "$W/plan.out")"; FAILED=1; fi
-# 别的运行已推了标签 v10、release.yml 还在出包（Release 还没建出来，last_release 仍是 v9）：plan 与 ship 都排队，ship 什么都不推。
-# 12-10 两次发版相隔 3 分钟就是漏了这种
+# 别的运行已推了标签 v10、release.yml 还在出包（Release 还没建出来，last_release 仍是 v9），之后没有新提交：退出码 4，
+# 不给同一个提交再打号。查 run 时 gh 出错不能当成跑完了（退出码 1）；跑完了失败照旧报错
 # 标签日期放早：超过 15 分钟，「没有 run」不再算在路上，只剩 run 的状态说了算
 GIT_COMMITTER_DATE='2020-01-01T00:00:00Z' git tag -a v10 -m v10 HEAD; git push -q origin v10
+for st in in_progress:4:'v10，还在出包' fail:1:'查不到 v10' completed:1:'已打过标签 v10'; do
+  IFS=: read -r s want msg <<<"$st"
+  echo "$s" >"$W/run-status"
+  rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
+  if [ "$rc" = "$want" ] && grep -q "$msg" "$W/plan.out"; then echo "PASS plan 只有在出包的 v10（$s）：退出码 $want"
+  else echo "FAIL plan 只有在出包的 v10（$s）：期望退出码 $want「$msg」，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+done
+# v10 还在出包时又推了新提交：不等它出完包，直接发新的（12-19 e504f83f3 绿了干等 823b4a964 出包 6.5 分钟）；
+# 回滚兼容在 release.yml 里等基准发布（release-rollback.sh）。ship 也不再因它排队
 echo x >>panel/internal/x/a.go; git add -A; git commit -q -m go2; git push -q origin dev
 echo in_progress >"$W/run-status"
 rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 4 ] && grep -q 'v10 还在出包' "$W/plan.out"; then echo "PASS plan 别的标签还在出包：排队"
-else echo "FAIL plan 别的标签还在出包：期望退出码 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-main_before="$(git -C "$W/origin.git" rev-parse main)"
+if [ "$rc" = 0 ] && grep -q "^ship $(git rev-parse HEAD) " "$W/plan.out"; then echo "PASS plan 别的标签还在出包：照样发新提交"
+else echo "FAIL plan 别的标签还在出包：期望退出码 0 与 ship 新提交，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 rc="$(bash "$RS" ship HEAD v2099.1.1 >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 4 ] && [ "$(git -C "$W/origin.git" rev-parse main)" = "$main_before" ] && [ -z "$(git ls-remote --tags origin v2099.1.1)" ]; then
-  echo "PASS ship 别的标签还在出包：排队、没推"
-else echo "FAIL ship 别的标签还在出包：期望退出码 4 且不推，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-# 查 run 时 gh 出错：不能当成不忙放行，plan 与 ship 都报错（退出码 1），什么都不推
-echo fail >"$W/run-status"
-rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 1 ] && grep -q '查不到 v10' "$W/plan.out"; then echo "PASS plan 查不到 run：报错不放行"
-else echo "FAIL plan 查不到 run：期望退出码 1，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-rc="$(bash "$RS" ship HEAD v2099.1.1 >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 1 ] && [ "$(git -C "$W/origin.git" rev-parse main)" = "$main_before" ] && [ -z "$(git ls-remote --tags origin v2099.1.1)" ]; then
-  echo "PASS ship 查不到 run：报错、没推"
-else echo "FAIL ship 查不到 run：期望退出码 1 且不推，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-# 那次 release.yml 失败了（跑完、没建出 Release）：不再挡后面的版本
-echo completed >"$W/run-status"
-rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 0 ]; then echo "PASS plan 别的标签出包失败：照常出"
-else echo "FAIL plan 别的标签出包失败：期望退出码 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+if [ "$rc" = 0 ] && [ "$(git -C "$W/origin.git" rev-parse main)" = "$(git rev-parse HEAD)" ] && [ -n "$(git ls-remote --tags origin v2099.1.1)" ]; then
+  echo "PASS ship 别的标签还在出包：照样推"
+else echo "FAIL ship 别的标签还在出包：期望退出码 0 且推上去，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+git tag -d v2099.1.1 "rel-claim/$(git rev-parse HEAD)" >/dev/null 2>&1 || true
+git push -q origin :refs/tags/v2099.1.1 ":refs/tags/rel-claim/$(git rev-parse HEAD)" 2>/dev/null || true
 rm -f "$W/run-status"; git tag -d v10 >/dev/null; git push -q origin :refs/tags/v10
 git revert --no-edit HEAD >/dev/null; git revert --no-edit HEAD~2 >/dev/null; git push -q origin dev
 # 只改前端页面：统一启动检查；前端加 release.yml：统一启动检查；前端加清单外的 Go：统一启动检查
@@ -602,4 +598,74 @@ git tag prod-failed/x16 x16; git push -q origin prod-failed/x16
 ps 全都回滚了 "$mixed" 'failed x17'
 git tag x18; git tag prod/x18 x18; git push -q origin x18 prod/x18
 ps 重上之后 "$mixed" 'online x18'
+# 两版同时出包（plan 不再为出包排队，oracle 审查 12-19）：生产 v50.1，A（v50.2，只改前端）已打标签还在出包，B 没打标签
+# （dev 候选好了、别的 CI 没跑完），C 带新迁移。另起一套假 origin 与假 gh，不和上面的标签混在一起
+W2="$W/two"; mkdir -p "$W2/bin" "$W2/pkg"
+sed "s#$W/#$W2/#g" "$W/bin/gh" >"$W2/bin/gh"; chmod 0755 "$W2/bin/gh"
+git init -q --bare "$W2/origin.git"; git init -q -b dev "$W2/repo"; cd "$W2/repo"
+git remote add origin "$W2/origin.git"
+mkdir -p .github/scripts panel/internal panel/frontend/src panel/db/migrations
+printf '#!/usr/bin/env bash\nexit 0\n' >.github/scripts/release-gate.sh
+echo p >panel/internal/p.go; git add -A; git commit -q -m P; git tag v50.1; git tag prod/v50.1; touch "$W2/pkg/v50.1.tar.gz"
+echo a >panel/frontend/src/a.tsx; git add -A; git commit -q -m A; git tag v50.2
+echo b >panel/internal/b.go; git add -A; git commit -q -m B
+echo 'SELECT 1;' >panel/db/migrations/00009_c.sql; git add -A; git commit -q -m C
+git push -q origin dev v50.1:refs/heads/main --tags; echo v50.1 >"$W2/last-release"
+bb() { local rc=0 out; out="$(PATH="$W2/bin:$PATH" bash "$RS" building-before HEAD 2>&1)" || rc=$?; echo "$rc ${out%% *}"; }
+echo in_progress >"$W2/run-status"
+for c in 'in_progress:0 v50.2:还在出包、B 没打标签也遮不住' 'fail:2 v50.2:查不到不当成没有' 'completed:1 :出包失败的跳过'; do
+  IFS=: read -r st want why <<<"$c"; echo "$st" >"$W2/run-status"
+  got="$(bb)"; if [ "$got" = "$want" ]; then echo "PASS building-before $why"; else echo "FAIL building-before $why：期望「$want」，实际「$got」"; FAILED=1; fi
+done
+touch "$W2/pkg/v50.2.tar.gz"
+got="$(bb)"; if [ "$got" = "1 " ]; then echo "PASS building-before 已发布就到此为止"; else echo "FAIL building-before 已发布：实际「$got」"; FAILED=1; fi
+rm "$W2/pkg/v50.2.tar.gz"
+# C 带新迁移、只改前端的 A 还在出包：A 热切前端还是整包升级没定，C 不能发（回滚基准取决于它）
+echo in_progress >"$W2/run-status"
+rc=0; PATH="$W2/bin:$PATH" bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
+if [ "$rc" = 4 ] && grep -q '只改前端的 v50.2' "$W/plan.out"; then echo "PASS plan 带迁移、只改前端的上一版还在出包：排队"
+else echo "FAIL plan 带迁移、只改前端的上一版还在出包：期望退出码 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+cd "$W/repo"
+# 会出 Release 的改动都要有 dev 候选构建与回滚兼容预验证：两个 workflow 的 push 触发范围要盖住 NO_RELEASE_PATHS 的取反加
+# RELEASE_INPUTS（12-19 04c2fc811 只改 node-round.sh、没有候选，出包按 plan 那一刻取号，比后面两版的候选号还新，连推的
+# 两版都用不上候选、回滚兼容各重跑 5 分钟；proto、根目录文件、RUNBOOK.md 同样漏过）。对仓库里每个文件按 GitHub 的路径规则算
+ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
+eval "$(sed -n '/^NO_RELEASE_PATHS=(/,/^)/p; /^ROUND_SCRIPT=/p; /^RELEASE_INPUTS=(/p' "$RS")"
+{ git -C "$ROOT" ls-files -- . "${NO_RELEASE_PATHS[@]}"; git -C "$ROOT" ls-files -- "${RELEASE_INPUTS[@]}"; } >"$W/release-files"
+for wf in panel-candidate rollback-compat; do
+  miss="$(python3 - "$ROOT/.github/workflows/$wf.yml" "$W/release-files" <<'PY'
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+i = next(n for n, l in enumerate(lines) if l.strip() == 'push:')
+i = next(n for n in range(i, len(lines)) if lines[n].strip() == 'paths:')
+pats = []
+for l in lines[i + 1:]:
+    t = l.strip()
+    if not t or t.startswith('#'):
+        continue
+    m = re.match(r"-\s*(['\"])(.*)\1\s*$", t)
+    if not m:
+        break
+    pats.append(m.group(2))
+def rx(p):
+    out, k = '', 0
+    while k < len(p):
+        if p.startswith('**/', k): out += '(?:.*/)?'; k += 3
+        elif p.startswith('**', k): out += '.*'; k += 2
+        elif p[k] == '*': out += '[^/]*'; k += 1
+        elif p[k] == '?': out += '[^/]'; k += 1
+        else: out += re.escape(p[k]); k += 1
+    return re.compile(out + r'\Z')
+rules = [(p.startswith('!'), rx(p.lstrip('!'))) for p in pats]
+for f in open(sys.argv[2]).read().split():
+    hit = False
+    for neg, r in rules:
+        if r.match(f): hit = not neg
+    if not hit:
+        print(f)
+PY
+)"
+  if [ -z "$miss" ]; then echo "PASS $wf.yml 的触发范围盖住所有会出 Release 的文件"
+  else echo "FAIL $wf.yml 的触发范围漏了会出 Release 的文件：$(head -n 5 <<<"$miss" | paste -sd' ' -)"; FAILED=1; fi
+done
 exit "$FAILED"

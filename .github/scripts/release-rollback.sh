@@ -11,6 +11,31 @@ mode=${1:?用法：release-rollback.sh <candidate|release>}
 [[ $mode == candidate || $mode == release ]]
 pending=""
 if [[ $mode == candidate ]]; then pending=--pending; fi
+# 连推时先等前一版，等到了基准才定得对（12-19 连推三版，基准预测错的都在出包时重跑 5 分钟）。每 ROLLBACK_WAIT_SECONDS 秒看一次：
+#   candidate：前面提交的 dev 候选构建还在编译（两次推送相隔不到约 3.5 分钟），等它出结果，否则预测时跳过它、对着更早的
+#              版本验证。最多约 8 分钟，等不到照旧往下走（只是出包时复用不上）
+#   release：  前一版已推标签、release.yml 还在出包（plan 不再为它排队，12-19）。基准必须已发布，等它发布或出包失败；
+#              约 25 分钟等不到就不出包，免得发布包写的回滚基准对不上它上线后的生产
+wait_s=${ROLLBACK_WAIT_SECONDS:-20}
+if [[ $mode == candidate ]]; then
+  for ((i = 0; i < ${ROLLBACK_WAIT_TRIES:-24}; i++)); do
+    busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/panel-candidate.yml/runs?branch=dev&event=push&per_page=20" \
+      --jq '.workflow_runs[] | select(.status != "completed") | .head_sha' 2>/dev/null |
+      grep -Fxf <(git rev-list --max-count=30 HEAD^) | head -n 1) || true
+    [[ -n $busy ]] || break
+    echo "等 ${busy:0:9} 的 dev 候选构建出结果，再定回滚基准"
+    sleep "$wait_s"
+  done
+else
+  for ((i = 0; ; i++)); do
+    rc=0; inflight=$(bash .agents/skills/release/release.sh building-before HEAD) || rc=$?
+    # 1：前面没有还在出包的标签。查不到（2）不能当成没有，照样等
+    [[ $rc != 1 ]] || break
+    ((i < ${ROLLBACK_WAIT_TRIES:-75})) || { echo "::error::${inflight%% *} 出包超过 $((i * wait_s)) 秒还没结束（或查不到），定不了回滚基准，这一版不出包"; exit 1; }
+    echo "等 ${inflight%% *} 出完包，再定回滚基准"
+    sleep "$wait_s"
+  done
+fi
 base="$(bash .agents/skills/release/release.sh predicted-base HEAD $pending)"
 read -r base base_commit extra <<<"$base"
 [[ -z ${extra:-} ]]

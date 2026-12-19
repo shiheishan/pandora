@@ -3,18 +3,37 @@ on:
   workflow_dispatch:
   push:
     branches: [dev]
+    # 凡是会出 Release 的改动都要有候选（照 release.sh 的 NO_RELEASE_PATHS 取反，加 RELEASE_INPUTS 与候选自己的脚本；
+    # release_test.sh 核两边一致）：没有候选的版本出包时按 plan 那一刻取号，比后面提交的候选号还新，后面连推的几版都
+    # 用不上候选、回滚兼容整套重跑（12-19 只改 node-round.sh 的 04c2fc811）。顺序有意义：后面的条目覆盖前面的
     paths:
-      - 'panel/**'
-      - 'nodeapi/**'
-      - 'pdnd/**'
-      - 'go.work*'
+      - '**'
+      - '!docs/**'
+      - '!.agents/**'
+      - '!.github/**'
+      - '!.githooks/**'
+      - '!.amp/**'
+      - '!tests/**'
+      - '!tools/**'
+      - '!panel/tests/**'
+      - '!pdnd/tests/**'
+      - '!panel/frontend/tests/**'
+      - '!*.md'
+      - '!**/AGENTS.md'
+      - '!**/README.md'
+      - '!**/*_test.go'
+      - '!**/*_test.sh'
+      - '!**/*.test.ts'
+      - '!**/*.test.tsx'
+      - '!.gitleaks.toml'
+      - '!.git-blame-ignore-revs'
+      - '!.gitignore'
+      - '.agents/skills/prod-ops/node-round.sh'
       - '.github/workflows/release.yml'
+      - '.github/scripts/rollback-compat.sh'
       - '.github/workflows/panel-candidate.yml'
       - '.github/scripts/panel-candidate*.sh'
       - '.github/scripts/node-candidate*.sh'
-      - '!**/*.md'
-      - '!**/*_test.go'
-      - '!**/*_test.sh'
 permissions:
   contents: read
   actions: read
