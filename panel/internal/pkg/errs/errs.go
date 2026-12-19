@@ -6,6 +6,7 @@ package errs
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"net/http"
 	"os"
@@ -140,12 +141,14 @@ func Invalid(fields map[string]string) *Error {
 // 或含 os.ErrDeadlineExceeded（I/O 期限到了）。后一种是 pgx 在取消落在写阶段时的真实形状：
 // 它把连接期限设成过去来打断阻塞的写，pgconn 在这条路径上没换成 context.Canceled，
 // 留下 `write failed: … i/o timeout`（`TestRealDriverCancelDuringWrite` 复现）。只在 ctx 已取消时认它；
-// ctx 没取消、或只是到期（DeadlineExceeded）时的 I/O 超时、以及别的独立依赖错误都不是客户端取消，不能吞掉。
+// 还有 driver.ErrBadConn：事务里取消落在两条语句之间时，pgx 发现 ctx 已取消、语句还没发出，stdlib 把它报成
+// 「可换连接重试」，错误链里只剩 driver: bad connection（`TestRealDriverCancelInsideTransaction` 复现）。
+// ctx 没取消、或只是到期（DeadlineExceeded）时的 I/O 超时与坏连接、以及别的独立依赖错误都不是客户端取消，不能吞掉。
 func IsCanceled(ctx context.Context, err error) bool {
 	if ctx == nil || !errors.Is(ctx.Err(), context.Canceled) {
 		return false
 	}
-	return errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded)
+	return errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, driver.ErrBadConn)
 }
 
 // As 把任意错误转成对外错误；不是 *Error 的一律当作 internal_error，原因保留在 cause 里。

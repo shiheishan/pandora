@@ -2,6 +2,7 @@ package errs
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net"
@@ -33,6 +34,10 @@ func TestIsCanceled(t *testing.T) {
 		{name: "io timeout while request alive", ctx: context.Background(), err: &net.OpError{Op: "write", Err: os.ErrDeadlineExceeded}},
 		{name: "io timeout after deadline", ctx: deadlineCtx, err: &net.OpError{Op: "write", Err: os.ErrDeadlineExceeded}},
 		{name: "io timeout without deadline sentinel", ctx: canceledCtx, err: fmt.Errorf("write failed: %w", &net.OpError{Op: "write", Err: errors.New("connection reset by peer")})},
+		// pgx stdlib 在事务里语句发出前发现已取消时报 driver.ErrBadConn；只在 ctx 已取消时认
+		{name: "bad conn after cancel", ctx: canceledCtx, err: driver.ErrBadConn, want: true},
+		{name: "bad conn while request alive", ctx: context.Background(), err: driver.ErrBadConn},
+		{name: "bad conn after deadline", ctx: deadlineCtx, err: driver.ErrBadConn},
 	}
 
 	for _, tt := range cases {

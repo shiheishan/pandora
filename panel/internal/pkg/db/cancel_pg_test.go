@@ -17,7 +17,12 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/db"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/testkit"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"go.uber.org/zap"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 // 真实 pgx + GORM 在请求取消、到期时返回的错误：取消要被 errs.IsCanceled 认出来（SQL 日志降级才起作用），
@@ -209,4 +214,58 @@ func TestRealDriverCancelDuringWrite(t *testing.T) {
 			t.Fatalf("到期被当成了取消: %T %v", err, err)
 		}
 	})
+}
+
+// cancelOnQuery 在指定语句开始时取消请求：database/sql 已核过 ctx、把语句交给 pgx 之后，pgx 再看 ctx 之前。
+type cancelOnQuery struct {
+	sql    string
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if data.SQL == c.sql {
+		c.cancel()
+	}
+	return ctx
+}
+
+func (*cancelOnQuery) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// 事务里两条语句之间请求被取消：pgx 发现 ctx 已取消、语句还没发出去，stdlib 把它报成 driver.ErrBadConn
+// （「可以换连接重试」），错误链里没有 context.Canceled。12-19 生产分销订阅列表 499 时记出
+// `SET TRANSACTION … driver: bad connection` 的 ERROR（err-ac8e46128c65），连接本身是好的。
+func TestRealDriverCancelInsideTransaction(t *testing.T) {
+	base := testkit.DB(t)
+	var name string
+	if err := base.Conn(context.Background()).Raw("SELECT current_database()").Scan(&name).Error; err != nil {
+		t.Fatalf("取库名: %v", err)
+	}
+	cfg, err := pgx.ParseConfig(os.Getenv(testkit.DSNEnv))
+	if err != nil {
+		t.Fatalf("解析 DSN: %v", err)
+	}
+	cfg.Database = name
+	const stmt = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+	tracer := &cancelOnQuery{sql: stmt}
+	cfg.Tracer = tracer
+	sqlDB := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	g, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{Logger: gormlogger.Discard})
+	if err != nil {
+		t.Fatalf("打开: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tracer.cancel = cancel
+	err = g.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.Exec(stmt).Error
+	})
+	if err == nil {
+		t.Fatal("取消后语句应返回错误")
+	}
+	t.Logf("错误形状 %T: %v", err, err)
+	if !errs.IsCanceled(ctx, err) {
+		t.Fatalf("事务里语句发出前的取消没被认出: %T %v", err, err)
+	}
 }

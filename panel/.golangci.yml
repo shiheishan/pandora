@@ -108,7 +108,8 @@ linters:
               desc: 日志用 zap（internal/pkg/log）
             - pkg: log/slog
               desc: 日志用 zap（internal/pkg/log）
-        # 只有用 database/sql 打开连接的地方（goose 迁移、测试夹具）可以碰 database/sql；测试照旧可用
+        # 只有用 database/sql 打开连接的地方（goose 迁移、测试夹具）可以碰 database/sql；测试照旧可用。
+        # errs.go 只拿 driver.ErrBadConn 判取消（IsCanceled）
         stack-no-database-sql:
           files:
             - "**/internal/pkg/**"
@@ -117,6 +118,7 @@ linters:
             - "**/cmd/pandora/**"
             - "!$test"
             - "!**/internal/app/migrate.go"
+            - "!**/internal/pkg/errs/errs.go"
             - "!**/internal/pkg/testkit/**"
           deny:
             - pkg: database/sql
