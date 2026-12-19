@@ -1547,7 +1547,7 @@ grep -h '"msg":"节点收敛' /var/log/pandora/serve.log | tail -n 20   # 只读
 exit 1  # 示例，勿执行：单独复制要用的那一条，替换 <…> 后再跑
 sudo /opt/pandora/bin/pandora fleet rollout set --mode off                   # 【写】关掉：立刻不再发新的，已发出的照常走完（回滚开关）
 sudo /opt/pandora/bin/pandora fleet rollout set --mode on                    # 【写】打开；observe 只判定、不下发
-sudo /opt/pandora/bin/pandora fleet rollout set --target current             # 【写】只在关了自动跟随时人工指定目标；停发时用它清证据等于绕过健康闸，不做
+sudo /opt/pandora/bin/pandora fleet rollout set --target current             # 【写】只在关了自动跟随时人工指定目标；停发时重新指定同一个包或 --target none 会清掉证据，面板直接拒绝
 sudo /opt/pandora/bin/pandora fleet rollout exclude <服务器 id> --why '<原因>'  # 【写】暂不升；停发后查明是那台机器自己的事，用它放行
 sudo /opt/pandora/bin/pandora fleet rollout include <服务器 id>              # 【写】移出暂不升名单
 ```

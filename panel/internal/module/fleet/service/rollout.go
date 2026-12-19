@@ -262,11 +262,40 @@ func (s *Service) changeRollout(ctx context.Context, p RolloutPatch, follow bool
 			(cfg.TargetManifestSHA != "" && uint64(patch.Target.Serial) <= cfg.TargetSerial)) { //nolint:gosec // 清单的 serial 在 1..MaxInt64
 			return nil
 		}
+		if !follow && patch.Target != nil {
+			if err := s.refuseRetargetWhenHalted(ctx, cfg, patch.Target.ManifestSHA); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.UpdateRollout(ctx, patch, s.now()); err != nil {
 			return err
 		}
 		return s.audit.Write(ctx, auditsvc.Event{Action: "server.rollout_changed", ResourceType: "server_set", Data: data})
 	})
+}
+
+// refuseRetargetWhenHalted 挡住人工改目标时把停发的证据清零：证据只算 target_since 之后的任务，
+// 重新指定同一个包会刷新它，清空目标后再指定（或由自动跟随重新定上）也一样，等于绕过停发。
+// 停发的人工放行口只有 exclude（xiaobai 12-19）；换成另一个包不拦。总开关关着时按开着判，关了再指定也拦。
+// 按证据判、不按结论判：目标的归档一时读不出时结论是 blocked 而不是 halted，证据还在就照样拦
+// （12-19 审查：否则趁归档读不出清空目标，归档恢复后自动跟随把同一个包重新定上，证据就没了）。
+// 调用方已锁住设置行；next 是要写进去的清单摘要，清空目标时为空。
+func (s *Service) refuseRetargetWhenHalted(ctx context.Context, cfg RolloutConfig, next string) error {
+	if cfg.TargetManifestSHA == "" || (next != "" && next != cfg.TargetManifestSHA) {
+		return nil
+	}
+	if cfg.Mode == RolloutOff {
+		cfg.Mode = RolloutObserve
+	}
+	plan, err := s.rolloutPlan(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	if !rolloutHaltEvidence(len(plan.Faulty()), plan.Soaked) {
+		return nil
+	}
+	return errs.Newf(errs.Conflict, "这个目标有故障证据、停发着，重新指定或清空它会把证据清零，等于绕过停发；"+
+		"查明是哪台机器自己的事就 exclude 它，不想再发用 set --mode off 或 withdraw 这个版本")
 }
 
 // pinCurrentTarget 把面板现在托管的包归档（pin），返回要写进设置的目标。调用方持着 publication 读锁，

@@ -161,7 +161,8 @@ func newFleetRolloutCmd(socket *string, asJSON *bool) *cobra.Command {
 		Use:   "set",
 		Short: "改收敛的设置：总开关、是否跟随、目标、试点服务器（只改给出的几项）",
 		Long: "改完打出新的现状，格式同 pandora fleet rollout。\n" +
-			"--target current 把面板现在托管的节点包定为目标（重新指定同一个包会把这个目标的失败与退避记录清零重来），none 清空目标。\n" +
+			"--target current 把面板现在托管的节点包定为目标（重新指定同一个包会把这个目标的失败与退避记录清零重来），none 清空目标；" +
+			"停发时重新指定同一个包或清空目标会被拒绝（那会把故障证据清零），放行只经 exclude。\n" +
 			"--pilot 整份替换试点名单，给空串清空。--mode off 是回滚开关：立刻不再发新的升级，已经发出去的任务照常走完。",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {

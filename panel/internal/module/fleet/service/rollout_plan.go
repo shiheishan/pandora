@@ -180,6 +180,12 @@ func (p RolloutPlan) pick(decision string) []RolloutMachineView {
 	return out
 }
 
+// rolloutHaltEvidence 是停发的门槛：还没有一台稳定时一台有证据就停，否则累计 rolloutHaltFaulty 台。
+// 只看证据，不看目标包读不读得出（planRollout 在读不出时给 blocked）：人工改目标的拒绝也用它（refuseRetargetWhenHalted）。
+func rolloutHaltEvidence(faulty, soaked int) bool {
+	return faulty >= rolloutHaltFaulty || (faulty > 0 && soaked == 0)
+}
+
 // planRollout 算出这一拍的结论。不改入参。
 func planRollout(in rolloutInput) RolloutPlan {
 	cfg := in.Config
@@ -305,7 +311,7 @@ func planRollout(in rolloutInput) RolloutPlan {
 			plan.Machines[c.idx].Decision, plan.Machines[c.idx].Reason = RolloutDecisionWait, reason
 		}
 	}
-	if in.Target.Available && (faulty >= rolloutHaltFaulty || (faulty > 0 && plan.Soaked == 0)) {
+	if in.Target.Available && rolloutHaltEvidence(faulty, plan.Soaked) {
 		hold("halted")
 		plan.State, plan.Reason = RolloutHalted, "faulty"
 		return plan
