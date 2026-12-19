@@ -62,7 +62,7 @@ deploy_real_files() {
     cp "$DEPLOY/$f" "$root/$f"
   done
   for f in backup-postgres.sh verify-backup.sh restore-postgres.sh healthcheck.sh error-groups.sh \
-    shop-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh backup-webdav.example.json RUNBOOK.md node-round.sh node-round.src; do
+    shop-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh backup-webdav.example.json RUNBOOK.md; do
     printf '# p7-ops placeholder: %s\n' "$f" >"$root/$f"
   done
   printf '# logrotate placeholder\n' >"$root/logrotate-pandora"
@@ -651,7 +651,7 @@ done
 [ -f "$SB/opt/pandora/geoip/ip2region_v6.xdb" ] || fail 'geoip v6'
 [ -f "$SB/opt/pandora/release.env" ] || fail 'release.env'
 for f in install-web.sh admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh \
-  healthcheck.sh error-groups.sh edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh node-round.sh node-round.src; do
+  healthcheck.sh error-groups.sh edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh; do
   [ -f "$SB/opt/pandora/deploy/$f" ] || fail "host script $f"
 done
 redis_conf="$SB/etc/redis/redis.conf"
@@ -719,14 +719,15 @@ mig2_ln="$(lineno 'pandora migrate up')"
 
 # --- 用例 3：升级 ------------------------------------------------------------
 REL_ROOT2="$(make_release t2 '# build=t2')"
-# 轮中安装：install.sh 自己就会起 serve，不能等外层回来才恢复节点包。
+# 撤掉的节点轮次（2026-12-19）还留着状态、以前的包装过它的脚本：装上的节点升级包就是这一版发布包里的，deploy/ 里那两份删掉
 rd="$SB/var/lib/pandora-node-round"
-mkdir -p "$rd"; touch "$rd/round.env"; cp -a "$SB/opt/pandora/pdnd-dist" "$rd/dist"
-run_install "$REL_ROOT2" '' || fail '轮中安装失败'
-diff -rq "$rd/dist" "$SB/opt/pandora/pdnd-dist" || fail '轮中安装暴露了候选包'
-diff -rq "$rd/pending-dist" "$REL_ROOT2/pdnd-dist" || fail '没有保存候选包'
-run_install "$REL_ROOT" '' || fail '轮中回滚失败'
-[ ! -e "$rd/pending-dist" ] || fail '回滚到锁定版本仍有候选包'
+mkdir -p "$rd"; touch "$rd/round.env"; cp -a "$SB/opt/pandora/pdnd-dist" "$rd/dist"; cp -a "$SB/opt/pandora/pdnd-dist" "$rd/pending-dist"
+touch "$SB/opt/pandora/deploy/node-round.sh" "$SB/opt/pandora/deploy/node-round.src"
+run_install "$REL_ROOT2" '' || fail "leftover round install: $(tail -5 "$OUT")"
+diff -rq "$REL_ROOT2/pdnd-dist" "$SB/opt/pandora/pdnd-dist" || fail 'leftover round: pdnd-dist is not this release'
+[ ! -e "$SB/opt/pandora/deploy/node-round.sh" ] && [ ! -e "$SB/opt/pandora/deploy/node-round.src" ] || fail 'leftover round: node-round scripts kept'
+run_install "$REL_ROOT" '' || fail "leftover round reinstall t1: $(tail -5 "$OUT")"
+diff -rq "$REL_ROOT/pdnd-dist" "$SB/opt/pandora/pdnd-dist" || fail 'leftover round: back to t1 did not install t1 pdnd-dist'
 rm -rf "$rd"
 # 旧的升级前备份：一份明文（以前的写法），三份加密的（昨天、前天、很久以前）
 mkdir -p "$SB/var/backups/pandora/pre-upgrade"

@@ -314,21 +314,11 @@ if db_count recent "节点心跳（最近 30 分钟）" \
   fi
 fi
 
-#--- 变更与节点轮次 ---
-# 变更标记（upgrade.sh 与 node-round.sh 写，KEY=VALUE，until 是 UTC ISO 时间）没到期时，心跳带 maint=<kind>：
-# 探测站这段时间不推页面与心跳的翻转（升级本来就会停服、节点重连），但 gate=bad 照推。
-# 节点轮次进行中（node-round.sh 的 round.env 在）时心跳带 gate=ok|hold|bad：判坏（硬故障，值班退回）、暂停（影响用户的数字
-# 下滑或取不到样本，值班复核）、或 5 分钟没跑（面板机重启过、定时器没了，算 bad）都记一条告警，gate_server 是判坏或暂停的
-# 服务器 id（逗号分隔，健康闸没跑时为空；心跳里只带前 5 个，多了另带 gate_count，见 send_heartbeat）。node-round.sh 平时也每分钟取样（改健康闸前拿 7 天数据重放）：取过样、最近 10 分钟
-# 却没有新样本时记一条告警（定时器没了），不进心跳的 gate。
+#--- 变更 ---
+# 变更标记（upgrade.sh 写，KEY=VALUE，until 是 UTC ISO 时间）没到期时，心跳带 maint=<kind>：
+# 探测站这段时间不推页面与心跳的翻转（升级本来就会停服、节点重连）。
 CHANGE_MARKER="${HEALTHCHECK_CHANGE_MARKER:-/var/lib/pandora-upgrade/change-in-progress}"
-ROUND_DIR="${HEALTHCHECK_ROUND_DIR:-/var/lib/pandora-node-round}"
-node_tool="${HEALTHCHECK_UPGRADE_STATE:-/var/lib/pandora-upgrade}/tool/node-round.sh"
-# 重启后临时定时器丢失。巡检的文件系统只读，只请 systemd 恢复定时器。
-if [ -f "$node_tool" ] && ! systemctl is-active pandora-node-gate.timer >/dev/null 2>&1; then
-  timeout 10 bash "$node_tool" timer >/dev/null || note "节点放量暂停（健康闸定时器恢复失败）"
-fi
-MAINT="" GATE="" GATE_SERVER="" PROGRESS="" RECHECK=""
+MAINT=""
 if [ -f "$CHANGE_MARKER" ]; then
   until_epoch="$(date -u -d "$(file_value "$CHANGE_MARKER" until)" +%s 2>/dev/null || echo 0)"
   if [ "$until_epoch" -gt "$(date +%s)" ]; then
@@ -336,54 +326,6 @@ if [ -f "$CHANGE_MARKER" ]; then
     [[ "$MAINT" =~ ^[a-z-]+$ ]] || MAINT=unknown
   fi
 fi
-if [ -f "$ROUND_DIR/round.env" ]; then
-  gate_at="$(file_value "$ROUND_DIR/gate.env" AT)"
-  [[ "$gate_at" =~ ^[0-9]+$ ]] || gate_at=0
-  if [ $(( $(date +%s) - gate_at )) -gt 300 ]; then
-    GATE=bad
-    note "节点健康闸超过 5 分钟没跑（面板机重启过或定时器没了）：运维线程跑 node-upgrade.sh round-status 重新起它"
-  elif [ "$(file_value "$ROUND_DIR/gate.env" VERDICT)" = bad ]; then
-    GATE=bad
-    GATE_SERVER="$(file_value "$ROUND_DIR/gate.env" BAD)"
-    [[ "$GATE_SERVER" =~ ^[0-9a-f,-]*$ ]] || GATE_SERVER=""
-    note "节点健康闸判坏：$(file_value "$ROUND_DIR/gate.env" PROBLEMS)（面板机定向退回）"
-  elif [ "$(file_value "$ROUND_DIR/gate.env" VERDICT)" = hold ]; then
-    GATE=hold
-    GATE_SERVER="$(file_value "$ROUND_DIR/gate.env" HOLD)"
-    [[ "$GATE_SERVER" =~ ^[0-9a-f,-]*$ ]] || GATE_SERVER=""
-    deadline="$(file_value "$ROUND_DIR/gate.env" RECHECK_UNTIL)"
-    if [[ $GATE_SERVER =~ ^[0-9a-f-]{36}$ && $deadline =~ ^[1-9][0-9]{9}$ ]] &&
-        (( deadline > $(date +%s) && deadline <= gate_at + 180 )) && [ "$(file_value "$ROUND_DIR/gate.env" AUTO_PROBE)" = 1 ]; then
-      RECHECK=1
-      echo "节点放量暂停，自动复查到 $deadline：$GATE_SERVER" >&2
-    else
-      note "节点放量暂停：$(file_value "$ROUND_DIR/gate.env" PROBLEMS)（面板机持续复查）"
-    fi
-  else
-    GATE=ok
-  fi
-  # 轮次进度给探测站状态页那一行：<节点端版本>,<第几步>,<这一步绿了几分钟>,<下一步到点的 epoch 秒，说不准为空>；形状不对就不带
-  PROGRESS="$(file_value "$ROUND_DIR/round.env" VERSION),$(file_value "$ROUND_DIR/round.env" WAVE),$(file_value "$ROUND_DIR/gate.env" GREEN),$(file_value "$ROUND_DIR/gate.env" DUE_AT)"
-  [[ "$PROGRESS" =~ ^v[0-9A-Za-z._-]{1,40},[0-4],[0-9]{1,5},[0-9]{0,11}$ ]] || PROGRESS=""
-fi
-# 节点退回交了值班的（node-round.sh 的待恢复清单里 gaveup：经通道退不回去，或回到旧版后核不过）：收轮以后也照样 gate=bad
-if [ -s "$ROUND_DIR/revert.tsv" ]; then
-  gaveup="$(awk -F '\t' '$2 == "gaveup" && $1 ~ /^[0-9a-f-]{36}$/ { print $1 }' "$ROUND_DIR/revert.tsv" | paste -sd, -)"
-  if [ -n "$gaveup" ]; then
-    note "节点退回没恢复：$gaveup（值班照 prod-ops「节点在线升级」：round-status 看 REVERT_GAVEUP，登录节点机 node-upgrade.sh rollback 或查机器）"
-    [ "$GATE" = bad ] || { GATE=bad; GATE_SERVER="$gaveup"; }
-  fi
-fi
-
-# 节点轮次由面板机自己推进，收轮时没有线程在等：24 小时内收轮的（node-round.sh 收 ok 时写 last.env）心跳带 round=<版本>，
-# 探测站每个版本推一次「收轮」，值班线程据此通知改动的线程
-ROUND_ENDED=""
-if [ -f "$ROUND_DIR/last.env" ]; then
-  ended="$(file_value "$ROUND_DIR/last.env" ENDED)"
-  ROUND_ENDED="$(file_value "$ROUND_DIR/last.env" VERSION)"
-  [[ "$ended" =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - ended )) -lt 86400 ] && [[ "$ROUND_ENDED" =~ ^v[0-9A-Za-z._-]{1,40}$ ]] || ROUND_ENDED=""
-fi
-
 # 面板升级的结局（upgrade.sh 写，KEY=VALUE；upgrade.sh 写完结果会马上起一次本巡检，不等 10 分钟）：
 #   24 小时内的结果带 upgrade=<单元>,<版本>,<结局>（探测站每个单元推一次，交接插件据此补 prod/、prod-failed/ 标签，回滚了、
 #   交运维、失败都开值班线程叫人；回滚后的冻结 2026-12-19 撤掉）。
@@ -413,18 +355,9 @@ if [ -f "$UPGRADE_STATE/journal" ] && [ -z "$MAINT" ]; then
   note "面板上一次变更没做完（续做记录 $UPGRADE_STATE/journal 在、没有变更在跑）：值班跑 deploy.sh status 看，续做单元 pandora-upgrade-resume.service"
 fi
 
-if [ -d "$ROUND_DIR/samples" ]; then
-  newest="$(find "$ROUND_DIR/samples" -maxdepth 1 -name 'h*.tsv' -printf '%T@\n' 2>/dev/null | sort -n | tail -n 1)"
-  newest="${newest%%.*}"
-  if [[ "$newest" =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - newest )) -gt 600 ]; then
-    stale_min=$(( ($(date +%s) - newest) / 60 ))
-    note "节点取样 $stale_min 分钟没有新样本（面板机重启过、定时器没了）：运维线程跑 node-upgrade.sh round-status 重新起它"
-  fi
-fi
-
 #--- 心跳 ---
 # deploy.env 设了 PANDORA_HEARTBEAT_URL 时，每一轮（OK 与告警都发）给外部探测站报一次「我还活着」：
-# 正文 status=ok|alert&problems=<条数>，另带上面的 maint、gate、gate_server（与 gate_count）、round、progress、upgrade（有才带），不带告警文案。探测站超过约 25 分钟没收到就报「生产机失联」，
+# 正文 status=ok|alert&problems=<条数>，另带上面的 maint、upgrade（有才带），不带告警文案。探测站超过约 25 分钟没收到就报「生产机失联」，
 # 补上整机宕机、断网时本巡检自己发不出告警的那个洞。地址里带令牌：经 curl 的标准输入配置（-K -）传，
 # 不进命令行参数。发不出去只往 journal 写一行（不进 health.log：check.sh 看它的末行是不是 OK），
 # 不改本轮结论与退出码；探测站那边会因为收不到而报
@@ -464,22 +397,8 @@ send_heartbeat() {
   errs="$(error_labels)"
   [ -z "$errs" ] || extra+=(--data-urlencode "errs=$errs")
   [ -z "$MAINT" ] || extra+=(--data-urlencode "maint=$MAINT")
-  [ -z "$GATE" ] || extra+=(--data-urlencode "gate=$GATE")
-  if [ "$GATE" = hold ] && [ -n "$RECHECK" ]; then extra+=(--data-urlencode gate_recheck=1); fi
-  [ -z "$ROUND_ENDED" ] || extra+=(--data-urlencode "round=$ROUND_ENDED")
-  [ -z "$PROGRESS" ] || extra+=(--data-urlencode "progress=$PROGRESS")
   [ -z "$UPGRADE_RESULT" ] || extra+=(--data-urlencode "upgrade=$UPGRADE_RESULT")
   [ "$1" != alert ] || extra+=(--data-urlencode "digest=$(problems_digest)")
-  # 判坏、暂停的服务器只带前 5 个，超过 5 台另带 gate_count=<总台数>：本版之前的探测站只收 200 字符（约 5 个 UUID），
-  # 整串几十台会让整条心跳回 400（误报生产机失联，gate 也丢）；全部名单 round-stop、round-status 在本机读 gate.env
-  if [ "$GATE" = hold ] || [ "$GATE" = bad ]; then
-    # 只有健康闸这一个问题时，探测站只推 gate。旧探测站仍收到原来的 alert。
-    if [ "$2" = 1 ] && [ -z "$RECHECK" ]; then extra+=(--data-urlencode gate_only=1); fi
-    local ids=()
-    IFS=, read -ra ids <<<"$GATE_SERVER"
-    extra+=(--data-urlencode "gate_server=$(IFS=,; printf '%s' "${ids[*]:0:5}")")
-    [ "${#ids[@]}" -le 5 ] || extra+=(--data-urlencode "gate_count=${#ids[@]}")
-  fi
   if ! printf 'url = "%s"\n' "$url" \
       | curl -sS -f -m 10 -K - -X POST \
           --data-urlencode "status=$1" \
