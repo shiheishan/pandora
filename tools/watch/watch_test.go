@@ -267,8 +267,8 @@ func TestWantNodeAndConfiguredKeys(t *testing.T) {
 	}
 }
 
-// 变更进行中（心跳带 maint）：页面、心跳等变坏不记不推，健康闸判坏照推；心跳过期后不再信 maint。
-func TestMaintQuietsFlapsButNotGate(t *testing.T) {
+// 变更进行中（心跳带 maint）：页面、心跳等变坏不记不推；形状不对的 maint 整条心跳拒收；心跳过期后不再信 maint。
+func TestMaintQuietsFlaps(t *testing.T) {
 	token := strings.Repeat("h", 40)
 	hb := newHBServer(token, t.TempDir())
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -283,44 +283,27 @@ func TestMaintQuietsFlapsButNotGate(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	for _, bad := range []string{"gate=maybe", "maint=Panel%3Brm", "gate=bad&gate_server=1%202"} {
-		if c := post("status=alert&problems=1&" + bad); c != 400 {
-			t.Fatalf("%s got %d", bad, c)
-		}
+	if c := post("status=alert&problems=1&maint=Panel%3Brm"); c != 400 {
+		t.Fatalf("bad maint got %d", c)
 	}
-	if c := post("status=alert&problems=2&maint=node-wave&gate=bad&gate_server=12,31"); c != 204 {
+	if c := post("status=alert&problems=2&maint=panel"); c != 204 {
 		t.Fatalf("heartbeat got %d", c)
 	}
 	now := t0.Add(time.Minute)
 	p := &prober{cfg: &Config{HeartbeatBase: srv.URL, HeartbeatToken: token}, client: newHTTPClient(), now: func() time.Time { return now }}
 	hr, b := p.heartbeatCheck(context.Background())
-	if b.Maint != "node-wave" || b.GateServer != "12,31" {
-		t.Fatalf("beat fields: %+v", b)
-	}
-	g, ok := gateResult(b, stateUnknown)
-	if !ok || g.State != stateDown || !strings.Contains(g.Message, "12,31") || !strings.Contains(g.Message, "定向退回") || strings.Contains(g.Message, "round-stop") {
-		t.Fatalf("gate bad: %+v", g)
-	}
-	if g, _ := gateResult(beat{Gate: "bad"}, stateOK); g.State != stateDown || !strings.Contains(g.Message, "round-status") {
-		t.Fatalf("gate not running: %+v", g)
-	}
-	if _, ok := gateResult(beat{}, stateOK); ok {
-		t.Fatal("no round and gate was not down: no result expected")
-	}
-	if _, ok := gateResult(beat{}, stateDown); ok {
-		t.Fatal("读不到心跳不能报恢复")
-	}
-	if g, ok := gateResult(beat{ReceivedAt: time.Now()}, stateDown); !ok || g.State != stateOK {
-		t.Fatalf("round over after bad gate must recover: %+v", g)
+	if b.Maint != "panel" || hr.State != stateDown {
+		t.Fatalf("beat: %+v %+v", hr, b)
 	}
 
 	cfg := &Config{}
 	m := &monitor{cfg: cfg, n: &notifier{cfg: cfg}, now: func() time.Time { return now }, scrub: strings.NewReplacer(),
 		st: &store{Checks: map[string]*checkState{}, path: t.TempDir() + "/state.json"}, maint: b.Maint, maintAt: b.ReceivedAt}
 	page := result{Key: "http:user", Kind: "http", Name: "用户端", State: stateDown, Need: 1}
-	m.record(context.Background(), []result{hr, g, page})
-	if len(m.st.Events) != 1 || m.st.Events[0].Check != "gate" {
-		t.Fatalf("in maint only the gate may flip: %+v", m.st.Events)
+	hook := result{Key: alertHookKey, Kind: "hook", Name: "值班告警入口", State: stateDown, Need: 1}
+	m.record(context.Background(), []result{hr, page, hook})
+	if len(m.st.Events) != 1 || m.st.Events[0].Check != alertHookKey {
+		t.Fatalf("in maint only checks unrelated to the change may flip: %+v", m.st.Events)
 	}
 	if m.st.Checks["http:user"] != nil || m.st.Checks["heartbeat"] != nil {
 		t.Fatalf("in maint page and heartbeat must not be recorded: %+v", m.st.Checks)
@@ -348,107 +331,6 @@ func TestNodeFlipsNotPushed(t *testing.T) {
 	n.queue(s, now, []change{node, page})
 	if len(s.Outbox) != 1 || len(s.Outbox[0].Alert.Changes) != 1 || s.Outbox[0].Alert.Changes[0].Check != "http:user" {
 		t.Fatalf("mixed flip must push only the page: %+v", s.Outbox)
-	}
-}
-
-// 节点放量真连：面板机报名单（至多看 1 小时）、监控应用读名单、报结果，面板机读回 TSV；名字去掉协议前缀；令牌不对 404
-func TestProbeWatchAndResults(t *testing.T) {
-	token := strings.Repeat("p", 40)
-	hb := newHBServer(token, t.TempDir())
-	t0 := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	hb.now = func() time.Time { return t0 }
-	srv := httptest.NewServer(hb)
-	defer srv.Close()
-	post := func(path string, v url.Values) int {
-		resp, err := http.PostForm(srv.URL+path, v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
-	}
-	if c := post("/hb/"+strings.Repeat("x", 40)+"/watch", url.Values{"until": {"1"}}); c != 404 {
-		t.Fatalf("wrong token got %d", c)
-	}
-	if c := post("/hb/"+token+"/other", nil); c != 404 {
-		t.Fatalf("unknown path got %d", c)
-	}
-	if c := post("/hb/"+token+"/watch", url.Values{"until": {fmt.Sprint(t0.Add(3 * time.Hour).Unix())}, "nodes": {"香港 01\n日本 02\n"}}); c != 204 {
-		t.Fatalf("watch got %d", c)
-	}
-	cfg := &Config{HeartbeatBase: srv.URL, HeartbeatToken: token}
-	p := &prober{cfg: cfg, client: newHTTPClient(), now: func() time.Time { return t0 }}
-	ctx := context.Background()
-	names, err := p.watchList(ctx)
-	if err != nil || strings.Join(names, ",") != "香港 01,日本 02" {
-		t.Fatalf("watch list: %v %v", names, err)
-	}
-	all := []map[string]any{{"name": "[vless]香港 01"}, {"name": "香港 010"}, {"name": "日本 02 IPv6"}}
-	cfg.NodeExclude = []string{"IPv6"}
-	if got := cfg.pickWatched(all, names); len(got) != 1 || got[0]["name"] != "[vless]香港 01" {
-		t.Fatalf("picked %v", got)
-	}
-	p.reportProbes(ctx, map[string]string{"[vless]香港 01": "", "日本 02": "连不通：超时"}, t0.Add(-time.Minute), "日本 02 IPv6", "订阅缺项")
-	resp, err := http.Get(srv.URL + "/hb/" + token + "/nodes")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	want := fmt.Sprintf("日本 02\t%d\tfail\n香港 01\t%d\tok\n", t0.Add(-time.Minute).Unix(), t0.Add(-time.Minute).Unix())
-	if string(b) != want {
-		t.Fatalf("nodes tsv:\n%q\nwant\n%q", b, want)
-	}
-	checkScope := func(expected string) {
-		t.Helper()
-		resp, err := http.Get(srv.URL + "/hb/" + token + "/nodes?scope=1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil || string(body) != expected {
-			t.Fatalf("scope: %q, %v", body, err)
-		}
-	}
-	checkScope(fmt.Sprintf("日本 02 IPv6\t%d\texcluded\n", t0.Unix()) + want)
-	p.reportProbes(ctx, map[string]string{"日本 02 IPv6": "超时"}, t0)
-	want = strings.Replace(want, "香港 01", fmt.Sprintf("日本 02 IPv6\t%d\tfail\n香港 01", t0.Unix()), 1)
-	checkScope(want)
-	// 名单至多看 1 小时；过期后读到空
-	hb.now = func() time.Time { return t0.Add(61 * time.Minute) }
-	checkScope(want)
-	if names, _ := p.watchList(ctx); len(names) != 0 {
-		t.Fatalf("watch should expire after an hour: %v", names)
-	}
-	// 3 小时前的结果丢掉；重启后读回
-	hb.now = func() time.Time { return t0.Add(4 * time.Hour) }
-	p.reportProbes(ctx, map[string]string{"香港 01": ""}, t0.Add(4*time.Hour))
-	if got := hb.probe.Results["香港 01"]; len(got) != 1 {
-		t.Fatalf("old results should be dropped: %v", got)
-	}
-	if c := post("/hb/"+token+"/nodes", url.Values{"results": {"a\tnot-a-number\tok"}}); c != 400 {
-		t.Fatalf("bad results got %d", c)
-	}
-	// 心跳收 gate=hold，健康闸暂停也叫醒值班
-	if c := post("/hb/"+token, url.Values{"status": {"alert"}, "problems": {"1"}, "gate": {"hold"}, "gate_server": {"0190a0b1-0000"}}); c != 204 {
-		t.Fatalf("hold heartbeat got %d", c)
-	}
-	if r, ok := gateResult(hb.last, stateOK); !ok || r.State != stateDown || !strings.Contains(r.Message, "持续复查") || strings.Contains(r.Message, "round-resume") {
-		t.Fatalf("hold gate: %+v", r)
-	}
-	// 轮次进度：gate=ok 时写进状态页那一行（版本、第几步、绿灯分钟、下一步北京时间）；形状不对整个心跳拒收
-	due := time.Date(2026, 12, 12, 7, 58, 0, 0, time.UTC).Unix()
-	if c := post("/hb/"+token, url.Values{"status": {"ok"}, "problems": {"0"}, "gate": {"ok"}, "progress": {fmt.Sprintf("v2026.12.1,3,48,%d", due)}}); c != 204 {
-		t.Fatalf("progress heartbeat got %d", c)
-	}
-	if r, ok := gateResult(hb.last, stateOK); !ok || r.State != stateOK || r.Message != "节点端 v2026.12.1 第 3/4 步，这一步绿了 48 分钟，下一步约 12-12 15:58；健康闸正常" {
-		t.Fatalf("progress gate: %+v", r)
-	}
-	for _, bad := range []string{"v1,5,1,1", "v1,3,x,", "9.1,3,1,1", "v1,3,1"} {
-		if c := post("/hb/"+token, url.Values{"status": {"ok"}, "problems": {"0"}, "progress": {bad}}); c != 400 {
-			t.Fatalf("progress %q got %d", bad, c)
-		}
 	}
 }
 
@@ -616,72 +498,6 @@ func TestHeartbeatRepushesWhenProblemsChange(t *testing.T) {
 	}
 	step(url.Values{"status": {"alert"}, "problems": {"1"}}, "heartbeat ok→down")
 	step(url.Values{"status": {"alert"}, "problems": {"2"}}) // 旧版巡检不带摘要
-}
-
-// 心跳带收轮的节点端版本：每个版本推一次 round 告警（面板机自己推进节点轮次，靠它叫值班去通知改动的线程）；形状不对整个心跳拒收
-func TestHeartbeatRoundWakesOncePerVersion(t *testing.T) {
-	token := strings.Repeat("r", 40)
-	hb := newHBServer(token, t.TempDir())
-	hbs := httptest.NewServer(hb)
-	defer hbs.Close()
-	post := func(round string) int {
-		resp, err := http.PostForm(hbs.URL+"/hb/"+token, url.Values{"status": {"ok"}, "problems": {"0"}, "round": {round}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
-	}
-	for _, bad := range []string{"9.1", "v1 2", "v" + strings.Repeat("1", 41), "v1;x"} {
-		if c := post(bad); c != 400 {
-			t.Fatalf("round %q got %d", bad, c)
-		}
-	}
-	var woke []string
-	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if isPing(body) {
-			return
-		}
-		var a Alert
-		if err := json.Unmarshal(body, &a); err != nil || len(a.Changes) != 1 || a.Changes[0].Kind != "round" || a.Changes[0].State != stateDown {
-			t.Errorf("round alert: %s", body)
-		} else {
-			woke = append(woke, a.Changes[0].Message)
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer hook.Close()
-	ctl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	defer ctl.Close()
-	cfg := &Config{ControlURL: ctl.URL, HeartbeatBase: hbs.URL, HeartbeatToken: token, WebhookURL: hook.URL, WebhookSecret: "s", DataDir: t.TempDir()}
-	m, err := newMonitor(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	step := func(round string, want int) {
-		t.Helper()
-		if c := post(round); c != 204 {
-			t.Fatalf("round %q got %d", round, c)
-		}
-		woke = nil
-		m.due = map[string]time.Time{}
-		m.tick(context.Background())
-		if len(woke) != want {
-			t.Fatalf("round %q: woke %d times (%v), want %d", round, len(woke), woke, want)
-		}
-	}
-	step("", 0)
-	step("v2026.12.1", 1)
-	if !strings.Contains(woke[0], "v2026.12.1") {
-		t.Fatalf("message lacks version: %q", woke[0])
-	}
-	step("v2026.12.1", 0)
-	step("", 0)
-	step("v2026.12.2", 1)
-	if m.st.Checks["round"] != nil {
-		t.Fatal("round must not become a check on the status page")
-	}
 }
 
 // 心跳带面板升级结果：每个单元的结果推一次 upgrade 告警，形状不对整个心跳拒收。还没升级的面板机另带的 freeze=
