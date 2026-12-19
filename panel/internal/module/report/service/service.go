@@ -101,7 +101,7 @@ type Users interface {
 	ReportUserCounts(ctx context.Context, since, recentSince time.Time) (identitysvc.ReportUserCounts, error)
 	// Emails 批量取邮箱（调整列表的登记人、流量排行的脱敏邮箱）。
 	Emails(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
-	// SignupWindows 给系统状态的业务指标：最近一段与前几天同一时段新建的账号数。
+	// SignupWindows 给系统状态的业务指标：最近一段与前几天同一时段走完注册入口的次数（不含分销商挂靠、后台生成的账号）。
 	SignupWindows(ctx context.Context, end time.Time, window time.Duration, days int) ([]int64, error)
 }
 

@@ -8,7 +8,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// 新账号按时段计数：第 k 段是 (end − k 天 − 6 小时, end − k 天]。时间放在 2001 年，避开别的用例的数据。
+// 注册按时段计数：第 k 段是 (end − k 天 − 6 小时, end − k 天]，只数走完注册入口的（注册会话 consumed_at 落在段里）。
+// 分销商挂靠账号、后台批量生成这类直接建的账号成批出现、不经注册入口，不算：
+// 生产 12-19 一个分销商前几天在同一钟点成批建号撑高了基准，那晚没建，就报了「注册骤降」。时间放在 2001 年，避开别的用例的数据。
 func TestSignupWindowsPG(t *testing.T) {
 	e, ctx := newEnv(t)
 	end := time.Date(2001, 1, 8, 12, 0, 0, 0, time.UTC)
@@ -23,7 +25,20 @@ func TestSignupWindowsPG(t *testing.T) {
 		end.Add(-2*day - time.Hour),              // k=2
 		end.Add(time.Second),                     // 晚于 end，不算
 	} {
-		if err := e.exec(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?)`, "win-"+uuid.NewString()+"@example.test", at); err != nil {
+		email := "win-" + uuid.NewString() + "@example.test"
+		if err := e.exec(ctx, `INSERT INTO registration_sessions (token_hash, email, status, expires_at, consumed_at, created_at)
+			VALUES (sha256(convert_to(?, 'UTF8')), ?, 'consumed', ?, ?, ?)`, email, email, at.Add(time.Hour), at, at.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 没走完的注册会话不算；不经注册入口直接建的账号（挂靠、批量生成）不算
+	pending := "pending-" + uuid.NewString() + "@example.test"
+	if err := e.exec(ctx, `INSERT INTO registration_sessions (token_hash, email, status, expires_at, created_at)
+		VALUES (sha256(convert_to(?, 'UTF8')), ?, 'pending', ?, ?)`, pending, pending, end.Add(time.Hour), end.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for range 10 {
+		if err := e.exec(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?)`, "agent-"+uuid.NewString()+"@example.test", end.Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
