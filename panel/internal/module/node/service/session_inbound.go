@@ -12,12 +12,24 @@ import (
 
 	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 // log 是这条会话的 logger：server_id 已由 gRPC 鉴权拦截器挂在 ctx 的 logger 上，这里只加 session_id。
 func (s *Session) log(ctx context.Context) *zap.Logger {
 	return plog.From(ctx).With(zap.String("session_id", s.id))
+}
+
+// logFailed 记一条消息落库或入账失败。流结束（节点断开、被新流顶掉、面板停止）时流的 ctx 被取消，
+// 正在写的这一笔随之中止，是会话正常结束的一部分，记 Debug（同 SQL 日志的降级）；其余记 Error。
+func (s *Session) logFailed(ctx context.Context, msg string, err error, fields ...zap.Field) {
+	fields = append(fields, zap.Error(err))
+	if errs.IsCanceled(ctx, err) {
+		s.log(ctx).Debug(msg, fields...)
+		return
+	}
+	s.log(ctx).Error(msg, fields...)
 }
 
 // HandleHeartbeat 记一拍心跳：服务器的最后心跳时间（每拍写）、各节点运行状态（只在变化时写）、机器指标，一条语句一起落库。
@@ -31,7 +43,7 @@ func (s *Session) HandleHeartbeat(ctx context.Context, hb Heartbeat) {
 		s.mu.Unlock()
 	}
 	if err := s.m.b.RecordHeartbeat(ctx, s.serverID, hb.Nodes, hb.Metrics, at); err != nil {
-		s.log(ctx).Error("记录心跳失败", zap.Error(err))
+		s.logFailed(ctx, "记录心跳失败", err)
 	}
 	s.keepGroupHealth(hb.Nodes)
 }
@@ -45,7 +57,7 @@ func (s *Session) HandleConfigAck(ctx context.Context, a ConfigAck) {
 		return
 	}
 	if err := s.m.b.RecordConfigAck(ctx, s.serverID, a, s.m.now()); err != nil {
-		s.log(ctx).Error("记录配置回执失败", zap.String("node_id", a.NodeID.String()), zap.Error(err))
+		s.logFailed(ctx, "记录配置回执失败", err, zap.String("node_id", a.NodeID.String()))
 	}
 	if a.Phase == ConfigFailed && a.ReasonCode == reasonRuleSetMissing {
 		s.resendRuleSets(a.NodeID)
@@ -64,7 +76,7 @@ func (s *Session) HandleTraffic(ctx context.Context, r TrafficReport) {
 	case errors.Is(err, usagesvc.ErrTrafficReportConflict), errors.Is(err, usagesvc.ErrTrafficReportInvalid):
 		s.log(ctx).Error("上报与已入账的同编号内容不同或上报不合规：不入账，照样回 ack", zap.String("report_id", r.ReportID), zap.Error(err))
 	default:
-		s.log(ctx).Error("流量入账失败，不回 ack，等节点重发", zap.String("report_id", r.ReportID), zap.Error(err))
+		s.logFailed(ctx, "流量入账失败，不回 ack，等节点重发", err, zap.String("report_id", r.ReportID))
 		return
 	}
 	s.enqueue(Outbound{Kind: OutTrafficAck, ReportID: r.ReportID})
@@ -78,7 +90,7 @@ func (s *Session) AckTraffic(reportID string) {
 // HandleOnline 记一批在线 IP（名单外的 uid 由入账方丢弃）。
 func (s *Session) HandleOnline(ctx context.Context, entries []OnlineEntry) {
 	if err := s.m.b.IngestOnline(ctx, s.serverID, entries, s); err != nil {
-		s.log(ctx).Error("记录在线 IP 失败", zap.Error(err))
+		s.logFailed(ctx, "记录在线 IP 失败", err)
 	}
 }
 
@@ -98,7 +110,7 @@ func (s *Session) HandleRenew(ctx context.Context, certSerial *big.Int, csrDER [
 			s.log(ctx).Warn("续期暂不受理", zap.Error(err))
 			return
 		}
-		s.log(ctx).Error("续期失败", zap.Error(err))
+		s.logFailed(ctx, "续期失败", err)
 		return
 	}
 	s.enqueue(Outbound{Kind: OutCertificate, CertChainPEM: chain, CAPEM: ca})
@@ -116,6 +128,6 @@ func (s *Session) HandleDefense(ctx context.Context, r securitysvc.DefenseReport
 	case errors.Is(err, securitysvc.ErrDefenseReportInvalid):
 		s.log(ctx).Warn("防御上报不合规，丢弃", zap.String("boot_id", r.BootID), zap.Uint64("batch_seq", r.BatchSeq))
 	default:
-		s.log(ctx).Error("记录防御上报失败", zap.Error(err))
+		s.logFailed(ctx, "记录防御上报失败", err)
 	}
 }

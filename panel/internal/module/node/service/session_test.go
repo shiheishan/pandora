@@ -370,6 +370,47 @@ func TestRenewRejectedLogsWarn(t *testing.T) {
 	}
 }
 
+// 流结束（节点断开、被新流顶掉、面板停止）时 ctx 被取消，正在写的心跳随之中止：这是会话正常结束，不记 Warn 以上；
+// ctx 还活着时的落库失败（包括错误链里带 context.Canceled 的）照旧记 Error。生产 12-19 一台机器断流时误记了 Error。
+func TestHeartbeatCanceledWithStreamNotError(t *testing.T) {
+	b := newFakeBackend()
+	m := NewSessionManager(b, nil, fastOptions())
+	for _, c := range []struct {
+		name     string
+		streamOK bool
+		err      error
+		want     []zapcore.Level
+	}{
+		{"流已取消", false, context.Canceled, nil},
+		{"流还活着、库挂了", true, fmt.Errorf("db down"), []zapcore.Level{zapcore.ErrorLevel}},
+		{"流还活着、下游自己取消", true, fmt.Errorf("pool: %w", context.Canceled), []zapcore.Level{zapcore.ErrorLevel}},
+	} {
+		s, err := m.Open(context.Background(), uuid.New(), Hello{})
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		b.mu.Lock()
+		b.heartbeatErr = c.err
+		b.mu.Unlock()
+		core, logs := observer.New(zapcore.DebugLevel)
+		ctx, cancel := context.WithCancel(plog.With(context.Background(), zap.New(core)))
+		if !c.streamOK {
+			cancel()
+		}
+		s.HandleHeartbeat(ctx, Heartbeat{})
+		cancel()
+		var got []zapcore.Level
+		for _, e := range logs.All() {
+			if e.Level >= zapcore.WarnLevel {
+				got = append(got, e.Level)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Fatalf("%s：Warn 以上应为 %v，得 %v", c.name, c.want, got)
+		}
+	}
+}
+
 func TestCloseUnregistersOnlySelf(t *testing.T) {
 	b := newFakeBackend()
 	m := NewSessionManager(b, nil, fastOptions())

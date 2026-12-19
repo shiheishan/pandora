@@ -85,7 +85,7 @@ func (s *Session) HandleAccess(ctx context.Context, reportID string, r accesssvc
 	case errors.Is(err, accesssvc.ErrReportInvalid):
 		s.log(ctx).Warn("访问留证上报不合规，丢弃并回 ack", zap.String("report_id", reportID))
 	default:
-		s.log(ctx).Error("记录访问留证失败，不回 ack，节点会重发", zap.Error(err), zap.String("report_id", reportID))
+		s.logFailed(ctx, "记录访问留证失败，不回 ack，节点会重发", err, zap.String("report_id", reportID))
 		return
 	}
 	s.enqueue(Outbound{Kind: OutAccessAck, ReportID: reportID})

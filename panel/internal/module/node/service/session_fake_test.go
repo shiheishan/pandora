@@ -28,6 +28,8 @@ type fakeBackend struct {
 	trafficErr error
 	// renewErr 是 RenewCertificate 的返回值
 	renewErr error
+	// heartbeatErr 是 RecordHeartbeat 的返回值
+	heartbeatErr error
 	// upgradeErr 是 RecordUpgradeReport 的返回值
 	upgradeErr error
 	// configsHook 非 nil 时 ServerConfigs 一进来（加锁之前）先调它：在 Open 读配置的当口插入并发动作
@@ -146,7 +148,7 @@ func (f *fakeBackend) RecordHeartbeat(_ context.Context, _ uuid.UUID, nodes []No
 		f.metrics = append(f.metrics, *m)
 	}
 	f.heartbeats = append(f.heartbeats, nodes)
-	return nil
+	return f.heartbeatErr
 }
 
 func (f *fakeBackend) RecordConfigAck(ctx context.Context, _ uuid.UUID, a ConfigAck, _ time.Time) error {

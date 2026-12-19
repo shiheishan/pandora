@@ -65,7 +65,7 @@ func (s *Session) HandleAudit(ctx context.Context, reportID string, hits []acces
 	case errors.Is(err, accesssvc.ErrAuditInvalid):
 		s.log(ctx).Warn("审计上报不合规，丢弃并回 ack", zap.String("report_id", reportID), zap.Int("hits", len(hits)))
 	default:
-		s.log(ctx).Error("记录审计命中失败，不回 ack，节点会重发", zap.Error(err), zap.String("report_id", reportID))
+		s.logFailed(ctx, "记录审计命中失败，不回 ack，节点会重发", err, zap.String("report_id", reportID))
 		return
 	}
 	s.enqueue(Outbound{Kind: OutAuditAck, ReportID: reportID})

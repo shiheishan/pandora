@@ -55,6 +55,6 @@ func (m *Sessions) SendUpgrade(serverID, instanceID uuid.UUID, cmd fleetsvc.Upgr
 func (s *Session) HandleUpgradeReport(ctx context.Context, r fleetsvc.UpgradeReport) {
 	ctx = withInstance(ctx, s.instanceID)
 	if err := s.m.b.RecordUpgradeReport(ctx, s.serverID, r, s.m.now()); err != nil {
-		s.log(ctx).Error("记录升级回报失败", zap.String("job_id", r.JobID.String()), zap.Int("phase", int(r.Phase)), zap.Error(err))
+		s.logFailed(ctx, "记录升级回报失败", err, zap.String("job_id", r.JobID.String()), zap.Int("phase", int(r.Phase)))
 	}
 }
