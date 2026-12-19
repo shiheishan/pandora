@@ -9,4 +9,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 root="$(git rev-parse --show-toplevel)"
-gitleaks git --pre-commit --staged --redact --no-banner --config "$root/.gitleaks.toml" "$root"
+# 外部 PR 的工作副本（pr-intake 的 pr-merge.sh takeover 建）里，规则与 .gitleaksignore 取 origin/dev 上的那份
+# （pandora.trustedDir），不用 PR 树里可能被放宽的
+src="$(git config pandora.trustedDir || echo "$root")"
+gitleaks git --pre-commit --staged --redact --no-banner --config "$src/.gitleaks.toml" --gitleaks-ignore-path "$src" "$root"
