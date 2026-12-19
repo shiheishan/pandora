@@ -24,8 +24,6 @@ var (
 	cadHeartbeat = cadence{time.Minute, time.Minute}
 	cadSub       = cadence{time.Hour, 5 * time.Minute}
 	cadNodes     = cadence{30 * time.Minute, 5 * time.Minute}
-	cadWatch     = cadence{time.Minute, time.Minute}           // 读面板机报来的放量名单
-	cadWatchRun  = cadence{2 * time.Minute, 2 * time.Minute}   // 名单上的节点多久测一轮
 	cadRelease   = cadence{15 * time.Minute, 15 * time.Minute} // 读发版兜底的结论（release-watch.yml 每小时一次）
 )
 
@@ -42,7 +40,7 @@ type monitor struct {
 	nodes  []map[string]any // 最近一次拉到的、node_subscription 那条订阅的节点
 	nodeMu sync.Mutex       // 节点测试一次只跑一轮
 	// 最近一次新鲜心跳里的变更标记：maint 非空时，页面、证书、订阅、节点与心跳本身变坏不记不推（升级本来就会停服、
-	// 节点重连），健康闸照推。只信 heartbeatLate 以内的心跳，生产机失联照报。
+	// 节点重连）。只信 heartbeatLate 以内的心跳，生产机失联照报。
 	maint   string
 	maintAt time.Time
 }
@@ -70,7 +68,8 @@ func newMonitor(cfg *Config) (*monitor, error) {
 		scrub: strings.NewReplacer(pairs...),
 	}
 	m.p = &prober{cfg: cfg, client: client, now: m.now}
-	m.st.retain(cfg.configuredKeys(), "http", "cert", "sub", "hook", "dispatch")
+	// gate 是节点轮次的健康闸（12-19 撤掉），旧状态文件里留下的那一项一并删掉、不算恢复
+	m.st.retain(cfg.configuredKeys(), "http", "cert", "sub", "hook", "dispatch", "gate")
 	return m, nil
 }
 
@@ -153,7 +152,7 @@ func (m *monitor) tick(ctx context.Context) {
 		// 心跳已经是异常（之前推过）时问题集合又变了：再推一次，值班才知道有新问题。变更进行中心跳异常本来就不推，这里也不推；
 		// 同一组问题持续不变不重复推。旧版巡检不带摘要时 Digest 为空，照旧只在翻转时推
 		// 变更进行中不记摘要：期间冒出、结束后还在的问题，结束后照样推
-		if r.State == stateDown && b.Status == "alert" && !b.GateOnly && b.Digest != "" && b.Maint == "" {
+		if r.State == stateDown && b.Status == "alert" && b.Digest != "" && b.Maint == "" {
 			prev := m.st.Checks["heartbeat"]
 			if prev != nil && prev.State == stateDown && m.st.HbDigest != "" && m.st.HbDigest != b.Digest {
 				c := change{Check: "heartbeat", Kind: "heartbeat", Name: r.Name, State: stateDown, Previous: stateDown, Since: now,
@@ -172,16 +171,7 @@ func (m *monitor) tick(ctx context.Context) {
 			m.st.Events = append(m.st.Events, c)
 			m.n.queue(m.st, now, []change{c})
 		}
-		// 心跳带来没推过的收轮版本：推一条 round 告警，值班插件开一次性值班线程照 release skill 第 4 节通知改动的线程。
-		// 面板机自己推进节点轮次，收轮时没有别的线程在等；同 errors，只有 down、没有恢复
-		if b.Round != "" && b.Round != m.st.RoundWoken {
-			m.st.RoundWoken = b.Round
-			c := change{Check: "round", Kind: "round", Name: "节点轮次收轮", State: stateDown, Previous: stateOK, Since: now,
-				Message: "节点端 " + b.Round + " 已升完、收轮（值班：照 release skill 第 4 节「通知改动的线程」通知并 notify_user）"}
-			m.st.Events = append(m.st.Events, c)
-			m.n.queue(m.st, now, []change{c})
-		}
-		// 面板升级结果：message 保留心跳原值。同 round，只有 down、没有恢复。
+		// 面板升级结果：message 保留心跳原值。同 errors，只有 down、没有恢复。
 		if strings.HasSuffix(b.Upgrade, ",stuck") {
 			if parts := pullStuckRe.FindStringSubmatch(b.Upgrade); parts != nil && now.Sub(b.ReceivedAt) <= heartbeatLate && !b.ReceivedAt.After(now) {
 				if b.Upgrade != m.st.UpgradeWoken {
@@ -199,9 +189,6 @@ func (m *monitor) tick(ctx context.Context) {
 			m.n.queue(m.st, now, []change{c})
 		}
 		m.mu.Unlock()
-		if g, ok := gateResult(b, m.checkState("gate")); ok {
-			rs = append(rs, g)
-		}
 		m.schedule("heartbeat", cadHeartbeat, now, false)
 	}
 	for _, t := range m.cfg.HTTP {
@@ -251,10 +238,6 @@ func (m *monitor) tick(ctx context.Context) {
 		m.schedule("release", cadRelease, now, false)
 		m.checkRelease(ctx, now)
 	}
-	if m.cfg.NodeSubscription != "" && m.cfg.HeartbeatBase != "" && m.isDue("watch", now) {
-		m.schedule("watch", cadWatch, now, false)
-		m.runWatched(ctx, now)
-	}
 	if m.cfg.NodeSubscription != "" && m.isDue("nodes", now) {
 		m.mu.Lock()
 		proxies := m.nodes
@@ -279,9 +262,6 @@ func (m *monitor) runNodes(ctx context.Context, all []map[string]any) bool {
 		}
 	}
 	got, err := m.mih.testNodes(ctx, proxies, m.cfg.NodeTestURL)
-	if err == nil {
-		m.p.reportProbes(ctx, got, m.now())
-	}
 	if err != nil {
 		m.record(ctx, []result{{Key: "mihomo", Kind: "mihomo", Name: "节点测试程序（mihomo）", State: stateDown, Message: err.Error(), Need: 2}})
 		return true
@@ -304,49 +284,6 @@ func (m *monitor) runNodes(ctx context.Context, all []map[string]any) bool {
 	m.mu.Unlock()
 	m.record(ctx, rs)
 	return failing
-}
-
-// 放量时每轮现取订阅，不能拿一小时前的 UUID 判新版。刷新失败也不再用旧缓存上报普通探测。
-func (m *monitor) freshNodes(ctx context.Context) []map[string]any {
-	for _, s := range m.cfg.Subscriptions {
-		if s.Name == m.cfg.NodeSubscription {
-			r, nodes := m.p.subCheck(ctx, s)
-			if r.State != stateOK {
-				nodes = nil
-			}
-			m.mu.Lock()
-			m.nodes = nodes
-			m.mu.Unlock()
-			return nodes
-		}
-	}
-	return nil
-}
-
-// runWatched：节点放量期间，面板机报来的、刚升过的节点每 2 分钟真连一轮，结果只报给心跳接收端（node-round.sh 据此判
-// 「升前通、升后连续两次不通」），不进状态页、不推送：平时 30 分钟一轮的节点检查照旧管告警。
-func (m *monitor) runWatched(ctx context.Context, now time.Time) {
-	names, err := m.p.watchList(ctx)
-	if err != nil || len(names) == 0 || !m.isDue("watchrun", now) {
-		return
-	}
-	if !m.nodeMu.TryLock() {
-		return
-	}
-	m.schedule("watchrun", cadWatchRun, now, false)
-	go func() {
-		defer m.nodeMu.Unlock()
-		proxies := m.cfg.pickWatched(m.freshNodes(ctx), names)
-		if len(proxies) == 0 {
-			return
-		}
-		got, err := m.mih.testNodes(ctx, proxies, m.cfg.NodeTestURL)
-		if err != nil {
-			log.Printf("放量名单上的节点没测成：%v", err)
-			return
-		}
-		m.p.reportProbes(ctx, got, m.now(), names...)
-	}()
 }
 
 func runMonitor() error {

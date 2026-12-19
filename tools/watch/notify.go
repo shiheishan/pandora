@@ -52,7 +52,7 @@ func newAlert(cfg *Config, now time.Time, down int, cs []change) Alert {
 
 // queue 把一批翻转放进待推送；没配的入口不排。单台节点的翻转（kind node）只记状态页与事件、不推送：
 // 节点机器停机、断网、线路与后台填的配置不归开发管（xiaobai 12-12 定，根 AGENTS.md「职责划分」）；
-// 版本弄坏节点由节点轮次的健康闸（gate）与面板机上的集体失联告警报。
+// 版本弄坏节点由面板的节点收敛停发（error 日志，报错分组开线程）与面板机上的集体失联告警报。
 // 主入口（hook:alerts）自己的翻转推给备用入口（主入口不通时推给它也收不到，见 hook.go）；没配备用入口时照旧推主入口。
 // 备用入口的翻转单独一条推主入口：插件对只含入口翻转的告警只 notify_user，和别的项合在一起会被当成普通告警开值班线程。
 func (n *notifier) queue(s *store, now time.Time, cs []change) {

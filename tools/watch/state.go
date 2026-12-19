@@ -26,43 +26,19 @@ type result struct {
 	Need            int
 	// QuietUntilOK：这一项从没通过时变 down 只记在状态页、不推送（从探测站这个位置本来就连不到的节点）
 	QuietUntilOK bool
-	Gate         *gateIncident
-}
-
-// 暂停和判坏都是 down。一次故障内只推新增的服务器、规模扩大和判坏，不因名单缩短、换序或反复抖动重推。
-type gateIncident struct {
-	Bad     bool
-	Stale   bool
-	Servers []string
-	Count   int
-}
-
-func (g *gateIncident) extend(next *gateIncident) bool {
-	worse := next.Bad && !g.Bad || next.Stale && !g.Stale || next.Count > g.Count
-	g.Bad = g.Bad || next.Bad
-	g.Stale = g.Stale || next.Stale
-	g.Count = max(g.Count, next.Count)
-	for _, id := range next.Servers {
-		if !slices.Contains(g.Servers, id) {
-			g.Servers = append(g.Servers, id)
-			worse = true
-		}
-	}
-	return worse
 }
 
 type checkState struct {
-	Kind      string        `json:"kind"`
-	Name      string        `json:"name"`
-	State     string        `json:"state"`
-	Fails     int           `json:"fails"`
-	Since     time.Time     `json:"since"`
-	Message   string        `json:"message"`
-	CheckedAt time.Time     `json:"checked_at"`
-	Failures  []time.Time   `json:"failures_24h"`
-	EverOK    bool          `json:"ever_ok"`
-	Alerted   bool          `json:"alerted"` // 这一段 down 推送过
-	Gate      *gateIncident `json:"gate_incident,omitempty"`
+	Kind      string      `json:"kind"`
+	Name      string      `json:"name"`
+	State     string      `json:"state"`
+	Fails     int         `json:"fails"`
+	Since     time.Time   `json:"since"`
+	Message   string      `json:"message"`
+	CheckedAt time.Time   `json:"checked_at"`
+	Failures  []time.Time `json:"failures_24h"`
+	EverOK    bool        `json:"ever_ok"`
+	Alerted   bool        `json:"alerted"` // 这一段 down 推送过
 }
 
 // change 是一次状态翻转：变 down 或从 down 恢复；只有它们会推送。
@@ -87,8 +63,6 @@ type store struct {
 	ErrWokeAt  time.Time            `json:"err_woke_at,omitzero"`
 	// HbDigest：心跳异常期间最近一次见到的问题集合摘要；变了就再推一次心跳告警，恢复正常时清空
 	HbDigest string `json:"hb_digest,omitempty"`
-	// RoundWoken：推过「收轮」的最近一个节点端版本，同一个版本只推一次
-	RoundWoken string `json:"round_woken,omitempty"`
 	// UpgradeWoken：推过的最近一个面板升级结果（单元名每次不同，所以每个单元推一次）
 	UpgradeWoken string `json:"upgrade_woken,omitempty"`
 	// 发版兜底（release.go）：看过的最近一次 run、上一次 run 的 ready 结论、叫醒过的结论
@@ -148,7 +122,6 @@ func (s *store) apply(now time.Time, rs []result) []change {
 				cs.State, cs.Since, cs.Alerted = stateUnknown, now, false
 			}
 		case stateOK:
-			cs.Gate = nil
 			cs.Fails, cs.Message, cs.EverOK = 0, r.Message, true
 			if cs.State != stateOK {
 				prev := cs.State
@@ -163,14 +136,6 @@ func (s *store) apply(now time.Time, rs []result) []change {
 			cs.Failures = append(cs.Failures, now)
 			cs.Message = r.Message
 			need := max(r.Need, 1)
-			if r.Gate != nil {
-				if cs.Gate == nil {
-					cs.Gate = &gateIncident{}
-				}
-				if cs.Gate.extend(r.Gate) && cs.State == stateDown {
-					out = append(out, change{r.Key, r.Kind, r.Name, stateDown, stateDown, now, r.Message})
-				}
-			}
 			if cs.State != stateDown && cs.Fails >= need {
 				prev := cs.State
 				cs.State, cs.Since = stateDown, now
