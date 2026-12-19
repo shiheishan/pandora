@@ -107,7 +107,7 @@ if [ "$1" = wait ]; then
   follow "$unit"
 fi
 
-# 传上面板机的 upgrade.sh、get.sh、node-round.sh 不能比要装的版本旧（12-12：运维检出落后于 dev，v2026.12.1797062349 的升级
+# 传上面板机的 upgrade.sh、get.sh 不能比要装的版本旧（12-12：运维检出落后于 dev，v2026.12.1797062349 的升级
 # 跑的 upgrade.sh 不含已发布的修复）：upgrade、install 时本检出不含这个版本的标签提交，就在 /tmp 的一次性 worktree 里切到标签、
 # 用那里的 deploy.sh 重跑（那里 HEAD 就是标签，不会再切），在传任何脚本之前。标签每次现从 origin 取到单独的 ref，以它为准
 # （不信本地留着的同名标签）；取不到、或本地同名标签指向别的提交就拒绝

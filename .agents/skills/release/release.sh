@@ -32,7 +32,7 @@
 #                                 怎么升（见 migration_verdict）。
 #   release.sh threads <旧版本> <新版本>  只读。两个版本之间的提交现在的跟进线程（登记的 track/ 标签，没有就是 Amp-Thread-ID
 #                                 尾注），去重后每行一个线程 ID（T-…），发版流水线升级成功或失败后按它通知（release skill 第 3 节）。
-#                                 带 pdnd 时只看改了节点端的提交：节点轮次收轮或被停时按它通知改动的线程（release skill 第 4 节）。
+#                                 带 pdnd 时只看改了节点端的提交。
 #   release.sh owners <旧> <新> [pdnd]  只读。同一区间逐个提交「<提交前 12 位> <跟进线程>」，改了发布包却没有线程的写 -。
 #   release.sh panel-status <提交>  只读：「<状态> <版本>」，缺项 -（见 panel_status）；verify skill「合进 dev 之后」用。
 #   release.sh track <提交> <线程> <原因>     补登记跟进线程：推 track/<提交前 12 位>/<线程>（只剩 pr-intake 对账补没有尾注的提交时用）。
@@ -77,9 +77,7 @@ NO_RELEASE_PATHS=(
   ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*_test.sh' ':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx'
   ':(exclude).gitleaks.toml' ':(exclude).git-blame-ignore-revs' ':(exclude).gitignore'
 )
-# build-release.sh 从 skill 目录复制到面板包的运行程序，按面板改动发版、核验。
-ROUND_SCRIPT=.agents/skills/prod-ops/node-round.sh
-RELEASE_INPUTS=(.github/workflows/release.yml .github/scripts/rollback-compat.sh "$ROUND_SCRIPT")
+RELEASE_INPUTS=(.github/workflows/release.yml .github/scripts/rollback-compat.sh)
 
 fetch() {
   if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --unshallow origin; fi
@@ -606,8 +604,7 @@ owners_of() {
 # 这个提交改了进发布包、会改变线上行为的东西（口径同 plan 的 NO_RELEASE_PATHS）
 shipped_paths() {
   local commit="$1"; shift
-  git diff-tree --no-commit-id --name-only -r "$commit" -- . "${NO_RELEASE_PATHS[@]}" "$@" || return 1
-  git diff-tree --no-commit-id --name-only -r "$commit" -- "$ROUND_SCRIPT"
+  git diff-tree --no-commit-id --name-only -r "$commit" -- . "${NO_RELEASE_PATHS[@]}" "$@"
 }
 ships() { [ -n "$(shipped_paths "$1")" ]; }
 
@@ -797,7 +794,7 @@ case "${1:-}" in
     migration_verdict "$2" "$3" ;;
   ship) shift; ship "$@" ;;
   threads)
-    # 第 4 个参数 pdnd：只看改了节点端的提交（口径与节点端发版序号、release skill 第 4 节「叫醒一轮」相同），节点轮次通知用
+    # 第 4 个参数 pdnd：只看改了节点端的提交（口径与节点端发版序号相同）
     [ $# -eq 3 ] || { [ $# -eq 4 ] && [ "$4" = pdnd ]; } || die "用法：release.sh threads <旧版本> <新版本> [pdnd]"
     fetch
     owners "refs/tags/$2" "refs/tags/$3" "${4:-}" | awk '$2 != "-" && !seen[$2]++ { print $2 }' ;;

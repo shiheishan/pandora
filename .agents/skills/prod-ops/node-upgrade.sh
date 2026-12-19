@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 节点的回退与轮次的手动操作（RUNBOOK 第 17 章）。升节点（点名或交给轮次）、看版本与进度一律走统一入口 prod-upgrade.sh，
-# 执行程序是面板机上的 node-round.sh；这里只剩出事时的退回与值班对轮次的复核：
+# 节点的人工退回（RUNBOOK 第 17 章）。升级平时由面板自己收敛到目标版本（pandora fleet rollout，prod-ops「节点在线升级」），
+# 收敛停发时只自动退「节点起不来」的机器；别的要退的由人用这里退：
 #
 #   node-upgrade.sh rollback <服务器 id> [--to <摘要>]
 #                                           退回到指定的那一版（主机器二进制的 sha256；缺省取它最近一次成功的在线升级之前的摘要，
@@ -10,19 +10,11 @@
 #                                           上节点机按 RUNBOOK 17.3 装回 .prev（root 口令取 secret NODE_SSH_PASSWORD），这一路一个服务器 id
 #                                           下有几台机器时只回退主机器（面板只记了它的地址），其余几台交人（退出码 3）。
 #                                           节点机上只在 .prev 的摘要等于目标时才装（通道退回过一次后 .prev 是换下来的坏版，不盲装）
-#   开轮和重试只走 prod-upgrade.sh plan nodes 和 apply，锁定版本、序号和清单摘要。
-#   node-upgrade.sh round-status            轮次与推进；仅在支持显式发布的脚本上恢复节点定时器
-#   node-upgrade.sh round-resume [--note '<不归开发：现象>'] [服务器 id…]
-#                                           复核过暂停（hold）不是版本的错：解除暂停，面板机接着推进（健康闸暂停的那几台这一轮
-#                                           不再判影响用户的两项；推进暂停里没下发、没升成、等不到结局的那几台这一步不再等）。
-#                                           --note 把复核结论记进这一轮（收轮时进记录）：机器、线路、配置的问题只记这里
-#   node-upgrade.sh round-stop  核对面板机已确认的失败。旧告警重送也不会触发第二次退回
-#   node-upgrade.sh round-end --expect <版本> <序号> <开轮秒> --why <原因>  主动结束已暂停放量的健康自动轮，不退回、不解除暂停
 #
 # 一个服务器 id 下可以有几台机器（后台「服务器 → 机器」）：server_instance_upgrades 一台机器一行，退回逐台核对。
 #
 # 退出码：0 正常；1 出错（参数、连不上、接口报错）；
-# 3 要处理（回退没成、多机服务器只回退了主机器、轮次判坏或暂停）；4 脚本登不进后台（两步验证、人机验证、账号口令不对、被拦）：
+# 3 要处理（回退没成、多机服务器只回退了主机器）；4 脚本登不进后台（两步验证、人机验证、账号口令不对、被拦）：
 # 停下问 xiaobai，不绕过（登录被限频 429 是 1，过 15 分钟再跑）；64 用法。
 #
 # 先跑 connect.sh（root）。后台账号取 secret PROD_ADMIN_EMAIL、PROD_ADMIN_PASSWORD：经环境交给 jq 拼请求体，经 ssh 的标准输入
@@ -120,7 +112,7 @@ fetch_servers() {
 }
 
 ids_arg() {
-  [ $# -ge 1 ] || die "要给服务器 id（node-upgrade.sh list 看）" 64
+  [ $# -ge 1 ] || die "要给服务器 id（prod-upgrade.sh status 看）" 64
   [ $# -le 50 ] || die "一次最多 50 台（后台接口的上限）" 64
   local id
   for id in "$@"; do [[ "$id" =~ $uuid_re ]] || die "不是服务器 id：$id" 64; done
@@ -311,96 +303,7 @@ NODE
   die "$name：装回了旧版，但 3 分钟内没以旧版连上面板：上机看 journalctl -u pandora-native，告诉 xiaobai" 3
 }
 
-#--- 轮次 ---
-tool=/var/lib/pandora-upgrade/tool
-thread_ref="${AMP_CURRENT_THREAD_ID:-}"
-[[ "$thread_ref" =~ ^T-[A-Za-z0-9-]+$ ]] || thread_ref=-
-declare -A R=()
-
-# 面板机上的 node-round.sh 只经发版换新（发布包加 tick 的 script_sync，与 prod-upgrade.sh apply 面板升级时推的那次），
-# 轮次子命令用面板机上已有的那份、不推本检出的（12-12 停在 dev 的检出顺手把没发版的脚本推上了生产，见 prod-upgrade.sh push_round）
-# 运维项目设了固定试点 NODE_PILOT_IDS（空格分隔的服务器 id）时写进面板机的轮次目录，面板机开第 1 步时先挑它
-push_pilot() {
-  [ -n "${NODE_PILOT_IDS:-}" ] || return 0
-  printf '%s\n' $NODE_PILOT_IDS | grep -E "$uuid_re" | ssh prod 'install -d -m 0755 /var/lib/pandora-node-round && cat >/var/lib/pandora-node-round/pilot-ids.tmp && chmod 0644 /var/lib/pandora-node-round/pilot-ids.tmp && mv -f /var/lib/pandora-node-round/pilot-ids.tmp /var/lib/pandora-node-round/pilot-ids' \
-    || die "传不上固定试点（NODE_PILOT_IDS）"
-}
-round_sh() { ssh prod "bash $tool/node-round.sh $*"; }
-# 轮次状态读进 R（KEY=VALUE）
-load_round() {
-  local out k v
-  R=()
-  out="$(round_sh status "$@")" || die "读不出轮次状态（node-round.sh status）"
-  while IFS='=' read -r k v; do [ -z "$k" ] || R[$k]="$v"; done <<<"$out"
-}
-minutes_since() { echo $(( ($(date +%s) - ${1:-0}) / 60 )); }
-
-bj() { TZ=Asia/Shanghai date -d "@$1" '+%m-%d %H:%M'; }
-
-cmd_round_status() {
-  # 旧脚本的非只读 status 会拉起可能自行开轮的定时器。
-  load_round --ro
-  if [ "${R[RELEASE_MODE]:-}" = explicit ]; then
-    push_pilot
-    load_round
-  else
-    say '轮次脚本未声明 RELEASE_MODE=explicit，只读查看，不重启定时器'
-  fi
-  [ -z "${R[LAST_VERSION]:-}" ] || printf '上次全量成功：节点端 %s，%s 收轮\n' "${R[LAST_VERSION]}" "$(bj "${R[LAST_ENDED]:-0}")"
-  if [ "${R[ROUND]:-}" != active ]; then say "结论：没有在进行的轮次"; exit 0; fi
-  printf '节点端 %s（发版序号 %s%s），第 %s 步，开轮 %s\n' "${R[VERSION]}" "${R[SERIAL]}" "${R[RETRY]:+，重试：${R[RETRY]}}" "${R[WAVE]}" "$(bj "${R[STARTED]}")"
-  printf '本轮标识：--expect %s %s %s\n' "${R[VERSION]}" "${R[SERIAL]}" "${R[STARTED]}"
-  if [ -n "${R[CANCEL_WHY]:-}" ]; then say '结论：主动收轮未完成，核对标识后用原 round-end 续做'; exit 3; fi
-  [ -z "${R[GATE_PROBLEMS]:-}" ] || printf '问题：%s\n' "${R[GATE_PROBLEMS]}"
-  [ -z "${R[MARKER_KIND]:-}" ] || printf '变更标记：%s，最晚到 %s\n' "${R[MARKER_KIND]}" "$(bj "${R[MARKER_UNTIL]:-0}")"
-  [ -z "${R[GATE_TIMER]:-}" ] || say "节点定时器没在跑或是旧版起的，已重新起"
-  [ -n "${R[WAVE${R[WAVE]}_DONE]:-}" ] || [ "${R[WAVE]:-0}" = 0 ] || printf '第 %s 步正在下发、等每台的结局\n' "${R[WAVE]}"
-  case "${R[GATE_VERDICT]:-}" in
-    bad) say "结论：健康闸判坏，面板机负责定向退回和收轮"; exit 3 ;;
-    hold)
-      if [ "${R[GATE_AUTO_PROBE]:-}" = 1 ]; then say "结论：单台真连不通，面板机自动复查，恢复后自动继续，无需 round-resume"
-      else say "结论：健康闸暂停了放量，等复查。推进故障处理后用 round-resume"; fi
-      exit 3 ;;
-  esac
-  if [ "${R[GATE_WAIT_PANEL]:-}" = 1 ]; then say '结论：收轮等待面板释放升级锁，下一分钟自动重查'; return 0; fi
-  say "结论：正常"
-}
-
-cmd_round_resume() {
-  local id
-  # --note '<不归开发：现象>'：复核结论记进这一轮（收轮时进 history.tsv），机器、线路的问题只记这里，不交开发、不通知
-  if [ "${1:-}" = --note ]; then
-    [ -n "${2:-}" ] || die "--note 要写复核结论" 64
-    printf '%s' "$2" | ssh prod "cat >$tool/.note" || die "传不上复核结论"
-    round_sh note '"$(cat '"$tool"'/.note)"' || die "记不下复核结论（node-round.sh note）"
-    shift 2
-  fi
-  for id in "$@"; do [[ "$id" =~ $uuid_re ]] || die "不是服务器 id：$id" 64; done
-  round_sh resume "$@" || die "解除暂停失败（node-round.sh resume，原因见上）"
-  say "结论：面板机下一分钟重新检查"
-}
-
-cmd_round_stop() {
-  [ "$#" = 0 ] || die "不能经 round-stop 扩大退回范围，面板机只退确认故障的服务器" 64
-  load_round --ro
-  [ "${R[ROUND]:-}" = active ] || { say "结论：没有在进行的轮次"; exit 0; }
-  [ "${R[GATE_VERDICT]:-}" = bad ] && [ "${R[FAILED_LOGGED]:-}" = 1 ] || die "没有确认的版本故障，不退回、不收轮" 3
-  say "结论：面板机已停止放量并记失败，定向退回与恢复进度看 round-status"
-}
-
-cmd_round_end() {
-  [[ $# == 6 && $1 == --expect && $2 =~ ^[A-Za-z0-9._+-]+$ && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ &&
-     $5 == --why && $6 =~ [^[:space:]] && $6 != *[[:cntrl:]]* && ${#6} -le 200 ]] \
-    || die 'round-end --expect <版本> <序号> <开轮秒> --why <一行原因，最多 200 字>' 64
-  # 只传校验过的标识，原因不拼进远端命令，也不和其他值班线程共用文件。
-  printf '%s\n' "$6" | round_sh cancel "$2" "$3" "$4" "$thread_ref"
-}
-
 case "${1:-}" in
-  round-status) cmd_round_status ;;
-  round-resume) shift; push_pilot; cmd_round_resume "$@" ;;
-  round-stop) shift; push_pilot; cmd_round_stop "$@" ;;
-  round-end) shift; cmd_round_end "$@" ;;
   rollback) shift; cmd_rollback "$@" ;;
   *) awk 'NR > 1 && !/^#/ {exit} NR > 1' "$0" >&2; exit 64 ;;
 esac

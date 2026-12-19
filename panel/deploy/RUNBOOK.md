@@ -95,7 +95,6 @@ sudo grep -h '<req_id>' /var/log/pandora/serve.log /var/log/pandora/worker.log
 | `取不到 https://… 在用的证书`、`读不出 https://… 证书的有效期`、`https://… 的证书已过期`、`https://… 的证书还剩 N 小时到期`、`HTTPS 证书续期出错：…`、`证书续期 timer 超过 36 小时没跑` | [4. 面板 HTTPS 证书续期失败](#4-面板-https-证书续期失败) |
 | `有 N 条通知排队超过 30 分钟没发出去`、`最近六小时有 N 条通知发送失败` | [6. 通知积压](#6-通知积压) |
 | `过去 30 分钟没有任何节点上报心跳（7 天内曾有 N 个在报）` | [3. 节点离线或不上报心跳](#3-节点离线或不上报心跳) |
-| `节点健康闸判坏：…`、`节点放量暂停：…`、`节点健康闸超过 5 分钟没跑`、`节点取样 N 分钟没有新样本`、`节点退回没恢复：…` | [17. 节点在线升级与签名密钥](#17-节点在线升级与签名密钥)（节点放量与健康闸；值班在运维 orb 里跑 `node-upgrade.sh round-stop`、复核后 `round-resume`，或 `round-status` 重新起定时器，见 release skill 第 4 节）；`节点退回没恢复：…` 是面板机定向退回后经通道退不回去、或回到旧版后核不过，照 prod-ops「节点在线升级」处理） |
 | `面板上一次变更没做完` | [10. 迁移失败](#10-迁移失败)「自动回滚之后：结果与续做」（值班在运维 orb 里 `deploy.sh status` 看） |
 | `通知积压查询失败或超时（每条查询限 10 秒）`、`通知发送失败查询失败或超时（每条查询限 10 秒）`、`节点心跳（最近 30 分钟）查询失败或超时（每条查询限 10 秒）`、`节点心跳（7 天内）查询失败或超时（每条查询限 10 秒）` | [7](#7-数据库或-redis-连不上连接满慢)（锁等待、DDL 或 VACUUM FULL 卡住某张表时会出现） |
 | `IP 库：DB-IP … 下载到的文件与钉住的 SHA-256 不一致` | [20. IP 归属地库](#20-ip-归属地库钉住的版本回滚日期)（摘要不符不装、旧库保留；换钉照本章） |
@@ -1537,6 +1536,22 @@ sudo /opt/pandora/bin/pandora fleet upgrade <服务器 id>...   # 【写】下�
 sudo /opt/pandora/bin/pandora fleet revert <服务器 id>...    # 【写】经通道装回上一次在线升级之前的那一版（48 小时内）
 ```
 
+**升级平时自己发生**（xiaobai 2026-12-19 定，取代面板机上的节点轮次脚本）：面板发版只把节点包带到面板机上；跟随开着时序号更高的包自动成为目标，`pandora-serve` 每分钟看一遍所有机器，先发试点一台，稳定满 10 分钟后按 1 + 4 ×（已稳定台数）放开，同时在途至多 8 个，每台 12 小时至多一次，失败退避重试，没有时间窗口。有硬证据（升完装回旧版、经通道退回过、升完 30 分钟内掉线没回来、名下节点起不来）就停发，并把节点起不来的那几台经通道退回，serve 日志记一行 error「节点收敛停发」。规则见仓库 `.agents/rules/module-fleet.md`「收敛」，值班的做法见 prod-ops skill「节点在线升级」。
+
+```bash
+sudo /opt/pandora/bin/pandora fleet rollout                 # 只读：总开关、目标、结论（state），再是不在目标上的每台机器与原因码
+grep -h '"msg":"节点收敛' /var/log/pandora/serve.log | tail -n 20   # 只读：结论的变化、每次下发、停发
+```
+
+```bash
+exit 1  # 示例，勿执行：单独复制要用的那一条，替换 <…> 后再跑
+sudo /opt/pandora/bin/pandora fleet rollout set --mode off                   # 【写】关掉：立刻不再发新的，已发出的照常走完（回滚开关）
+sudo /opt/pandora/bin/pandora fleet rollout set --mode on                    # 【写】打开；observe 只判定、不下发
+sudo /opt/pandora/bin/pandora fleet rollout set --target current             # 【写】把面板现在托管的包定为目标；同一个包等于全部机器的失败、退避与证据清零，不拿它解除停发
+sudo /opt/pandora/bin/pandora fleet rollout exclude <服务器 id> --why '<原因>'  # 【写】暂不升；停发后查明是那台机器自己的事，用它放行
+sudo /opt/pandora/bin/pandora fleet rollout include <服务器 id>              # 【写】移出暂不升名单
+```
+
 退出码 4 是连不上套接字：`pandora-serve` 没在跑或正在重启，或者这台机器的服务单元还是没有这个入口的旧版（`systemctl cat pandora-serve | grep RuntimeDirectory` 为空，走一次 `install.sh` 升级就有）。后台进了只读模式时它的写同样被拒。
 
 ### 怎么确认
@@ -1639,7 +1654,7 @@ sha256sum /usr/local/bin/pandora-native /usr/local/bin/pandora-native.prev  # �
 
 `journalctl -u pandora-native-upgrade` 里看到 `pandora-native.prev` 执行失败、单元反复失败（被打断后续做交给 `.prev`，它坏了就续不下去），同样按上面的步骤手动回退，或重跑接入命令。
 
-手动回退之后，同一个版本面板仍会认为「可升级」：先修好问题、出新版本再升，不要对同一版本反复点升级。
+经通道退回的机器算故障证据，收敛不再把它升到同一个目标。在节点机上手动装回 `.prev` 的面板不知道是退回：同一个版本面板仍认为「可升级」，收敛在它上次升级 12 小时后会再发；先修好问题、出新版本再升，不想让它再升就把它 `exclude`，不要对同一版本反复点升级。
 
 ### 17.4 节点不支持在线升级
 
