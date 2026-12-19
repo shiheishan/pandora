@@ -22,7 +22,7 @@ const (
 // 一拍的结论（RolloutPlan.State）。
 const (
 	RolloutIdle    = "idle"    // 关着，或没有目标
-	RolloutBlocked = "blocked" // 目标包不可用、旧轮次还在进行等外部原因
+	RolloutBlocked = "blocked" // 目标包不可用（撤回、清单或签名读不出）
 	RolloutHalted  = "halted"  // 有证据指向这个版本有问题，停发
 	RolloutRolling = "rolling" // 在发，或在等机器就绪
 	RolloutSoaking = "soaking" // 有机器能发，但要等已升的机器稳定后才放开下一批
@@ -125,8 +125,6 @@ type rolloutInput struct {
 	Machines []rolloutMachine
 	// MemBusy：面板进程内存用到上限的 60% 以上，这一拍不发
 	MemBusy bool
-	// BlockedBy 非空时整体不发，内容是原因码（old_round：旧的节点轮次还在进行）
-	BlockedBy string
 }
 
 // 一台机器这一拍的处置（RolloutMachineView.Decision）。
@@ -307,21 +305,16 @@ func planRollout(in rolloutInput) RolloutPlan {
 			plan.Machines[c.idx].Decision, plan.Machines[c.idx].Reason = RolloutDecisionWait, reason
 		}
 	}
-	if in.BlockedBy == "" && in.Target.Available && (faulty >= rolloutHaltFaulty || (faulty > 0 && plan.Soaked == 0)) {
+	if in.Target.Available && (faulty >= rolloutHaltFaulty || (faulty > 0 && plan.Soaked == 0)) {
 		hold("halted")
 		plan.State, plan.Reason = RolloutHalted, "faulty"
 		return plan
 	}
-	// 只有停发时才退回：没停发说明只有一台、别的都稳定，多半是那台机器自己的事；整体不发（旧轮次、目标不可用）时也不动机器
+	// 只有停发时才退回：没停发说明只有一台、别的都稳定，多半是那台机器自己的事；整体不发（目标不可用）时也不动机器
 	for i := range plan.Machines {
 		plan.Machines[i].Revert = false
 	}
-	switch {
-	case in.BlockedBy != "":
-		hold("blocked")
-		plan.State, plan.Reason = RolloutBlocked, in.BlockedBy
-		return plan
-	case !in.Target.Available:
+	if !in.Target.Available {
 		hold(in.Target.Reason)
 		plan.State, plan.Reason = RolloutBlocked, in.Target.Reason
 		return plan

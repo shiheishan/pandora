@@ -126,8 +126,8 @@ type rolloutEnv struct {
 	svc     *Service
 	servers *rolloutServers
 	audit   *rolloutAudit
-	// dist 是面板托管节点包的安装目录；round 是旧节点轮次状态文件的路径（缺省不存在）
-	dist, round string
+	// dist 是面板托管节点包的安装目录
+	dist string
 	// now 是 service 看到的时刻（固定值，用例自己往后拨）
 	now   time.Time
 	exec  func(ctx context.Context, q string, args ...any) error
@@ -150,7 +150,6 @@ func buildRolloutEnv(t *testing.T, committed bool) (*rolloutEnv, context.Context
 		servers: &rolloutServers{t: t, sessions: map[uuid.UUID][]SessionUpgradeInfo{}, known: map[uuid.UUID]bool{}},
 		audit:   &rolloutAudit{},
 		dist:    filepath.Join(root, "pdnd-dist"),
-		round:   filepath.Join(root, "round.env"),
 		now:     rolloutNoon,
 		exec:    func(ctx context.Context, q string, args ...any) error { return d.Conn(ctx).Exec(q, args...).Error },
 		row:     func(ctx context.Context, q string, args ...any) *sql.Row { return d.Conn(ctx).Raw(q, args...).Row() },
@@ -164,7 +163,6 @@ func buildRolloutEnv(t *testing.T, committed bool) (*rolloutEnv, context.Context
 	e.svc.now = func() time.Time { return e.now }
 	e.svc.UseServers(e.servers)
 	e.svc.UsePdndDist(e.dist, "https://panel.example.test")
-	e.svc.rollout.roundEnv = e.round
 	e.svc.rollout.memUsage = func() (uint64, uint64, bool) { return 0, 0, false }
 	if committed {
 		return e, context.Background()
@@ -357,28 +355,6 @@ func TestRolloutTickObserveCreatesNoJobs(t *testing.T) {
 	}
 }
 
-// 旧的节点轮次还在进行（round.env 在）：结论是 blocked，能发的机器都在等。
-func TestRolloutBlockedWhileOldRoundRuns(t *testing.T) {
-	e, ctx := newRolloutEnv(t)
-	e.publish(t, "v100", 100)
-	e.servers.addMachine("blk-a")
-	e.tick(t, ctx)
-	if v := e.status(t, ctx); v.Plan.State != RolloutRolling || len(v.Plan.Sends()) != 1 {
-		t.Fatalf("轮次不在时应能发：%+v", v.Plan)
-	}
-	if err := os.WriteFile(e.round, []byte("VERSION=v099\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	e.tick(t, ctx)
-	v := e.status(t, ctx)
-	if v.Plan.State != RolloutBlocked || v.Plan.Reason != rolloutBlockedOldRound || len(v.Plan.Sends()) != 0 {
-		t.Fatalf("轮次在时应是 blocked：%+v", v.Plan)
-	}
-	if m := v.Plan.Machines[0]; m.Decision != RolloutDecisionWait || m.Reason != "blocked" {
-		t.Fatalf("能发的机器应在等：%+v", m)
-	}
-}
-
 // 结论不变的拍不重复记日志；摘要（状态、原因、计数、要发的机器）变了才记一行。
 func TestRolloutTickLogsOnlyOnChange(t *testing.T) {
 	e, ctx := newRolloutEnv(t)
@@ -410,8 +386,8 @@ func TestRolloutTickLogsOnlyOnChange(t *testing.T) {
 	if got = lines(); len(got) != 2 || got[1].ContextMap()["total"] != int64(2) {
 		t.Fatalf("计数变了应再记一行：%d 行", len(got))
 	}
-	// 状态变了（轮次文件出现）：记第三行
-	if err := os.WriteFile(e.round, nil, 0o600); err != nil {
+	// 状态变了（目标版本被撤回）：记第三行
+	if err := e.svc.WithdrawPdnd(ctx, "v100"); err != nil {
 		t.Fatal(err)
 	}
 	e.tick(t, ctx)

@@ -416,13 +416,6 @@ func TestRolloutExcludedAndBlocked(t *testing.T) {
 	wantDecision(t, planRollout(in), 2, RolloutDecisionWait, "mem_busy")
 
 	in = rolloutIn(oldMachine(1, onTarget(time.Hour)), oldMachine(2))
-	in.BlockedBy = "old_round"
-	p = planRollout(in)
-	if p.State != RolloutBlocked || p.Reason != in.BlockedBy || len(p.Sends()) != 0 {
-		t.Fatalf("外部阻塞：%+v", p)
-	}
-
-	in = rolloutIn(oldMachine(1, onTarget(time.Hour)), oldMachine(2))
 	in.Target.Available, in.Target.Reason = false, UpgradeBlockWithdrawn
 	p = planRollout(in)
 	if p.State != RolloutBlocked || p.Reason != UpgradeBlockWithdrawn || len(p.Sends()) != 0 {
@@ -446,13 +439,6 @@ func TestRolloutWithdrawnTargetStillCountsMachinesOnIt(t *testing.T) {
 	wantDecision(t, p, 3, RolloutDecisionSkip, UpgradeBlockWithdrawn)
 	if f := p.Faulty(); len(f) != 1 || f[0].Reason != "nodes_failed" || f[0].Revert {
 		t.Fatalf("节点起不来仍是证据，但整体不发时不退回：%+v", f)
-	}
-
-	// 旧轮次还在时同样不退回（两套调度不同时动同一批机器）
-	in = rolloutIn(oldMachine(2, onTarget(5*time.Minute), func(m *rolloutMachine) { m.FailedNodes = 1 }), oldMachine(3))
-	in.BlockedBy = "old_round"
-	if f := planRollout(in).Faulty(); len(f) != 1 || f[0].Revert {
-		t.Fatalf("旧轮次在时不退回：%+v", f)
 	}
 }
 

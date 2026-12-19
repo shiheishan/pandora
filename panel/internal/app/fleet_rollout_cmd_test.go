@@ -75,15 +75,15 @@ func TestFleetRolloutOutput(t *testing.T) {
 // 没有目标、带原因的结论：空值在摘要里写 -，在 --porcelain 里留空；原因里的换行不拆行。
 func TestFleetRolloutOutputIdle(t *testing.T) {
 	sock := serveOnSocket(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"mode":"off","follow":false,"target":null,"pilots":[],"excluded":[],"state":"blocked","reason":"旧的节点轮次\n还在进行",
+		_, _ = io.WriteString(w, `{"mode":"off","follow":false,"target":null,"pilots":[],"excluded":[],"state":"blocked","reason":"目标版本\n已撤回",
 			"total":0,"on_target":0,"soaked":0,"open":0,"limit":0,"machines":[]}`)
 	}))
 	out, err := runFleet(t, "rollout", "--socket", sock)
-	if want := "mode\toff\tfollow\tfalse\ntarget\t-\t-\t-\nstate\tblocked\t旧的节点轮次 还在进行\ntotal\t0\ton_target\t0\topen\t0\twaiting\t0\tattention\t0\n"; err != nil || out != want {
+	if want := "mode\toff\tfollow\tfalse\ntarget\t-\t-\t-\nstate\tblocked\t目标版本 已撤回\ntotal\t0\ton_target\t0\topen\t0\twaiting\t0\tattention\t0\n"; err != nil || out != want {
 		t.Fatalf("输出不对：%q %v", out, err)
 	}
 	out, err = runFleet(t, "rollout", "--socket", sock, "--porcelain")
-	if want := "MODE=off\nFOLLOW=false\nTARGET_VERSION=\nTARGET_SERIAL=\nSTATE=blocked\nREASON=旧的节点轮次 还在进行\nTOTAL=0\nON_TARGET=0\nOPEN=0\nWAITING=0\nATTENTION=\n"; err != nil || out != want {
+	if want := "MODE=off\nFOLLOW=false\nTARGET_VERSION=\nTARGET_SERIAL=\nSTATE=blocked\nREASON=目标版本 已撤回\nTOTAL=0\nON_TARGET=0\nOPEN=0\nWAITING=0\nATTENTION=\n"; err != nil || out != want {
 		t.Fatalf("--porcelain 输出不对：%q %v", out, err)
 	}
 }

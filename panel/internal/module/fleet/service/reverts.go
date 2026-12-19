@@ -89,11 +89,6 @@ func (s *Service) RequestReverts(ctx context.Context, serverIDs, instanceIDs []u
 	if len(only) > UpgradeBatchMax {
 		return UpgradeBatch{}, errs.Invalid(map[string]string{"instance_ids": "一次最多选 50 台机器"})
 	}
-	release, lockErr := s.lockJobCreation()
-	if lockErr != nil {
-		return UpgradeBatch{}, lockErr
-	}
-	defer release()
 	return s.createReverts(ctx, ids, only, "")
 }
 

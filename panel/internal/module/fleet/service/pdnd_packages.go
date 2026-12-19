@@ -61,7 +61,7 @@ func (s *Service) OpenPdndDownload(ctx context.Context, name, query string) (*Pd
 	return a, nil
 }
 
-// 第一次建任务前复制，校验暂存副本后整体发布。安装目录换版、收轮都不改旧地址。
+// 第一次建任务前复制，校验暂存副本后整体发布。安装目录换版不改旧地址。
 func (s *Service) pin(ctx context.Context, t PdndTarget) (string, error) {
 	s.archive.Lock()
 	defer s.archive.Unlock()

@@ -30,16 +30,12 @@ const (
 	rolloutStartDelay = 2 * time.Minute
 	// rolloutInterval 是两拍的间隔
 	rolloutInterval = time.Minute
-	// rolloutRoundEnv 是旧的节点轮次脚本（node-round.sh）的状态文件：它在就整体不发。过渡期的互斥，轮次脚本删掉后一起删
-	rolloutRoundEnv = "/var/lib/pandora-node-round/round.env"
 	// rolloutMemBusyRatio：本进程 cgroup 的内存用到上限的这个比例以上，这一拍不发
 	rolloutMemBusyRatio = 0.6
 	// rolloutLogServersMax 是日志里列出的「要发的服务器」个数上限
 	rolloutLogServersMax = 20
 	// rolloutReasonMaxChars 是暂不升原因的字数上限（库里 CHECK 同值）
 	rolloutReasonMaxChars = 200
-	// rolloutBlockedOldRound 是结论 blocked 的原因码：旧的节点轮次还在进行
-	rolloutBlockedOldRound = "old_round"
 )
 
 // RolloutPatch 里 Target 的两个取值。
@@ -52,8 +48,6 @@ const (
 type rolloutRuntime struct {
 	// memUsage 读本进程 cgroup 的内存用量与上限（读不出或没有上限时 ok 为假）；nil 用 cgroupMemory
 	memUsage func() (current, limit uint64, ok bool)
-	// roundEnv 是旧节点轮次的状态文件路径；空串用 rolloutRoundEnv
-	roundEnv string
 	// startDelay、interval 是 RunRollout 的启动等待与节拍；零值用 rolloutStartDelay、rolloutInterval
 	startDelay, interval time.Duration
 
@@ -133,7 +127,6 @@ func (s *Service) rolloutFacts(ctx context.Context, cfg RolloutConfig) (rolloutI
 	}
 	in.Target = s.archivedTarget(ctx, cfg.TargetManifestSHA)
 	in.MemBusy = s.rolloutMemBusy()
-	in.BlockedBy = s.rolloutBlockedBy()
 
 	instances, err := s.servers.RolloutInstances(ctx)
 	if err != nil {
@@ -228,7 +221,7 @@ func (s *Service) UpdateRollout(ctx context.Context, p RolloutPatch) error {
 
 // changeRollout 落一次设置修改（入参已校验）。follow 为真时是一拍里的自动跟随：锁住行后再核一遍「没关总开关、仍在跟随、新包的序号更高」，
 // 不成立就什么都不改（期间有人关了总开关、关了跟随或另定了目标）。
-// 把面板托管的包定为目标时，从读包、归档到设置落库全程持建任务的锁（同 RequestUpgrades）：节点轮次脚本收轮换安装目录时不读，
+// 把面板托管的包定为目标时，从读包、归档到设置落库全程持 publication 读锁（同 RequestUpgrades）：
 // 撤回插不进「归档完」与「写进设置」之间（守卫 TestRolloutTargetWriteExcludesWithdraw）。
 func (s *Service) changeRollout(ctx context.Context, p RolloutPatch, follow bool) error {
 	patch := repo.RolloutPatch{Mode: p.Mode, Follow: p.Follow, Pilots: p.Pilots}
@@ -249,11 +242,6 @@ func (s *Service) changeRollout(ctx context.Context, p RolloutPatch, follow bool
 		patch.Target = &repo.RolloutTarget{}
 		data["target"] = RolloutTargetNone
 		if *p.Target == RolloutTargetCurrent {
-			release, err := s.lockJobCreation()
-			if err != nil {
-				return err
-			}
-			defer release()
 			s.publication.RLock()
 			defer s.publication.RUnlock()
 			target, err := s.pinCurrentTarget(ctx)
@@ -281,7 +269,7 @@ func (s *Service) changeRollout(ctx context.Context, p RolloutPatch, follow bool
 	})
 }
 
-// pinCurrentTarget 把面板现在托管的包归档（pin），返回要写进设置的目标。调用方持着建任务的锁与 publication 读锁，
+// pinCurrentTarget 把面板现在托管的包归档（pin），返回要写进设置的目标。调用方持着 publication 读锁，
 // 并一直持到设置落库（见 changeRollout）。
 func (s *Service) pinCurrentTarget(ctx context.Context) (repo.RolloutTarget, error) {
 	if s.pdnd.dir == "" {
@@ -444,19 +432,6 @@ func (s *Service) rolloutMemBusy() bool {
 	}
 	current, limit, ok := read()
 	return ok && limit > 0 && float64(current) >= rolloutMemBusyRatio*float64(limit)
-}
-
-// rolloutBlockedBy 给出整体不发的原因码；没有为空。旧的节点轮次还在进行（old_round）时不发：两套调度不同时动同一批机器。
-// 状态文件查不了（不存在以外的错误）时按在进行算，不拿互斥去赌。
-func (s *Service) rolloutBlockedBy() string {
-	path := s.rollout.roundEnv
-	if path == "" {
-		path = rolloutRoundEnv
-	}
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		return rolloutBlockedOldRound
-	}
-	return ""
 }
 
 // cgroupMemory 读本进程 cgroup v2 的内存用量与上限。

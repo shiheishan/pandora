@@ -49,7 +49,7 @@ func rolloutPick(machines []RolloutMachineView) ([]uuid.UUID, map[uuid.UUID]bool
 	return uniqueUUIDsInOrder(serverIDs), only
 }
 
-// applyRollout 持建任务的锁与 publication 读锁（同 RequestUpgrades），在事务里锁住设置行、重读事实重算一遍，
+// applyRollout 持 publication 读锁（同 RequestUpgrades），在事务里锁住设置行、重读事实重算一遍，
 // 给结论里要发的机器建升级任务、给要退回的机器建退回任务，提交后下发。
 // 锁住设置行是为了和改设置互斥：关总开关（set --mode off）、换目标要么在这之前生效（这里看到的就不是 on 或是新目标），
 // 要么排在任务建完之后。重算是因为不持锁算出的结论到这里可能已经过时（别的入口刚给同一批机器建了任务、目标被撤回、
@@ -60,17 +60,12 @@ func (s *Service) applyRollout(ctx context.Context) error {
 	if s.pdnd.origin == "" {
 		return errs.Wrap(errs.Unavailable, errors.New("节点端安装分发没有装配（UsePdndDist）"))
 	}
-	release, err := s.lockJobCreation()
-	if err != nil {
-		return err
-	}
-	defer release()
 	s.publication.RLock()
 	defer s.publication.RUnlock()
 
 	var upgraded, reverted UpgradeBatch
 	var target string
-	err = s.tx.Do(ctx, func(ctx context.Context) error {
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
 		cfg, err := s.loadRolloutConfig(ctx, true)
 		if err != nil || cfg.Mode != RolloutOn {
 			return err

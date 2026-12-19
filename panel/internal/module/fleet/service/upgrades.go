@@ -375,11 +375,6 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 	if s.pdnd.origin == "" {
 		return UpgradeBatch{}, errs.Wrap(errs.Unavailable, errors.New("节点端安装分发没有装配（UsePdndDist）"))
 	}
-	release, lockErr := s.lockJobCreation()
-	if lockErr != nil {
-		return UpgradeBatch{}, lockErr
-	}
-	defer release()
 	s.publication.RLock()
 	defer s.publication.RUnlock()
 	t := s.PdndTarget(ctx)
@@ -394,7 +389,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs, instanceIDs []
 }
 
 // createUpgrades 给 ids 里每台服务器能升到 t 的机器各建一条任务，提交后经会话下发（only 非空时只看这几台机器）。
-// t 是已归档的目标、manifestSHA 是它的清单摘要；调用方持着建任务的锁与 publication 读锁，并已核过 s.pdnd.origin。
+// t 是已归档的目标、manifestSHA 是它的清单摘要；调用方持着 publication 读锁，并已核过 s.pdnd.origin。
 // ctx 里已有事务时加入它（下发仍在最外层提交之后）。source 非空时记进审计：rollout 是收敛自动发的（rollout_dispatch.go）。
 func (s *Service) createUpgrades(ctx context.Context, t PdndTarget, manifestSHA string, ids []uuid.UUID, only map[uuid.UUID]bool, source string) (UpgradeBatch, error) {
 	now := s.now()

@@ -1,6 +1,6 @@
 package service
 
-// 收敛接线里不连库的两样：读 cgroup 内存（MemBusy）与旧轮次互斥（BlockedBy）。
+// 收敛接线里不连库的一样：读 cgroup 内存（MemBusy）。
 
 import (
 	"os"
@@ -62,19 +62,5 @@ func TestRolloutMemBusy(t *testing.T) {
 		if got := s.rolloutMemBusy(); got != c.want {
 			t.Errorf("用量 %d / %d ok=%v：得 %v，应 %v", c.current, c.limit, c.ok, got, c.want)
 		}
-	}
-}
-
-func TestRolloutBlockedBy(t *testing.T) {
-	s := &Service{}
-	s.rollout.roundEnv = filepath.Join(t.TempDir(), "round.env")
-	if got := s.rolloutBlockedBy(); got != "" {
-		t.Fatalf("状态文件不在时不该挡：%q", got)
-	}
-	if err := os.WriteFile(s.rollout.roundEnv, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.rolloutBlockedBy(); got != rolloutBlockedOldRound {
-		t.Fatalf("状态文件在时应挡：%q", got)
 	}
 }
