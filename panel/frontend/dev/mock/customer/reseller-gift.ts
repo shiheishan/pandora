@@ -12,17 +12,17 @@ import { DISABLED, linkAccounts, Refuse, requireActive, rs, run, setGiftAny, uni
 //   GET  /v1/me/reseller/gift-card-batches       开卡记录
 //   POST /v1/me/reseller/gift-cards/open         开卡（幂等 reseller_gift_open，201）
 //   POST /v1/me/reseller/gift-cards/reveal       取卡密（不挂幂等）
-//   POST /v1/me/reseller/gift-cards/refund       新卡作废、旧卡退款（幂等 reseller_gift_refund）
+//   POST /v1/me/reseller/gift-cards/void         作废没兑换的本店管理码（幂等 reseller_gift_void）
 //   POST /v1/me/reseller/intro                   简介与介绍（204）
-//   匿名：POST /v1/redeem/preview、/v1/redeem、/v1/redeem/holder、/v1/redeem/holder/rotate
+//   匿名：POST /v1/redeem/preview、/v1/redeem
 // 匿名的兑换拿不到分销商会话，卡密放在模块级的表里：开头有三张固定演示卡（取出未兑换、取出未兑换的永久卡、已兑换），
-// 分销中心取卡密时把卡登记进来。演示卡密 PD-7K3M-Q9XA-2BHC-W5RT、PD-AAAA-BBBB-CCCC-DDDD 可兑换；
-// PD-2222-3333-4444-5555 已兑换，管理编号 G7Q4-M2KX-9TPA、管理密码 demo-pass-1。
+// 分销中心取卡密时把卡登记进来。演示卡密 PD-7K3M-Q9XA-2BHC-W5RT、PD-AAAA-BBBB-CCCC-DDDD 可兑换（演示卡不扣款）；
+// PD-2222-3333-4444-5555 已兑换。旧密码卡已下线：分销商名下只留历史记录，不能取出、作废或兑换。
 
 const ALPHA = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
 const REDEEM_URL = 'https://rsub.example.test/redeem'
 const PREFIX = 'PD'
-const UNUSABLE = '这个兑换码用不了：可能输错了、已经兑换过或已退款。请核对后再试，或联系卖家。'
+const UNUSABLE = '这个兑换码用不了：可能输错了、已经兑换过或已作废。请核对后再试，或联系卖家。'
 const STD = '6f1c2a10-0000-4000-8000-000000000001'
 const STD_MONTH = '6f1c2a10-0000-4000-8000-000000000011'
 const FOREVER = '6f1c2a10-0000-4000-8000-000000000005'
@@ -32,7 +32,7 @@ type Status = 'stock' | 'revealed' | 'redeemed' | 'voided'
 interface Card {
   shopManaged?: boolean
   redemption?: { subscriptionId: string; retryToken: string; link: string }
-  // 兑换扣款的卡（含历史密码卡）需要找到卖家与原价格档位。
+  // 兑换扣款的卡需要找到卖家与原价格档位；演示卡没有，兑换不扣款。
   settlement?: { userId: string; priceId: string }
   id: string
   batchId: string
@@ -43,7 +43,6 @@ interface Card {
   revealedAt: string | null
   redeemedAt: string | null
   voidedAt: string | null
-  holder?: { id: string; secret: string; link: string; pending: boolean }
 }
 
 interface Batch {
@@ -67,19 +66,16 @@ const linkOf = () => `https://rsub.example.test/0123456789ab/${randomBody(22).to
 
 // ---- 匿名兑换用的卡密表 ----
 const byCode = new Map<string, Card>()
-const byHolder = new Map<string, Card>()
 function demoCards() {
   byCode.clear()
-  byHolder.clear()
   const at = mockDate().toISOString()
-  const mk = (body: string, planId: string): Card => ({ id: randomUUID(), batchId: 'demo', planId, body, unit: 1920, createdAt: at, revealedAt: at, redeemedAt: null, voidedAt: null })
+  const mk = (body: string, planId: string): Card => ({ id: randomUUID(), batchId: 'demo', planId, body, unit: 0, shopManaged: true, createdAt: at, revealedAt: at, redeemedAt: null, voidedAt: null })
   byCode.set('7K3MQ9XA2BHCW5RT', mk('7K3MQ9XA2BHCW5RT', STD))
   byCode.set('AAAABBBBCCCCDDDD', mk('AAAABBBBCCCCDDDD', FOREVER))
   const used = mk('2222333344445555', STD)
   used.redeemedAt = at
-  used.holder = { id: 'G7Q4M2KX9TPA', secret: 'demo-pass-1', link: linkOf(), pending: true }
+  used.redemption = { subscriptionId: randomUUID(), retryToken: '', link: linkOf() }
   byCode.set(used.body, used)
-  byHolder.set(used.holder.id, used)
 }
 demoCards()
 
@@ -90,25 +86,16 @@ function giftsOf(r: ResellerState) {
   if (!g) {
     g = { cards: [], batches: [] }
     gifts.set(r, g)
-    // 演示：一批 5 张标准版，两张已取出（其中一张已兑换），一张已退款
+    // 演示：下线前的一批 2 张旧密码卡（一张已兑换、一张已退款），只剩历史记录
     const now = mockDate().getTime()
     const at = (d: number) => new Date(now - d * 86400_000).toISOString()
-    const b: Batch = { id: randomUUID(), planId: STD, count: 5, unit: 1920, createdAt: at(3), payOnRedeem: false }
-    g.batches.push(b)
-    for (let i = 0; i < 5; i++) g.cards.unshift({ id: randomUUID(), batchId: b.id, planId: STD, body: randomBody(16), unit: b.unit, createdAt: b.createdAt, revealedAt: null, redeemedAt: null, voidedAt: null })
-    g.cards[4]!.revealedAt = at(2)
-    g.cards[4]!.redeemedAt = at(1)
-    g.cards[3]!.revealedAt = at(1)
-    byCode.set(g.cards[3]!.body, g.cards[3]!)
-    g.cards[0]!.voidedAt = at(1)
-    // 兑换扣款上线后、本店管理上线前的密码卡。
-    const legacy: Batch = { id: randomUUID(), planId: STD, count: 1, unit: 2320, createdAt: at(1), payOnRedeem: true }
+    const legacy: Batch = { id: randomUUID(), planId: STD, count: 2, unit: 1920, createdAt: at(3), payOnRedeem: false }
     g.batches.push(legacy)
-    g.cards.unshift({
-      id: randomUUID(), batchId: legacy.id, planId: STD, body: randomBody(16), unit: 0,
-      settlement: { userId: r.userId, priceId: STD_MONTH }, shopManaged: false,
-      createdAt: legacy.createdAt, revealedAt: null, redeemedAt: null, voidedAt: null,
+    const old = (redeemed: boolean): Card => ({
+      id: randomUUID(), batchId: legacy.id, planId: STD, body: randomBody(16), unit: legacy.unit, createdAt: legacy.createdAt,
+      revealedAt: redeemed ? at(2) : null, redeemedAt: redeemed ? at(1) : null, voidedAt: redeemed ? null : at(2),
     })
+    g.cards.unshift(old(true), old(false))
   }
   return g
 }
@@ -122,21 +109,8 @@ const pickIds = (raw: unknown): string[] => {
 const own = (cards: Card[], ids: string[]) => {
   const got = ids.map((id) => cards.find((c) => c.id === id))
   if (got.some((c) => !c)) throw new Refuse(404, 'not_found', '有的卡找不到，刷新后再试')
+  if (got.some((c) => !c!.shopManaged)) throw new Refuse(409, 'conflict', '旧密码卡已停用，有问题请提交工单')
   return got as Card[]
-}
-
-function holding(c: Card) {
-  const plan = findPlan(c.planId)
-  return {
-    holder_id: group(c.holder!.id),
-    plan_name: plan?.name ?? '',
-    state: c.holder!.pending ? 'pending' : 'live',
-    period_end: c.holder!.pending ? null : new Date(mockDate().getTime() + 30 * 86400_000).toISOString(),
-    permanent: c.planId === FOREVER,
-    traffic_limit: plan?.trafficBytes ?? null,
-    traffic_used: 0,
-    link: c.holder!.link,
-  }
 }
 
 const fail = (status: number, code: string, message: string) => ({ status, body: { error: { code, message, request_id: randomUUID().slice(0, 8) } } })
@@ -213,7 +187,7 @@ export const resellerGift: MockModule = {
         items: rows.slice(0, 200).map((c) => ({
           id: c.id, plan_id: c.planId, plan_name: planName(c.planId), tail: c.body.slice(-4), status: statusOf(c), created_at: c.createdAt,
           revealed_at: c.revealedAt, redeemed_at: c.redeemedAt, voided_at: c.voidedAt, unit_price: c.unit, pay_on_redeem: !!c.settlement,
-          shop_managed: !!c.shopManaged, subscription_id: c.redemption?.subscriptionId,
+          subscription_id: c.redemption?.subscriptionId,
         })),
         total: rows.length,
         counts,
@@ -266,7 +240,7 @@ export const resellerGift: MockModule = {
         const r = rs(ctx.user.userId)
         requireActive(r)
         const cards = own(giftsOf(r).cards, pickIds(body.ids))
-        if (cards.some((c) => c.redeemedAt || c.voidedAt)) throw new Refuse(409, 'conflict', '已使用或已退款的兑换码不能再取出')
+        if (cards.some((c) => c.redeemedAt || c.voidedAt)) throw new Refuse(409, 'conflict', '已兑换或已作废的兑换码不能再取出')
         const at = mockDate().toISOString()
         for (const c of cards) {
           c.revealedAt ??= at
@@ -277,27 +251,19 @@ export const resellerGift: MockModule = {
       ctx.send(res.status, res.body)
     },
 
-    'POST /v1/me/reseller/gift-cards/refund': (ctx) =>
-      ctx.idempotent('reseller_gift_refund', async () => {
+    'POST /v1/me/reseller/gift-cards/void': (ctx) =>
+      ctx.idempotent('reseller_gift_void', async () => {
         const body = await ctx.body()
         if (!body) return fail(400, 'bad_request', '请求体不是合法的 JSON 对象')
         return run(() => {
           const r = rs(ctx.user.userId)
           requireActive(r)
           const cards = own(giftsOf(r).cards, pickIds(body.ids))
-          if (cards.some((c) => c.voidedAt)) throw new Refuse(409, 'conflict', '这个兑换码已经退过款了')
-          if (cards.some((c) => c.redeemedAt || (!c.settlement && c.revealedAt))) throw new Refuse(409, 'conflict', '已取出的兑换码不能自助退款，有问题请提交工单')
+          if (cards.some((c) => c.voidedAt)) throw new Refuse(409, 'conflict', '这个兑换码已经作废了')
+          if (cards.some((c) => c.redeemedAt)) throw new Refuse(409, 'conflict', '已兑换的兑换码不能作废')
           const at = mockDate().toISOString()
-          let total = 0
-          for (const c of cards) {
-            c.voidedAt = at
-            total += c.unit
-          }
-          if (total > 0) {
-            moveBalance(customerState(ctx.user.userId), 'refund', total, `兑换码退款 ${cards.length} 个`)
-            r.refunds.push({ at, amount: total })
-          }
-          return { status: 200, body: { count: cards.length, total } }
+          for (const c of cards) c.voidedAt = at
+          return { status: 200, body: { count: cards.length } }
         })
       }),
 
@@ -326,78 +292,51 @@ export const resellerGift: MockModule = {
       const body = (await ctx.body()) ?? {}
       const b = norm(body.code, 16)
       const c = b ? byCode.get(b) : undefined
-      if (!c || c.voidedAt || !c.revealedAt) return ctx.fail(409, 'conflict', UNUSABLE)
+      if (!c?.shopManaged || c.voidedAt || !c.revealedAt) return ctx.fail(409, 'conflict', UNUSABLE)
       const plan = findPlan(c.planId)
-      ctx.send(200, { plan_name: plan?.name ?? '', permanent: c.planId === FOREVER, traffic_limit: plan?.trafficBytes ?? null, redeemed: c.redeemedAt !== null, shop_managed: !!c.shopManaged })
+      ctx.send(200, { plan_name: plan?.name ?? '', permanent: c.planId === FOREVER, traffic_limit: plan?.trafficBytes ?? null, redeemed: c.redeemedAt !== null })
     },
 
     'POST /v1/redeem': async (ctx) => {
       const body = (await ctx.body()) ?? {}
       const b = norm(body.code, 16)
       const c = b ? byCode.get(b) : undefined
-      if (!c || c.voidedAt || !c.revealedAt) return ctx.fail(409, 'conflict', UNUSABLE)
-      const pw = typeof body.password === 'string' ? body.password : ''
+      if (!c?.shopManaged || c.voidedAt || !c.revealedAt) return ctx.fail(409, 'conflict', UNUSABLE)
       const retryToken = typeof body.retry_token === 'string' ? body.retry_token.trim() : ''
-      if (c.shopManaged && (!retryToken || pw)) return ctx.fail(422, 'validation_failed', '请重新发起兑换')
+      if (!retryToken) return ctx.fail(422, 'validation_failed', '请刷新页面后重新兑换')
       if (c.redemption) {
         if (c.redemption.retryToken !== retryToken) return ctx.fail(409, 'conflict', UNUSABLE)
         return ctx.send(200, { link: c.redemption.link, import_url: c.redemption.link })
       }
-      if (c.holder) {
-        if (c.holder.secret !== pw) return ctx.fail(401, 'unauthorized', '管理密码不对')
-        return ctx.send(200, holding(c))
-      }
-      if (!c.shopManaged && pw.length < 8) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { password: '密码至少 8 位' })
       const at = mockDate().toISOString()
-      if (c.settlement) {
-        const { userId, priceId } = c.settlement
-        const r = rs(userId)
-        const state = customerState(userId)
-        const plan = findPlan(c.planId)
-        const price = plan && findPrice(plan, priceId)
-        if (!plan?.allowNew || !price || !giftsOf(r).cards.includes(c)) return ctx.fail(409, 'conflict', UNUSABLE)
-        const unit = unitPrice(price.unit_amount, r.discountBP)
-        if (!r.enabled || r.status !== 'active' || r.openedToday >= r.dailyLimit || state.balance < unit) return ctx.fail(409, 'conflict', UNUSABLE)
-        moveBalance(state, 'balance_hold', -unit, '兑换码兑换')
-        r.openedToday++
-        c.unit = unit
-        if (c.shopManaged) {
-          const id = randomUUID()
-          const token = newToken()
-          const link = linkUrl(token)
-          r.subs.unshift({
-            id, label: '', planId: plan.id, priceId, periodEnd: null,
-            permanent: price.billing_interval === 'one_time' && price.validity_days === null,
-            activationPending: true, ended: false, token, lastFetchedAt: null, trafficUsed: 0, createdAt: at, paid: unit, account: '', password: null, sessions: [],
-          })
-          linkAccounts(r, [id])
-          c.redemption = { subscriptionId: id, retryToken, link }
-          c.redeemedAt = at
-          return ctx.send(200, { link, import_url: link })
-        }
-        r.giftCharges.push({ at, amount: unit })
+      if (!c.settlement) {
+        c.redemption = { subscriptionId: randomUUID(), retryToken, link: linkOf() }
+        c.redeemedAt = at
+        return ctx.send(200, { link: c.redemption.link, import_url: c.redemption.link })
       }
+      const { userId, priceId } = c.settlement
+      const r = rs(userId)
+      const state = customerState(userId)
+      const plan = findPlan(c.planId)
+      const price = plan && findPrice(plan, priceId)
+      if (!plan?.allowNew || !price || !giftsOf(r).cards.includes(c)) return ctx.fail(409, 'conflict', UNUSABLE)
+      const unit = unitPrice(price.unit_amount, r.discountBP)
+      if (!r.enabled || r.status !== 'active' || r.openedToday >= r.dailyLimit || state.balance < unit) return ctx.fail(409, 'conflict', UNUSABLE)
+      moveBalance(state, 'balance_hold', -unit, '兑换码兑换')
+      r.openedToday++
+      c.unit = unit
+      const id = randomUUID()
+      const token = newToken()
+      const link = linkUrl(token)
+      r.subs.unshift({
+        id, label: '', planId: plan.id, priceId, periodEnd: null,
+        permanent: price.billing_interval === 'one_time' && price.validity_days === null,
+        activationPending: true, ended: false, token, lastFetchedAt: null, trafficUsed: 0, createdAt: at, paid: unit, account: '', password: null, sessions: [],
+      })
+      linkAccounts(r, [id])
+      c.redemption = { subscriptionId: id, retryToken, link }
       c.redeemedAt = at
-      c.holder = { id: randomBody(12), secret: pw, link: linkOf(), pending: true }
-      byHolder.set(c.holder.id, c)
-      ctx.send(200, holding(c))
-    },
-
-    'POST /v1/redeem/holder': async (ctx) => {
-      const body = (await ctx.body()) ?? {}
-      const id = norm(body.holder_id, 12)
-      const c = id ? byHolder.get(id) : undefined
-      if (!c || c.holder!.secret !== body.password) return ctx.fail(401, 'unauthorized', '管理编号或密码不对')
-      ctx.send(200, holding(c))
-    },
-
-    'POST /v1/redeem/holder/rotate': async (ctx) => {
-      const body = (await ctx.body()) ?? {}
-      const id = norm(body.holder_id, 12)
-      const c = id ? byHolder.get(id) : undefined
-      if (!c || c.holder!.secret !== body.password) return ctx.fail(401, 'unauthorized', '管理编号或密码不对')
-      c.holder!.link = linkOf()
-      ctx.send(200, holding(c))
+      ctx.send(200, { link, import_url: link })
     },
   },
 }

@@ -8,7 +8,7 @@ import { GIFT_DEMO } from '../dev/mock/customer/reseller-gift'
 import { domainSchema, giftBatchesSchema, giftCardsSchema, giftLookupSchema, giftOpenedSchema, giftRevealedSchema, resellerListSchema } from '../src/customer/screens/reseller/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
-// 新卡在兑换时结算，旧卡仍按原价退款。
+// 兑换码在兑换时结算，由本店管理；旧密码卡只剩历史记录。
 describe('mock api · customer reseller gift cards', () => {
   let server: Server
   let base: string
@@ -32,9 +32,9 @@ describe('mock api · customer reseller gift cards', () => {
   const cards = async () => giftCardsSchema.parse(await (await call('GET', path)).json()).items
   const batches = async () => giftBatchesSchema.parse(await (await call('GET', '/v1/me/reseller/gift-card-batches')).json()).items
   const reveal = async (id: string) => giftRevealedSchema.parse(await (await call('POST', `${path}/reveal`, { ids: [id] })).json()).cards[0]!.code
-  const refund = (ids: string[], key: string) => call('POST', `${path}/refund`, { ids }, key)
+  const voidCards = (ids: string[], key: string) => call('POST', `${path}/void`, { ids }, key)
 
-  it('验证完成前和解绑后使用平台地址，启用后仍保留旧卡入口', async () => {
+  it('验证完成前和解绑后使用平台地址', async () => {
     const endpoint = '/v1/me/reseller/domain'
     const host = 'shop.example.test'
     const get = async () => domainSchema.parse(await (await call('GET', endpoint)).json())
@@ -56,39 +56,16 @@ describe('mock api · customer reseller gift cards', () => {
     expect((await call('POST', `${path}/open`, { ...body, count: 201 }, 'too-many')).status).toBe(422)
   })
 
-  it('旧卡没取出按原价退款；取出后不能退，兑换不再扣款', async () => {
-    const state = customerState(userId)
-    const before = state.balance
-    const old = (await cards()).filter((c) => !c.pay_on_redeem && c.status === 'stock')
-    const code = await reveal(old[0]!.id)
-    expect((await refund([old[0]!.id], 'old-denied')).status).toBe(409)
-    expect(await (await refund([old[1]!.id], 'old-ok')).json()).toEqual({ count: 1, total: 1920 })
-    expect(await (await anon('/v1/redeem/preview', { code })).json()).toMatchObject({ shop_managed: false })
-    const held = await (await anon('/v1/redeem', { code, password: 'buyer-pass-1' })).json() as { holder_id: string; link: string }
-    expect(held.holder_id).toBeTruthy()
-    const rotated = await (await anon('/v1/redeem/holder/rotate', { holder_id: held.holder_id, password: 'buyer-pass-1' })).json() as { link: string }
-    expect(rotated.link).not.toBe(held.link)
-    expect((await call('POST', `${path}/lookup`, { code })).status).toBe(404)
-    expect(state.balance).toBe(before + 1920)
-    expect(await batches()).toContainEqual(expect.objectContaining({ pay_on_redeem: false, total: 9600 }))
-  })
-
-  it('历史兑换扣款密码卡仍须密码，买家可找回、重置，店家不能代管', async () => {
-    const card = (await cards()).find((c) => c.pay_on_redeem && !c.shop_managed && c.status === 'stock')!
-    const before = customerState(userId).balance
-    const code = await reveal(card.id)
-    expect(await (await anon('/v1/redeem/preview', { code })).json()).toMatchObject({ shop_managed: false })
-    expect((await anon('/v1/redeem', { code, retry_token: crypto.randomUUID() })).status).toBe(422)
-    const password = 'buyer-pass-1'
-    const held = await (await anon('/v1/redeem', { code, password })).json() as { holder_id: string; link: string }
-    expect(held.holder_id).toBeTruthy()
-    const credentials = { holder_id: held.holder_id, password }
-    expect(await (await anon('/v1/redeem/holder', credentials)).json()).toEqual(held)
-    const rotated = await (await anon('/v1/redeem/holder/rotate', credentials)).json() as { link: string }
-    expect(rotated.link).toBeTruthy()
-    expect(rotated.link).not.toBe(held.link)
-    expect(customerState(userId).balance).toBe(before - 2320)
-    expect((await call('POST', `${path}/lookup`, { code })).status).toBe(404)
+  it('旧密码卡只剩历史：不能取出、作废、兑换，记录照旧显示', async () => {
+    const old = (await cards()).filter((c) => !c.pay_on_redeem)
+    expect(old.map((c) => c.status).sort()).toEqual(['redeemed', 'voided'])
+    const redeemed = old.find((c) => c.status === 'redeemed')!
+    expect(redeemed).not.toHaveProperty('subscription_id')
+    for (const res of [await call('POST', `${path}/reveal`, { ids: [redeemed.id] }), await voidCards([redeemed.id], 'old-void')]) {
+      expect(res.status).toBe(409)
+      expect(await res.text()).toContain('旧密码卡已停用')
+    }
+    expect(await batches()).toContainEqual(expect.objectContaining({ pay_on_redeem: false, total: 3840, redeemed: 1, voided: 1 }))
   })
 
   it('余额和额度用完仍能开卡；新卡取出可再看、未兑可批量作废，兑换只结算一次', async () => {
@@ -103,19 +80,19 @@ describe('mock api · customer reseller gift cards', () => {
     expect(await (await call('POST', `${path}/open`, body, 'gift-open-1')).json()).toEqual(result)
     const fresh = (await cards()).slice(0, result.count)
     expect(fresh).toHaveLength(3)
-    for (const card of fresh) expect(card).toMatchObject({ shop_managed: true, pay_on_redeem: true, unit_price: 0, status: 'stock' })
+    for (const card of fresh) expect(card).toMatchObject({ pay_on_redeem: true, unit_price: 0, status: 'stock' })
     const [a, b, c] = fresh
     const taken = await reveal(b!.id)
     expect(await reveal(b!.id)).toBe(taken)
-    expect(await (await refund([b!.id, c!.id], 'void-pair')).json()).toEqual({ count: 2, total: 0 })
-    expect((await anon('/v1/redeem', { code: taken, password: 'buyer-pass-1' })).status).toBe(409)
+    expect(await (await voidCards([b!.id, c!.id], 'void-pair')).json()).toEqual({ count: 2 })
+    expect((await anon('/v1/redeem', { code: taken, retry_token: crypto.randomUUID() })).status).toBe(409)
     expect(state.balance).toBe(0)
     expect(r.openedToday).toBe(r.dailyLimit)
     const code = (await reveal(a!.id)).toLowerCase()
     expect(code.toUpperCase()).toMatch(/^PD-[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/)
-    expect(await (await anon('/v1/redeem/preview', { code })).json()).toMatchObject({ shop_managed: true, redeemed: false })
+    expect(await (await anon('/v1/redeem/preview', { code })).json()).toMatchObject({ redeemed: false })
     expect((await call('POST', `${path}/lookup`, { code })).status).toBe(404)
-    expect((await anon('/v1/redeem', { code, password: 'buyer-pass-1' })).status).toBe(422)
+    expect((await anon('/v1/redeem', { code })).status).toBe(422)
     const retry_token = crypto.randomUUID()
     const redeem = () => anon('/v1/redeem', { code, retry_token })
     r.openedToday = 0
@@ -140,15 +117,15 @@ describe('mock api · customer reseller gift cards', () => {
     expect(held).not.toHaveProperty('holder_id')
     expect(await (await redeem()).json()).toEqual(held)
     expect((await anon('/v1/redeem', { code, retry_token: crypto.randomUUID() })).status).toBe(409)
-    expect((await refund([a!.id], 'used')).status).toBe(409)
+    expect((await voidCards([a!.id], 'used')).status).toBe(409)
     expect(state.balance).toBe(5000 - 2030)
     expect(r.openedToday).toBe(1)
     expect((await cards())[0]).toMatchObject({ pay_on_redeem: true, unit_price: 2030, status: 'redeemed' })
     expect((await batches())[0]).toMatchObject({ id: result.batch_id, pay_on_redeem: true, unit_price: 2320, total: 0, voided: 2, redeemed: 1 })
     const { subscription_id } = giftLookupSchema.parse(await (await call('POST', `${path}/lookup`, { code })).json())
-    expect((await cards())[0]).toMatchObject({ shop_managed: true, subscription_id })
+    expect((await cards())[0]).toMatchObject({ subscription_id })
     const list = resellerListSchema.parse(await (await call('GET', `/v1/me/reseller/subscriptions?q=${subscription_id}`)).json())
     expect(list).toMatchObject({ total: 1, items: [{ id: subscription_id, link: held.link }] })
-    expect((await anon('/v1/redeem', { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', password: 'x' })).status).toBe(409)
+    expect((await anon('/v1/redeem', { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', retry_token: crypto.randomUUID() })).status).toBe(409)
   })
 })

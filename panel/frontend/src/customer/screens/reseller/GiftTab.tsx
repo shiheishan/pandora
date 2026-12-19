@@ -7,9 +7,9 @@ import { Btn, cx, Meta } from '../../kit'
 import type { ResellerMe } from '../../queries'
 import { LoadError } from '../common/Blocks'
 import { formatDate } from '../common/traffic'
-import { GIFT_STATUS_TEXT, GIFT_STATUS_TONE, giftAddress, giftGroup, giftCanCancel, giftMask, giftPickable, giftStatusText, giftTailQuery, giftWhen } from './gift-logic'
+import { GIFT_STATUS_TEXT, GIFT_STATUS_TONE, giftMask, giftPickable, giftStatusText, giftTailQuery, giftWhen } from './gift-logic'
 import { GiftDomain } from './GiftDomain'
-import { GiftRefundSheet, GiftRevealSheet } from './GiftSheets'
+import { GiftRevealSheet, GiftVoidSheet } from './GiftSheets'
 import { useDomain, useGiftBatches, useGiftCards, useGiftLookup } from './queries'
 import type { GiftCard, GiftStatus } from './schemas'
 import css from './Reseller.module.css'
@@ -29,7 +29,7 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
   const batches = useGiftBatches(true)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [revealing, setRevealing] = useState<GiftCard[] | null>(null)
-  const [refunding, setRefunding] = useState<GiftCard[] | null>(null)
+  const [voiding, setVoiding] = useState<GiftCard[] | null>(null)
   const [help, setHelp] = useState(false)
 
   if (cards.isError) return <LoadError error={cards.error} what="兑换码" onRetry={() => void cards.refetch()} />
@@ -38,7 +38,7 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
   const all = Object.values(page.counts).reduce((a, n) => a + n, 0)
   const pickable = page.items.filter((c) => giftPickable(c.status))
   const picked = pickable.filter((c) => sel.has(c.id))
-  const mode = picked[0] && giftGroup(picked[0])
+  const allPicked = pickable.length > 0 && picked.length === pickable.length
   const url = domain.data?.redeem_url ?? page.redeem_url
   const entry = <GiftDomain active={active} url={url} platform={page.platform_redeem_url} query={domain} />
   const clear = () => setSel(new Set())
@@ -67,7 +67,7 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
     <div className={css.page}>
       <section className={cx(css.card, g.stack)} aria-label="兑换码">
         {entry}
-        <p className={css.p}>仅限已兑换的「本店管理」码。密码卡由买家凭管理编号和密码找回链接。</p>
+        <p className={css.p}>输入买家手里已兑换的完整兑换码，找到他的订阅。</p>
         <form className={g.line} onSubmit={(e) => {
           e.preventDefault()
           if (!code.trim() || lookup.isPending) return
@@ -91,12 +91,12 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
         />
         {picked.length > 0 && (
           <div className={g.bar} role="toolbar" aria-label="勾选的兑换码">
-            <span>已选 {picked.length} 张 · {mode}</span>
+            <span>已选 {picked.length} 张</span>
             <Btn size="sm" disabled={!active} onClick={() => setRevealing(picked)}>
               取出兑换码
             </Btn>
-            <Btn size="sm" tone="danger" disabled={!active || !picked.every(giftCanCancel)} onClick={() => setRefunding(picked)}>
-              {picked[0]?.pay_on_redeem ? '作废' : '退款'}
+            <Btn size="sm" tone="danger" disabled={!active} onClick={() => setVoiding(picked)}>
+              作废
             </Btn>
             <Btn size="sm" tone="text" onClick={clear}>
               取消选择
@@ -107,29 +107,23 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
           <Empty title="没有匹配的兑换码" description={tail ? `没有尾号为 ${tail} 的兑换码。` : '换个状态看看。'} />
         ) : (
           <>
-            {[...new Set(pickable.map(giftGroup))].map((kind) => {
-              const group = pickable.filter((c) => giftGroup(c) === kind)
-              const checked = group.every((c) => sel.has(c.id))
-              return group.length > 0 && (
-                <Checkbox key={kind} label={`全选可取出的${kind === '本店管理' ? '本店管理码' : kind}`} checked={checked}
-                  disabled={mode !== undefined && mode !== kind} onChange={() => setSel(new Set(checked ? [] : group.map((c) => c.id)))} />
-              )
-            })}
+            {pickable.length > 0 && (
+              <Checkbox label="全选可取出的兑换码" checked={allPicked} onChange={() => setSel(new Set(allPicked ? [] : pickable.map((c) => c.id)))} />
+            )}
             <ul className={g.list}>
               {page.items.map((c) => (
                 <li key={c.id} className={g.row}>
-                  <Checkbox aria-label={`选择 ${giftMask(page.prefix, c.tail)}`} checked={giftPickable(c.status) && sel.has(c.id)} disabled={!giftPickable(c.status) || (mode !== undefined && mode !== giftGroup(c))} onChange={() => toggle(c)} />
+                  <Checkbox aria-label={`选择 ${giftMask(page.prefix, c.tail)}`} checked={giftPickable(c.status) && sel.has(c.id)} disabled={!giftPickable(c.status)} onChange={() => toggle(c)} />
                   <div className={g.main}>
                     <div>
                       <span className={g.mono}>{giftMask(page.prefix, c.tail)}</span> <Tag tone={GIFT_STATUS_TONE[c.status]}>{giftStatusText(c.status, c.pay_on_redeem)}</Tag>
                     </div>
                     <Meta size="sm">
-                      {c.plan_name} · {giftGroup(c)} · {c.pay_on_redeem && c.status !== 'redeemed' ? '未扣款' : `已扣 ${formatMoney(c.unit_price)}`} · {giftWhen(c, (iso) => formatDate(iso))}
+                      {c.plan_name} · {c.pay_on_redeem && c.status !== 'redeemed' ? '未扣款' : `已扣 ${formatMoney(c.unit_price)}`} · {giftWhen(c, (iso) => formatDate(iso))}
                     </Meta>
                   </div>
                   <div className={g.acts}>
-                    {!c.shop_managed && c.status === 'redeemed' && <Meta>买家自行管理</Meta>}
-                    {c.shop_managed && c.status === 'redeemed' && c.subscription_id && (
+                    {c.status === 'redeemed' && c.subscription_id && (
                       <Btn size="sm" tone="soft" onClick={() => onManage(c.subscription_id!)}>管理订阅</Btn>
                     )}
                     {giftPickable(c.status) && (
@@ -137,9 +131,9 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
                         {c.status === 'stock' ? '取出兑换码' : '查看兑换码'}
                       </Btn>
                     )}
-                    {giftCanCancel(c) && (
-                      <Btn size="sm" tone="danger" disabled={!active} onClick={() => setRefunding([c])}>
-                        {c.pay_on_redeem ? '作废' : '退款'}
+                    {giftPickable(c.status) && (
+                      <Btn size="sm" tone="danger" disabled={!active} onClick={() => setVoiding([c])}>
+                        作废
                       </Btn>
                     )}
                   </div>
@@ -158,12 +152,8 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
           <dl className={g.help}>
             <dt>本店管理的订阅丢了链接</dt>
             <dd>先核对购买记录，再用完整兑换码查订阅或点「管理订阅」，把链接重新发给买家。</dd>
-            <dt>密码卡换手机、链接丢了</dt>
-            <dd>密码卡只能在平台地址兑换，由买家用管理编号和密码自行找回或重置链接。</dd>
-            <dt>密码卡管理密码忘了</dt>
-            <dd>我们没法替他找回，也没法替他改。请他带上卡号末尾和购买记录提交工单，客服核实后处理。</dd>
             <dt>已取出的兑换码用不了</dt>
-            <dd>先请买家核对兑换码。兑换时扣款的码还要检查你的余额、今日剩余额度和套餐是否在售。还不行，提交工单写明兑换码尾号，客服核查。</dd>
+            <dd>先请买家核对兑换码，再检查你的余额、今日剩余额度和套餐是否在售。还不行，提交工单写明兑换码尾号，客服核查。</dd>
           </dl>
         )}
       </section>
@@ -196,16 +186,16 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
 
       <GiftRevealSheet
         cards={revealing}
-        redeemUrl={giftAddress(revealing ?? [], url, page.platform_redeem_url)}
+        redeemUrl={url}
         onClose={() => {
           setRevealing(null)
           clear()
         }}
       />
-      <GiftRefundSheet
-        cards={refunding}
+      <GiftVoidSheet
+        cards={voiding}
         onClose={() => {
-          setRefunding(null)
+          setVoiding(null)
           clear()
         }}
       />

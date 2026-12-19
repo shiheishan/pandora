@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -68,10 +69,8 @@ func TestResellerGiftSettlement(t *testing.T) {
 	if st, r := s.api(s.adm, e.admTok, http.MethodPatch, "/v1/resellers/"+e.resUID.String(), `{"discount_bp":2500,"confirm_above_unified":true}`); st != http.StatusOK && st != http.StatusNoContent {
 		t.Fatalf("改分销折扣 %d %s", st, r)
 	}
-	st, r := e.refund(e.resTok, b)
-	refund := decode[struct{ Total *int64 }](t, r)
-	if st != http.StatusOK || refund.Total == nil || *refund.Total != 0 || e.balance(e.resUID) != before {
-		t.Fatalf("已取未兑作废应退 0：%d %s，余额 %d", st, r, e.balance(e.resUID))
+	if st, r := e.void(e.resTok, b); st != http.StatusOK || !strings.Contains(r, `"count":1`) || e.balance(e.resUID) != before {
+		t.Fatalf("已取未兑作废不动余额：%d %s，余额 %d", st, r, e.balance(e.resUID))
 	}
 	e.checkCard(e.resTok, b, "voided", true, 0)
 	if st, _ := e.shopRedeem(codes[b], randHex(64)); st != http.StatusConflict {
@@ -81,8 +80,8 @@ func TestResellerGiftSettlement(t *testing.T) {
 		t.Fatalf("改价后兑换 %d，应扣 1600 × 75%%，余额 %d → %d", st, before, e.balance(e.resUID))
 	}
 	e.checkCard(e.resTok, a, "redeemed", true, 1200)
-	if st, _ := e.refund(e.resTok, a); st != http.StatusConflict || e.balance(e.resUID) != before-1200 {
-		t.Fatalf("已兑卡退款 %d，余额 %d", st, e.balance(e.resUID))
+	if st, _ := e.void(e.resTok, a); st != http.StatusConflict || e.balance(e.resUID) != before-1200 {
+		t.Fatalf("已兑卡作废 %d，余额 %d", st, e.balance(e.resUID))
 	}
 	s.assertLedgerBalanced()
 }
@@ -104,7 +103,7 @@ func TestResellerGiftBalanceRetryAndIsolation(t *testing.T) {
 	if st != http.StatusOK || codes[id] == "" {
 		t.Fatalf("余额不足仍应能取卡：%d", st)
 	}
-	if st, _ := e.refund(e.resTok, other[0], id); st != http.StatusNotFound {
+	if st, _ := e.void(e.resTok, other[0], id); st != http.StatusNotFound {
 		t.Fatalf("混入别人的卡作废 %d", st)
 	}
 	e.checkCard(e.resTok, other[0], "stock", true, 0)
@@ -150,7 +149,7 @@ func TestResellerGiftConcurrentCharge(t *testing.T) {
 	var first holding
 	for _, r := range results {
 		h := decode[holding](t, r.body)
-		if r.status != http.StatusOK || !strings.HasPrefix(h.Link, "https://rsub.example.test/") || strings.Contains(r.body, `"holder_id"`) || (first.Link != "" && h != first) {
+		if r.status != http.StatusOK || !strings.HasPrefix(h.Link, "https://rsub.example.test/") || (first.Link != "" && h != first) {
 			t.Fatalf("并发兑换未返回同一份订阅：%d", r.status)
 		}
 		first = h
@@ -205,14 +204,14 @@ func TestShopUnboundDuringRedeem(t *testing.T) {
 	fresh := resellersvc.WithShopOwner(t.Context(), e.bindShop(host))
 	code, token := codes[ids[0]], randHex(64)
 	redeem := e.s.svc.reseller.RedeemGiftCard
-	if _, err := redeem(stale, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) || e.balance(e.resUID) != before {
+	if _, err := redeem(stale, code, token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) || e.balance(e.resUID) != before {
 		t.Fatalf("解绑后仍允许兑换: %v", err)
 	}
-	if _, err := redeem(fresh, code, "", token); err != nil {
+	if _, err := redeem(fresh, code, token); err != nil {
 		t.Fatal(err)
 	}
 	unbindings()
-	if _, err := redeem(fresh, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+	if _, err := redeem(fresh, code, token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
 		t.Fatalf("解绑后仍允许重试: %v", err)
 	}
 }
@@ -231,12 +230,12 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	if _, err := s.svc.reseller.PreviewGiftCard(foreign, code); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
 		t.Fatalf("跨店预览: %v", err)
 	}
-	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
 		t.Fatalf("跨店兑换: %v", err)
 	}
 	body := fmt.Sprintf(`{"code":%q}`, code)
 	const cards = "/v1/me/reseller/gift-cards"
-	if st, b := e.public("/v1/redeem/preview", body); st != 200 || !strings.Contains(b, `"shop_managed":true`) {
+	if st, b := e.public("/v1/redeem/preview", body); st != 200 || !strings.Contains(b, `"redeemed":false`) {
 		t.Fatalf("预览 %d", st)
 	}
 	if st, _ := s.api(s.pub, e.resTok, "POST", cards+"/lookup", body); st != 404 {
@@ -254,10 +253,10 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	}
 	link := decode[holding](t, b).Link
 	own := resellersvc.WithShopOwner(t.Context(), e.bindShop(randHex(12)+".example.test"))
-	if retry, err := s.svc.reseller.RedeemGiftCard(own, code, "", token); err != nil || retry.View.Link != link {
+	if retry, err := s.svc.reseller.RedeemGiftCard(own, code, token); err != nil || retry.Link != link {
 		t.Fatalf("本店重试: %v", err)
 	}
-	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, "", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
 		t.Fatalf("跨店重试: %v", err)
 	}
 	if st, _ := e.shopRedeem(code, randHex(64)); st != 409 {
@@ -271,7 +270,7 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	if st != 200 || id == "" {
 		t.Fatalf("本店查单 %d", st)
 	}
-	if st, b := s.api(s.pub, e.resTok, "GET", cards, ""); st != 200 || !strings.Contains(b, `"subscription_id":"`+id+`"`) || !strings.Contains(b, `"shop_managed":true`) {
+	if st, b := s.api(s.pub, e.resTok, "GET", cards, ""); st != 200 || !strings.Contains(b, `"subscription_id":"`+id+`"`) {
 		t.Fatalf("列表缺订阅 %d", st)
 	}
 	root := "/v1/me/reseller/subscriptions/" + id
@@ -287,13 +286,22 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	if st, _ := s.api(s.pub, e.resTok, "POST", root+"/destroy", `{}`); st != 200 || e.balance(e.resUID) != before {
 		t.Fatalf("店铺销毁 %d 余额 %d → %d", st, before, e.balance(e.resUID))
 	}
-	old, _ := e.prepaid(1)
-	_, legacy := e.reveal(e.resTok, old[0])
-	if _, err := s.svc.reseller.PreviewGiftCard(own, legacy[old[0]]); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
-		t.Fatalf("本店旧卡预览: %v", err)
+	// 旧密码卡已下线：平台兑换页与本店都不能预览、兑换，分销商也不能再取卡密、作废
+	legacyID, legacy := e.legacyPasswordCard()
+	balance := e.balance(e.resUID)
+	for _, ctx := range []context.Context{t.Context(), own} {
+		if _, err := s.svc.reseller.PreviewGiftCard(ctx, legacy); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+			t.Fatalf("旧卡预览: %v", err)
+		}
+		if _, err := s.svc.reseller.RedeemGiftCard(ctx, legacy, randHex(64)); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
+			t.Fatalf("旧卡兑换: %v", err)
+		}
 	}
-	if _, err := s.svc.reseller.RedeemGiftCard(own, legacy[old[0]], "redeem-pass-1", token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
-		t.Fatalf("本店旧卡兑换: %v", err)
+	if st, _ := e.reveal(e.resTok, legacyID); st != http.StatusConflict {
+		t.Fatalf("旧卡取卡密 %d", st)
+	}
+	if st, _ := e.void(e.resTok, legacyID); st != http.StatusConflict || e.balance(e.resUID) != balance {
+		t.Fatalf("旧卡作废 %d", st)
 	}
 	s.assertLedgerBalanced()
 }

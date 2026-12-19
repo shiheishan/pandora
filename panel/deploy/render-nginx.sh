@@ -283,7 +283,7 @@ EOF
     cat <<EOF
 
 # 订阅域名 $d 的 443：只放行订阅拉取（GET /<12 位十六进制前缀>/<令牌>）、私有 DoH（<订阅链接>/dns-query）、导入页点击上报（POST <订阅链接>/e）、用户端探测接口 /v1/sub-probe（GET/HEAD 回 204），
-# 与分销礼品卡的公共兑换（GET /redeem 页、POST /v1/redeem 及其 preview、holder、holder/rotate；页面不带站点品牌，限频在面板里按 IP 与网段），
+# 与分销礼品卡的公共兑换（GET /redeem 页、POST /v1/redeem 及其 preview；页面不带站点品牌，限频在面板里按 IP 与网段），
 # 用户端、后台、其余 API 一律 404（订阅域名不暴露后台前缀与登录入口）
 server {
     listen 0.0.0.0:443 ssl;
@@ -396,8 +396,8 @@ server {
         proxy_read_timeout 10s;
     }
 
-    location ~ ^/v1/redeem(/preview|/holder|/holder/rotate)?$ {
-        # 兑换页的四个接口，只收 POST 小 JSON；按 IP 与网段的严格限频在面板里
+    location ~ ^/v1/redeem(/preview)?$ {
+        # 兑换页的两个接口，只收 POST 小 JSON；按 IP 与网段的严格限频在面板里
         limit_except POST { deny all; }
         limit_req zone=pandora_api burst=20 nodelay;
         client_max_body_size 4k;

@@ -73,8 +73,6 @@ func (fakeUsers) Emails(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]strin
 func (fakeUsers) IsDeleted(context.Context, uuid.UUID) (bool, error) { return false, nil }
 
 // 礼品卡的用例在 app 层真栈里（卡连着真订阅与套餐），这里的替身只为满足端口。
-func (fakeUsers) HashHolderSecret(context.Context, string) (string, error)         { return "", nil }
-func (fakeUsers) VerifyHolderSecret(context.Context, string, string) (bool, error) { return false, nil }
 
 type fakeOrders struct {
 	opened  []ordersvc.ResellerBatch
@@ -109,10 +107,6 @@ func (f *fakeOrders) GiftQuote(context.Context, uuid.UUID, uuid.UUID, uuid.UUID,
 	return ordersvc.GiftQuote{}, nil
 }
 
-func (f *fakeOrders) RefundResellerGiftCard(context.Context, uuid.UUID, uuid.UUID, ordersvc.Actor) (decimal.Decimal, error) {
-	return decimal.Zero, nil
-}
-
 type fakeSubs struct {
 	ready    error
 	links    map[string]uuid.UUID
@@ -145,13 +139,9 @@ func (f *fakeSubs) ResellerResume(context.Context, uuid.UUID, uuid.UUID) error {
 func (f *fakeSubs) ResellerRotate(context.Context, uuid.UUID, uuid.UUID, subsvc.Actor) (string, error) {
 	return "https://sub.example.test/x/y", nil
 }
-func (f *fakeSubs) MarkGiftCard(context.Context, uuid.UUID, uuid.UUID) error { return nil }
-func (f *fakeSubs) ResellerRedeemURL(context.Context) (string, error)        { return "", nil }
-func (f *fakeSubs) GiftCardView(context.Context, uuid.UUID, uuid.UUID, bool) (subsvc.GiftCardView, error) {
+func (f *fakeSubs) ResellerRedeemURL(context.Context) (string, error) { return "", nil }
+func (f *fakeSubs) GiftCardView(context.Context, uuid.UUID, uuid.UUID) (subsvc.GiftCardView, error) {
 	return subsvc.GiftCardView{}, nil
-}
-func (f *fakeSubs) GiftCardRotate(context.Context, uuid.UUID, uuid.UUID) (string, error) {
-	return "", nil
 }
 
 type fakeBalances struct{}

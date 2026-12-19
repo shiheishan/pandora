@@ -1,15 +1,6 @@
 import type { GiftCard, GiftStatus } from './schemas'
 
-// 旧卡也可能是兑换时扣款，不能用扣款方式判断管理权或兑换域名。
-export function giftGroup(c: Pick<GiftCard, 'shop_managed' | 'pay_on_redeem'>) {
-  return c.shop_managed ? '本店管理' : c.pay_on_redeem ? '密码卡（兑换扣款）' : '密码卡（已预付）'
-}
-
-export function giftAddress(cards: readonly Pick<GiftCard, 'shop_managed'>[], current: string, platform: string) {
-  return cards.every((c) => c.shop_managed) ? current : platform
-}
-
-/** 一次开卡、取卡密、退款最多几张（Go ResellerBatchMax、GiftCardPickMax） */
+/** 一次开卡、取卡密、作废最多几张（Go ResellerBatchMax、GiftCardPickMax） */
 export const GIFT_BATCH_MAX = 200
 /** 简介、介绍的字数上限（Go taglineMax、introMax，与库里 CHECK 同值） */
 export const TAGLINE_MAX = 60
@@ -42,10 +33,8 @@ export function giftWhen(c: Pick<GiftCard, 'status' | 'created_at' | 'revealed_a
   return `开于 ${fmt(c.created_at)}`
 }
 
-/** 只选未兑换且未作废的卡。 */
+/** 只选未兑换且未作废的卡：能取出，也能作废。 */
 export const giftPickable = (s: GiftStatus) => s === 'stock' || s === 'revealed'
-
-export const giftCanCancel = (c: Pick<GiftCard, 'status' | 'pay_on_redeem'>) => c.status === 'stock' || (c.pay_on_redeem && c.status === 'revealed')
 
 /** 卡号末尾的查找词：只留字母数字、转大写、最多取最后 4 位（与 Go GiftCards 的 tail 同口径） */
 export function giftTailQuery(raw: string): string {
@@ -73,8 +62,8 @@ export function parseGiftCount(text: string): { count: number } | { error: strin
   return { count: n }
 }
 
-/** 退款确认里的「套餐 张数：尾号 …」，按套餐归在一起 */
-export function giftRefundSummary(cards: readonly Pick<GiftCard, 'plan_name' | 'tail'>[]): string {
+/** 作废确认里的「套餐 张数：尾号 …」，按套餐归在一起 */
+export function giftPickSummary(cards: readonly Pick<GiftCard, 'plan_name' | 'tail'>[]): string {
   const by = new Map<string, string[]>()
   for (const c of cards) by.set(c.plan_name, [...(by.get(c.plan_name) ?? []), c.tail])
   return [...by].map(([plan, tails]) => `${plan} ${tails.length} 张：尾号 ${tails.join('、')}`).join('；')

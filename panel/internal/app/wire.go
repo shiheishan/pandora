@@ -515,7 +515,7 @@ func buildServices(r *runtime) (*services, error) {
 			return append(hosts, subs...), nil
 		},
 		Settings: settingsSvc, Users: identitySvc, Orders: orderSvc, Subs: subSvc, Balances: ledgerSvc, Idem: idemSvc,
-		Plans: catalogSvc, Keys: keys, Sealer: sealer, Attempts: ratelimit.NewCounter(r.redis),
+		Plans: catalogSvc, Keys: keys, Sealer: sealer,
 	})
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Usage: usageSvc, Ledger: ledgerSvc,

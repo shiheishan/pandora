@@ -32,7 +32,7 @@ func TestClassify(t *testing.T) {
 		"/0123456789ab/":                              Site,
 		"/redeem":                                     Subscription,
 		"/v1/redeem":                                  Subscription,
-		"/v1/redeem/holder/rotate":                    Subscription,
+		"/v1/redeem/preview":                          Subscription,
 		"/redeemx":                                    Site,
 		"/v1/redeemx":                                 Site,
 	}

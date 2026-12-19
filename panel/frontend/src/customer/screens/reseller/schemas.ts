@@ -114,7 +114,7 @@ export const domainSchema = z.object({
 })
 export const giftLookupSchema = z.object({ subscription_id: z.string().min(1) })
 
-// voided 包括新卡作废与旧卡退款，按 pay_on_redeem 区分。
+// voided 是作废；旧密码卡（pay_on_redeem 为假）的作废当年是退款。
 export const giftStatusSchema = z.enum(['stock', 'revealed', 'redeemed', 'voided'])
 export type GiftStatus = z.output<typeof giftStatusSchema>
 
@@ -131,7 +131,6 @@ export const giftCardsSchema = z.object({
       revealed_at: z.string().nullable(),
       redeemed_at: z.string().nullable(),
       voided_at: z.string().nullable(),
-      shop_managed: z.boolean(),
       subscription_id: z.string().optional(),
       pay_on_redeem: z.boolean(),
       unit_price: z.number().int(),
@@ -169,4 +168,4 @@ export const giftBatchesSchema = z.object({
 
 export const giftOpenedSchema = z.object({ batch_id: z.string(), count: z.number().int(), unit_price: z.number().int(), total: z.literal(0) })
 export const giftRevealedSchema = z.object({ cards: z.array(z.object({ id: z.string(), code: z.string() })) })
-export const giftRefundedSchema = z.object({ count: z.number().int(), total: z.number().int() })
+export const giftVoidedSchema = z.object({ count: z.number().int() })

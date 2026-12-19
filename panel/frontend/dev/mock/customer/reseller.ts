@@ -108,7 +108,6 @@ export interface ResellerState {
   nextAccount: number
   /** 销毁退回流水（统计用） */
   refunds: { at: string; amount: number }[]
-  giftCharges: { at: string; amount: number }[]
   application: Application | null
   subs: ResellerSub[]
 }
@@ -155,7 +154,6 @@ function seed(userId: string): ResellerState {
     openedToday: 0,
     nextAccount: 4,
     refunds: [{ at: iso(now - 5 * DAY_MS), amount: 1200 }],
-    giftCharges: [],
     application: {
       id: '0193a000-0000-7000-8000-00000000a001',
       contact: 'tg: @demo_shop',
@@ -703,7 +701,6 @@ export const reseller: MockModule = {
         if (row) f(row)
       }
       for (const s of r.subs) add(s.createdAt, (t) => ((t.opened += 1), (t.spent += s.paid)))
-      for (const c of r.giftCharges) add(c.at, (t) => ((t.opened += 1), (t.spent += c.amount)))
       for (const f of r.refunds) add(f.at, (t) => (t.refunded += f.amount))
       for (const s of r.subs) if (s.destroyedAt) add(s.destroyedAt, (t) => (t.destroyed += 1))
       ctx.send(200, { ...out, days })
