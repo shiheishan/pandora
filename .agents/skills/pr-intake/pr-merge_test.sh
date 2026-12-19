@@ -24,7 +24,7 @@ case "\$1 \$2" in
     q=""; while [ \$# -gt 0 ]; do [ "\$1" != --jq ] || q="\$2"; shift; done
     printf '%s' "\$j" | jq -r "\$q" ;;
   "pr comment") n="\$3"; b=""; while [ \$# -gt 0 ]; do [ "\$1" != --body-file ] || b="\$2"; shift; done
-    jq -cn --rawfile body "\$b" '{author_association: "OWNER", body: \$body, id: 1}' >>"\$st/comments-\$n" ;;
+    jq -cn --rawfile body "\$b" '{author_association: "OWNER", user: {login: "test"}, body: \$body, id: 1}' >>"\$st/comments-\$n" ;;
   "pr close") echo CLOSED >"\$st/state" ;;
   "pr list") q=""; while [ \$# -gt 0 ]; do [ "\$1" != --jq ] || q="\$2"; shift; done
     jq -r "\$q" "\$st/list" ;;
@@ -126,11 +126,11 @@ pr OPEN dev "$H"
 jq -cn '[{sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", author: {login: "contrib"}, commit: {message: "fix: 贡献者的修复\n\n正文"}},
          {sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", author: {login: "test"}, commit: {message: "fix: 我们补的校验\n\n正文"}},
          {sha: "cccccccccccccccccccccccccccccccccccccccc", author: null, commit: {message: "test: 没关联账号的提交"}}]' >"$W/pr/commits"
-echo '{"author_association":"CONTRIBUTOR","body":"<!-- pandora-pr:merged -->","id":9}' >"$W/pr/comments-7"
+echo '{"author_association":"COLLABORATOR","user":{"login":"contrib"},"body":"<!-- pandora-pr:merged -->","id":9}' >"$W/pr/comments-7"
 run merge 7 "$H" "https://ampcode.com/threads/$T1" '修了 x' "$W/review"
 m="$(cat "$W/pr/merged")"
 git fetch -q origin dev --tags
-c7="$(jq -sr 'map(select(.author_association == "OWNER")) | .[].body' "$W/pr/comments-7")"
+c7="$(jq -sr 'map(select(.user.login == "test")) | .[].body' "$W/pr/comments-7")"
 if [ "$rc" = 0 ] && [ "$(tail -n 1 <<<"$out")" = "merged $m $T1" ] && [ -n "$(git ls-remote --tags origin "track/${m:0:12}/$T1")" ] \
   && git log -1 --format=%B "$m" | grep -qx "Amp-Thread-ID: https://ampcode.com/threads/$T1"; then echo "PASS merge：合并、尾注、登记一步做完"
 else echo "FAIL merge：$rc：$out"; FAILED=1; fi
@@ -140,7 +140,7 @@ if grep -qx "已合进 dev，合并提交 ${m:0:12}，会随之后的版本发�
 else echo "FAIL merge 评论：$c7"; FAILED=1; fi
 # 重跑（上次中途断了）：不再合，照样成功，不重复评论；评论已留过的不再读提交，接口出错也不影响
 touch "$W/pr/commits-fail"; run merge 7 "$H" "$T1" '修了 x' "$W/review"; rm -f "$W/pr/commits-fail"
-if [ "$rc" = 0 ] && [ "$(tail -n 1 <<<"$out")" = "merged $m $T1" ] && [ "$(jq -s 'map(select(.author_association == "OWNER")) | length' "$W/pr/comments-7")" = 1 ]
+if [ "$rc" = 0 ] && [ "$(tail -n 1 <<<"$out")" = "merged $m $T1" ] && [ "$(jq -s 'map(select(.user.login == "test")) | length' "$W/pr/comments-7")" = 1 ]
 then echo "PASS merge：重跑不出错、不重复评论"; else echo "FAIL merge 重跑：$rc：$out"; FAILED=1; fi
 
 # GitHub 没照正文写尾注：靠 track/ 登记照样找得到
@@ -175,10 +175,11 @@ if [ "$rc" = 0 ]; then echo "PASS reconcile：补登记后清零"; else echo "FA
 
 # 接手在原 PR 上修：PR 树里带了自己的钩子、放宽的扫描规则与忽略表。建副本、检出、提交都不能跑它们，
 # gitleaks 用 origin/dev 上的规则与忽略表
-nc() { { cat "$W/pr/comments-$1" 2>/dev/null || true; } | jq -s --arg k "<!-- pandora-pr:$2 -->" 'map(select(.author_association == "OWNER" and (.body | contains($k)))) | length'; }
+nc() { { cat "$W/pr/comments-$1" 2>/dev/null || true; } | jq -s --arg k "<!-- pandora-pr:$2 -->" 'map(select(.user.login == "test" and (.body | contains($k)))) | length'; }
 d="$(mktemp -d)"; git clone -q -b dev "$W/origin.git" "$d"; mkdir -p "$d/.githooks"
 for k in pre-commit post-checkout prepare-commit-msg; do printf '#!/usr/bin/env bash\ntouch "%s/pwned-%s"\n' "$W" "$k" >"$d/.githooks/$k"; chmod 0755 "$d/.githooks/$k"; done
 echo '# PR 的规则' >"$d/.gitleaks.toml"; echo pr >"$d/pr.txt"
+ln -s .git/pandora-trusted/.githooks/pre-commit "$d/evil-link"
 git -C "$d" add -A; git -C "$d" commit -q -m 'PR 的提交'; git -C "$d" push -q origin HEAD:refs/pull/12/head; PH="$(git -C "$d" rev-parse HEAD)"; rm -rf -- "$d"
 CP="/tmp/pr-merge-test-$$"; trap 'rm -rf -- "$W" "$CP" "$CP-x"' EXIT
 pr OPEN dev "$PH"
@@ -186,6 +187,7 @@ run takeover 12 "$PH" "$CP"
 fail=""
 [ "$rc" = 0 ] && [ "$(tail -n 1 <<<"$out")" = "takeover #12 $CP" ] || fail="退出码 $rc：$out"
 [ "$(git -C "$CP" rev-parse HEAD 2>/dev/null)" = "$PH" ] && [ -f "$CP/pr.txt" ] || fail+=" 副本不是 PR 的头"
+[ -f "$CP/evil-link" ] && [ ! -L "$CP/evil-link" ] || fail+=" PR 的符号链接检出成了链接"
 echo fix >>"$CP/pr.txt"; git -C "$CP" add pr.txt; git -C "$CP" commit -q -m 'fix: 我们补的' || fail+=" 副本里提交失败"
 [ -z "$(ls "$W" | grep pwned)" ] || fail+=" 跑了 PR 的钩子：$(ls "$W" | grep pwned | paste -sd, -)"
 grep -qF -- "--ignore-gitleaks-allow --config $CP/.git/pandora-trusted/.gitleaks.toml --gitleaks-ignore-path $CP/.git/pandora-trusted $CP" "$W/gitleaks.log" 2>/dev/null \
@@ -193,6 +195,8 @@ grep -qF -- "--ignore-gitleaks-allow --config $CP/.git/pandora-trusted/.gitleaks
 # gitleaks 总会读工作区根目录的 .gitleaksignore：PR 带了和 dev 不同的，就不让提交
 echo 'pr.txt:generic-api-key:2' >"$CP/.gitleaksignore"; echo more >>"$CP/pr.txt"; git -C "$CP" add pr.txt
 ! git -C "$CP" commit -q -m '不该提交' 2>/dev/null || fail+=" PR 带了 .gitleaksignore 还能提交"
+rm "$CP/.gitleaksignore"; ln -s .git/pandora-trusted/.gitleaksignore "$CP/.gitleaksignore"
+! git -C "$CP" commit -q -m '不该提交' 2>/dev/null || fail+=" .gitleaksignore 是链接还能提交"
 rm "$CP/.gitleaksignore"; git -C "$CP" checkout -q HEAD -- pr.txt
 [ "$(git -C "$CP" config remote.pr.url) $(git -C "$CP" config remote.pr.push)" = "https://github.com/fork/pandora.git HEAD:refs/heads/fix" ] || fail+=" 推送目标不对"
 grep -q '直接在你的分支 `fix` 上加提交' "$W/pr/comments-12" && [ "$(nc 12 takeover)" = 1 ] || fail+=" 没留接手评论"
@@ -241,8 +245,8 @@ jq -n '[{number: 20, author: {login: "contrib"}, createdAt: (now - 100*3600 | to
         {number: 23, author: {login: "contrib"}, createdAt: (now - 71*3600 | todate), title: "还没到"},
         {number: 24, author: {login: "test"}, createdAt: (now - 100*3600 | todate), title: "自己人"},
         {number: 25, author: {login: "app/dependabot"}, createdAt: (now - 100*3600 | todate), title: "升级"}]' >"$W/pr/list"
-jq -cn '{author_association: "OWNER", body: "x\n\n<!-- pandora-pr:takeover -->\n", id: 1}' >"$W/pr/comments-21"
-jq -cn '{author_association: "CONTRIBUTOR", body: "<!-- pandora-pr:takeover -->", id: 2}' >"$W/pr/comments-22"
+jq -cn '{author_association: "OWNER", user: {login: "test"}, body: "x\n\n<!-- pandora-pr:takeover -->\n", id: 1}' >"$W/pr/comments-21"
+jq -cn '{author_association: "MEMBER", user: {login: "contrib"}, body: "<!-- pandora-pr:takeover -->", id: 2}' >"$W/pr/comments-22"
 run overdue
 if [ "$rc" = 3 ] && [ "$out" = $'超期：#20 100 小时 contrib 老的\n超期：#22 73 小时 contrib 自己贴记号' ]; then echo "PASS overdue：只列超期没人接手的外部 PR"
 else echo "FAIL overdue：$rc：$out"; FAILED=1; fi

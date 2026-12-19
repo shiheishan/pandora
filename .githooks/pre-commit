@@ -14,7 +14,7 @@ extra=()
 # 不用 PR 树里可能被放宽的。gitleaks 无论如何都会读工作区根目录的 .gitleaksignore，所以它和 dev 的不一样就不提交；
 # PR 行内的 gitleaks:allow 也不认
 if src="$(git config pandora.trustedDir)"; then
-  if [[ -e "$root/.gitleaksignore" ]] && ! cmp -s "$root/.gitleaksignore" "$src/.gitleaksignore"; then
+  if [[ -L "$root/.gitleaksignore" ]] || { [[ -e "$root/.gitleaksignore" ]] && ! cmp -s "$root/.gitleaksignore" "$src/.gitleaksignore"; }; then
     echo "pre-commit: 这个 PR 改了 .gitleaksignore，扫描会被它放宽，拒绝在它的分支上提交（走重做）" >&2
     exit 1
   fi

@@ -36,7 +36,7 @@
 #       只读：开着超过 72 小时、作者不是仓库主人也不是 dependabot、没有「接手」评论的 PR，
 #       每行「超期：#<号> <小时数> 小时 <作者> <标题>」。有就退出码 3，没有 0、不输出。
 #
-# 评论都带一行看不见的记号 <!-- pandora-pr:<种类> -->，只认维护者（OWNER/MEMBER/COLLABORATOR）留的，所以重跑不重复、
+# 评论都带一行看不见的记号 <!-- pandora-pr:<种类> -->，只认仓库主人账号留的，所以重跑不重复、
 # 别人贴同样的记号也顶替不了。评论里不放线程链接与部署的值。
 # 读的 release.sh 一律取 origin/dev 上的那份（pandora-pr 的工作区可能是旧的）。要 gh 已登录、origin 是 GitHub 上的本仓库。
 set -euo pipefail
@@ -128,11 +128,11 @@ reconcile() {
   return "$rc"
 }
 
-# 维护者在 PR 上留过带这个记号的评论没有（<PR号> <种类>）
+# 仓库主人（这些脚本以他的身份评论）在 PR 上留过带这个记号的评论没有；只认账号，不认 author_association（<PR号> <种类>）
 has_comment() {
   local ids
   ids="$(gh api --paginate "repos/$REPO/issues/$1/comments?per_page=100" \
-    --jq ".[] | select(.author_association == \"OWNER\" or .author_association == \"MEMBER\" or .author_association == \"COLLABORATOR\")
+    --jq ".[] | select(.user.login == \"${REPO%%/*}\")
           | select(.body | contains(\"<!-- pandora-pr:$2 -->\")) | .id")" || die "读不到 #$1 的评论"
   [ -n "$ids" ]
 }
@@ -235,6 +235,11 @@ case "${1:-}" in
       mkdir "$td"
       git archive origin/dev .githooks .gitleaks.toml $(git ls-tree --name-only origin/dev .gitleaksignore) | tar -x -C "$td"
       git -C "$dir" config core.hooksPath "$td/.githooks"
+      # PR 树里的符号链接检出成普通文件（不能指进 .git 或可信目录），拒收 .git 的大小写与 NTFS/HFS 变体，不递归子模块
+      git -C "$dir" config core.symlinks false
+      git -C "$dir" config core.protectNTFS true
+      git -C "$dir" config core.protectHFS true
+      git -C "$dir" config submodule.recurse false
       git -C "$dir" config pandora.trustedDir "$td"
       git -C "$dir" fetch -q origin "refs/pr-intake/$pr"
       git -C "$dir" checkout -q -b "pr-$pr" "$h"
