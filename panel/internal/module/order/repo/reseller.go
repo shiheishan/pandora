@@ -39,11 +39,8 @@ type ResellerDay struct {
 	Destroyed int `gorm:"column:destroyed"`
 }
 
-// ResellerDaily 按站点时区 tz 的自然日汇总本人从 since 起的分销单（已付、已履约）与分销销毁退款；只出有数的日子，按日期升序。
-// 分销单走 orders_reseller_user_created_idx；退款走 ledger_entries_account_idx（本人余额科目）；销毁份数走 subscriptions_reseller_user_idx。
-func (r *Repo) ResellerDaily(ctx context.Context, userID uuid.UUID, since time.Time, tz string) ([]ResellerDay, error) {
-	out := []ResellerDay{}
-	err := r.d.Conn(ctx).Raw(`
+// resellerDailySQL 是 ResellerDaily 的语句。
+const resellerDailySQL = `
 		WITH o AS (
 		  SELECT (created_at AT TIME ZONE ?)::date AS day,
 		         count(*) FILTER (WHERE kind = 'new') AS opened,
@@ -72,6 +69,14 @@ func (r *Repo) ResellerDaily(ctx context.Context, userID uuid.UUID, since time.T
 		       coalesce(o.spent, 0) AS spent, coalesce(f.refunded, 0) AS refunded, coalesce(d.destroyed, 0) AS destroyed
 		  FROM o FULL JOIN f ON f.day = o.day
 		  FULL JOIN d ON d.day = coalesce(o.day, f.day)
-		 ORDER BY 1`, tz, userID, since, tz, since, userID, tz, userID, since).Scan(&out).Error
+		 ORDER BY 1`
+
+// ResellerDaily 按站点时区 tz 的自然日汇总本人从 since 起的分销单（已付、已履约）与分销销毁退款；只出有数的日子，按日期升序。
+// 分销单走 orders_reseller_user_created_idx；退款走 ledger_entries_account_idx（本人余额科目）；
+// 销毁份数走 subscriptions_reseller_user_idx 再按订阅查 subscription_credentials_reseller_destroyed_idx。
+// pgx 按连接预备语句，同一连接第 6 次起 PostgreSQL 可能改用通用计划，所以通用计划下也要走索引（守卫 reseller_pg_test.go）。
+func (r *Repo) ResellerDaily(ctx context.Context, userID uuid.UUID, since time.Time, tz string) ([]ResellerDay, error) {
+	out := []ResellerDay{}
+	err := r.d.Conn(ctx).Raw(resellerDailySQL, tz, userID, since, tz, since, userID, tz, userID, since).Scan(&out).Error
 	return out, mapErr(err)
 }
