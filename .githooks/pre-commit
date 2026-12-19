@@ -9,7 +9,17 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 root="$(git rev-parse --show-toplevel)"
-# 外部 PR 的工作副本（pr-intake 的 pr-merge.sh takeover 建）里，规则与 .gitleaksignore 取 origin/dev 上的那份
-# （pandora.trustedDir），不用 PR 树里可能被放宽的
-src="$(git config pandora.trustedDir || echo "$root")"
-gitleaks git --pre-commit --staged --redact --no-banner --config "$src/.gitleaks.toml" --gitleaks-ignore-path "$src" "$root"
+extra=()
+# 外部 PR 的工作副本（pr-intake 的 pr-merge.sh takeover 建）里，规则与忽略表取 origin/dev 上的那份（pandora.trustedDir），
+# 不用 PR 树里可能被放宽的。gitleaks 无论如何都会读工作区根目录的 .gitleaksignore，所以它和 dev 的不一样就不提交；
+# PR 行内的 gitleaks:allow 也不认
+if src="$(git config pandora.trustedDir)"; then
+  if [[ -e "$root/.gitleaksignore" ]] && ! cmp -s "$root/.gitleaksignore" "$src/.gitleaksignore"; then
+    echo "pre-commit: 这个 PR 改了 .gitleaksignore，扫描会被它放宽，拒绝在它的分支上提交（走重做）" >&2
+    exit 1
+  fi
+  extra=(--ignore-gitleaks-allow)
+else
+  src="$root"
+fi
+gitleaks git --pre-commit --staged --redact --no-banner "${extra[@]}" --config "$src/.gitleaks.toml" --gitleaks-ignore-path "$src" "$root"

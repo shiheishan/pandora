@@ -186,15 +186,17 @@ case "${1:-}" in
       || echo "pr-merge: 合并提交里没有 Amp-Thread-ID 尾注，靠 track/ 登记找跟进线程" >&2
     bash "$RS" track "$merged" "$t" "外部 PR #$pr：$note" >/dev/null
     [ "$(bash "$RS" owners "$merged^" "$merged" | awk '{print $2}')" = "$t" ] || die "登记后 owners 仍查不到 $t"
-    # 我们补的提交：作者不是 PR 作者的（xiaobai 12-19 定：合并时只说结果和我们改了什么）
-    author="$(gh pr view "$pr" -R "$REPO" --json author --jq .author.login)" || die "读不到 #$pr 的作者"
-    ours="$(gh api --paginate "repos/$REPO/pulls/$pr/commits?per_page=100" \
-      --jq '.[] | [(.author.login // ""), .sha[0:12], (.commit.message | split("\n")[0] | .[0:100])] | @tsv')" \
-      || die "合好、登记好，但读不到 #$pr 的提交、评论没留：重跑同一条命令"
-    ours="$(awk -F'\t' -v a="$author" '$1 != a { printf "- %s %s\n", $2, $3 }' <<<"$ours")"
-    msg="已合进 dev，合并提交 ${merged:0:12}，会随之后的版本发布。谢谢！"
-    [ -z "$ours" ] || msg+=$'\n\n'"合并前我们在你的分支上加了这些提交："$'\n'"$ours"
-    comment_once "$pr" merged "$msg"
+    # 我们补的提交：作者不是 PR 作者的（xiaobai 12-19 定：合并时只说结果和我们改了什么）。已评论过的不再读，重跑不受接口影响
+    if ! has_comment "$pr" merged; then
+      author="$(gh pr view "$pr" -R "$REPO" --json author --jq .author.login)" || die "合好、登记好，但读不到 #$pr 的作者、评论没留：重跑同一条命令"
+      ours="$(gh api --paginate "repos/$REPO/pulls/$pr/commits?per_page=100" \
+        --jq '.[] | [(.author.login // ""), .sha[0:12], (.commit.message | split("\n")[0] | .[0:100])] | @tsv')" \
+        || die "合好、登记好，但读不到 #$pr 的提交、评论没留：重跑同一条命令"
+      ours="$(awk -F'\t' -v a="$author" '$1 != a { printf "- %s %s\n", $2, $3 }' <<<"$ours")"
+      msg="已合进 dev，合并提交 ${merged:0:12}，会随之后的版本发布。谢谢！"
+      [ -z "$ours" ] || msg+=$'\n\n'"合并前我们在你的分支上加了这些提交："$'\n'"$ours"
+      comment_once "$pr" merged "$msg"
+    fi
     rc=0; reconcile || rc=$?
     echo "merged $merged $t"
     exit "$rc" ;;
@@ -216,17 +218,22 @@ case "${1:-}" in
     fi
     [ "$mcm" = true ] || { echo "pr-merge: #$pr 没开「允许维护者修改」，推不了它的分支：走重做（--redo）" >&2; exit 5; }
     [[ "$dir" =~ ^/tmp/[A-Za-z0-9._-]+$ ]] || die "目录要是 /tmp/<名字>"
+    # PR 的头取到本仓库的专用引用，副本从这里取
+    git fetch -q origin "+refs/pull/$pr/head:refs/pr-intake/$pr"
+    [ "$(git rev-parse "refs/pr-intake/$pr")" = "$h" ] || { echo "pr-merge: 取回的 #$pr 头不是 $h" >&2; exit 2; }
     if [ -e "$dir" ]; then
       [ "$(git -C "$dir" config pandora.pr 2>/dev/null)" = "$pr" ] || die "$dir 已存在、又不是 #$pr 的工作副本"
+      # 副本要基于这次审过的 H（之上可以有我们加的提交）；贡献者后来又推了的，旧副本不复用，另建目录
+      git -C "$dir" fetch -q origin "refs/pr-intake/$pr" || die "副本取不到 #$pr 的头"
+      git -C "$dir" merge-base --is-ancestor "$h" HEAD 2>/dev/null \
+        || { echo "pr-merge: $dir 不是基于 $h 的（贡献者后来又推过？），换一个目录重建" >&2; exit 2; }
       echo "pr-merge: 复用已有的工作副本 $dir" >&2
     else
-      # PR 的头取到本仓库的专用引用；副本是它的本地克隆，先装好可信的钩子再检出（检出也会跑 post-checkout）
-      git fetch -q origin "+refs/pull/$pr/head:refs/pr-intake/$pr"
-      [ "$(git rev-parse "refs/pr-intake/$pr")" = "$h" ] || { echo "pr-merge: 取回的 #$pr 头不是 $h" >&2; exit 2; }
+      # 副本是本仓库的本地克隆，先装好可信的钩子再检出（检出也会跑 post-checkout）
       git clone -q --no-checkout "$PWD" "$dir"
       td="$dir/.git/pandora-trusted"
       mkdir "$td"
-      git archive origin/dev .githooks .gitleaks.toml | tar -x -C "$td"
+      git archive origin/dev .githooks .gitleaks.toml $(git ls-tree --name-only origin/dev .gitleaksignore) | tar -x -C "$td"
       git -C "$dir" config core.hooksPath "$td/.githooks"
       git -C "$dir" config pandora.trustedDir "$td"
       git -C "$dir" fetch -q origin "refs/pr-intake/$pr"

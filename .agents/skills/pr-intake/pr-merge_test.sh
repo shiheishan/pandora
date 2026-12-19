@@ -41,7 +41,7 @@ case "\$1 \$2" in
       */pulls/*/files*) jq -R -s -c 'split("\\n") | map(select(length > 0) | split(" ") | {filename: .[0], previous_filename: .[1]})' "\$st/files" | jq -r "\$q" ;;
       */timeline*) { cat "\$st/timeline" 2>/dev/null || echo '[]'; } | jq -r "\$q" ;;
       */issues/*/comments*) n="\${url#*/issues/}"; n="\${n%%/*}"; { cat "\$st/comments-\$n" 2>/dev/null || true; } | jq -s . | jq -r "\$q" ;;
-      */pulls/*/commits*) { cat "\$st/commits" 2>/dev/null || echo '[{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","author":{"login":"contrib"},"commit":{"message":"fix: 贡献者的修复"}}]'; } | jq -r "\$q" ;;
+      */pulls/*/commits*) [ ! -f "\$st/commits-fail" ] || exit 1; { cat "\$st/commits" 2>/dev/null || echo '[{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","author":{"login":"contrib"},"commit":{"message":"fix: 贡献者的修复"}}]'; } | jq -r "\$q" ;;
       *actions/runs*) [ ! -f "\$st/runs-fail" ] || exit 1; jq -c '{workflow_runs: .}' "\$st/runs" | jq -r "\$q" ;;
       *) echo "假 gh 不认识：\$url" >&2; exit 9 ;;
     esac ;;
@@ -138,8 +138,8 @@ if grep -qx "已合进 dev，合并提交 ${m:0:12}，会随之后的版本发�
   && grep -qx -- '- cccccccccccc test: 没关联账号的提交' <<<"$c7" && ! grep -q 'aaaaaaaa\|贡献者的修复\|正文\|ampcode\|T-0' <<<"$c7" \
   && grep -qx '<!-- pandora-pr:merged -->' <<<"$c7"; then echo "PASS merge：评论写合并提交与我们补的提交、不带线程"
 else echo "FAIL merge 评论：$c7"; FAILED=1; fi
-# 重跑（上次中途断了）：不再合，照样成功，不重复评论
-run merge 7 "$H" "$T1" '修了 x' "$W/review"
+# 重跑（上次中途断了）：不再合，照样成功，不重复评论；评论已留过的不再读提交，接口出错也不影响
+touch "$W/pr/commits-fail"; run merge 7 "$H" "$T1" '修了 x' "$W/review"; rm -f "$W/pr/commits-fail"
 if [ "$rc" = 0 ] && [ "$(tail -n 1 <<<"$out")" = "merged $m $T1" ] && [ "$(jq -s 'map(select(.author_association == "OWNER")) | length' "$W/pr/comments-7")" = 1 ]
 then echo "PASS merge：重跑不出错、不重复评论"; else echo "FAIL merge 重跑：$rc：$out"; FAILED=1; fi
 
@@ -178,7 +178,7 @@ if [ "$rc" = 0 ]; then echo "PASS reconcile：补登记后清零"; else echo "FA
 nc() { { cat "$W/pr/comments-$1" 2>/dev/null || true; } | jq -s --arg k "<!-- pandora-pr:$2 -->" 'map(select(.author_association == "OWNER" and (.body | contains($k)))) | length'; }
 d="$(mktemp -d)"; git clone -q -b dev "$W/origin.git" "$d"; mkdir -p "$d/.githooks"
 for k in pre-commit post-checkout prepare-commit-msg; do printf '#!/usr/bin/env bash\ntouch "%s/pwned-%s"\n' "$W" "$k" >"$d/.githooks/$k"; chmod 0755 "$d/.githooks/$k"; done
-echo '# PR 的规则' >"$d/.gitleaks.toml"; echo 'x:generic-api-key:1' >"$d/.gitleaksignore"; echo pr >"$d/pr.txt"
+echo '# PR 的规则' >"$d/.gitleaks.toml"; echo pr >"$d/pr.txt"
 git -C "$d" add -A; git -C "$d" commit -q -m 'PR 的提交'; git -C "$d" push -q origin HEAD:refs/pull/12/head; PH="$(git -C "$d" rev-parse HEAD)"; rm -rf -- "$d"
 CP="/tmp/pr-merge-test-$$"; trap 'rm -rf -- "$W" "$CP" "$CP-x"' EXIT
 pr OPEN dev "$PH"
@@ -188,13 +188,22 @@ fail=""
 [ "$(git -C "$CP" rev-parse HEAD 2>/dev/null)" = "$PH" ] && [ -f "$CP/pr.txt" ] || fail+=" 副本不是 PR 的头"
 echo fix >>"$CP/pr.txt"; git -C "$CP" add pr.txt; git -C "$CP" commit -q -m 'fix: 我们补的' || fail+=" 副本里提交失败"
 [ -z "$(ls "$W" | grep pwned)" ] || fail+=" 跑了 PR 的钩子：$(ls "$W" | grep pwned | paste -sd, -)"
-grep -qF -- "--config $CP/.git/pandora-trusted/.gitleaks.toml --gitleaks-ignore-path $CP/.git/pandora-trusted $CP" "$W/gitleaks.log" 2>/dev/null \
+grep -qF -- "--ignore-gitleaks-allow --config $CP/.git/pandora-trusted/.gitleaks.toml --gitleaks-ignore-path $CP/.git/pandora-trusted $CP" "$W/gitleaks.log" 2>/dev/null \
   || fail+=" gitleaks 没用 origin/dev 的规则：$(cat "$W/gitleaks.log" 2>/dev/null || echo 没跑)"
+# gitleaks 总会读工作区根目录的 .gitleaksignore：PR 带了和 dev 不同的，就不让提交
+echo 'pr.txt:generic-api-key:2' >"$CP/.gitleaksignore"; echo more >>"$CP/pr.txt"; git -C "$CP" add pr.txt
+! git -C "$CP" commit -q -m '不该提交' 2>/dev/null || fail+=" PR 带了 .gitleaksignore 还能提交"
+rm "$CP/.gitleaksignore"; git -C "$CP" checkout -q HEAD -- pr.txt
 [ "$(git -C "$CP" config remote.pr.url) $(git -C "$CP" config remote.pr.push)" = "https://github.com/fork/pandora.git HEAD:refs/heads/fix" ] || fail+=" 推送目标不对"
 grep -q '直接在你的分支 `fix` 上加提交' "$W/pr/comments-12" && [ "$(nc 12 takeover)" = 1 ] || fail+=" 没留接手评论"
 run takeover 12 "$PH" "$CP"
 [ "$rc" = 0 ] && [ "$(nc 12 takeover)" = 1 ] && [ "$(git -C "$CP" log -1 --format=%s)" = 'fix: 我们补的' ] || fail+=" 重跑：$rc：$out"
 if [ -z "$fail" ]; then echo "PASS takeover：副本不跑 PR 的钩子、扫描用 dev 的规则、评论一次"; else echo "FAIL takeover：$fail"; FAILED=1; fi
+# 贡献者后来又推了：旧副本不是基于新头的，不复用
+d="$(mktemp -d)"; git clone -q -b dev "$W/origin.git" "$d"; git -C "$d" fetch -q origin refs/pull/12/head; git -C "$d" checkout -q FETCH_HEAD
+echo more >>"$d/pr.txt"; git -C "$d" commit -q -am '贡献者又推'; git -C "$d" push -q origin +HEAD:refs/pull/12/head; PH2="$(git -C "$d" rev-parse HEAD)"; rm -rf -- "$d"
+pr OPEN dev "$PH2"; run takeover 12 "$PH2" "$CP"
+if [ "$rc" = 2 ] && grep -q '换一个目录重建' <<<"$out"; then echo "PASS takeover：旧副本不顶替新头"; else echo "FAIL takeover 旧副本：$rc：$out"; FAILED=1; fi
 pr OPEN dev "$PH"; echo false >"$W/pr/mcm"; run takeover 12 "$PH" "$CP-x"
 if [ "$rc" = 5 ] && [ ! -e "$CP-x" ] && [ "$(nc 12 takeover)" = 0 ]; then echo "PASS takeover：没开允许维护者修改就不接手"; else echo "FAIL takeover 没开权限：$rc：$out"; FAILED=1; fi
 pr OPEN dev "$PH"; run takeover 12 "$H" "$CP-x"
