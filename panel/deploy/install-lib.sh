@@ -33,9 +33,8 @@ UNITS=(pandora-serve.service pandora-worker.service pandora-backup.service pando
   pandora-shop-tls.service pandora-shop-tls.timer
   pandora-geoip.service pandora-geoip.timer pandora-upgrade-resume.service)
 HOST_SCRIPTS=(install-web.sh admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh
-  healthcheck.sh error-groups.sh edge-tls.sh shop-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh node-round.sh)
-# node-round.src：node-round.sh 的来历（build-release.sh 写），面板机上的节点轮次开轮前拿它核自己不比包里的旧
-HOST_DATA=(configure-app-role.sql nginx-pandora.conf backup-webdav.example.json RUNBOOK.md node-round.src)
+  healthcheck.sh error-groups.sh edge-tls.sh shop-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh)
+HOST_DATA=(configure-app-role.sql nginx-pandora.conf backup-webdav.example.json RUNBOOK.md)
 DROPIN=pandora.conf
 
 say() { printf '\033[1;32m%s\033[0m\n' "$*"; }
@@ -908,23 +907,9 @@ pandora_install_host_files() {
     [ -d "$LOGROTATE_DIR" ] || install -d -m 0755 "$LOGROTATE_DIR"
     install -m 0644 "$root/deploy/logrotate-pandora" "$LOGROTATE_DIR/pandora"
   fi
+  # 节点轮次脚本 2026-12-19 撤掉（面板自己收敛），以前的包装过它与来历；面板机上的定时器与轮次目录由 upgrade.sh 清
+  rm -f -- "$INSTALL_DIR/deploy/node-round.sh" "$INSTALL_DIR/deploy/node-round.src"
   pandora_own root:root "$INSTALL_DIR/deploy"/*
-}
-
-# install.sh 自己启动 serve，轮中只把候选包放进 pending-dist，不能先公开再换回。
-pandora_stage_node_candidate() {
-  local rd="$SB/var/lib/pandora-node-round" candidate="$1"
-  [ -s "$rd/dist/pdnd-manifest.json" ] || die '节点轮次锁定包缺失，拒绝换包'
-  : >"$rd/dist-invalid"
-  rm -rf -- "$rd/pending-dist.new"
-  if diff -rq "$rd/dist" "$candidate" >/dev/null; then
-    rm -rf -- "$rd/pending-dist"
-  else
-    [ "$?" = 1 ] || die '无法核对节点轮次锁定包'
-    cp -a "$candidate" "$rd/pending-dist.new"
-    rm -rf -- "$rd/pending-dist"
-    mv -- "$rd/pending-dist.new" "$rd/pending-dist"
-  fi
 }
 
 pandora_install_program() {
@@ -934,11 +919,7 @@ pandora_install_program() {
   if [ "$mode" = upgrade ] && [ -f "$bin" ]; then cp -p "$bin" "$bin.prev"; fi
   mv -f -- "$bin.new" "$bin"
   pandora_own root:root "$bin"
-  local dist="$root/pdnd-dist" rd="$SB/var/lib/pandora-node-round"
-  if [ -f "$rd/round.env" ]; then
-    pandora_stage_node_candidate "$dist"
-    dist="$rd/dist"
-  fi
+  local dist="$root/pdnd-dist"
   install -d -m 0755 "$INSTALL_DIR/pdnd-dist"
   # 清单与签名先删：换成不带签名的包时不能留着上一版的 .sig（面板会显示可升级，节点全回 signature_invalid）
   rm -f -- "$INSTALL_DIR/pdnd-dist/pdnd-manifest.json" "$INSTALL_DIR/pdnd-dist/pdnd-manifest.json.sig"
@@ -958,10 +939,6 @@ pandora_install_program() {
   [ -f "$root/deploy/release-artifact.env" ] || die "发布目录缺少 deploy/release-artifact.env"
   install -m 0644 "$root/deploy/release-artifact.env" "$INSTALL_DIR/release.env"
   pandora_own root:root "$INSTALL_DIR/pdnd-dist" "$INSTALL_DIR"/pdnd-dist/* "$INSTALL_DIR/geoip" "$INSTALL_DIR/release.env"
-  if [ "$dist" = "$rd/dist" ]; then
-    diff -rq "$dist" "$INSTALL_DIR/pdnd-dist" || die '在用包与节点轮次锁定包不符'
-    rm -f -- "$rd/dist-invalid"
-  fi
 }
 
 pandora_install_units() {

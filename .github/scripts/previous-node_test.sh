@@ -28,7 +28,6 @@ root=$(realpath "$(dirname "$script")/../..")
 script="$root/.github/scripts/previous-node-binaries.sh"
 mkdir -p panel/deploy .agents/skills/prod-ops
 cp "$root/panel/deploy/build-release.sh" panel/deploy/
-touch .agents/skills/prod-ops/node-round.sh
 printf 'module example.org/test\ngo 1.26.1\n' > pdnd/go.mod
 cp pdnd/go.mod panel/
 git config user.name test

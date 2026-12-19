@@ -409,7 +409,7 @@ grep -q -- '-X POST' "$MF/hb.args" && grep -q 'status=ok' "$MF/hb.args" && grep 
 if grep -q 'hb-token-fixture' "$MF/hb.args"; then fail 'the heartbeat token reached the curl command line'; fi
 rm -f "$MF/hb.args"; knob inactive.pandora-worker; knob readyz.9001 503; expect_alert 'alert with heartbeat' '服务 pandora-worker 状态为 failed'
 grep -q 'status=alert' "$MF/hb.args" && grep -q 'problems=2' "$MF/hb.args" || fail "alert heartbeat body: $(cat "$MF/hb.args" 2>/dev/null)"
-if grep -Eq 'maint=|gate=' "$MF/hb.args"; then fail "heartbeat carried maint/gate without a marker or round: $(cat "$MF/hb.args")"; fi
+if grep -Eq 'maint=|gate=' "$MF/hb.args"; then fail "heartbeat carried maint/gate without a marker: $(cat "$MF/hb.args")"; fi
 grep -q 'errs=' "$MF/hb.args" && fail "heartbeat carried errs without error-groups.sh installed: $(cat "$MF/hb.args")"
 # 告警带问题集合的摘要（不含原文）：数字变了（备份隔了几小时）不算变，多了一个问题才变；正常时不带
 digest_of() { rm -f "$MF/hb.args"; main_flow ''; grep -o 'digest=[0-9a-f]*' "$MF/hb.args" | tail -1; knobs; }
@@ -459,9 +459,9 @@ rm -f "$MF/hb.args" "$MF/scanned"; HEALTHCHECK_SCAN_DEADLINE=5 main_flow ''
   || fail "scan ran without budget (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
 rm -f "$MF/deploy/error-groups.sh" "$MF/logs/serve.log"
 # 变更标记没到期：带 maint=<kind>，本轮照样 OK；过期的标记不带
-printf 'kind=node-wave\nversion=v9\nstarted=2026-12-10T00:00:00Z\nuntil=%s\nthread=T-x\n' "$(date -u -d '+30 minutes' +%FT%TZ)" >"$MF/change-in-progress"
+printf 'kind=panel\nversion=v9\nstarted=2026-12-10T00:00:00Z\nuntil=%s\nthread=T-x\n' "$(date -u -d '+30 minutes' +%FT%TZ)" >"$MF/change-in-progress"
 rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -eq 0 ] && grep -q 'maint=node-wave' "$MF/hb.args" || fail "live marker did not add maint=node-wave (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
+[ "$rc" -eq 0 ] && grep -q 'maint=panel' "$MF/hb.args" || fail "live marker did not add maint=panel (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
 sed -i "s/^until=.*/until=$(date -u -d '-1 minute' +%FT%TZ)/" "$MF/change-in-progress"
 rm -f "$MF/hb.args"; main_flow ''
 if grep -q 'maint=' "$MF/hb.args"; then fail "expired marker still sent maint: $(cat "$MF/hb.args")"; fi
@@ -471,17 +471,6 @@ knob restarts.pandora-worker $'NRestarts=1\nActiveEnterTimestamp=@'"$(($(date +%
 expect_alert 'late restart' 'pandora-worker 最近自动重启'
 knob restarts.pandora-worker $'NRestarts=1\nActiveEnterTimestamp=@'"$(($(date +%s)-3600))"
 main_flow ''; [ "$rc" = 0 ] || fail "old restart: $out"; knobs
-# 收轮：24 小时内收轮的带 round=<版本>（探测站推一次叫值班通知改动的线程）；超过 24 小时、版本形状不对的不带
-mkdir -p "$MF/round"; printf 'VERSION=v9.1\nSERIAL=9\nENDED=%s\n' "$(( $(date +%s) - 3600 ))" >"$MF/round/last.env"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -eq 0 ] && grep -q 'round=v9.1' "$MF/hb.args" || fail "recent round end did not add round= (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
-printf 'VERSION=v9.1\nSERIAL=9\nENDED=%s\n' "$(( $(date +%s) - 90000 ))" >"$MF/round/last.env"
-rm -f "$MF/hb.args"; main_flow ''
-if grep -q 'round=' "$MF/hb.args"; then fail "round end older than 24h still sent: $(cat "$MF/hb.args")"; fi
-printf 'VERSION=v9;x\nSERIAL=9\nENDED=%s\n' "$(date +%s)" >"$MF/round/last.env"
-rm -f "$MF/hb.args"; main_flow ''
-if grep -q 'round=' "$MF/hb.args"; then fail "malformed round version still sent: $(cat "$MF/hb.args")"; fi
-rm -f "$MF/round/last.env"
 # 面板升级的结局：24 小时内的带 upgrade=<单元>,<版本>,<结局>，本轮照样 OK；更早的不带
 mkdir -p "$MF/upgrade"
 mkdir -p "$MF/pandora-panel-pull"
@@ -509,75 +498,21 @@ rm -f "$MF/upgrade/freeze"
 printf 'step=swap\n' >"$MF/upgrade/journal"
 expect_alert 'unfinished change' '面板上一次变更没做完'
 rm -rf "$MF/upgrade"
-# 节点轮次：健康闸刚跑过、ok → gate=ok、不告警；判坏 → 告警、gate=bad 带服务器；超过 5 分钟没跑 → 告警、gate=bad 不带服务器
-mkdir -p "$MF/round"; printf 'VERSION=v9\nSERIAL=9\n' >"$MF/round/round.env"
-printf 'AT=%s\nVERDICT=ok\nBAD=\nPROBLEMS=\n' "$(date +%s)" >"$MF/round/gate.env"
-mkdir -p "$MF/upgrade/tool"
+# 撤掉的节点轮次（2026-12-19）：面板机上万一还留着它的状态（判坏的健康闸、交了值班的退回、停了的取样、工具目录里的脚本而
+# 定时器不在），都不再告警、不带 gate、round、progress，也不去起它的定时器
+mkdir -p "$MF/round/samples" "$MF/upgrade/tool"
+printf 'VERSION=v9\nSERIAL=9\nWAVE=2\n' >"$MF/round/round.env"
+printf 'AT=%s\nVERDICT=bad\nBAD=0190a0b1-0000-7000-8000-000000000001\nPROBLEMS=掉线\nGREEN=1\nDUE_AT=\n' "$(( $(date +%s) - 600 ))" >"$MF/round/gate.env"
+printf '0190a0b1-0000-7000-8000-000000000004\tgaveup\t1\t-\t-\t3\t1\t-\t退了 3 次\n' >"$MF/round/revert.tsv"
+printf 'VERSION=v9\nENDED=%s\n' "$(date +%s)" >"$MF/round/last.env"
+: >"$MF/round/samples/h1.tsv"; touch -d '-20 minutes' "$MF/round/samples/h1.tsv"
 printf 'echo "$1" >>%q\n' "$MF/timer.calls" >"$MF/upgrade/tool/node-round.sh"
-touch "$MF/k/inactive.pandora-node-gate.timer"; main_flow ''
-rm -f "$MF/k/inactive.pandora-node-gate.timer"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$(cat "$MF/timer.calls")" = timer ] || fail '重启后只恢复一次节点定时器'
-[ "$rc" -eq 0 ] && grep -q 'gate=ok' "$MF/hb.args" && ! grep -q 'gate_server=' "$MF/hb.args" \
-  || fail "round with a fresh ok gate (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
-# 进度：round.env 没有 WAVE、gate.env 没有 GREEN 时形状不对，不带；带全了就带 progress=<版本>,<步>,<绿灯分钟>,<下一步>
-if grep -q 'progress=' "$MF/hb.args"; then fail "incomplete round state still sent progress: $(cat "$MF/hb.args")"; fi
-printf 'VERSION=v9\nSERIAL=9\nWAVE=3\n' >"$MF/round/round.env"
-printf 'AT=%s\nVERDICT=ok\nGREEN=12\nDUE_AT=1797071921\n' "$(date +%s)" >"$MF/round/gate.env"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -eq 0 ] && grep -q 'progress=v9,3,12,1797071921' "$MF/hb.args" || fail "round progress not sent (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
-printf 'AT=%s\nVERDICT=bad\nBAD=0190a0b1-0000-7000-8000-000000000001\nPROBLEMS=0190a0b1：掉线（连续 2 分钟）\n' "$(date +%s)" >"$MF/round/gate.env"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -ne 0 ] && grep -q '节点健康闸判坏：0190a0b1：掉线' <<<"$out" && grep -q 'status=alert' "$MF/hb.args" && grep -q 'gate=bad' "$MF/hb.args" \
-  && grep -q 'gate_server=0190a0b1-0000-7000-8000-000000000001' "$MF/hb.args" \
-  || fail "bad gate verdict (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
-printf 'AT=%s\nVERDICT=ok\n' "$(( $(date +%s) - 600 ))" >"$MF/round/gate.env"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -ne 0 ] && grep -q '节点健康闸超过 5 分钟没跑' <<<"$out" && grep -q 'gate=bad' "$MF/hb.args" \
-  || fail "stale gate (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
-printf 'AT=%s\nVERDICT=hold\nBAD=\nHOLD=0190a0b1-0000-7000-8000-000000000002\nPROBLEMS=0190a0b1：在线用户现在是基线的 20%%\n' "$(date +%s)" >"$MF/round/gate.env"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -ne 0 ] && grep -q '节点放量暂停' <<<"$out" && grep -q 'gate=hold' "$MF/hb.args" \
-  && grep -q 'gate_server=0190a0b1-0000-7000-8000-000000000002' "$MF/hb.args" \
-  || fail "hold gate verdict (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
-printf 'AUTO_PROBE=1\nRECHECK_UNTIL=%s\n' "$(($(date +%s)+120))" >>"$MF/round/gate.env"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" = 0 ] && grep -q 'gate=hold' "$MF/hb.args" && grep -q 'gate_recheck=1' "$MF/hb.args" || fail "rechecking gate: $out"
-sed -i 's/^RECHECK_UNTIL=.*/RECHECK_UNTIL=1/' "$MF/round/gate.env"
-rm -f "$MF/hb.args"; expect_alert 'expired recheck' '节点放量暂停'
-! grep -q 'gate_recheck=' "$MF/hb.args" || fail '过期仍然静默'
-grep -q 'gate_only=1' "$MF/hb.args" || fail '单独的健康闸问题应合并通知'
-rm -f "$MF/hb.args"; knob inactive.pandora-worker; expect_alert 'other problem' '服务 pandora-worker 状态为 failed'
-! grep -q 'gate_only=' "$MF/hb.args" || fail '不能合并独立的服务异常'
-# 暂停几十台（12-12 生产 34 台，整串 1257 字符，探测站整条心跳回 400）：gate_server 只带前 5 个（旧探测站至多收 200 字符），另带总数
-many="$(for i in $(seq 1 34); do printf '0190a0b1-0000-7000-8000-%012d\n' "$i"; done | paste -sd, -)"
-printf 'AT=%s\nVERDICT=hold\nBAD=\nHOLD=%s\nPROBLEMS=推进暂停：34 台没升成\n' "$(date +%s)" "$many" >"$MF/round/gate.env"
-rm -f "$MF/hb.args"; main_flow ''
-gs="$(grep -o 'gate_server=[^ ]*' "$MF/hb.args")"
-[ "$rc" -ne 0 ] && grep -q 'gate=hold' "$MF/hb.args" && grep -q 'gate_count=34' "$MF/hb.args" \
-  && [ "$gs" = "gate_server=$(cut -d, -f1-5 <<<"$many")" ] && [ "${#gs}" -le $((200 + 12)) ] \
-  || fail "hold gate with 34 servers (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
-rm -rf "$MF/round"
-# 节点退回交了值班（待恢复清单里 gaveup）：没有轮次也告警、gate=bad 带那几台；还在退（wait）的不告警
-mkdir -p "$MF/round"
-printf '0190a0b1-0000-7000-8000-000000000003\twait\t1\t-\t-\t1\t1\t-\t健康闸判坏\n' >"$MF/round/revert.tsv"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -eq 0 ] && ! grep -q 'gate=' "$MF/hb.args" || fail "reverting node should not alert (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
-printf '0190a0b1-0000-7000-8000-000000000004\tgaveup\t1\t-\t-\t3\t1\t-\t退了 3 次还没回到旧版\n' >>"$MF/round/revert.tsv"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -ne 0 ] && grep -q '节点退回没恢复：0190a0b1-0000-7000-8000-000000000004' <<<"$out" && grep -q 'gate=bad' "$MF/hb.args" \
-  && grep -q 'gate_server=0190a0b1-0000-7000-8000-000000000004' "$MF/hb.args" \
-  || fail "gave-up node revert (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
-rm -rf "$MF/round"
-# 节点取样：取过样、10 分钟没有新样本 → 告警；刚取过 → 不告警；没有轮次也不带 gate
-mkdir -p "$MF/round/samples"; : >"$MF/round/samples/h1.tsv"; touch -d '-20 minutes' "$MF/round/samples/h1.tsv"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -ne 0 ] && grep -q '节点取样 2[0-9] 分钟没有新样本' <<<"$out" && ! grep -q 'gate=' "$MF/hb.args" \
-  || fail "stale node samples (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
-touch "$MF/round/samples/h1.tsv"
-rm -f "$MF/hb.args"; main_flow ''
-[ "$rc" -eq 0 ] || fail "fresh node samples should be ok (rc=$rc): $out"
-rm -rf "$MF/round"
+knob inactive.pandora-node-gate.timer
+rm -f "$MF/hb.args" "$MF/timer.calls"; main_flow ''
+[ "$rc" -eq 0 ] && grep -q ' OK$' <<<"$out" && grep -q 'status=ok' "$MF/hb.args" \
+  && ! grep -Eq 'gate|round=|progress=' "$MF/hb.args" && [ ! -e "$MF/timer.calls" ] \
+  || fail "leftover node round state still alerted or reported (rc=$rc): $out $(cat "$MF/hb.args" 2>/dev/null)"
+rm -rf "$MF/round" "$MF/upgrade"; knobs
 # 心跳发不出去：本轮照样 OK、退出 0，health.log 末行仍是 OK（check.sh 看它），失败只进 stderr
 rm -f "$MF/hb.args"; knob hb.fail; main_flow ''
 [ "$rc" -eq 0 ] && tail -n 1 "$MF/logs/health.log" | grep -q ' OK$' && grep -q '心跳发送失败' <<<"$out" \

@@ -28,9 +28,10 @@ case "\$1" in
     # 升级前备份不再经这个单元（它可能正在传异地）：经它就记下来，让顺序断言变红
     if [ "\$2" = pandora-backup.service ]; then echo backup-unit >>"$T/order.log"; exit 0; fi
     echo start >>"$T/order.log"; touch "$T/running"; rm -f "$T/nq" ;;
-  # 撤掉之前的后台检测定时器（pandora-upgrade-monitor-*）：只记下来，不碰两个服务
-  stop) case "\$*" in *pandora-upgrade-monitor*) exit 0 ;; esac; [ ! -f "$T/stop_fail" ] || exit 1; echo stop >>"$T/order.log"; rm -f "$T/running" ;;
-  is-active) [ -f "$T/running" ] ;;
+  # 撤掉之前的后台检测定时器（pandora-upgrade-monitor-*）与节点轮次的定时器（pandora-node-gate）：只记下来，不碰两个服务
+  stop) case "\$*" in *pandora-upgrade-monitor*|*pandora-node-gate*) exit 0 ;; esac; [ ! -f "$T/stop_fail" ] || exit 1; echo stop >>"$T/order.log"; rm -f "$T/running" ;;
+  # 节点轮次的定时器（pandora-node-gate）停过就不在
+  is-active) case "\$*" in *pandora-node-gate*) exit 3 ;; esac; [ -f "$T/running" ] ;;
   show)
     case "\$*" in
       *ActiveEnterTimestamp*) if [ -f "$T/running" ]; then echo "@\$(stat -c %Y "$T/running")"; fi ;;

@@ -29,12 +29,11 @@
 # 挡住（release.sh 不再交接含它、又在它失败前出的包），修好的新版照常上
 #
 # 生产同一时间只做一件变更：upgrade、rollback、install 拿到锁 /run/pandora-upgrade.lock 之后，看变更标记
-# /var/lib/pandora-upgrade/change-in-progress（KEY=VALUE：kind=panel|node-wave、version、started、until、thread）：
-# 节点的一步正在下发（node-wave）时原地等它放掉，最多 5 分钟（PANDORA_UPGRADE_NODE_WAIT）；还没放、或是别的变更没到期就不动，
+# /var/lib/pandora-upgrade/change-in-progress（KEY=VALUE：kind、version、started、until、thread）：别的 kind 没到期就不动，
 # 最后一行「结论：忙」、退出码 4，过 20 分钟再试；锁被占着同样是忙；上一次变更的续做记录还在（没做完）也是忙，并拉起续做单元。
-# 自己开始时写 kind=panel 的标记，结束（不管成败）删掉。节点那一半在 .agents/skills/prod-ops/node-round.sh。
-# 节点轮次进行中（/var/lib/pandora-node-round/round.env 在）时不换 pdnd-dist：换上的新包收进轮次目录的
-# pending-dist/，收轮时由 node-round.sh 换上（hold_dist）。
+# 自己开始时写 kind=panel 的标记，结束（不管成败）删掉。
+# 节点升级 2026-12-19 起由面板程序自己收敛（pandora fleet rollout），面板机上的节点轮次脚本 node-round.sh 撤掉：
+# 每次变更清掉它留下的定时器、脚本与轮次目录（retire_node_round）。
 #
 # 只动面板自己的文件：/opt/pandora/bin/pandora、/opt/pandora/pdnd-dist/、/opt/pandora/release.env，以及
 # /opt/pandora/deploy/ 里已有的同名脚本（换成发布包里的版本，只新增 ADDED_DEPLOY_FILES 那几个）。不碰系统包、PostgreSQL / Redis / nginx 配置、
@@ -74,7 +73,6 @@
 #                                    包、不碰 nginx 配置与证书），0 = install.sh 装并配置 nginx。不设就读 deploy.env 里的同名键
 #                                    （install.sh 带过一次就记在那里）；定了的值交给这一版的 install.sh。主机上没有 nginx 命令、
 #                                    两处都没定时，install 在改任何东西之前拒绝（不然 install.sh 会 apt-get install nginx）
-#   PANDORA_UPGRADE_NODE_WAIT=秒     节点的一步正在下发（变更标记 kind=node-wave）时原地等它放掉的上限，缺省 300；等不到才忙
 #   PANDORA_UPGRADE_SANDBOX          只给桩测试：所有路径加这个前缀、不要求 root
 #
 # 记录：/var/lib/pandora-upgrade/history（每次升级、回滚一行），快照 /var/lib/pandora-upgrade/snapshots/<时间>/，留最近 3 个。
@@ -95,7 +93,7 @@ READYZ=(http://127.0.0.1:9000/readyz http://127.0.0.1:9001/readyz)
 REQUIRED_DEPLOY_FILES=(bootstrap.sh configure-app-role.sql psql.sh)
 # 后来才加进发布包的主机脚本：上面「只换已有的同名脚本」不会新增它们，装着的没有就从发布包装上；
 # 发布包里没有（回到加它之前的版本）就跳过，回滚也不删（旧版的脚本不调它）
-ADDED_DEPLOY_FILES=(error-groups.sh node-round.sh node-round.src)
+ADDED_DEPLOY_FILES=(error-groups.sh)
 # install.sh 的安装记录，与只有 install.sh 才装的发布包文件（SHA256SUMS 里的相对路径）
 INSTALL_RECORD="$INSTALL_DIR/install.sha256"
 INSTALL_OWNED_RE='^(deploy/systemd/[^/]+|geoip/[^/]+|deploy/(install\.sh|install-lib\.sh|platform\.sh|public-base-url\.sh|nginx-pandora\.conf|render-nginx\.sh|postgresql-pandora\.conf|logrotate-pandora))$'
@@ -104,7 +102,9 @@ KEEP_SNAPSHOTS=3
 WATCH_SECONDS="${PANDORA_UPGRADE_WATCH_SECONDS:-30}"
 WATCH_INTERVAL="${PANDORA_UPGRADE_WATCH_INTERVAL:-15}"
 MARKER="$STATE_DIR/change-in-progress"
+# 撤掉的节点轮次脚本（retire_node_round 清掉）：轮次目录、它起的临时定时器（systemd-run，没有单元文件）
 ROUND_DIR="$SB/var/lib/pandora-node-round"
+ROUND_UNIT=pandora-node-gate
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 # 面板机上留给别的程序读的状态（都是 KEY=VALUE、0644，巡检账号读得到；见头注释「结果与续做」）
 # freeze 是撤掉的冻结记录，只剩 retire_monitor 把旧的挪走（面板机上没重装的拉取任务见到它就不拉，第三段删）
@@ -178,8 +178,9 @@ result_write() {
 # 中途断电、单元被杀时开机或单元失败后由 pandora-upgrade-resume.service 跑 upgrade.sh resume 按实际状态做完
 journal_set() { # KEY=VALUE…（与已有的合并）
   local kv i old=()
-  # 要动程序或库了：清掉撤掉之前起的后台检测（还在跑的旧定时器会拿旧记录判新版）
+  # 要动程序或库了：清掉撤掉之前起的后台检测（还在跑的旧定时器会拿旧记录判新版）与节点轮次
   retire_monitor
+  retire_node_round || die "清不掉撤掉的节点轮次留下的东西（见上）；还没动服务"
   if [ -f "$JOURNAL" ]; then mapfile -t old <"$JOURNAL"; fi
   for kv in "$@"; do
     for i in "${!old[@]}"; do [ "${old[$i]%%=*}" != "${kv%%=*}" ] || unset 'old[i]'; done
@@ -540,18 +541,13 @@ busy() { log "忙：$*；什么都没动，20 分钟后再试"; result_write bus
 
 # 变更标记：别的 kind 没到期就忙；否则写自己的（预计结束时间按动作估），退出时删掉
 claim_marker() {
-  local kind until mins=45 t waited=0
-  # 节点的一步正在下发（node-wave：面板机上的 node-round.sh 拿着，等到这一步每台的结局就放，通常几分钟）：
-  # 拿着升级锁原地等，最多 PANDORA_UPGRADE_NODE_WAIT 秒（缺省 300），等不到才忙；拿着锁时节点不会再开新的一步
-  while [ -f "$MARKER" ]; do
+  local kind until mins=45 t
+  if [ -f "$MARKER" ]; then
     kind="$(env_value "$MARKER" kind)"; until="$(env_value "$MARKER" until)"
-    [ "$kind" != panel ] && [ "$(date -u -d "$until" +%s 2>/dev/null || echo 0)" -gt "$(date +%s)" ] || break
-    if [ "$kind" != node-wave ] || [ "$waited" -ge "${PANDORA_UPGRADE_NODE_WAIT:-300}" ]; then
+    if [ "$kind" != panel ] && [ "$(date -u -d "$until" +%s 2>/dev/null || echo 0)" -gt "$(date +%s)" ]; then
       busy "有别的变更在进行（$kind $(env_value "$MARKER" version)，到 $until）"
     fi
-    [ "$waited" != 0 ] || log "节点的一步正在下发（到 $until）：原地等它下完，最多 $(( ${PANDORA_UPGRADE_NODE_WAIT:-300} / 60 )) 分钟"
-    sleep 10; waited=$((waited + 10))
-  done
+  fi
   case "${ACTION:-}" in install) mins=75 ;; rollback) mins=20 ;; esac
   t="$(date +%s)"
   printf 'kind=panel\nversion=%s\nstarted=%s\nuntil=%s\nthread=%s\n' "${TO_LABEL:-$ACTION}" \
@@ -561,30 +557,31 @@ claim_marker() {
   trap 'rm -f -- "$MARKER"' EXIT
 }
 
-# 节点轮次进行中：pdnd-dist 留在轮次锁定的那份（节点这一轮只升这一个版本），刚换上的这份收进 pending-dist，
-# 收轮时 node-round.sh 换上。pending-dist 总是现在装着的面板那一版的包（升级、回滚、install 之后都过这一步）
-# 中途失败时留下 dist-invalid：pdnd-dist 与 pending-dist 哪个是哪一版说不准，node-round.sh 不再开波次、收轮不换包，交运维重装
-# 新安装器启动前已经处理过候选包；再收一次会误删 pending-dist。旧版安装器仍需补做。
-hold_after_install() {
-  if grep -q '^pandora_stage_node_candidate()' "$1/deploy/install-lib.sh" 2>/dev/null; then return 0; fi
-  hold_dist
-}
-
-hold_dist() {
-  [ -f "$ROUND_DIR/round.env" ] && [ -d "$ROUND_DIR/dist" ] || return 0
-  : >"$ROUND_DIR/dist-invalid" || return 1
-  # 面板这一版的包就是轮次锁定的那份（比如回滚回到了开轮时的版本）：没有要收的
-  if diff -rq "$ROUND_DIR/dist" "$INSTALL_DIR/pdnd-dist" >/dev/null 2>&1; then
-    rm -rf -- "$ROUND_DIR/pending-dist" && rm -f -- "$ROUND_DIR/dist-invalid"; return; fi
-  rm -rf -- "$ROUND_DIR/pending-dist.new"
-  cp -a "$INSTALL_DIR/pdnd-dist" "$ROUND_DIR/pending-dist.new" || return 1
-  replace_dir "$ROUND_DIR/pending-dist.new" "$ROUND_DIR/pending-dist" || return 1
-  rm -rf -- "$INSTALL_DIR/pdnd-dist.new"
-  cp -a "$ROUND_DIR/dist" "$INSTALL_DIR/pdnd-dist.new" || return 1
-  replace_dir "$INSTALL_DIR/pdnd-dist.new" "$INSTALL_DIR/pdnd-dist" || return 1
-  tighten_dist || return 1
-  rm -f -- "$ROUND_DIR/dist-invalid"
-  log "节点轮次进行中：pdnd-dist 留在轮次锁定的那份，这一版的节点升级包收在 $ROUND_DIR/pending-dist，收轮时换上"
+# 撤掉的节点轮次脚本（node-round.sh）留下的东西：它用 systemd-run 起的临时定时器与服务、运维传到工具目录的脚本与来历
+# （node-round.sh.src，复核结论 .note）、以前的发布包装进 deploy/ 的脚本与来历、轮次目录。可以重复跑。
+# 改动之前（续做记录写下时、upgrade 拍快照前）跑一次：旧版安装器见到 round.env 会把这一版的节点升级包收进 pending-dist、
+# 装上轮次锁定的旧包；换完文件（快照与上一版的 install.sh 会把 deploy/ 里那两份装回来）再跑一次。
+# 轮次进行中升过面板留下的 pending-dist 才是装着的这一版的包（以前的 hold_dist 放的），先换上再删，快照与回滚拿到的才对；
+# dist-invalid 在（以前换包中途失败）说不准哪份是哪一版，留着装着的那份
+retire_node_round() {
+  systemctl stop "$ROUND_UNIT.timer" "$ROUND_UNIT.service" >/dev/null 2>&1 || true
+  systemctl reset-failed "$ROUND_UNIT.timer" "$ROUND_UNIT.service" >/dev/null 2>&1 || true
+  # 停不下来（还在跑的 tick 会接着写轮次目录、换包）就不删
+  if systemctl is-active --quiet "$ROUND_UNIT.timer" "$ROUND_UNIT.service" 2>/dev/null; then
+    log "停不掉节点轮次的 $ROUND_UNIT 定时器或服务" >&2; return 1
+  fi
+  if [ -f "$ROUND_DIR/round.env" ] && [ -d "$ROUND_DIR/pending-dist" ] && [ ! -e "$ROUND_DIR/dist-invalid" ]; then
+    rm -rf -- "$INSTALL_DIR/pdnd-dist.new"
+    cp -a "$ROUND_DIR/pending-dist" "$INSTALL_DIR/pdnd-dist.new" || return 1
+    replace_dir "$INSTALL_DIR/pdnd-dist.new" "$INSTALL_DIR/pdnd-dist" || return 1
+    tighten_dist || return 1
+    log "撤掉节点轮次：换上了轮次期间收起来的这一版节点升级包（$ROUND_DIR/pending-dist）"
+  fi
+  # 先删 round.env 再删目录：删到一半被杀时重试不会把删残了的 pending-dist 再换进 pdnd-dist
+  rm -f -- "$ROUND_DIR/round.env" || return 1
+  rm -rf -- "$ROUND_DIR" || return 1
+  rm -f -- "$STATE_DIR/tool/node-round.sh" "$STATE_DIR/tool/node-round.sh.src" "$STATE_DIR/tool/.note" \
+    "$INSTALL_DIR/deploy/node-round.sh" "$INSTALL_DIR/deploy/node-round.src" || return 1
 }
 
 verify_tree() {
@@ -660,12 +657,7 @@ take_snapshot() {
   local snap="$SNAP_ROOT/$1" db="$2" to="$3"
   install -d -m 0700 "$snap" "$snap/bin"
   cp -p "$INSTALL_DIR/bin/pandora" "$snap/bin/pandora"
-  # 节点轮次进行中时装着的是轮次锁定的那份，面板这一版真正的包在 pending-dist：快照留真正的，回滚后由 hold_dist 再收起来
-  if [ -f "$ROUND_DIR/round.env" ] && [ -d "$ROUND_DIR/pending-dist" ]; then
-    cp -a "$ROUND_DIR/pending-dist" "$snap/pdnd-dist"
-  else
-    cp -a "$INSTALL_DIR/pdnd-dist" "$snap/pdnd-dist"
-  fi
+  cp -a "$INSTALL_DIR/pdnd-dist" "$snap/pdnd-dist"
   cp -a "$INSTALL_DIR/deploy" "$snap/deploy"
   [ ! -f "$INSTALL_DIR/release.env" ] || cp -p "$INSTALL_DIR/release.env" "$snap/release.env"
   {
@@ -706,7 +698,7 @@ install_tree() {
       || install -m "$(case "$name" in *.sh) echo 0755 ;; *) echo 0644 ;; esac)" "$tree/deploy/$name" "$INSTALL_DIR/deploy/$name" || return 1
   done
   [ ! -f "$tree/deploy/release-artifact.env" ] || install -m 0644 "$tree/deploy/release-artifact.env" "$INSTALL_DIR/release.env" || return 1
-  hold_dist || return 1
+  retire_node_round
 }
 
 # 回执的签名与管理脚本随升级换成发布包里的版本（xiaobai 2026-12-19 定：不再去运维项目一个个手工重装）。只换这两个文件的
@@ -765,7 +757,7 @@ restore_snapshot() {
     cp -p "$f" "$INSTALL_DIR/deploy/${f##*/}" || return 1
   done
   if [ -f "$snap/release.env" ]; then cp -p "$snap/release.env" "$INSTALL_DIR/release.env" || return 1; fi
-  hold_dist || return 1
+  retire_node_round
 }
 
 # 回到快照。mode=auto 是升级失败时的自动回滚；manual 时退迁移要 PANDORA_UPGRADE_CONFIRM_DOWN=1。
@@ -900,6 +892,8 @@ cmd_upgrade() {
   log "升级 $FROM_LABEL → $TO_LABEL；迁移 $db → $new_max"
 
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  # 快照要拿到装着的这一版自己的节点升级包（见 retire_node_round）
+  retire_node_round || die "清不掉撤掉的节点轮次留下的东西（见上）；还没动服务"
   snap="$(take_snapshot "$ts" "$db" "$TO_LABEL")"
   log "快照：$snap"
 
@@ -1178,7 +1172,7 @@ cmd_install() {
     if [[ $FIRST_READY =~ ^[0-9]{10}$ ]]; then note_served ready; fi
     rm -f -- "$stamp" || true
   fi
-  hold_after_install "$tree" || why="不能恢复节点轮次锁定包"
+  retire_node_round || why="清不掉撤掉的节点轮次留下的东西"
   if [ -z "$why" ]; then
     if wait_ready; then STARTED=1; else why="装完 90 秒内不健康"; fi
   else
@@ -1242,7 +1236,7 @@ install_rollback() {
   fi
   mark_install_pending || die "作废不了安装记录；服务已停"
   PANDORA_SKIP_NGINX="$SKIP_NGINX" PANDORA_ASSUME_YES=1 bash "$prev/deploy/install.sh" </dev/null || rc=$?
-  hold_after_install "$prev" || die '不能恢复节点轮次锁定包'
+  retire_node_round || die '清不掉撤掉的节点轮次留下的东西（见上）'
   [ "$rc" = 0 ] || die "回滚时上一版的 install.sh 也失败了（退出码 $rc，输出见上）"
   wait_ready || die "回滚后 90 秒内没有健康"
   watch_window || die "回滚后启动检查里不健康：$WATCH_WHY"
@@ -1273,7 +1267,7 @@ reinstall_target() {
   log "$2（输出见上）：不留着停服，把这一版的 install.sh 再跑一遍" >&2
   mark_install_pending || true
   PANDORA_SKIP_NGINX="$SKIP_NGINX" PANDORA_ASSUME_YES=1 bash "$tree/deploy/install.sh" </dev/null || rc=$?
-  hold_after_install "$tree" || rc=1
+  retire_node_round || rc=1
   if [ "$rc" != 0 ]; then
     start_services || true
     record auto-rollback "$TO_LABEL" "$FROM_LABEL" "failed: $2; reinstall target failed ($rc)"
