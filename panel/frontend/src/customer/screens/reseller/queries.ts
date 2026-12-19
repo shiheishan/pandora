@@ -287,11 +287,8 @@ export function useChangeDomain() {
   const api = useApi()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (action: { host: string } | 'verify' | 'remove') => {
-      if (action === 'remove') return api.delete('v1/me/reseller/domain', domainSchema)
-      if (action === 'verify') return api.post('v1/me/reseller/domain/verify', domainSchema, { body: {} })
-      return api.post('v1/me/reseller/domain', domainSchema, { body: action })
-    },
+    mutationFn: (action: 'verify' | 'remove') =>
+      action === 'remove' ? api.delete('v1/me/reseller/domain', domainSchema) : api.post('v1/me/reseller/domain/verify', domainSchema, { body: {} }),
     onSuccess: async (domain) => {
       await client.cancelQueries({ queryKey: DOMAIN_KEY })
       client.setQueryData(DOMAIN_KEY, domain)
