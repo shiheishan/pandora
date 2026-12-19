@@ -11,9 +11,9 @@ if ! docker info >/dev/null 2>&1 && ! id -nG | grep -qw docker && getent group d
   exec sg docker -c 'bash tests/node-upgrade/run.sh'
 fi
 docker info >/dev/null
-# rollout 要等面板收敛的第一拍（serve 起来两分钟后），给它更长的时限
+# 默认演练由面板收敛下发：等第一拍（serve 起来两分钟后）、撤回后再看一拍、停流后再跨两拍，给它更长的时限
 limit=300
-case ${UPGRADE_DRILL:-normal} in normal|faults|rapid) ;; rollout) limit=540 ;; *) exit 64 ;; esac
+case ${UPGRADE_DRILL:-normal} in faults|rapid) ;; normal) limit=780 ;; *) exit 64 ;; esac
 umask 077
 mkdir -p "$root/.amp/in/orb-backup"
 work=$(mktemp -d "$root/.amp/in/orb-backup/upgrade.XXXXXXXX")
@@ -28,7 +28,6 @@ cleanup() {
 trap cleanup EXIT
 export TMPDIR=$work
 python3 -B "$here/test_check.py"
-env -i PATH="$PATH" HOME="$work" TMPDIR="$work" bash "$root/.agents/skills/prod-ops/prod-upgrade_test.sh"
 go -C "$root/panel" build -o "$work/pandora" ./cmd/pandora
 node "$here/build.mjs" "$work"
 pg=$(docker run --rm -d --network none -e POSTGRES_DB=pandora_upgrade_e2e -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18-alpine)

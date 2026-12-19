@@ -7,8 +7,6 @@ on:
     paths:
       - ".github/workflows/node-upgrade.yml"
       - "tests/node-upgrade/**"
-      - ".agents/skills/prod-ops/node-round*.sh"
-      - ".agents/skills/prod-ops/prod-upgrade*.sh"
       - "panel/internal/app/fleet*.go"
       - "panel/internal/module/fleet/**"
       - "panel/internal/module/node/grpc/**"
@@ -24,8 +22,6 @@ on:
     paths:
       - ".github/workflows/node-upgrade.yml"
       - "tests/node-upgrade/**"
-      - ".agents/skills/prod-ops/node-round*.sh"
-      - ".agents/skills/prod-ops/prod-upgrade*.sh"
       - "panel/internal/app/fleet*.go"
       - "panel/internal/module/fleet/**"
       - "panel/internal/module/node/grpc/**"
@@ -49,7 +45,7 @@ jobs:
   drill:
     name: Three-node upgrade and connection handoff
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,6 +71,5 @@ jobs:
           PROFILE
           unshare -Urmpf --mount-proc true
       # nsenter 恢复身份时只保留主组，确保隔离后的进程仍能访问 Docker 套接字。
+      # 面板收敛下发：试点、上一代没排空不发、撤回不发、下一版直升、放量等已升的稳定
       - run: sg docker -c 'bash tests/node-upgrade/run.sh'
-      - name: Rollout drill (panel upgrades the pilot on its own)
-        run: sg docker -c 'UPGRADE_DRILL=rollout bash tests/node-upgrade/run.sh'

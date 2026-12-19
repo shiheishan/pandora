@@ -1,4 +1,4 @@
-"""正式面板、节点和调度脚本。只注入时钟、探测样本和发布包，核对任务、实装摘要及原连接。"""
+"""正式面板和节点。只注入发布包，由面板收敛或 pandora fleet upgrade 下发，核对任务、实装摘要及原连接。"""
 import hashlib
 import json
 import os
@@ -18,11 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BUILD = Path(os.environ['BUILD'])
-OPS = Path(os.environ['OPS'])
 DIST = Path(os.environ['PANDORA_PDND_DIST_DIR'])
-ROUND = Path('/mnt/var/lib/pandora-node-round')
-PROBES = Path('/mnt/probes/nodes.tsv')
-CLI = ['bash', OPS / 'prod-upgrade.sh']
 FLEET = ['/mnt/opt/pandora/bin/pandora', 'fleet', 'servers']
 NODES = (1, 2, 3)
 
@@ -111,7 +107,7 @@ def fixture(meters=None):
               reason='upgrade e2e', settlement='grant')
         return uuid.UUID(sql(f"SELECT proxy_uuid FROM subscriptions WHERE user_id='{uuid.UUID(user)}' AND status='active'"))
 
-    # 就绪重试与调度探测单独用一个账号，不混进确定成功的流量。
+    # 就绪重试单独用一个账号，不混进确定成功的流量。
     if meters is not None:
         for role in ('A', 'middle', 'new'):
             meters[role] = member(role.lower())
@@ -285,14 +281,14 @@ def check_tasks(tasks, paths, hashes, rejected=False):
         if rejected and i == 3:
             expected.append(f'node-3|A|{hashes["A"]}|D|104|{hashes["D"]}|failed:signature_invalid')
         for old, new in zip(path, path[1:]):
-            serial = {'B': 102, 'C': 103, 'E': 105}[new]
+            serial = {'B': 102, 'C': 103, 'D': 104, 'E': 105}[new]
             expected.append(f'node-{i}|{old}|{hashes[old]}|{new}|{serial}|{hashes[new]}|succeeded')
     assert tasks == expected, (tasks, expected)
 
 
 def installed(*paths, rejected=False):
     hashes = {v: hashlib.sha256(next((BUILD / v).glob('pandora-native-*')).read_bytes()).hexdigest()
-              for v in ('ABCDE' if rejected else 'ABC')}
+              for v in 'ABCDE' if (BUILD / v).is_dir()}
     tasks = sql('''SELECT s.name, u.from_version, u.from_sha256, u.target_version, u.target_serial,
                           u.target_sha256, CASE WHEN u.status='failed' AND u.staged_at IS NULL
                           THEN u.status || ':' || u.reason_code ELSE u.status END FROM server_instance_upgrades u
@@ -319,90 +315,6 @@ def installed(*paths, rejected=False):
         print(f'[ OK ] {name} 任务、实装及上报 {path} {expected[:12]}')
 
 
-def set_clock(t):
-    os.environ['NODE_ROUND_NOW'] = str(t)
-    (Path('/mnt/clock') / str(t)).write_text(str(time.time()))
-
-
-def publish(names):
-    plan = sp.run([*CLI, 'plan', 'nodes', *names], text=True, stdout=sp.PIPE)
-    print(plan.stdout)
-    plan.check_returncode()
-    plan_id = re.search(r'^计划号：(p[0-9a-f]+)', plan.stdout, re.M)[1]
-    apply = sp.Popen([*CLI, 'apply', plan_id], text=True, stdout=sp.PIPE)
-    wait(lambda: (ROUND / 'round.env').exists() or apply.poll() is not None, '开轮', 15)
-    return apply
-
-
-def observe(user, flows, kind, members):
-    target = 'B' if kind == 'manual' else 'C'
-    active = ROUND / 'round.env'
-    history = ROUND / 'history.tsv'
-    before = history.read_text().splitlines() if history.exists() else []
-    green = 0
-    for minute in range(1, 16):
-        if minute > 1 and not active.exists():
-            break
-        for flow in flows:
-            flow.check()
-        t = int(os.environ['NODE_ROUND_NOW']) + 60
-        set_clock(t)
-        with PROBES.open('a') as samples:
-            for i in NODES:
-                connect(i, user).close()
-                if target != 'B' or i != 3:
-                    print(f'node-{i}\t{t-1}\tok', file=samples)
-        out = sp.check_output(['bash', OPS / 'node-round.sh', 'tick'], text=True)
-        print(f'{target} {kind} +{minute}m {out.strip()}')
-        green = green + 1 if out.startswith('健康闸：ok') else 0
-        delayed = Path('/mnt/node-1/delay-install')
-        if delayed.exists() and target == 'B' and sql('SELECT count(*) FROM server_instance_upgrades') != '0':
-            wait(lambda: fleet()['node-1'][8] == 'staged' and fleet()['node-2'][3] == 'B', 'B 在途')
-            assert not history.exists() and not (ROUND / 'last.env').exists()
-            return
-        if delayed.exists() and target == 'C' and fleet()['node-3'][8] != '-':
-            wait(lambda: fleet()['node-3'][3] == 'C', '3 号试点')
-            assert fleet()['node-1'][8] == 'staged'
-            assert sql('SELECT count(*) FROM server_instance_upgrades') == '3'
-            print('[ OK ] 3 号已直升 C，1 号 B 仍在途，现在放行迟到安装')
-            delayed.unlink()
-        # 模拟分钟不能跑在真实下载和热交接前面。只等已经下发的任务，不指定下发对象。
-        def settled():
-            rows = fleet()
-            for row in rows.values():
-                if row[8] in ('failed', 'rolled_back', 'timed_out'):
-                    raise RuntimeError(row)
-            return all(row[8] not in ('sent', 'staged') for row in rows.values())
-
-        wait(settled, f'{target} 安装超时', 45)
-        if kind == 'auto':
-            row = fleet()['node-2']
-            assert row[3] == 'B' and row[6:8] == ['draining', 'C'], row
-    assert not active.exists(), active.read_text()
-    assert green >= 2, green
-    # apply 可在升后观察结束前返回，单独核对最终收轮及未升级名单。
-    after = history.read_text().splitlines()
-    assert after and after[:-1] == before, after
-    record = after[-1].split('\t')
-    rows = fleet()
-    serial = '102' if target == 'B' else '103'
-    assert record[2:6] == [kind, target, serial, 'ok'], record
-    ids = sorted(rows[f'node-{i}'][0] for i in members)
-    installed_at = record[9].split(',')
-    assert sorted(installed_at) == sorted(record[10].split(',')), record
-    assert sorted(x.split(':')[0] for x in installed_at) == ids, record
-    if target == 'B':
-        assert not (ROUND / 'last.env').exists()
-        catchup = ROUND / 'catchup-ids'
-        assert not catchup.exists() or catchup.stat().st_size == 0
-        missing = rows['node-3'][0]
-        assert sorted(record[7].split(',')) == sorted(ids + [missing]), record
-        assert record[11:] == ['', missing, missing], record
-    else:
-        assert sorted(record[7].split(',')) == ids, record
-        assert record[11:] == ['', ''], record
-
-
 def main():
     assert os.getpid() > 1 and os.getuid() == 0 and __debug__
     assert sql('SELECT current_database()') == 'pandora_upgrade_e2e'
@@ -417,24 +329,18 @@ def main():
     print('[ OK ] 三台 A 均已接入，订阅用户真连成功')
     wait(lambda: all(r[4:8] == ['1', '1', 'available', 'B'] for r in fleet().values()), '初始预检')
     installed('A', 'A', 'A')
-    Path('/mnt/clock').mkdir()
-    set_clock((int(time.time()) // 86400 - 1) * 86400 + 7200)
     flows = [Flow(i, meters['A']) for i in NODES]
     stop = threading.Event()
     with ThreadPoolExecutor(max_workers=len(NODES)) as pool:
         probes = [pool.submit(sample, i, meters['new'], stop) for i in NODES]
         try:
             drill = os.environ.get('UPGRADE_DRILL')
-            roles = ('middle', 'middle', 'A')
             if drill == 'rapid':
-                paths = ('ABE', 'ACE', 'AE')
+                paths, roles = ('ABE', 'ACE', 'AE'), ('middle', 'middle', 'A')
                 expected = rapid(flows, meters['middle'])
-            elif drill == 'rollout':
-                paths, roles = ('A', 'AB', 'A'), ('A', 'middle', 'A')
-                expected = rollout(flows, meters['middle'])
             else:
-                paths = ('ABC', 'ABC', 'AC')
-                expected = upgrade(user, flows, meters['middle'])
+                paths, roles = ('AD', 'ABD', 'A'), ('A', 'middle', 'A')
+                expected = converge(flows, meters['middle'])
             assert all(host.poll() is None for host, _ in hosts)
             for i, role in zip(NODES, roles):
                 connect(i, user).close()
@@ -449,10 +355,10 @@ def main():
         count = len(probe.result())
         expected['new', f'node-{i}'] = expected_bytes(count, count)
     verify_traffic(meters, expected)
-    if drill == 'rollout':
-        # 停流后又过了两拍以上：试点没稳定满 10 分钟，面板没有给另外两台发
+    if drill != 'rapid':
+        # 停流后又过了两拍以上：在目标上的两台都没稳定满 10 分钟，收敛没有给 3 号发
         installed(*paths)
-        print('[ OK ] 试点稳定之前，收敛没有给其余两台下发')
+        print('[ OK ] 已升的机器稳定之前，收敛没有给 3 号下发')
 
 
 def finish(flows, expected, i, role):
@@ -464,11 +370,44 @@ def finish(flows, expected, i, role):
     print(f'[ OK ] node-{i} 主动结束 {role} 连接，连续回声 {frames} 次，重连 0 次')
 
 
-def rollout(flows, middle_user):
-    """打开节点端收敛的下发：面板自己把托管的 B 定为目标，只给试点 2 号发，其余两台等它稳定。"""
+def rollout(*args):
+    return sp.check_output([*FLEET[:-1], 'rollout', *args], text=True)
+
+
+def rollout_view():
+    view = json.loads(rollout('--json'))
+    return view, {m['server_name']: (m['decision'], m['reason']) for m in view['machines']}
+
+
+def porcelain(**want):
+    status = dict(line.split('=', 1) for line in rollout('--porcelain').splitlines())
+    assert {k: status.get(k) for k in want} == want, status
+
+
+def jobs():
+    return sql('SELECT count(*) FROM server_instance_upgrades')
+
+
+def upgrade_now(name):
+    """经本机套接字点名升级，返回面板对这台的结果（sent 或没下发的原因码）。"""
+    out = sp.check_output([*FLEET[:-1], 'upgrade', fleet()[name][0]], text=True)
+    return out.split('\t')[1]
+
+
+def stage(version, signature=None):
+    """把 version 换成面板托管的节点包：整个安装目录换掉。signature 给出时换上那一版的签名（同一把密钥签的另一份清单）。"""
+    candidate = shutil.copytree(BUILD / version, DIST.parent / version)
+    if signature:
+        shutil.copy(BUILD / signature / 'pdnd-manifest.json.sig', candidate)
+    DIST.rename(DIST.parent / ('old-' + version))
+    candidate.rename(DIST)
+
+
+def converge(flows, middle_user):
+    """面板收敛下发：试点先升，上一代没排空时不发，撤回的版本不发，下一版直升，放量受已升机器是否稳定限制。"""
     expected = {}
-    cli = [*FLEET[:-1], 'rollout']
-    out = sp.check_output([*cli, 'set', '--mode', 'on', '--pilot', fleet()['node-2'][0]], text=True)
+    ids = {name: row[0] for name, row in fleet().items()}
+    out = rollout('set', '--mode', 'on', '--pilot', ids['node-2'])
     assert out.startswith('mode\ton\t'), out
     # serve 起来两分钟后才有第一拍：跟随把 B 定为目标，开着下发的那一拍给试点建任务并下发
     wait(lambda: fleet()['node-2'][3] == 'B', '收敛给试点下发并装好 B', 240)
@@ -476,14 +415,53 @@ def rollout(flows, middle_user):
         flow.check()
     installed('A', 'AB', 'A')
     assert sql('SELECT count(*), count(created_by) FROM server_instance_upgrades') == '1|0', '任务应只有一条、没有发起人'
-    status = dict(line.split('=', 1) for line in sp.check_output([*cli, '--porcelain'], text=True).splitlines())
-    want = {'MODE': 'on', 'TARGET_VERSION': 'B', 'TARGET_SERIAL': '102', 'STATE': 'soaking', 'REASON': 'limit',
-            'TOTAL': '3', 'ON_TARGET': '1', 'OPEN': '0', 'WAITING': '2', 'ATTENTION': ''}
-    assert {k: status.get(k) for k in want} == want, status
+    porcelain(MODE='on', TARGET_VERSION='B', TARGET_SERIAL='102', STATE='soaking', REASON='limit',
+              TOTAL='3', ON_TARGET='1', OPEN='0', WAITING='2', ATTENTION='')
     print('[ OK ] 收敛只给试点 node-2 下发并装好 B，另外两台在等它稳定')
-    # 交接没有断开试点上原来的长连接；新一代上再建一条
+
+    # 试点上 A 的长连接还在，上一代没排空。另外两台先排除，下一版只可能发给试点
+    for name in ('node-1', 'node-3'):
+        rollout('exclude', ids[name], '--why', '演练：只看试点')
+    stage('C')
+    wait(lambda: rollout_view()[0]['target']['version'] == 'C', '跟随把 C 定为目标', 90)
+    assert rollout_view()[1]['node-2'] == ('wait', 'draining')
+    assert fleet()['node-2'][6:8] == ['draining', 'C']
+    assert upgrade_now('node-2') == 'draining'
+    assert jobs() == '1'
+    print('[ OK ] 试点上一代没排空：收敛在等，点名升级也被拒，没有新任务')
+
+    # 撤回 C 后放开 1 号：没撤回的话它就是这一拍要发的那台
+    sp.run([*FLEET[:-1], 'withdraw', 'C'], check=True)
+    rollout('include', ids['node-1'])
+    view, machines = rollout_view()
+    assert (view['state'], view['reason'], machines['node-1']) == ('blocked', 'version_withdrawn', ('skip', 'version_withdrawn')), view
+    time.sleep(70)
+    assert jobs() == '1', '撤回后仍下发'
+    print('[ OK ] 撤回 C 后过了一拍，收敛没有下发')
+
+    # 放入 D：跟随换目标，1 号从 A 直升 D；试点仍在排空，3 号仍在排除名单
+    stage('D')
+    wait(lambda: fleet()['node-1'][3] == 'D', '收敛给 1 号下发并装好 D', 150)
+    for flow in flows:
+        flow.check()
+    installed('AD', 'AB', 'A')
+    print('[ OK ] 收敛跳过撤回的 C，给 1 号下发并装好 D')
+
+    # 结束试点上跨过 A→B 交接的连接，排空后它就能升了；收敛按同一台 12 小时只升一次等着，点名升级照发
     finish(flows, expected, 2, 'A')
     flows[1] = Flow(2, middle_user)
+    wait(lambda: fleet()['node-2'][6:8] == ['available', 'D'], '试点排空完成')
+    assert rollout_view()[1]['node-2'] == ('wait', 'interval')
+    assert upgrade_now('node-2') == 'sent'
+    wait(lambda: fleet()['node-2'][3] == 'D', '试点装好 D')
+    for flow in flows:
+        flow.check()
+    installed('AD', 'ABD', 'A')
+
+    # 3 号放回来：在目标上的两台都没稳定满 10 分钟，它只能等
+    rollout('include', ids['node-3'])
+    porcelain(TARGET_VERSION='D', STATE='soaking', REASON='limit', TOTAL='3', ON_TARGET='2', OPEN='0', WAITING='1')
+    print('[ OK ] 排空后试点直升 D；3 号等已升的机器稳定')
     return expected
 
 
@@ -504,11 +482,7 @@ def rapid(flows, middle_user):
     send(1, 'B')
     for version, i in [('C', 2), ('D', 3), ('E', 3)]:
         # 用同一把密钥对另一份清单的合法签名，排除缺文件、格式错误或未知密钥。
-        candidate = shutil.copytree(BUILD / version, DIST.parent / version)
-        if version == 'D':
-            shutil.copy(BUILD / 'C' / 'pdnd-manifest.json.sig', candidate)
-        DIST.rename(DIST.parent / ('old-' + version))
-        candidate.rename(DIST)
+        stage(version, 'C' if version == 'D' else None)
         send(i, version)
         if version == 'D':
             installed('AB', 'AC', 'A', rejected=True)
@@ -520,62 +494,6 @@ def rapid(flows, middle_user):
         flows[i-1] = Flow(i, middle_user)
         send(i, 'E')
     installed('ABE', 'ACE', 'AE', rejected=True)
-    return expected
-
-
-def upgrade(user, flows, b_user):
-    expected = {}
-
-    Path('/mnt/node-1/delay-install').touch()
-    apply = publish([f'node-{i}' for i in NODES])
-    observe(user, flows, 'manual', (1, 2))
-    pending = shutil.copytree(BUILD / 'C', ROUND / 'pending-dist')
-    with (DIST.parent / 'release.env').open('a') as release:
-        print('PANDORA_NODE_VERSION=C', file=release)
-        for arch in ('amd64', 'arm64'):
-            binary = pending / f'pandora-native-linux-{arch}'
-            if not binary.exists():
-                binary.write_bytes(b'unused architecture fixture')
-            print(f'PANDORA_NATIVE_ARTIFACT_{arch.upper()}_SHA256={hashlib.sha256(binary.read_bytes()).hexdigest()}', file=release)
-    sp.run([*FLEET[:-1], 'withdraw', 'B'], check=True)
-    set_clock(int(os.environ['NODE_ROUND_NOW']) + 60)
-    sp.run(['bash', OPS / 'node-round.sh', 'tick'], check=True)
-    assert sql('SELECT count(*) FROM server_instance_upgrades') == '2'
-    assert 'VERSION=B\n' in (ROUND / 'round.env').read_text()
-    new = publish(['all', '--paced'])
-    print(new.communicate(timeout=10)[0])
-    assert new.returncode == 0
-    result = apply.communicate(timeout=10)[0]
-    print(result)
-    assert apply.returncode == 3
-    assert (ROUND / 'history.tsv').read_text().split('\t')[2:6] == ['manual', 'B', '102', 'replaced']
-    assert not (ROUND / 'last.env').exists()
-    observe(user, flows, 'auto', (3,))
-    assert 'VERSION=C\n' in (ROUND / 'last.env').read_text()
-    installed('AB', 'AB', 'AC')
-    finish(flows, expected, 1, 'A')
-    flows[0] = Flow(1, b_user)
-    wait(lambda: fleet()['node-2'][6:8] == ['draining', 'C'], '旧连接排空中')
-    wait(lambda: fleet()['node-1'][6:8] == ['available', 'C'], '1 号排空完成')
-    sp.run(['bash', OPS / 'node-round.sh', 'pause', 'set', 'T-test'], check=True)
-    set_clock(int(os.environ['NODE_ROUND_NOW']) + 60)
-    sp.run(['bash', OPS / 'node-round.sh', 'tick'], check=True)
-    assert not (ROUND / 'round.env').exists()
-    assert sql('SELECT count(*) FROM server_instance_upgrades') == '3'
-    sp.run(['bash', OPS / 'node-round.sh', 'pause', 'clear'], check=True)
-    assert 'PACED=1\n' in (ROUND / 'last.env').read_text()
-    sp.run(['bash', OPS / 'node-round.sh', 'tick'], check=True)
-    assert not (ROUND / 'round.env').exists(), '排空完成但未到错峰时段'
-    assert sql('SELECT count(*) FROM server_instance_upgrades') == '3'
-    # 北京时间 22:00，所有机器均已到晚间时段。2 号仍有旧连接。
-    set_clock(int(os.environ['NODE_ROUND_NOW']) // 86400 * 86400 + 14 * 3600)
-    observe(user, flows, 'catchup', (1,))
-    installed('ABC', 'AB', 'AC')
-    finish(flows, expected, 2, 'A')
-    flows[1] = Flow(2, b_user)
-    wait(lambda: fleet()['node-2'][6:8] == ['available', 'C'], '2 号排空完成')
-    observe(user, flows, 'catchup', (2,))
-    installed('ABC', 'ABC', 'AC')
     return expected
 
 
