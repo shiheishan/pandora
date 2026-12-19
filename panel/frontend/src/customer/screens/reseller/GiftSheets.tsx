@@ -18,7 +18,10 @@ import css from './Reseller.module.css'
 import g from './Gift.module.css'
 import pick from './OpenSheets.module.css'
 
-export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: () => void; me: ResellerMe }) {
+/** 交给取卡密弹层的卡：列表里的，或刚生成的一批 */
+export type RevealCard = Pick<GiftCard, 'id' | 'plan_name' | 'status'>
+
+export function GiftOpenSheet({ open, onClose, me, onOpened }: { open: boolean; onClose: () => void; me: ResellerMe; onOpened: (cards: RevealCard[]) => void }) {
   const toast = useToast()
   const plans = usePlans()
   const mutation = useGiftOpen()
@@ -50,6 +53,8 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
           key.reset()
           close()
           toast(`已开 ${r.count} 张${plan.name}，未扣款。当前参考价 ${formatMoney(r.unit_price)}/张`)
+          // 生成完直接取出这一批，省得回列表一张张勾
+          if (r.card_ids.length > 0) onOpened(r.card_ids.map((id) => ({ id, plan_name: plan.name, status: 'stock' as const })))
         },
         onError: (e) => {
           if (endsIntent(e)) key.reset()
@@ -136,23 +141,23 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
   )
 }
 
-/** 取出卡密；都取出过的打开就取。 */
-export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard[] | null; redeemUrl: string; onClose: () => void }) {
+/** 取出卡密；刚生成的（fresh）与都取出过的打开就取。 */
+export function GiftRevealSheet({ cards, fresh = false, redeemUrl, onClose }: { cards: readonly RevealCard[] | null; fresh?: boolean; redeemUrl: string; onClose: () => void }) {
   const toast = useToast()
   const reveal = useGiftReveal()
   const [codes, setCodes] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const list = cards ?? []
-  // 都取出过的不用再提示：打开就取
-  const [auto, setAuto] = useState<GiftCard[] | null>(null)
+  // 刚生成的和都取出过的不用再提示：打开就取
+  const [auto, setAuto] = useState<readonly RevealCard[] | null>(null)
   if (cards !== auto) {
     setAuto(cards)
     setCodes(null)
     setError(null)
-    if (cards && cards.length > 0 && cards.every((c) => c.status === 'revealed')) go(cards)
+    if (cards && cards.length > 0 && (fresh || cards.every((c) => c.status === 'revealed'))) go(cards)
   }
 
-  function go(target: GiftCard[] = list) {
+  function go(target: readonly RevealCard[] = list) {
     reveal.mutate(
       target.map((c) => c.id),
       {
@@ -172,14 +177,14 @@ export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard
 
   function download() {
     if (!codes) return
-    saveFile(new Blob([giftCodesText(codes, redeemUrl)], { type: 'text/plain;charset=utf-8' }), giftFileName(list[0]?.plan_name ?? '', codes.length))
+    saveFile(new Blob([giftCodesText(codes, '')], { type: 'text/plain;charset=utf-8' }), giftFileName(list[0]?.plan_name ?? '', codes.length))
   }
 
   return (
     <Sheet
       open={cards !== null}
       onClose={onClose}
-      title={codes ? `${codes.length} 个兑换码` : `取出 ${list.length} 个兑换码`}
+      title={codes ? `${fresh ? '生成好了：' : ''}${codes.length} 个兑换码` : fresh ? `正在取出 ${list.length} 个兑换码` : `取出 ${list.length} 个兑换码`}
       size={520}
       dismissible={!reveal.isPending}
       actions={
@@ -189,7 +194,7 @@ export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard
               复制全部
             </Btn>
             <Btn tone="soft" onClick={download}>
-              下载 TXT
+              下载卡密 txt
             </Btn>
             <Btn tone="hot" onClick={onClose}>
               好了
@@ -211,7 +216,10 @@ export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard
         <>
           <p className={css.p}>免密码兑换一次，订阅由本店管理。{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '暂时没有可用的兑换地址。'}</p>
           <pre className={g.codes}>{codes.join('\n')}</pre>
+          <Meta size="sm">txt 一行一张卡密，可以直接在独角鲸、异次元等发卡网批量添加卡密；兑换页地址写在商品说明里。复制全部时开头带兑换页地址，方便直接发给买家。</Meta>
         </>
+      ) : fresh && !error ? (
+        <Skeleton height={120} />
       ) : (
         <p className={css.p}>取出不扣款。未使用的兑换码可以再次查看或作废。请只把兑换码发给买家，兑换时会从你的余额扣款。</p>
       )}

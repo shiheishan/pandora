@@ -77,7 +77,9 @@ type GiftOpenInput struct {
 
 // GiftOpened 是一次开卡的结果。
 type GiftOpened struct {
-	BatchID   uuid.UUID
+	BatchID uuid.UUID
+	// CardIDs 是这批卡的 id（按生成顺序），前端生成完直接拿去取卡密
+	CardIDs   []uuid.UUID
 	Count     int
 	UnitPrice decimal.Decimal
 	Total     decimal.Decimal
@@ -133,6 +135,7 @@ func (s *Service) OpenGiftCards(ctx context.Context, in GiftOpenInput, reply fun
 			Count: in.Count, UnitPrice: got.UnitPrice, PayOnRedeem: true,
 		}
 		cards := make([]model.GiftCard, 0, in.Count)
+		ids := make([]uuid.UUID, 0, in.Count)
 		for i := range bodies {
 			id := uuid.Must(uuid.NewV7())
 			sealed, err := s.sealer.Seal([]byte(bodies[i]), giftCodeAAD(id))
@@ -143,11 +146,12 @@ func (s *Service) OpenGiftCards(ctx context.Context, in GiftOpenInput, reply fun
 				ID: id, ResellerID: p.UserID, PayOnRedeem: true, ShopManaged: true, CodeHash: s.giftHash(giftHashCode, bodies[i]),
 				CodeSealed: sealed, CodeTail: bodies[i][giftCodeLen-giftTailLen:],
 			})
+			ids = append(ids, id)
 		}
 		if err := s.repo.InsertGiftCardBatch(ctx, &batch, cards); err != nil {
 			return err
 		}
-		out = GiftOpened{BatchID: batch.ID, Count: in.Count, UnitPrice: got.UnitPrice, Total: decimal.Zero}
+		out = GiftOpened{BatchID: batch.ID, CardIDs: ids, Count: in.Count, UnitPrice: got.UnitPrice, Total: decimal.Zero}
 		return s.writeAudit(ctx, ActionGiftCardsOpened, resourceUser, p.UserID, map[string]any{
 			"batch_id": batch.ID.String(), "plan_id": in.PlanID.String(), "price_id": in.PriceID.String(),
 			"count": in.Count, "quoted_price": got.UnitPrice.StringFixed(2), "total": "0.00",

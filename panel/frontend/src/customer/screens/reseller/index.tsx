@@ -13,7 +13,7 @@ import { LinksSheet, OpenSheet } from './OpenSheets'
 import { BrandSheet, CustomLinesSheet, TelegramSheet } from './SettingsSheets'
 import { SubsTab } from './SubsTab'
 import { GiftTab } from './GiftTab'
-import { GiftOpenSheet } from './GiftSheets'
+import { GiftOpenSheet, type RevealCard } from './GiftSheets'
 import { IntroSheet } from './SettingsSheets'
 
 // 分销中心（#/reseller）：还不是分销商时是申请；是分销商时是总览（余额、折扣、今天还能开几份、各状态份数）、
@@ -110,6 +110,7 @@ function Center({ me }: { me: ResellerMe }) {
   const [subscription, setSubscription] = useState('')
   const [sheet, setSheet] = useState<'open' | 'gift' | 'links' | 'brand' | 'tg' | 'lines' | 'intro' | null>(null)
   const [exporting, setExporting] = useState<ExportSource | null>(null)
+  const [freshGift, setFreshGift] = useState<RevealCard[] | null>(null)
   // 今天还能开：每日上限减去今天已开的（统计的 today.opened 与开通时数上限同口径：站点时区今天的新开份数）
   const stats = useResellerStats(true)
   const left = stats.data ? Math.max(me.daily_limit - stats.data.today.opened, 0) : null
@@ -194,7 +195,7 @@ function Center({ me }: { me: ResellerMe }) {
 
       <div role="tabpanel" id={`reseller-${tab}`} aria-labelledby={`reseller-tab-${tab}`}>
         {tab === 'subs' && <SubsTab me={me} total={total} onExport={setExporting} initialSearch={subscription} />}
-        {tab === 'gift' && <GiftTab me={me} onOpen={() => setSheet('gift')} onManage={(id) => { setSubscription(id); setTab('subs') }} />}
+        {tab === 'gift' && <GiftTab me={me} fresh={freshGift} onFreshDone={() => setFreshGift(null)} onOpen={() => setSheet('gift')} onManage={(id) => { setSubscription(id); setTab('subs') }} />}
         {tab === 'stats' && <StatsPanel />}
         {tab === 'settings' && (
           <Rows className={css.settings}>
@@ -220,7 +221,7 @@ function Center({ me }: { me: ResellerMe }) {
 
       <OpenSheet open={sheet === 'open'} onClose={() => setSheet(null)} me={me} onOpened={(ids, sum) => setExporting({ kind: 'batch', ids, total: sum })} />
       <ExportSheet source={exporting} onClose={() => setExporting(null)} />
-      <GiftOpenSheet open={sheet === 'gift'} onClose={() => setSheet(null)} me={me} />
+      <GiftOpenSheet open={sheet === 'gift'} onClose={() => setSheet(null)} me={me} onOpened={(cards) => { setSubscription(''); setTab('gift'); setFreshGift(cards) }} />
       <IntroSheet open={sheet === 'intro'} onClose={() => setSheet(null)} tagline={me.tagline} intro={me.intro} />
       <LinksSheet open={sheet === 'links'} onClose={() => setSheet(null)} />
       <BrandSheet open={sheet === 'brand'} onClose={() => setSheet(null)} current={me.brand_name} />

@@ -166,6 +166,7 @@ export const giftBatchesSchema = z.object({
   total: z.number().int(),
 })
 
-export const giftOpenedSchema = z.object({ batch_id: z.string(), count: z.number().int(), unit_price: z.number().int(), total: z.literal(0) })
+// card_ids 是这批卡的 id（不含卡密），生成完直接拿去取卡密
+export const giftOpenedSchema = z.object({ batch_id: z.string(), card_ids: z.array(z.string()).default([]), count: z.number().int(), unit_price: z.number().int(), total: z.literal(0) })
 export const giftRevealedSchema = z.object({ cards: z.array(z.object({ id: z.string(), code: z.string() })) })
 export const giftVoidedSchema = z.object({ count: z.number().int() })

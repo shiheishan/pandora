@@ -129,9 +129,10 @@ func (e *giftEnv) open(tok string, n int) ([]string, int64) {
 		s.t.Fatalf("开卡 %d %s", st, b)
 	}
 	got := decode[struct {
-		BatchID   string `json:"batch_id"`
-		UnitPrice int64  `json:"unit_price"`
-		Total     *int64 `json:"total"`
+		BatchID   string   `json:"batch_id"`
+		CardIDs   []string `json:"card_ids"`
+		UnitPrice int64    `json:"unit_price"`
+		Total     *int64   `json:"total"`
 	}](s.t, b)
 	if got.Total == nil || *got.Total != 0 {
 		s.t.Fatalf("新卡开卡总额应为 0：%s", b)
@@ -149,6 +150,11 @@ func (e *giftEnv) open(tok string, n int) ([]string, int64) {
 	}
 	if len(ids) != n {
 		s.t.Fatalf("开了 %d 张，库里 %d 张", n, len(ids))
+	}
+	// 响应带回这批卡的 id，前端生成完直接拿去取卡密
+	slices.Sort(got.CardIDs)
+	if !slices.Equal(got.CardIDs, ids) {
+		s.t.Fatalf("响应的 card_ids 与库里这批卡不一致：%v vs %v", got.CardIDs, ids)
 	}
 	return ids, got.UnitPrice
 }

@@ -213,10 +213,12 @@ type giftOpenRequest struct {
 }
 
 type giftOpenedResponse struct {
-	BatchID   string `json:"batch_id"`
-	Count     int    `json:"count"`
-	UnitPrice int64  `json:"unit_price"`
-	Total     int64  `json:"total"`
+	BatchID string `json:"batch_id"`
+	// CardIDs 是这批卡的 id，不含卡密（这份响应会录进幂等表）
+	CardIDs   []string `json:"card_ids"`
+	Count     int      `json:"count"`
+	UnitPrice int64    `json:"unit_price"`
+	Total     int64    `json:"total"`
 }
 
 func giftOpenedFrom(o service.GiftOpened) (giftOpenedResponse, error) {
@@ -228,7 +230,11 @@ func giftOpenedFrom(o service.GiftOpened) (giftOpenedResponse, error) {
 	if err != nil {
 		return giftOpenedResponse{}, err
 	}
-	return giftOpenedResponse{BatchID: o.BatchID.String(), Count: o.Count, UnitPrice: unit, Total: total}, nil
+	ids := make([]string, 0, len(o.CardIDs))
+	for _, id := range o.CardIDs {
+		ids = append(ids, id.String())
+	}
+	return giftOpenedResponse{BatchID: o.BatchID.String(), CardIDs: ids, Count: o.Count, UnitPrice: unit, Total: total}, nil
 }
 
 func giftOpenedReply(o service.GiftOpened) (idemsvc.Response, error) {

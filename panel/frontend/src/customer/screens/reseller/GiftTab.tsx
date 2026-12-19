@@ -9,7 +9,7 @@ import { LoadError } from '../common/Blocks'
 import { formatDate } from '../common/traffic'
 import { GIFT_STATUS_TEXT, GIFT_STATUS_TONE, giftMask, giftPickable, giftStatusText, giftTailQuery, giftWhen } from './gift-logic'
 import { GiftDomain } from './GiftDomain'
-import { GiftRevealSheet, GiftVoidSheet } from './GiftSheets'
+import { GiftRevealSheet, GiftVoidSheet, type RevealCard } from './GiftSheets'
 import { useDomain, useGiftBatches, useGiftCards, useGiftLookup } from './queries'
 import type { GiftCard, GiftStatus } from './schemas'
 import css from './Reseller.module.css'
@@ -17,7 +17,8 @@ import g from './Gift.module.css'
 
 const FILTERS: readonly (GiftStatus | '')[] = ['', 'stock', 'revealed', 'redeemed', 'voided']
 
-export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () => void; onManage: (id: string) => void }) {
+/** fresh 是刚生成的一批：打开本页就弹出取卡密，关掉后调 onFreshDone */
+export function GiftTab({ me, onOpen, onManage, fresh, onFreshDone }: { me: ResellerMe; onOpen: () => void; onManage: (id: string) => void; fresh: RevealCard[] | null; onFreshDone: () => void }) {
   const active = me.status === 'active'
   const domain = useDomain()
   const lookup = useGiftLookup()
@@ -185,9 +186,11 @@ export function GiftTab({ me, onOpen, onManage }: { me: ResellerMe; onOpen: () =
       </section>
 
       <GiftRevealSheet
-        cards={revealing}
+        cards={fresh ?? revealing}
+        fresh={fresh !== null}
         redeemUrl={url}
         onClose={() => {
+          if (fresh) onFreshDone()
           setRevealing(null)
           clear()
         }}
