@@ -2,10 +2,10 @@ package service
 
 // 分销礼品卡：分销商这一侧（功能来源 PR #228，xiaobai 12-13 定，规则见 .agents/rules/module-reseller-gift.md）。
 //
-//   - 新卡只记套餐档位，兑换时才开订阅、扣款。未兑换可以作废。
-//   - 旧卡已付费，只有没取出过的才能退开卡价。
-//   - 取卡密、退款、兑换都先锁卡行（FOR UPDATE），同一张卡上三者互斥；锁序：用户行 → 分销商行 → 卡（按 id）→ 订阅 → 账务科目。
-//   - 暂停的分销商不能开卡、取卡密、退款（requireActive / lockActive）；已取出的卡照常能兑，已兑换的客户照常用。
+//   - 新卡只记套餐档位，兑换时才开订阅、扣款。未兑换可以作废，作废不涉及钱。
+//   - 旧密码卡（shop_managed 为假，12-19 下线）不能再取卡密、作废；遗留的有问题走工单。
+//   - 取卡密、作废、兑换都先锁卡行（FOR UPDATE），同一张卡上三者互斥；锁序：用户行 → 分销商行 → 卡（按 id）→ 订阅 → 账务科目。
+//   - 暂停的分销商不能开卡、取卡密、作废（requireActive / lockActive），已取出的卡也兑换不了（兑换时要从他的余额扣款）；已兑换的客户照常用。
 
 import (
 	"context"
@@ -38,7 +38,7 @@ const (
 	ActionIntroChanged      = "reseller.intro_changed"
 	resourceGiftCard        = "reseller_gift_card"
 
-	// GiftCardPickMax 是一次取卡密、退款最多几张（与一次开卡的上限同值）。
+	// GiftCardPickMax 是一次取卡密、作废最多几张（与一次开卡的上限同值）。
 	GiftCardPickMax = ordersvc.ResellerBatchMax
 	// GiftCardPageMax 是卡列表、开卡记录一页最多几行。
 	GiftCardPageMax = 200
@@ -49,9 +49,10 @@ const (
 
 var (
 	errGiftCardMissing  = errs.Newf(errs.NotFound, "有的卡找不到，刷新后再试")
-	errGiftCardClosed   = errs.Newf(errs.Conflict, "已使用或已退款的兑换码不能再取出")
-	errGiftCardRevealed = errs.Newf(errs.Conflict, "已取出的兑换码不能自助退款，有问题请提交工单")
-	errGiftCardVoided   = errs.Newf(errs.Conflict, "这个兑换码已经退过款了")
+	errGiftCardClosed   = errs.Newf(errs.Conflict, "已兑换或已作废的兑换码不能再取出")
+	errGiftCardRedeemed = errs.Newf(errs.Conflict, "已兑换的兑换码不能作废")
+	errGiftCardVoided   = errs.Newf(errs.Conflict, "这个兑换码已经作废了")
+	errGiftCardLegacy   = errs.Newf(errs.Conflict, "旧密码卡已停用，有问题请提交工单")
 	errGiftNotReleased  = errs.Newf(errs.Unavailable, "暂未开放生成兑换码")
 )
 
@@ -173,7 +174,7 @@ func pickGiftCards(ids []uuid.UUID) ([]uuid.UUID, error) {
 	return out, nil
 }
 
-// lockOwnGiftCards 锁住 owner 名下的这些卡；有一张不是他的就整批拒绝。
+// lockOwnGiftCards 锁住 owner 名下的这些卡；有一张不是他的就整批拒绝，混进旧密码卡也整批拒绝。
 func (s *Service) lockOwnGiftCards(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) ([]model.GiftCard, error) {
 	cards, err := s.repo.LockGiftCards(ctx, owner, ids)
 	if err != nil {
@@ -181,6 +182,11 @@ func (s *Service) lockOwnGiftCards(ctx context.Context, owner uuid.UUID, ids []u
 	}
 	if len(cards) != len(ids) {
 		return nil, errGiftCardMissing
+	}
+	for _, c := range cards {
+		if !c.ShopManaged {
+			return nil, errGiftCardLegacy
+		}
 	}
 	return cards, nil
 }
@@ -191,7 +197,7 @@ type RevealedCard struct {
 	Code string
 }
 
-// RevealGiftCards 取出这些卡的完整卡密（已兑换、已退款的拒绝）。第一次取出的记 revealed_at：从此这张不能自助退款。
+// RevealGiftCards 取出这些卡的完整卡密（已兑换、已作废的拒绝）。第一次取出的记 revealed_at。
 func (s *Service) RevealGiftCards(ctx context.Context, ids []uuid.UUID) ([]RevealedCard, error) {
 	p, _, err := s.requireActive(ctx)
 	if err != nil {
@@ -229,7 +235,7 @@ func (s *Service) RevealGiftCards(ctx context.Context, ids []uuid.UUID) ([]Revea
 			}
 			out = append(out, RevealedCard{ID: c.ID, Code: formatGiftCode(cfg.GiftCardPrefix, string(body))})
 		}
-		// 锁住之后不该再变；万一变了（已兑换或已退款），整批不给卡密
+		// 锁住之后不该再变；万一变了（已兑换或已作废），整批不给卡密
 		if n, err := s.repo.MarkGiftCardsRevealed(ctx, ids, s.clock()); err != nil {
 			return err
 		} else if n != int64(len(ids)) {
@@ -245,23 +251,17 @@ func (s *Service) RevealGiftCards(ctx context.Context, ids []uuid.UUID) ([]Revea
 	return out, nil
 }
 
-// GiftRefunded 是一次退款的结果。
-type GiftRefunded struct {
-	Count int
-	Total decimal.Decimal
-}
-
-// RefundGiftCards 退这些卡：只许从没取出过、没兑换的，按开卡价原数退回余额，卡作废。有一张不能退整批拒绝。
-func (s *Service) RefundGiftCards(ctx context.Context, ids []uuid.UUID, reply func(GiftRefunded) (idemsvc.Response, error)) (GiftRefunded, error) {
+// VoidGiftCards 作废这些卡：只许没兑换的（取没取出都行），卡密立即失效。还没扣款，不退钱。有一张不能作废整批拒绝。回作废的张数。
+func (s *Service) VoidGiftCards(ctx context.Context, ids []uuid.UUID, reply func(int) (idemsvc.Response, error)) (int, error) {
 	p, _, err := s.requireActive(ctx)
 	if err != nil {
-		return GiftRefunded{}, err
+		return 0, err
 	}
 	ids, err = pickGiftCards(ids)
 	if err != nil {
-		return GiftRefunded{}, err
+		return 0, err
 	}
-	var out GiftRefunded
+	var count int
 	err = s.withReply(ctx, func(ctx context.Context) error {
 		if _, err := s.lockActive(ctx, p.UserID); err != nil {
 			return err
@@ -270,37 +270,28 @@ func (s *Service) RefundGiftCards(ctx context.Context, ids []uuid.UUID, reply fu
 		if err != nil {
 			return err
 		}
-		out = GiftRefunded{Total: decimal.Zero}
+		count = 0
 		now := s.clock()
 		for _, c := range cards {
 			switch {
 			case c.VoidedAt != nil:
 				return errGiftCardVoided
-			case c.RedeemedAt != nil || (!c.PayOnRedeem && c.RevealedAt != nil):
-				return errGiftCardRevealed
-			}
-			if !c.PayOnRedeem {
-				refund, err := s.orders.RefundResellerGiftCard(ctx, p.UserID, c.SubscriptionID, orderActor(p))
-				if err != nil {
-					return err
-				}
-				out.Total = out.Total.Add(refund)
+			case c.RedeemedAt != nil:
+				return errGiftCardRedeemed
 			}
 			if ok, err := s.repo.VoidGiftCard(ctx, c.ID, now); err != nil {
 				return err
 			} else if !ok {
-				return errGiftCardRevealed
+				return errGiftCardRedeemed
 			}
-			out.Count++
+			count++
 		}
-		return s.writeAudit(ctx, ActionGiftCardsRefunded, resourceUser, p.UserID, map[string]any{
-			"count": out.Count, "total": out.Total.StringFixed(2),
-		})
-	}, replyOf(reply, &out))
+		return s.writeAudit(ctx, ActionGiftCardsRefunded, resourceUser, p.UserID, map[string]any{"count": count, "total": "0.00"})
+	}, replyOf(reply, &count))
 	if err != nil {
-		return GiftRefunded{}, err
+		return 0, err
 	}
-	return out, nil
+	return count, nil
 }
 
 // GiftCardQuery 是分销商卡列表的筛选：Status 为空不筛，Tail 是卡号末尾（1–4 位，空白、大小写不论）。
@@ -313,7 +304,7 @@ type GiftCardQuery struct {
 
 // GiftCardItem 是卡列表的一行：只有末尾 4 位，没有完整卡密，也没有兑换人的任何信息。
 type GiftCardItem struct {
-	ShopManaged    bool
+	// SubscriptionID 只有本店管理码兑换后才有（分销商可以去管理那份订阅）
 	SubscriptionID *uuid.UUID
 	PayOnRedeem    bool
 	ID             uuid.UUID
@@ -390,9 +381,9 @@ func (s *Service) GiftCards(ctx context.Context, q GiftCardQuery) (GiftCardPage,
 	for _, r := range rows {
 		out.Total = r.Total
 		out.Items = append(out.Items, GiftCardItem{
-			ShopManaged: r.ShopManaged, SubscriptionID: r.SubscriptionID,
-			PayOnRedeem: r.PayOnRedeem,
-			ID:          r.ID, PlanID: r.PlanID, PlanName: names[r.PlanID], Tail: r.CodeTail, Status: r.Status,
+			SubscriptionID: r.SubscriptionID,
+			PayOnRedeem:    r.PayOnRedeem,
+			ID:             r.ID, PlanID: r.PlanID, PlanName: names[r.PlanID], Tail: r.CodeTail, Status: r.Status,
 			CreatedAt: r.CreatedAt, RevealedAt: r.RevealedAt, RedeemedAt: r.RedeemedAt, VoidedAt: r.VoidedAt, UnitPrice: r.UnitPrice,
 		})
 	}

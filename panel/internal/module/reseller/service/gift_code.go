@@ -1,7 +1,6 @@
 package service
 
-// 分销礼品卡的卡密与客户管理编号：都从 30 个不易认错的字符（去掉 0 1 I L O U）里随机取，
-// 卡密 16 位（约 78 位熵），管理编号 12 位（约 59 位熵，另要管理密码）。
+// 分销礼品卡的卡密：从 30 个不易认错的字符（去掉 0 1 I L O U）里随机取 16 位（约 78 位熵）。
 // 卡密前缀只是显示（后台设置 reseller.gift_card_prefix）：规整时去掉空白、横线、大小写，取最后 16 位，前缀改了旧卡照常能兑。
 
 import (
@@ -14,12 +13,10 @@ import (
 )
 
 const (
-	giftAlphabet   = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
-	giftCodeLen    = 16
-	giftHolderLen  = 12
-	giftTailLen    = 4
-	giftHashCode   = "code:"
-	giftHashHolder = "holder:"
+	giftAlphabet = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
+	giftCodeLen  = 16
+	giftTailLen  = 4
+	giftHashCode = "code:"
 )
 
 // randomGiftBody 取 n 位随机字符（crypto/rand，按字母表大小均匀取）。
@@ -74,6 +71,5 @@ func formatGiftCode(prefix, body string) string {
 	return prefix + "-" + groupGift(body)
 }
 
-// giftCodeAAD、giftHolderAAD 把封存的卡密、管理编号绑在卡的 id 上。
-func giftCodeAAD(id uuid.UUID) []byte   { return []byte("reseller-gift-code:" + id.String()) }
-func giftHolderAAD(id uuid.UUID) []byte { return []byte("reseller-gift-holder:" + id.String()) }
+// giftCodeAAD 把封存的卡密绑在卡的 id 上。
+func giftCodeAAD(id uuid.UUID) []byte { return []byte("reseller-gift-code:" + id.String()) }

@@ -89,9 +89,6 @@ type Users interface {
 	SetResellerAccountPassword(ctx context.Context, resellerID, accountID uuid.UUID, password string) (string, error)
 	ResetDefaultResellerPassword(ctx context.Context, resellerID, accountID uuid.UUID) (bool, error)
 	PurgeResellerAccount(ctx context.Context, accountID uuid.UUID, reason string) (bool, error)
-	// 礼品卡客户的管理密码：口令策略与 Argon2id 在 identity
-	HashHolderSecret(ctx context.Context, secret string) (string, error)
-	VerifyHolderSecret(ctx context.Context, phc, secret string) (bool, error)
 }
 
 // Orders 是分销单的入口；*ordersvc.Service 直接满足。
@@ -102,7 +99,6 @@ type Orders interface {
 	DestroyReseller(ctx context.Context, userID, subID uuid.UUID, actor ordersvc.Actor) (decimal.Decimal, error)
 	PreviewResellerDestroy(ctx context.Context, userID, subID uuid.UUID) (ordersvc.ResellerDestroyPreview, error)
 	ResellerDaily(ctx context.Context, userID uuid.UUID, since time.Time, tz string) ([]ordersvc.ResellerDay, error)
-	RefundResellerGiftCard(ctx context.Context, userID, subID uuid.UUID, actor ordersvc.Actor) (decimal.Decimal, error)
 }
 
 // Subscriptions 是分销中心要的订阅读写面；*subsvc.Service 直接满足。
@@ -122,10 +118,8 @@ type Subscriptions interface {
 	ResellerFetchDetail(ctx context.Context, owner, subID uuid.UUID) ([]subsvc.ResellerFetch, int, error)
 	ResellerExpiredAccounts(ctx context.Context, before time.Time, after *subsvc.ResellerExpiredRow, limit int) ([]subsvc.ResellerExpiredRow, error)
 	ResellerCloseExpired(ctx context.Context, id, owner uuid.UUID) (bool, error)
-	MarkGiftCard(ctx context.Context, id, owner uuid.UUID) error
 	ResellerRedeemURL(ctx context.Context) (string, error)
-	GiftCardView(ctx context.Context, id, owner uuid.UUID, shopManaged bool) (subsvc.GiftCardView, error)
-	GiftCardRotate(ctx context.Context, id, owner uuid.UUID) (string, error)
+	GiftCardView(ctx context.Context, id, owner uuid.UUID) (subsvc.GiftCardView, error)
 }
 
 // Plans 是套餐名的读取面；*catalogsvc.Service 直接满足。
@@ -133,21 +127,15 @@ type Plans interface {
 	PlansByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Plan, error)
 }
 
-// Hasher 是礼品卡卡密、管理编号的查找 HMAC；*crypto.Keys 直接满足。
+// Hasher 是礼品卡卡密的查找 HMAC；*crypto.Keys 直接满足。
 type Hasher interface {
 	HMAC(info string, data []byte) []byte
 }
 
-// Sealer 封存与打开卡密、管理编号的明文；*crypto.Sealer 直接满足。
+// Sealer 封存与打开卡密的明文；*crypto.Sealer 直接满足。
 type Sealer interface {
 	Seal(plain, aad []byte) ([]byte, error)
 	Open(sealed, aad []byte) ([]byte, error)
-}
-
-// Attempts 是兑换页的试错计数；*ratelimit.Counter 直接满足。
-type Attempts interface {
-	Incr(ctx context.Context, key string, window time.Duration, threshold int, pause time.Duration) (int, time.Duration, error)
-	Reset(ctx context.Context, key string) error
 }
 
 // Idempotency 是幂等认领的完成入口；*idemsvc.Service 直接满足。
@@ -177,7 +165,6 @@ type Service struct {
 	plans         Plans
 	keys          Hasher
 	sealer        Sealer
-	attempts      Attempts
 	now           func() time.Time
 }
 
@@ -193,7 +180,6 @@ type Deps struct {
 	Plans         Plans
 	Keys          Hasher
 	Sealer        Sealer
-	Attempts      Attempts
 }
 
 // New 构造 reseller service。
@@ -201,7 +187,7 @@ func New(r *repo.Repo, txm txRunner, audit auditWriter, d Deps) *Service {
 	return &Service{
 		platformHosts: d.PlatformHosts, probeShop: probeShop,
 		repo: r, tx: txm, audit: audit, settings: d.Settings, users: d.Users, orders: d.Orders, subs: d.Subs,
-		balances: d.Balances, idem: d.Idem, plans: d.Plans, keys: d.Keys, sealer: d.Sealer, attempts: d.Attempts, now: time.Now,
+		balances: d.Balances, idem: d.Idem, plans: d.Plans, keys: d.Keys, sealer: d.Sealer, now: time.Now,
 	}
 }
 

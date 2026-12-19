@@ -260,7 +260,7 @@ refute -E '^[[:space:]]*location ~\*? [^"].*\{[0-9]' "$OUT" "$TEST_DIR/sub.conf"
 [[ "$(grep -c 'limit_except POST { deny all; }' "$TEST_DIR/sub.conf")" -eq "$(( $(grep -c 'limit_except POST { deny all; }' "$OUT") + 2 ))" ]]
 # 分销礼品卡公共兑换：页面只放行 GET，接口只放行这四条路径的 POST；订阅域名上别的 /v1 照旧 404
 [[ "$(grep -c 'location = /redeem {' "$TEST_DIR/sub.conf")" -eq 1 ]]
-[[ "$(grep -cF 'location ~ ^/v1/redeem(/preview|/holder|/holder/rotate)?$ {' "$TEST_DIR/sub.conf")" -eq 1 ]]
+[[ "$(grep -cF 'location ~ ^/v1/redeem(/preview)?$ {' "$TEST_DIR/sub.conf")" -eq 1 ]]
 refute -Fq 'location /v1/' "$TEST_DIR/sub.conf"
 refute -Fq 'location ^~ /v1' "$TEST_DIR/sub.conf"
 [[ "$(grep -c 'dns-query\$" {' "$TEST_DIR/sub.conf")" -eq 1 ]]

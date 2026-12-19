@@ -804,9 +804,9 @@ SELECT pnp.pool_id, p.name
 - 还要再往更早回：旧程序退不了它不认识的迁移，`rollback` 与 `install` 在停服之前拒绝。先 `install` 回认识这些迁移的那一版（刚才回滚掉的版本），再从那里退。
 - 钱的六条路径另有跨版本专项（`TestRollbackMoneyPaths`，同在这个检查里，两个架构各用正式旧包程序跑）：新版造数，旧程序接手同一笔业务，再换回新版办完或重试，核对支付回调与履约只一次、余额支付的扣款与分录、取消后的迟到款转入余额、多收款挂账标记已退款与重试、普通订阅只认主人且换链后旧链失效、删节点按记下的付费段准确退款（送的天数不退）。没过同样不出包。
 - 检查只证明旧程序跑得通、表结构对得上，不证明回滚期间写的数据回到新版后口径一致（上一条的六条路径除外）：新版靠新表、新列记下的东西，旧程序不写，回到新版也不会补。碰钱、碰订阅的新功能都放在种成关的发布开关后面（add-setting skill），关着时新版也不写这些，回滚不留缺口；开着时回滚，先看这一版的说明有没有这类记录。
-  - 分销礼品卡（00231）：发版时两个架构各用正式旧包程序接手新版开卡、兑换后的库，验证卖家不能看链接、换链或销毁，客户能查和换链，普通分销与账务正常，再换回新版核对。通过才把候选程序的 `PANDORA_RECOVERY_SHA256` 写进对应架构的发布包。开放前核对实际恢复快照或 install 回滚包与该摘要一致，不能只数发过几版。
+  - 分销礼品卡（00231）：发版时两个架构各用正式旧包程序接手新版开卡、兑换后的库，验证本店管理码兑换出的订阅卖家能查、能换链，开卡开关关着时不能开新卡，普通分销与账务正常，再换回新版核对。通过才把候选程序的 `PANDORA_RECOVERY_SHA256` 写进对应架构的发布包。开放前核对实际恢复快照或 install 回滚包与该摘要一致，不能只数发过几版。
   - 有卡记录或礼品卡订阅后，`upgrade.sh` 回退只接受验证过的程序，版本号、迁移号相同或带退库确认都不能代替摘要。手动回滚停服前查，停服后再查；后台故障、断电续做也检查。换版前把这一对核过的恢复摘要与两份包的摘要写进续做记录（install 另写进后台检测记录），续做只按它回滚，不读换到一半的 `release.env`；续做时包与记下的不一致就拒绝（结果 failed），不装。旧发布包缺证明时禁止回退。自动回退受阻时尝试保留当前服务、交运维，核实两个 readyz；仍不可用按故障处理。不要恢复旧备份或直接运行历史安装包。
-  - 新开的分销卡统一由店铺管理，历史密码卡仍由持有人管理。新版不再读取或修改 `release.reseller.shop_managed`。退回仍使用该开关的程序时，先暂停分销开卡，确认店铺管理已开启后再恢复开卡。回滚兼容测试同时核对旧密码卡和新店铺卡的首兑与扣款。
+  - 分销卡统一由店铺管理。旧密码卡（`shop_managed` 为假）12-19 下线：兑换页不再认它，客户凭管理编号查询、换链的两个接口已删，卖家不能再取出或作废，库里只留历史记录；它兑换出的订阅（`gift_card`）仍对分销中心隐藏，要停只能在后台终止。新版不再读取或修改 `release.reseller.shop_managed`。退回仍使用该开关的程序时，先暂停分销开卡，确认店铺管理已开启后再恢复开卡。回滚兼容测试核对新店铺卡的首兑与扣款。
   - 回滚前查 `SELECT count(*) FROM reseller_gift_cards WHERE shop_managed AND voided_at IS NULL;`（00234 起）。只要有此类卡，不要退到不支持店铺管理的程序。旧版兑换未兑卡会写持有人凭证，违反 `reseller_gift_cards_shape`，返回 500。关开关不能恢复这些卡的兼容性。
   - 向前修复：开卡异常时在后台打开「暂停分销礼品卡开卡」（`release.reseller.gift_cards=false`），不影响已发卡；部署脚本不会代改业务开关。核查客户查询和换链、普通分销及账本。保留隔离规则，在当前版本上修复，经兼容检查后再升级，确认正常再恢复开卡。
 
@@ -970,7 +970,7 @@ ss -lntup | grep -E ':<端口>\b'     # 谁占着这个端口
 
 - 订阅拉取 `GET /<12 位前缀>/<令牌>`（可带 `.yaml` 之类的后缀），以及挂在同一条链接后面的私有 DoH `<订阅链接>/dns-query`（GET、POST）与导入页点击上报 `<订阅链接>/e`（POST）；
 - 用户端探测接口 `/v1/sub-probe`（GET、HEAD，回 204）；
-- 分销礼品卡的公共兑换：兑换页 `GET /redeem`，接口 `POST /v1/redeem`、`/v1/redeem/preview`、`/v1/redeem/holder`、`/v1/redeem/holder/rotate`（正文上限 4k）。
+- 分销礼品卡的公共兑换：兑换页 `GET /redeem`，接口 `POST /v1/redeem`、`/v1/redeem/preview`（正文上限 4k）。
 
 80/443 交给外部反向代理的面板机（`PANDORA_SKIP_NGINX=1`）上，这份清单要在反向代理里手工配；漏一类，那类功能在订阅域名上就是 404，面板日志里也看不到请求。
 
@@ -992,8 +992,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST --data x '<订阅链接>/e'
 curl -s -o /dev/null -w '%{http_code}\n' https://<订阅域名>/v1/sub-probe
 # 兑换页应回 200（只有分销专用组的域名会发给客户，但每个订阅域名都放行）
 curl -s -o /dev/null -w '%{http_code}\n' https://<订阅域名>/redeem
-# 兑换的四个接口发空 JSON：preview 与 redeem 应回 409（卡密用不了），holder 与 holder/rotate 应回 401（管理编号不对）
-for p in /v1/redeem/preview /v1/redeem /v1/redeem/holder /v1/redeem/holder/rotate; do
+# 兑换的两个接口发空 JSON：都应回 409（卡密用不了）
+for p in /v1/redeem/preview /v1/redeem; do
   printf '%s ' "$p"; curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' --data '{}' "https://<订阅域名>$p"
 done
 # 面板自己的 nginx：检查该域名的 server 块个数，2 = 80 与 443 都有（证书已就绪），1 = 只有 80（缺证书）
@@ -1938,7 +1938,7 @@ PANDORA_SKIP_NGINX=1 bash .agents/skills/prod-ops/deploy.sh install <版本>   #
     - `~ ^/[0-9a-f]{12}/[A-Za-z0-9_-]{16,}(\.[a-z]{2,4})?/dns-query$`：只放 GET、HEAD、POST，正文上限 16k，burst 60；私有 DoH，订阅里的伪装域名靠它解析。
     - `~ ^/[0-9a-f]{12}/[A-Za-z0-9_-]{16,}(\.[a-z]{2,4})?/e$`：只放 POST，正文上限 128，burst 20；导入页点击上报（正文 128 字节以内）。
     - `= /redeem`：只放 GET、HEAD，正文上限 16k，burst 20；分销礼品卡兑换页。
-    - `~ ^/v1/redeem(/preview|/holder|/holder/rotate)?$`：只放 POST，正文上限 4k，burst 20；兑换页的四个接口 `/v1/redeem`、`/preview`、`/holder`、`/holder/rotate`（更严的按 IP 与网段限频在面板里）。
+    - `~ ^/v1/redeem(/preview)?$`：只放 POST，正文上限 4k，burst 20；兑换页的两个接口 `/v1/redeem`、`/preview`（更严的按 IP 与网段限频在面板里）。
 
 **网络**：`pandora-serve` 缺省只绑 `127.0.0.1:9000` / `127.0.0.1:9001`（production 下配置校验也要求绑回环，`panel/internal/pkg/config/validate.go`：面板只信 `X-Real-IP`，绑到别的地址谁都能伪造来源）。跑在容器里、接在 bridge 网络上的反向代理连不到主机的回环，要用 host 网络或同等办法，让它从本机回环连到面板；不要为此把面板改绑到非回环地址。
 

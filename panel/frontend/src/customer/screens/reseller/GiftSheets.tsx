@@ -1,4 +1,4 @@
-// 分销兑换码的弹层：生成、取卡密、退款与作废。
+// 分销兑换码的弹层：生成、取卡密、作废。
 
 import { useState } from 'react'
 import { copyText } from '../../../core/clipboard'
@@ -10,9 +10,9 @@ import type { ResellerMe } from '../../queries'
 import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { periodLabel } from '../common/purchase'
-import { GIFT_BATCH_MAX, giftCodesText, giftFileName, giftRefundSummary, parseGiftCount } from './gift-logic'
+import { GIFT_BATCH_MAX, giftCodesText, giftFileName, giftPickSummary, parseGiftCount } from './gift-logic'
 import { resellerUnitPrice } from './logic'
-import { useGiftOpen, useGiftRefund, useGiftReveal } from './queries'
+import { useGiftOpen, useGiftReveal, useGiftVoid } from './queries'
 import type { GiftCard } from './schemas'
 import css from './Reseller.module.css'
 import g from './Gift.module.css'
@@ -124,7 +124,7 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
         />
         <p className={css.p}>生成不占额度。客户兑换时，按当时的套餐价格和你的折扣从余额扣款，占用兑换当天的开通额度。余额或额度不足、套餐停售时暂停兑换。</p>
         <Meta size="sm">
-          新生成的兑换码均由本店管理，买家无需设置密码。兑换码永不过期，App 第一次连上才开始计时。已有的密码卡仍由买家自行管理。
+          兑换码由本店管理，买家无需设置密码。兑换码永不过期，App 第一次连上才开始计时。
         </Meta>
         {errors.form && (
           <p className={css.error} role="alert">
@@ -136,14 +136,13 @@ export function GiftOpenSheet({ open, onClose, me }: { open: boolean; onClose: (
   )
 }
 
-/** 只有旧卡第一次取出会失去自助退款资格。 */
+/** 取出卡密；都取出过的打开就取。 */
 export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard[] | null; redeemUrl: string; onClose: () => void }) {
   const toast = useToast()
   const reveal = useGiftReveal()
   const [codes, setCodes] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const list = cards ?? []
-  const fresh = list.filter((c) => c.status === 'stock').length
   // 都取出过的不用再提示：打开就取
   const [auto, setAuto] = useState<GiftCard[] | null>(null)
   if (cards !== auto) {
@@ -210,17 +209,11 @@ export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard
     >
       {codes ? (
         <>
-          <p className={css.p}>{list[0]?.shop_managed ? '免密码兑换一次，订阅由本店管理。' : '买家在平台兑换时设置管理密码，请提醒他保存管理编号。'}{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '暂时没有可用的兑换地址。'}</p>
+          <p className={css.p}>免密码兑换一次，订阅由本店管理。{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '暂时没有可用的兑换地址。'}</p>
           <pre className={g.codes}>{codes.join('\n')}</pre>
         </>
       ) : (
-        list[0]?.pay_on_redeem ? (
-          <p className={css.p}>取出不扣款。未使用的兑换码可以再次查看或作废。请只把兑换码发给买家，兑换时会从你的余额扣款。</p>
-        ) : fresh > 0 && (
-          <p className={css.warn} role="status">
-            {fresh === list.length ? `这 ${fresh} 个兑换码` : `其中 ${fresh} 个还没取出过，`}取出后就<b>不能自助退款</b>了（我们没法确认兑换码有没有给出去）。要卖几个取几个。
-          </p>
-        )
+        <p className={css.p}>取出不扣款。未使用的兑换码可以再次查看或作废。请只把兑换码发给买家，兑换时会从你的余额扣款。</p>
       )}
       {error && (
         <p className={css.error} role="alert">
@@ -231,16 +224,13 @@ export function GiftRevealSheet({ cards, redeemUrl, onClose }: { cards: GiftCard
   )
 }
 
-/** 新卡作废、旧卡退款共用接口，确认前列出全部尾号。 */
-export function GiftRefundSheet({ cards, onClose }: { cards: GiftCard[] | null; onClose: () => void }) {
+/** 作废没兑换的兑换码，确认前列出全部尾号。 */
+export function GiftVoidSheet({ cards, onClose }: { cards: GiftCard[] | null; onClose: () => void }) {
   const toast = useToast()
-  const refund = useGiftRefund()
+  const voiding = useGiftVoid()
   const key = useIntentKey()
   const [error, setError] = useState<string | null>(null)
   const list = cards ?? []
-  const voidOnly = list[0]?.pay_on_redeem
-  const action = voidOnly ? '作废' : '退款'
-  const sum = list.reduce((a, c) => a + c.unit_price, 0)
 
   function close() {
     setError(null)
@@ -251,13 +241,13 @@ export function GiftRefundSheet({ cards, onClose }: { cards: GiftCard[] | null; 
     setError(null)
     const ids = list.map((c) => c.id)
     try {
-      const r = await refund.mutateAsync({ ids, key: key.keyFor(ids) })
+      const r = await voiding.mutateAsync({ ids, key: key.keyFor(ids) })
       key.reset()
-      toast(voidOnly ? `已作废 ${r.count} 张，未扣款` : `已退 ${formatMoney(r.total)} 到余额`)
+      toast(`已作废 ${r.count} 张，未扣款`)
       close()
     } catch (e) {
       if (endsIntent(e)) key.reset()
-      setError((e instanceof Error && e.message) || `${action}失败，请稍后再试`)
+      setError((e instanceof Error && e.message) || '作废失败，请稍后再试')
       throw e
     }
   }
@@ -266,25 +256,21 @@ export function GiftRefundSheet({ cards, onClose }: { cards: GiftCard[] | null; 
     <Sheet
       open={cards !== null}
       onClose={close}
-      title={`${action} ${list.length} 张`}
-      dismissible={!refund.isPending}
+      title={`作废 ${list.length} 张`}
+      dismissible={!voiding.isPending}
       actions={
         <>
-          <Btn tone="soft" onClick={close} disabled={refund.isPending}>
+          <Btn tone="soft" onClick={close} disabled={voiding.isPending}>
             取消
           </Btn>
-          <HoldButton variant="danger" onConfirm={go} confirmAgainLabel={`再点一次确认${action}`} doneLabel={`已${action}`}>
-            {voidOnly ? '按住作废' : '按住退款'}
+          <HoldButton variant="danger" onConfirm={go} confirmAgainLabel="再点一次确认作废" doneLabel="已作废">
+            按住作废
           </HoldButton>
         </>
       }
     >
-      <p className={css.p}>{giftRefundSummary(list)}</p>
-      {voidOnly ? (
-        <p className={css.warn}>这些兑换码还没扣款，作废不退款。兑换码会立即失效，已收到的买家也不能再兑换。作废后无法恢复。</p>
-      ) : (
-        <p className={css.p}>退回 <b>{formatMoney(sum)}</b> 到你的余额（生成时付的钱原数退回）。退款后兑换码立即失效。</p>
-      )}
+      <p className={css.p}>{giftPickSummary(list)}</p>
+      <p className={css.warn}>这些兑换码还没扣款，作废不退款。兑换码会立即失效，已收到的买家也不能再兑换。作废后无法恢复。</p>
       {error && (
         <p className={css.error} role="alert">
           {error}

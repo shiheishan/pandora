@@ -19,7 +19,7 @@ import {
   giftBatchesSchema,
   giftCardsSchema,
   giftOpenedSchema,
-  giftRefundedSchema,
+  giftVoidedSchema,
   giftRevealedSchema,
   type GiftStatus,
   type ResellerItem,
@@ -359,11 +359,11 @@ export function useGiftReveal() {
   })
 }
 
-export function useGiftRefund() {
+export function useGiftVoid() {
   const api = useApi()
-  const after = useAfterGift(true)
+  const after = useAfterGift(false)
   return useMutation({
-    mutationFn: ({ ids, key }: { ids: string[]; key: string }) => api.post('v1/me/reseller/gift-cards/refund', giftRefundedSchema, { body: { ids }, idempotencyKey: key }),
+    mutationFn: ({ ids, key }: { ids: string[]; key: string }) => api.post('v1/me/reseller/gift-cards/void', giftVoidedSchema, { body: { ids }, idempotencyKey: key }),
     onSettled: after,
   })
 }

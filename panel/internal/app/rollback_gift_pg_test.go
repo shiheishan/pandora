@@ -26,60 +26,44 @@ func TestRollbackGiftCards(t *testing.T) {
 	if st, _ := s.api(s.pub, e.resTok, http.MethodPost, "/v1/me/reseller/open", payload); st != 201 && st != 200 {
 		t.Fatalf("普通开通 HTTP %d", st)
 	}
-	var ordinary, gift string
-	s.scan(`SELECT id::text FROM subscriptions WHERE user_id=? AND reseller AND NOT gift_card`, []any{e.resUID}, &ordinary)
-	id, unit := e.legacyPasswordCard()
-	status, codes := e.reveal(e.resTok, id)
-	if status != 200 || codes[id] == "" {
-		t.Fatalf("取卡 HTTP %d", status)
-	}
-	pwd := randHex(24)
-	status, body := e.redeem(codes[id], pwd)
+	ids, unit := e.open(e.resTok, 1)
+	_, codes := e.reveal(e.resTok, ids[0])
+	code := codes[ids[0]]
+	status, body := e.shopRedeem(code, randHex(64))
 	var h holding
-	if status != 200 || json.Unmarshal([]byte(body), &h) != nil || h.Link == "" || h.HolderID == "" {
+	if status != 200 || json.Unmarshal([]byte(body), &h) != nil || h.Link == "" {
 		t.Fatalf("兑换 HTTP %d", status)
 	}
-	s.scan(`SELECT subscription_id::text FROM reseller_gift_cards WHERE id=? AND redeemed_at IS NOT NULL`, []any{id}, &gift)
-	if ordinary == "" || gift == "" || ordinary == gift || unit != 800 || e.balance(e.resUID) != before-2*unit {
-		t.Fatal("普通订阅、礼品卡或两笔扣款不符")
+	var shop string
+	s.scan(`SELECT subscription_id::text FROM reseller_gift_cards WHERE id=? AND redeemed_at IS NOT NULL`, []any{ids[0]}, &shop)
+	if shop == "" || unit != 800 || e.balance(e.resUID) != before-2*unit {
+		t.Fatal("本店管理码的订阅或两笔扣款不符")
 	}
 	e.release(false)
 	entries := s.count(`SELECT count(*) FROM ledger_entries`)
 	rollbackDB(t, s, dsn)
-	hb := fmt.Sprintf(`{"holder_id":%q,"password":%q}`, h.HolderID, pwd)
+	lookup := fmt.Sprintf(`{"code":%q}`, code)
 	for _, phase := range []struct{ name, bin string }{{"candidate", candidate}, {"again", current}} {
 		t.Run(phase.name, func(t *testing.T) {
 			call := serveRollbackGift(t, phase.bin, e.resTok)
 			const root = "/v1/me/reseller/subscriptions"
-			list := call(root, "", 200)
-			var page struct {
-				Items []struct{ ID, Link string }
-				Total int
+			var page struct{ Total int }
+			if json.Unmarshal(call(root, "", 200), &page) != nil || page.Total != 2 {
+				t.Error("分销列表应含普通订阅与本店管理码的订阅")
 			}
-			if json.Unmarshal(list, &page) != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != ordinary || page.Items[0].Link == "" || strings.Contains(string(list), gift) || strings.Contains(string(list), h.Link) {
-				t.Error("分销列表应只含普通订阅，不能泄露客户数据")
+			var got struct {
+				SubscriptionID string `json:"subscription_id"`
 			}
-			call(root+"/"+ordinary+"/rotate", `{}`, 200)
+			if json.Unmarshal(call("/v1/me/reseller/gift-cards/lookup", lookup, 200), &got) != nil || got.SubscriptionID != shop {
+				t.Error("本店查不到兑换出的订阅")
+			}
+			call(root+"/"+shop+"/rotate", `{}`, 200)
 			// 回滚候选可能仍是预付版，不认识新字段。按该程序的卡列表选择合法请求，验证发布开关。
 			giftPayload := payload
 			if phase.name == "again" || strings.Contains(string(call("/v1/me/reseller/gift-cards", "", 200)), `"pay_on_redeem"`) {
 				giftPayload = e.openBody(1)
 			}
 			call("/v1/me/reseller/gift-cards/open", giftPayload, 503)
-			for _, op := range []string{"rotate", "destroy"} {
-				call(root+"/"+gift+"/"+op, `{}`, 404)
-			}
-			const holder = "/v1/redeem/holder"
-			var got holding
-			if json.Unmarshal(call(holder, hb, 200), &got) != nil || got.HolderID != h.HolderID || got.Link != h.Link {
-				t.Error("客户无法查回原订阅")
-			}
-			var next holding
-			if json.Unmarshal(call(holder+"/rotate", hb, 200), &next) != nil || next.HolderID != h.HolderID || next.Link == "" || next.Link == h.Link {
-				t.Error("客户换链失败")
-			} else {
-				h = next // 再升必须能读到候选程序换出的链接。
-			}
 		})
 		if e.balance(e.resUID) != before-2*unit || s.count(`SELECT count(*) FROM ledger_entries`) != entries {
 			t.Errorf("%s: 余额或分录发生变化", phase.name)
@@ -87,22 +71,15 @@ func TestRollbackGiftCards(t *testing.T) {
 		s.assertLedgerBalanced()
 	}
 	t.Run("unredeemed", func(t *testing.T) {
-		// 回滚后既能兑换旧密码卡，也能兑换新版发的店铺管理卡。
+		// 回滚后照样能兑换新版发的本店管理码。
 		e.release(true)
-		legacy, oldPrice := e.legacyPasswordCard()
-		_, oldCodes := e.reveal(e.resTok, legacy)
 		pending, price := e.open(e.resTok, 1)
 		_, revealed := e.reveal(e.resTok, pending[0])
 		e.release(false)
 		call := serveRollbackGift(t, candidate, e.resTok)
 		var got holding
-		data := call("/v1/redeem", fmt.Sprintf(`{"code":%q,"password":%q}`, oldCodes[legacy], randHex(24)), 200)
-		if json.Unmarshal(data, &got) != nil || got.HolderID == "" || got.Link == "" || e.balance(e.resUID) != before-2*unit-oldPrice {
-			t.Fatal("回滚后未兑卡无法按持有人规则结算")
-		}
-		var shop holding
-		data = call("/v1/redeem", fmt.Sprintf(`{"code":%q,"retry_token":%q}`, revealed[pending[0]], randHex(64)), 200)
-		if json.Unmarshal(data, &shop) != nil || shop.HolderID != "" || shop.Link == "" || e.balance(e.resUID) != before-2*unit-oldPrice-price {
+		data := call("/v1/redeem", fmt.Sprintf(`{"code":%q,"retry_token":%q}`, revealed[pending[0]], randHex(64)), 200)
+		if json.Unmarshal(data, &got) != nil || got.Link == "" || e.balance(e.resUID) != before-2*unit-price {
 			t.Fatal("回滚后新卡无法按店铺管理规则结算")
 		}
 		call("/v1/me/reseller/gift-cards/lookup", fmt.Sprintf(`{"code":%q}`, revealed[pending[0]]), 200)

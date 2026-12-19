@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -172,14 +171,13 @@ func (e *giftEnv) reveal(tok string, ids ...string) (int, map[string]string) {
 	return st, out
 }
 
-func (e *giftEnv) refund(tok string, ids ...string) (int, string) {
-	return e.s.api(e.s.pub, tok, http.MethodPost, "/v1/me/reseller/gift-cards/refund", idsBody(ids...))
+func (e *giftEnv) void(tok string, ids ...string) (int, string) {
+	return e.s.api(e.s.pub, tok, http.MethodPost, "/v1/me/reseller/gift-cards/void", idsBody(ids...))
 }
 
 type holding struct {
-	HolderID string `json:"holder_id"`
-	State    string `json:"state"`
-	Link     string `json:"link"`
+	State string `json:"state"`
+	Link  string `json:"link"`
 }
 
 // public 调免登录的兑换接口（没有令牌，Host 是分销专用域名）。
@@ -187,17 +185,13 @@ func (e *giftEnv) public(path, body string) (int, string) {
 	return e.s.do(e.s.pub, http.MethodPost, path, body, map[string]string{"Host": "rsub.example.test"})
 }
 
-func (e *giftEnv) redeem(code, pwd string) (int, string) {
-	return e.public("/v1/redeem", fmt.Sprintf(`{"code":%q,"password":%q}`, code, pwd))
-}
-
 func TestResellerGiftCardPath(t *testing.T) {
 	e := giftSetup(t)
 	s := e.s
 	before := e.balance(e.resUID)
-	ids, unit := e.prepaid(3)
-	if unit != 800 || e.balance(e.resUID) != before-3*unit {
-		t.Fatalf("开卡按分销价扣款：单价 %d，余额 %d → %d", unit, before, e.balance(e.resUID))
+	ids, unit := e.open(e.resTok, 3)
+	if unit != 800 || e.balance(e.resUID) != before {
+		t.Fatalf("开卡只给参考价、不扣款：单价 %d，余额 %d → %d", unit, before, e.balance(e.resUID))
 	}
 	a, b, c := ids[0], ids[1], ids[2]
 
@@ -218,130 +212,98 @@ func TestResellerGiftCardPath(t *testing.T) {
 	st, body = s.api(s.pub, e.resTok, http.MethodGet, "/v1/me/reseller/gift-cards?tail="+url.QueryEscape("x-"+strings.ToLower(tailA)), "")
 	found := decode[struct {
 		Items []struct {
-			ID        string `json:"id"`
-			UnitPrice int64  `json:"unit_price"`
+			ID string `json:"id"`
 		} `json:"items"`
 	}](t, body)
-	if st != http.StatusOK || len(found.Items) < 1 || found.Items[0].UnitPrice != unit {
-		t.Fatalf("按末尾找卡 %d %s", st, body)
-	}
-	if !slices.ContainsFunc(found.Items, func(it struct {
-		ID        string `json:"id"`
-		UnitPrice int64  `json:"unit_price"`
+	if st != http.StatusOK || !slices.ContainsFunc(found.Items, func(it struct {
+		ID string `json:"id"`
 	}) bool {
 		return it.ID == a
 	}) {
-		t.Fatalf("按末尾 %s 没找到卡", tailA)
+		t.Fatalf("按末尾 %s 没找到卡 %d %s", tailA, st, body)
 	}
 
-	// 礼品卡的订阅不出现在分销订阅列表里，旧入口对它一律当作不存在
+	// 旧密码卡兑换出的订阅（库里遗留的 gift_card）不出现在分销订阅列表里，旧入口对它一律当作不存在
+	old, _ := e.prepaid(1)
+	var subOld string
+	s.scan(`SELECT subscription_id::text FROM reseller_gift_cards WHERE id = ?`, []any{old[0]}, &subOld)
 	if st, body := s.api(s.pub, e.resTok, http.MethodGet, "/v1/me/reseller/subscriptions", ""); st != http.StatusOK || !strings.Contains(body, `"total":0`) {
-		t.Fatalf("分销订阅列表里出现了礼品卡 %d %s", st, body)
+		t.Fatalf("分销订阅列表里出现了旧密码卡 %d %s", st, body)
 	}
-	var subA string
-	s.scan(`SELECT subscription_id::text FROM reseller_gift_cards WHERE id = ?`, []any{a}, &subA)
 	for _, p := range []string{"rotate", "pause", "resume", "destroy"} {
-		if st, body := s.api(s.pub, e.resTok, http.MethodPost, "/v1/me/reseller/subscriptions/"+subA+"/"+p, ""); st != http.StatusNotFound {
-			t.Fatalf("旧入口 %s 对礼品卡回 %d %s", p, st, body)
+		if st, body := s.api(s.pub, e.resTok, http.MethodPost, "/v1/me/reseller/subscriptions/"+subOld+"/"+p, ""); st != http.StatusNotFound {
+			t.Fatalf("旧入口 %s 对旧密码卡回 %d %s", p, st, body)
 		}
 	}
 	for _, p := range []string{"usage", "detail", "destroy-preview"} {
-		if st, body := s.api(s.pub, e.resTok, http.MethodGet, "/v1/me/reseller/subscriptions/"+subA+"/"+p, ""); st != http.StatusNotFound {
-			t.Fatalf("旧入口 %s 对礼品卡回 %d %s", p, st, body)
+		if st, body := s.api(s.pub, e.resTok, http.MethodGet, "/v1/me/reseller/subscriptions/"+subOld+"/"+p, ""); st != http.StatusNotFound {
+			t.Fatalf("旧入口 %s 对旧密码卡回 %d %s", p, st, body)
 		}
 	}
-	if st, body := s.api(s.pub, e.resTok, http.MethodPost, "/v1/me/reseller/renew", `{"subscription_ids":["`+subA+`"]}`); st == http.StatusOK || st == http.StatusCreated {
-		t.Fatalf("礼品卡被续费了 %s", body)
+	if st, body := s.api(s.pub, e.resTok, http.MethodPost, "/v1/me/reseller/renew", `{"subscription_ids":["`+subOld+`"]}`); st == http.StatusOK || st == http.StatusCreated {
+		t.Fatalf("旧密码卡被续费了 %s", body)
 	}
+	before = e.balance(e.resUID) // 造旧卡时按旧版预付扣过一份
 
 	// 别的分销商碰不到这些卡
 	_, otherTok := e.reseller(1000)
 	if st, _ := e.reveal(otherTok, a); st != http.StatusNotFound {
 		t.Fatalf("别人取我的卡密回 %d", st)
 	}
-	if st, _ := e.refund(otherTok, b); st != http.StatusNotFound {
-		t.Fatalf("别人退我的卡回 %d", st)
+	if st, _ := e.void(otherTok, b); st != http.StatusNotFound {
+		t.Fatalf("别人作废我的卡回 %d", st)
 	}
 
-	// 取出 a：之后不能自助退；没取出的 b 按实付全退，作废后不能再取
+	// 取出 a；作废 b 不动余额，作废后不能再取
 	st, codes := e.reveal(e.resTok, a)
 	if st != http.StatusOK || len(codes[a]) != 19 {
 		t.Fatalf("取卡密 %d %v", st, codes)
 	}
-	if st, body := e.refund(e.resTok, a); st != http.StatusConflict {
-		t.Fatalf("取出过的卡退款回 %d %s", st, body)
-	}
-	mid := e.balance(e.resUID)
-	if st, body := e.refund(e.resTok, b); st != http.StatusOK || !strings.Contains(body, fmt.Sprintf(`"total":%d`, unit)) || e.balance(e.resUID) != mid+unit {
-		t.Fatalf("库存退款 %d %s，余额 %d → %d", st, body, mid, e.balance(e.resUID))
+	if st, body := e.void(e.resTok, b); st != http.StatusOK || !strings.Contains(body, `"count":1`) || e.balance(e.resUID) != before {
+		t.Fatalf("作废 %d %s，余额 %d → %d", st, body, before, e.balance(e.resUID))
 	}
 	if st, _ := e.reveal(e.resTok, b); st != http.StatusConflict {
 		t.Fatalf("作废的卡又取出了卡密：%d", st)
 	}
 
-	// 兑换：没取出过的、输错的回同一句话；取出的兑换成功，当场拿到分销域名上的链接，还没开始计时
-	_, wrong := e.redeem("ZZZZ-ZZZZ-ZZZZ-ZZZZ", "redeem-pass-1")
-	_, wrong2 := e.redeem("2345-6789-ABCD-EEEE", "redeem-pass-1")
+	// 兑换：输错的回同一句话；取出的兑换成功，扣一份分销价，当场拿到分销域名上的链接，还没开始计时
+	_, wrong := e.shopRedeem("ZZZZ-ZZZZ-ZZZZ-ZZZZ", randHex(64))
+	_, wrong2 := e.shopRedeem("2345-6789-ABCD-EEEE", randHex(64))
 	if errOf(t, wrong) != errOf(t, wrong2) || !strings.Contains(wrong, "用不了") {
 		t.Fatalf("错卡密的回答不一致：%s / %s", wrong, wrong2)
 	}
-	st, body = e.redeem(strings.ToLower(codes[a]), "redeem-pass-1")
+	token := randHex(64)
+	st, body = e.shopRedeem(strings.ToLower(codes[a]), token)
 	h := decode[holding](t, body)
-	if st != http.StatusOK || !strings.HasPrefix(h.Link, "https://rsub.example.test/") || h.State != "pending" || len(h.HolderID) != 14 {
+	if st != http.StatusOK || !strings.HasPrefix(h.Link, "https://rsub.example.test/") || h.State != "pending" || strings.Contains(body, "holder") {
 		t.Fatalf("兑换 %d %s", st, body)
 	}
-	// 网络重试（同一卡密、同一密码）原样给回；换个密码就是卡密用不了
-	if st, again := e.redeem(codes[a], "redeem-pass-1"); st != http.StatusOK || decode[holding](t, again) != h {
+	// 网络重试（同一卡密、同一令牌）原样给回；换个令牌就是卡密用不了
+	if st, again := e.shopRedeem(codes[a], token); st != http.StatusOK || decode[holding](t, again) != h {
 		t.Fatalf("重试 %d %s", st, again)
 	}
-	if st, other := e.redeem(codes[a], "redeem-pass-2"); st != http.StatusUnauthorized || strings.Contains(other, "rsub.example.test") {
+	if st, other := e.shopRedeem(codes[a], randHex(64)); st != http.StatusConflict || strings.Contains(other, "rsub.example.test") {
 		t.Fatalf("别人拿旧卡密兑换 %d %s", st, other)
 	}
-	if got, want := e.balance(e.resUID), before-2*unit; got != want {
-		t.Fatalf("预付三张、退一张，兑换和重试不再扣款：余额 %d，期望 %d", got, want)
+	if got, want := e.balance(e.resUID), before-unit; got != want {
+		t.Fatalf("兑换扣一份、重试不再扣：余额 %d，期望 %d", got, want)
 	}
-	// 预览：兑换前看得到套餐，已兑换的标 redeemed，不给链接；输错的与没取出过的同一句话
+	// 预览：兑换前看得到套餐，已兑换的标 redeemed，不给链接；输错的回同一句话
 	if st, p := e.public("/v1/redeem/preview", fmt.Sprintf(`{"code":%q}`, codes[a])); st != http.StatusOK || !strings.Contains(p, `"redeemed":true`) || strings.Contains(p, "rsub.example.test") {
 		t.Fatalf("预览已兑换的卡 %d %s", st, p)
 	}
 	if st, p := e.public("/v1/redeem/preview", `{"code":"2345-6789-ABCD-EEEE"}`); st != http.StatusConflict || errOf(t, p) != errOf(t, wrong) {
 		t.Fatalf("预览错卡密 %d %s", st, p)
 	}
-	// 兑换后分销商只看状态与时间，不能再取卡密
+	// 兑换后不能再取卡密，也不能作废
 	if st, _ := e.reveal(e.resTok, a); st != http.StatusConflict {
 		t.Fatalf("兑换后还能取卡密：%d", st)
 	}
-
-	// 管理编号 + 密码：查询与换链接；密码不对 401
-	hb := fmt.Sprintf(`{"holder_id":%q,"password":"redeem-pass-1"}`, h.HolderID)
-	if st, body := e.public("/v1/redeem/holder", hb); st != http.StatusOK || decode[holding](t, body) != h {
-		t.Fatalf("查询 %d %s", st, body)
-	}
-	if st, _ := e.public("/v1/redeem/holder", fmt.Sprintf(`{"holder_id":%q,"password":"nope-nope-1"}`, h.HolderID)); st != http.StatusUnauthorized {
-		t.Fatalf("错密码查询回 %d", st)
-	}
-	st, body = e.public("/v1/redeem/holder/rotate", hb)
-	rotated := decode[holding](t, body)
-	if st != http.StatusOK || rotated.Link == h.Link || rotated.HolderID != h.HolderID {
-		t.Fatalf("换链接 %d %s", st, body)
-	}
-	oldPath, newPath := linkPath(t, h.Link), linkPath(t, rotated.Link)
-	pull := func(p string) int {
-		st, _ := s.do(s.pub, http.MethodGet, p, "", map[string]string{"Host": "rsub.example.test", "User-Agent": "clash-verge/v2.0.0"})
-		return st
-	}
-	if pull(oldPath) == http.StatusOK {
-		t.Fatal("换链接后旧链接还能拉取")
-	}
-	// 第一次 App 拉取才开始计时
-	if st := pull(newPath); st != http.StatusOK {
-		t.Fatalf("新链接拉取 %d", st)
-	}
-	if st, body := e.public("/v1/redeem/holder", hb); st != http.StatusOK || decode[holding](t, body).State != "live" {
-		t.Fatalf("拉取后状态 %d %s", st, body)
+	if st, _ := e.void(e.resTok, a); st != http.StatusConflict {
+		t.Fatalf("兑换后还能作废：%d", st)
 	}
 
-	// 暂停分销商：不能开卡、取卡密、退款；已取出的照常兑换，已兑换的照常查
+	// 暂停分销商：不能开卡、取卡密、作废；已取出的卡也兑换不了（兑换时要从他的余额扣款）
 	st2, codes2 := e.reveal(e.resTok, c)
 	if st2 != http.StatusOK {
 		t.Fatalf("取卡密 %d", st2)
@@ -355,17 +317,17 @@ func TestResellerGiftCardPath(t *testing.T) {
 	if st, _ := e.reveal(e.resTok, c); st != http.StatusForbidden {
 		t.Fatalf("暂停后取卡密回 %d", st)
 	}
-	if st, body := e.redeem(codes2[c], "redeem-pass-3"); st != http.StatusOK {
-		t.Fatalf("暂停后兑换已取出的卡 %d %s", st, body)
+	if st, _ := e.void(e.resTok, c); st != http.StatusForbidden {
+		t.Fatalf("暂停后作废回 %d", st)
 	}
-	if st, _ := e.public("/v1/redeem/holder", hb); st != http.StatusOK {
-		t.Fatalf("暂停后客户查询回 %d", st)
+	if st, body := e.shopRedeem(codes2[c], randHex(64)); st != http.StatusConflict || e.balance(e.resUID) != before-unit {
+		t.Fatalf("暂停后兑换 %d %s", st, body)
 	}
 
-	// 凭证保密：卡密正文、管理编号、密码都不进审计
-	for _, secret := range []string{codes[a][len(codes[a])-19:], strings.ReplaceAll(codes[a], "-", ""), h.HolderID, strings.ReplaceAll(h.HolderID, "-", ""), "redeem-pass-1"} {
+	// 卡密正文不进审计
+	for _, secret := range []string{codes[a][len(codes[a])-19:], strings.ReplaceAll(codes[a], "-", "")} {
 		if n := s.count(`SELECT count(*) FROM audit_events WHERE data::text LIKE ?`, "%"+secret+"%"); n != 0 {
-			t.Fatalf("审计里出现了凭证 %q", secret)
+			t.Fatalf("审计里出现了卡密 %q", secret)
 		}
 	}
 	s.assertLedgerBalanced()
@@ -387,46 +349,17 @@ func linkPath(t *testing.T, link string) string {
 	return u.Path
 }
 
-// TestResellerGiftCardRaces：取卡密、退款、兑换在同一张卡上互斥（真提交，并发请求经真路由）。
+// TestResellerGiftCardRaces：作废与兑换在同一张卡上互斥（真提交，并发请求经真路由）。
 func TestResellerGiftCardRaces(t *testing.T) {
 	e := giftSetup(t)
 	s := e.s
-	const n = 8
-	ids, unit := e.prepaid(n)
-	afterOpen := e.balance(e.resUID)
-
-	// 1. 每张卡同时取卡密与退款：只能成一个，另一个 409
-	type pair struct{ reveal, refund int }
-	got := make([]pair, n)
 	var wg sync.WaitGroup
-	for i, id := range ids {
-		wg.Add(2)
-		go func() { defer wg.Done(); got[i].reveal, _ = e.reveal(e.resTok, id) }()
-		go func() { defer wg.Done(); got[i].refund, _ = e.refund(e.resTok, id) }()
-	}
-	wg.Wait()
-	refunded, revealed := 0, []string{}
-	for i, p := range got {
-		switch {
-		case p.reveal == http.StatusOK && p.refund == http.StatusConflict:
-			revealed = append(revealed, ids[i])
-		case p.refund == http.StatusOK && p.reveal == http.StatusConflict:
-			refunded++
-		default:
-			t.Fatalf("卡 %d：取卡密 %d、退款 %d", i, p.reveal, p.refund)
-		}
-	}
-	if e.balance(e.resUID) != afterOpen+int64(refunded)*unit {
-		t.Fatalf("退了 %d 张，余额 %d → %d", refunded, afterOpen, e.balance(e.resUID))
-	}
 
-	// 2. 同一批库存卡用不同幂等键并发退款：只退一次
-	more, _ := e.prepaid(2)
-	base := e.balance(e.resUID)
+	// 1. 同一批卡用不同幂等键并发作废：只成一次
+	more, _ := e.open(e.resTok, 2)
 	codes := make([]int, 4)
 	for i := range codes {
-		wg.Add(1)
-		go func() { defer wg.Done(); codes[i], _ = e.refund(e.resTok, more...) }()
+		wg.Go(func() { codes[i], _ = e.void(e.resTok, more...) })
 	}
 	wg.Wait()
 	ok := 0
@@ -434,27 +367,50 @@ func TestResellerGiftCardRaces(t *testing.T) {
 		if c == http.StatusOK {
 			ok++
 		} else if c != http.StatusConflict {
-			t.Fatalf("并发退款回 %d", c)
+			t.Fatalf("并发作废回 %d", c)
 		}
 	}
-	if ok != 1 || e.balance(e.resUID) != base+2*unit {
-		t.Fatalf("并发退款成功 %d 次，余额 %d → %d", ok, base, e.balance(e.resUID))
+	if ok != 1 {
+		t.Fatalf("并发作废成功 %d 次", ok)
 	}
 
-	// 3. 同一张取出的卡被两个人用不同密码同时兑换（各自还重试一次）：只有一人得到，他的两次拿到同一份
-	if len(revealed) == 0 {
-		revealed, _ = e.prepaid(1) // 退款可以赢下全部竞争。
+	// 2. 每张取出的卡同时兑换与作废：只能成一个，另一个 409；成了几张兑换就扣几份
+	const n = 6
+	ids, unit := e.open(e.resTok, n)
+	_, revealed := e.reveal(e.resTok, ids...)
+	before := e.balance(e.resUID)
+	type pair struct{ redeem, void int }
+	got := make([]pair, n)
+	for i, id := range ids {
+		wg.Go(func() { got[i].redeem, _ = e.shopRedeem(revealed[id], randHex(64)) })
+		wg.Go(func() { got[i].void, _ = e.void(e.resTok, id) })
 	}
-	_, cs := e.reveal(e.resTok, revealed[0])
-	code := cs[revealed[0]]
+	wg.Wait()
+	redeemed := int64(0)
+	for i, p := range got {
+		switch {
+		case p.redeem == http.StatusOK && p.void == http.StatusConflict:
+			redeemed++
+		case p.void == http.StatusOK && p.redeem == http.StatusConflict:
+		default:
+			t.Fatalf("卡 %d：兑换 %d、作废 %d", i, p.redeem, p.void)
+		}
+	}
+	if e.balance(e.resUID) != before-redeemed*unit {
+		t.Fatalf("兑换了 %d 张，余额 %d → %d", redeemed, before, e.balance(e.resUID))
+	}
+
+	// 3. 同一张取出的卡被两个人用不同令牌同时兑换（各自还重试一次）：只有一人得到，他的两次拿到同一份
+	one, _ := e.open(e.resTok, 1)
+	_, cs := e.reveal(e.resTok, one[0])
+	tokens := [2]string{randHex(64), randHex(64)}
 	type res struct {
 		st   int
 		body string
 	}
 	out := make([]res, 4)
 	for i := range out {
-		wg.Add(1)
-		go func() { defer wg.Done(); out[i].st, out[i].body = e.redeem(code, fmt.Sprintf("racer-pass-%d", i%2)) }()
+		wg.Go(func() { out[i].st, out[i].body = e.shopRedeem(cs[one[0]], tokens[i%2]) })
 	}
 	wg.Wait()
 	winners := map[int]string{}
@@ -465,8 +421,7 @@ func TestResellerGiftCardRaces(t *testing.T) {
 				t.Fatalf("同一人的两次兑换给了不同的结果：%s / %s", prev, r.body)
 			}
 			winners[i%2] = r.body
-		case http.StatusConflict, http.StatusUnauthorized:
-			// 输家：同时到的回卡密用不了，后到的（卡已兑换）回管理密码不对
+		case http.StatusConflict:
 		default:
 			t.Fatalf("并发兑换回 %d %s", r.st, r.body)
 		}
@@ -474,55 +429,21 @@ func TestResellerGiftCardRaces(t *testing.T) {
 	if len(winners) != 1 {
 		t.Fatalf("%d 个人兑换成功", len(winners))
 	}
-	if n := s.count(`SELECT count(*) FROM reseller_gift_cards WHERE id = ? AND redeemed_at IS NOT NULL AND code_sealed IS NULL`, revealed[0]); n != 1 {
+	if n := s.count(`SELECT count(*) FROM reseller_gift_cards WHERE id = ? AND redeemed_at IS NOT NULL AND code_sealed IS NULL`, one[0]); n != 1 {
 		t.Fatal("兑换后卡没有记成已兑换或卡密没清")
 	}
 	s.assertLedgerBalanced()
 }
 
-// 模拟切换前已发行、兑换时扣款的密码卡，后续取码、兑换和管理都走真实入口。
-func (e *giftEnv) legacyPasswordCard() (string, int64) {
-	ids, unit := e.open(e.resTok, 1)
+// 把一张取出过的新卡改回旧密码卡（shop_managed 为假），模拟 12-19 下线前发行的库存。
+func (e *giftEnv) legacyPasswordCard() (string, string) {
+	ids, _ := e.open(e.resTok, 1)
+	_, codes := e.reveal(e.resTok, ids[0])
 	e.s.exec(`UPDATE reseller_gift_cards SET shop_managed=false WHERE id=?`, ids[0])
-	return ids[0], unit
+	return ids[0], codes[ids[0]]
 }
 
-// 管理编号错 5 次就锁满 15 分钟（gift_redeem.go 的 attempt）：第五次错时才重设期限，
-// 所以错得慢的人在第一次尝试之后的 15 分钟窗口过了、第五次之后还没满 15 分钟时，仍然被拦。
-func TestResellerGiftHolderLockout(t *testing.T) {
-	e := giftSetup(t)
-	id, _ := e.legacyPasswordCard()
-	_, codes := e.reveal(e.resTok, id)
-	st, body := e.redeem(codes[id], "redeem-pass-1")
-	if st != http.StatusOK {
-		t.Fatalf("兑换 %d %s", st, body)
-	}
-	h := decode[holding](t, body)
-	e.open(e.resTok, 1)
-	if st, _ := e.s.api(e.s.pub, e.resTok, "POST", "/v1/me/reseller/gift-cards/lookup", fmt.Sprintf(`{"code":%q}`, codes[id])); st != 404 {
-		t.Fatalf("发新卡后卖家能查到旧密码卡订阅：%d", st)
-	}
-	wrong := fmt.Sprintf(`{"holder_id":%q,"password":"nope-nope-1"}`, h.HolderID)
-	right := fmt.Sprintf(`{"holder_id":%q,"password":"redeem-pass-1"}`, h.HolderID)
-	for i := 1; i <= 5; i++ {
-		if i == 5 {
-			e.s.mr.FastForward(14 * time.Minute)
-		}
-		if st, _ := e.public("/v1/redeem/holder", wrong); st != http.StatusUnauthorized {
-			t.Fatalf("第 %d 次错密码回 %d", i, st)
-		}
-	}
-	e.s.mr.FastForward(2 * time.Minute)
-	if st, _ := e.public("/v1/redeem/holder", right); st != http.StatusTooManyRequests {
-		t.Fatalf("错 5 次后 2 分钟（离第一次已过 16 分钟）还能查：%d", st)
-	}
-	e.s.mr.FastForward(14 * time.Minute)
-	if st, _ := e.public("/v1/redeem/holder", right); st != http.StatusOK {
-		t.Fatalf("锁满 15 分钟后对的密码回 %d", st)
-	}
-}
-
-// 发布开关关着（迁移种成关）：不能开新卡、总览告诉页面；已开出的卡照常取卡密、退款。
+// 发布开关关着（迁移种成关）：不能开新卡、总览告诉页面；已开出的卡照常取卡密、作废。
 func TestResellerGiftReleaseSwitch(t *testing.T) {
 	e := giftSetup(t)
 	ids, _ := e.open(e.resTok, 2)
@@ -542,7 +463,7 @@ func TestResellerGiftReleaseSwitch(t *testing.T) {
 	if st, _ := e.reveal(e.resTok, ids[0]); st != http.StatusOK {
 		t.Fatalf("开关关着取不了已开的卡：%d", st)
 	}
-	if st, b := e.refund(e.resTok, ids[1]); st != http.StatusOK {
-		t.Fatalf("开关关着退不了没取的卡：%d %s", st, b)
+	if st, b := e.void(e.resTok, ids[1]); st != http.StatusOK {
+		t.Fatalf("开关关着作废不了没取的卡：%d %s", st, b)
 	}
 }

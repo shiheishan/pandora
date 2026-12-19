@@ -22,16 +22,6 @@
   font-size: var(--fs-body-sm);
 }
 
-.seg {
-  display: flex;
-  width: 100%;
-  margin: var(--space-16) 0;
-}
-
-.seg > button {
-  flex: 1 1 0;
-}
-
 .card {
   display: flex;
   flex-direction: column;
@@ -99,72 +89,4 @@
   margin: 0;
   color: var(--text-2);
   font-size: var(--fs-body-sm);
-}
-
-.linkbox {
-  padding: var(--space-12);
-  overflow-wrap: anywhere;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
-  user-select: all;
-}
-
-.holder {
-  font-family: var(--font-mono);
-  font-size: var(--fs-h1);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.06em;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.btnLike {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--h-control);
-  padding: 0 var(--space-16);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  font-weight: var(--fw-semibold);
-  text-decoration: none;
-}
-
-.kv {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-8) var(--space-16);
-  margin: 0;
-  font-size: var(--fs-body-sm);
-}
-
-.kv dt {
-  color: var(--text-2);
-}
-
-.kv dd {
-  margin: 0;
-}
-
-.hr {
-  width: 100%;
-  margin: var(--space-8) 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-}
-
-.textBtn {
-  align-self: center;
-  border: 0;
-  background: none;
-  color: var(--link);
-  font: inherit;
-  font-size: var(--fs-body-sm);
-  cursor: pointer;
 }

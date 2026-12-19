@@ -1,35 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { copyText } from '../../core/clipboard'
-import { saveFile } from '../../core/download'
-import { Segmented } from '../../ui/Segmented'
 import { Btn } from '../kit/Btn'
 import css from './RedeemPage.module.css'
-import { holdingText, normalize, passwordProblem, post, RedeemError, shopDestination, shopRequest, stateText, trafficText, type Holding, type Preview } from './logic'
+import { normalize, post, RedeemError, shopDestination, shopRequest, type Preview } from './logic'
 
-// 分销兑换页：店家管理的兑换码确认后直接导入；旧码保留密码和管理编号找回流程。
-
-type Tab = 'redeem' | 'manage'
+// 分销兑换页：输入兑换码，确认套餐后兑换，直接打开导入页。兑换后由卖家管理订阅，链接丢了找卖家。
 
 export function RedeemPage() {
-  const [tab, setTab] = useState<Tab>('redeem')
   const [shop, setShop] = useState<{ code: string; preview: Preview } | null>(null)
   return (
     <main className={css.page}>
       <h1 className={css.h1}>兑换订阅</h1>
       <p className={css.sub}>不用注册。兑换后直接拿到订阅链接。</p>
-      {!shop && document.documentElement.dataset.shop !== '1' && (
-        <Segmented
-          className={css.seg}
-          label="兑换或找回"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'redeem', label: '输入兑换码' },
-            { value: 'manage', label: '找回已兑换的' },
-          ]}
-        />
-      )}
-      {shop ? <ShopCard {...shop} reset={() => setShop(null)} /> : tab === 'redeem' ? <Redeem onShop={setShop} /> : <Manage />}
+      {shop ? <ShopCard {...shop} reset={() => setShop(null)} /> : <Redeem onShop={setShop} />}
     </main>
   )
 }
@@ -119,12 +102,8 @@ function ShopCard({ code, preview, reset }: { code: string; preview: Preview; re
 
 function Redeem({ onShop }: { onShop: (card: { code: string; preview: Preview }) => void }) {
   const [code, setCode] = useState('')
-  const [preview, setPreview] = useState<Preview | null>(null)
-  const [p1, setP1] = useState('')
-  const [p2, setP2] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [done, setDone] = useState<Holding | null>(null)
 
   async function next(e: FormEvent) {
     e.preventDefault()
@@ -132,9 +111,7 @@ function Redeem({ onShop }: { onShop: (card: { code: string; preview: Preview })
     setBusy(true)
     setErr(null)
     try {
-      const card = await post<Preview>('/v1/redeem/preview', { code })
-      if (card.shop_managed) onShop({ code, preview: card })
-      else setPreview(card)
+      onShop({ code, preview: await post<Preview>('/v1/redeem/preview', { code }) })
     } catch (x) {
       setErr((x as RedeemError).message)
     } finally {
@@ -142,72 +119,13 @@ function Redeem({ onShop }: { onShop: (card: { code: string; preview: Preview })
     }
   }
 
-  async function redeem(e: FormEvent) {
-    e.preventDefault()
-    const problem = preview?.redeemed ? (p1 ? null : '请输入兑换时设的管理密码') : passwordProblem(p1, p2)
-    if (problem) return setErr(problem)
-    setBusy(true)
-    setErr(null)
-    try {
-      setDone(await post<Holding>('/v1/redeem', { code, password: p1 }))
-    } catch (x) {
-      const r = x as RedeemError
-      setErr(r.fields.password ?? r.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (done) return <Done h={done} fresh={!preview?.redeemed} />
-  if (!preview)
-    return (
-      <form className={css.card} onSubmit={next}>
-        <Field label="兑换码" disabled={busy} className={css.mono} autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} hint="空格、横线、大小写都没关系" />
-        <Err text={err} />
-        <Btn tone="hot" full busy={busy} type="submit">
-          下一步
-        </Btn>
-      </form>
-    )
   return (
-    <form className={css.card} onSubmit={redeem}>
-      <div className={css.ok}>
-        <b>{preview.plan_name}</b>
-        <br />
-        App 第一次连上后才开始计时
-      </div>
-      {preview.redeemed ? (
-        <>
-          <h2 className={css.h2}>这个兑换码已使用</h2>
-          <p className={css.muted}>如果是你兑换的（刚才关了页面、换了手机），输入当时设的管理密码，就能拿回链接和管理编号。</p>
-          <Field label="管理密码" type="password" autoComplete="current-password" value={p1} onChange={(e) => setP1(e.target.value)} />
-        </>
-      ) : (
-        <>
-          <h2 className={css.h2}>设一个管理密码</h2>
-          <p className={css.muted}>
-            换手机、链接找不到时，用它和兑换后给你的<b>管理编号</b>找回订阅。我们没有你的手机号和邮箱，忘了没法找回。
-          </p>
-          <Field label="管理密码" type="password" autoComplete="new-password" minLength={8} hint="至少 8 位" value={p1} onChange={(e) => setP1(e.target.value)} />
-          <Field label="再输一次" type="password" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} />
-        </>
-      )}
+    <form className={css.card} onSubmit={next}>
+      <Field label="兑换码" disabled={busy} className={css.mono} autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} hint="空格、横线、大小写都没关系" />
       <Err text={err} />
       <Btn tone="hot" full busy={busy} type="submit">
-        {preview.redeemed ? '取回' : '兑换'}
+        下一步
       </Btn>
-      <button
-        type="button"
-        className={css.textBtn}
-        onClick={() => {
-          setPreview(null)
-          setErr(null)
-          setP1('')
-          setP2('')
-        }}
-      >
-        换个兑换码
-      </button>
     </form>
   )
 }
@@ -217,154 +135,5 @@ function useCopy() {
   return {
     note,
     copy: async (text: string, what: string) => setNote((await copyText(text)) ? `已复制${what}` : '复制失败，请长按选中复制'),
-    say: setNote,
   }
-}
-
-function Done({ h, fresh }: { h: Holding; fresh: boolean }) {
-  const c = useCopy()
-  return (
-    <section className={css.card}>
-      <div className={css.ok} role="status">
-        <b>{fresh ? '兑换成功' : '已取回'}</b>。原兑换码已失效。
-      </div>
-      <h2 className={css.h2}>1 把订阅链接添加到 App</h2>
-      <div className={css.linkbox}>{h.link}</div>
-      <div className={css.row}>
-        <Btn tone="hot" onClick={() => void c.copy(h.link, '订阅链接')}>
-          复制链接
-        </Btn>
-        <a className={css.btnLike} href={h.link} target="_blank" rel="noreferrer">
-          添加到 App
-        </a>
-      </div>
-      <p className={css.muted}>没装 App 或一键添加没反应：复制链接，在 App 里添加订阅时粘贴进去。</p>
-      <p className={css.muted}>
-        {h.plan_name}。{stateText(h)}。
-      </p>
-      <h2 className={css.h2}>2 保存管理编号</h2>
-      <p className={css.muted}>换手机或链接找不到时，用管理编号和刚才设的密码在本页「找回已兑换的」里找回。</p>
-      <div className={css.holder}>{h.holder_id}</div>
-      <div className={css.row}>
-        <Btn tone="soft" onClick={() => void c.copy(h.holder_id, '管理编号')}>
-          复制管理编号
-        </Btn>
-        <Btn tone="soft" onClick={() => saveFile(new Blob([holdingText(h, location.origin + location.pathname)], { type: 'text/plain;charset=utf-8' }), '订阅凭证.txt')}>
-          下载保存（TXT）
-        </Btn>
-      </div>
-      <p className={css.muted}>下载的文件里有链接和管理编号，没有密码。</p>
-      {c.note && (
-        <p className={css.note} role="status">
-          {c.note}
-        </p>
-      )}
-    </section>
-  )
-}
-
-function Manage() {
-  const [id, setId] = useState('')
-  const [pw, setPw] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const [h, setH] = useState<Holding | null>(null)
-  const [confirm, setConfirm] = useState(false)
-  const c = useCopy()
-
-  async function call(path: string) {
-    setBusy(true)
-    setErr(null)
-    try {
-      const got = await post<Holding>(path, { holder_id: id, password: pw })
-      if (h && got.link !== h.link) c.say('已换新链接，旧链接已失效。请重新添加到 App，并重新下载保存。')
-      setH(got)
-      setConfirm(false)
-    } catch (x) {
-      setErr((x as RedeemError).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (!h)
-    return (
-      <form
-        className={css.card}
-        onSubmit={(e) => {
-          e.preventDefault()
-          void call('/v1/redeem/holder')
-        }}
-      >
-        <p className={css.muted}>兑换时给你的管理编号和你设的管理密码。</p>
-        <Field label="管理编号" className={css.mono} autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX" value={id} onChange={(e) => setId(e.target.value)} />
-        <Field label="管理密码" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        <Err text={err} />
-        <Btn tone="hot" full busy={busy} type="submit">
-          找回订阅
-        </Btn>
-        <p className={css.muted}>还没兑换？请切换到「输入兑换码」。忘记管理密码后无法自行找回，请联系卖家。</p>
-      </form>
-    )
-  return (
-    <section className={css.card}>
-      <p className={css.muted}>
-        管理编号 <span className={css.mono}>{h.holder_id}</span>
-      </p>
-      <dl className={css.kv}>
-        <dt>套餐</dt>
-        <dd>{h.plan_name}</dd>
-        <dt>状态</dt>
-        <dd>{stateText(h)}</dd>
-        <dt>流量</dt>
-        <dd>{trafficText(h)}</dd>
-      </dl>
-      <h2 className={css.h2}>订阅链接</h2>
-      <div className={css.linkbox}>{h.link}</div>
-      <div className={css.row}>
-        <Btn tone="hot" onClick={() => void c.copy(h.link, '订阅链接')}>
-          复制链接
-        </Btn>
-        <a className={css.btnLike} href={h.link} target="_blank" rel="noreferrer">
-          添加到 App
-        </a>
-        <Btn tone="soft" onClick={() => saveFile(new Blob([holdingText(h, location.origin + location.pathname)], { type: 'text/plain;charset=utf-8' }), '订阅凭证.txt')}>
-          下载保存（TXT）
-        </Btn>
-      </div>
-      <hr className={css.hr} />
-      <h2 className={css.h2}>手机丢了，或链接被别人知道了？</h2>
-      <p className={css.muted}>换一条新链接，旧链接马上失效：丢了的手机、别人的设备都不能再用。你自己的设备要重新添加新链接。</p>
-      {confirm ? (
-        <div className={css.row}>
-          <Btn tone="danger" busy={busy} onClick={() => void call('/v1/redeem/holder/rotate')}>
-            确认换新链接
-          </Btn>
-          <Btn tone="soft" onClick={() => setConfirm(false)}>
-            不换了
-          </Btn>
-        </div>
-      ) : (
-        <Btn tone="danger" onClick={() => setConfirm(true)}>
-          换新链接
-        </Btn>
-      )}
-      <Err text={err} />
-      {c.note && (
-        <p className={css.note} role="status">
-          {c.note}
-        </p>
-      )}
-      <button
-        type="button"
-        className={css.textBtn}
-        onClick={() => {
-          setH(null)
-          setPw('')
-        }}
-      >
-        退出
-      </button>
-    </section>
-  )
 }

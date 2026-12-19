@@ -17,6 +17,7 @@ import (
 
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/module/reseller/service"
+	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/domainrole"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -29,8 +30,8 @@ import (
 
 // 礼品卡的幂等作用域。
 const (
-	ScopeGiftOpen   = "reseller_gift_open"
-	ScopeGiftRefund = "reseller_gift_refund"
+	ScopeGiftOpen = "reseller_gift_open"
+	ScopeGiftVoid = "reseller_gift_void"
 )
 
 const (
@@ -45,16 +46,14 @@ const (
 type GiftService interface {
 	OpenGiftCards(ctx context.Context, in service.GiftOpenInput, reply func(service.GiftOpened) (idemsvc.Response, error)) (service.GiftOpened, error)
 	RevealGiftCards(ctx context.Context, ids []uuid.UUID) ([]service.RevealedCard, error)
-	RefundGiftCards(ctx context.Context, ids []uuid.UUID, reply func(service.GiftRefunded) (idemsvc.Response, error)) (service.GiftRefunded, error)
+	VoidGiftCards(ctx context.Context, ids []uuid.UUID, reply func(int) (idemsvc.Response, error)) (int, error)
 	GiftCards(ctx context.Context, q service.GiftCardQuery) (service.GiftCardPage, error)
 	GiftBatches(ctx context.Context, limit, offset int) ([]service.GiftBatch, int, error)
 	SetIntro(ctx context.Context, tagline, intro string) error
 	PreviewGiftCard(ctx context.Context, code string) (service.GiftPreview, error)
-	RedeemGiftCard(ctx context.Context, code, secret, retryToken string) (service.GiftHolding, error)
+	RedeemGiftCard(ctx context.Context, code, retryToken string) (subsvc.GiftCardView, error)
 	GiftSubscriptionID(ctx context.Context, code string) (uuid.UUID, error)
 	ShopRedeemURL(context.Context, uuid.UUID) (string, error)
-	GiftHolder(ctx context.Context, holderID, secret string) (service.GiftHolding, error)
-	GiftHolderRotate(ctx context.Context, holderID, secret string) (service.GiftHolding, error)
 }
 
 var (
@@ -71,7 +70,7 @@ func (h *Handler) registerGiftPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/reseller/gift-cards/open", k.RequireAuth, k.Idempotency(ScopeGiftOpen), h.giftOpen)
 	v1.POST("/me/reseller/gift-cards/reveal", k.RequireAuth,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("reseller_gift_reveal", revealPerMinute), Key: byAccount}), h.giftReveal)
-	v1.POST("/me/reseller/gift-cards/refund", k.RequireAuth, k.Idempotency(ScopeGiftRefund), h.giftRefund)
+	v1.POST("/me/reseller/gift-cards/void", k.RequireAuth, k.Idempotency(ScopeGiftVoid), h.giftVoid)
 	v1.POST("/me/reseller/intro", k.RequireAuth, h.setIntro)
 
 	redeem := h.limit(
@@ -80,14 +79,12 @@ func (h *Handler) registerGiftPublic(v1 *gin.RouterGroup, k route.Kit) {
 	)
 	v1.POST("/redeem/preview", redeem, h.preview)
 	v1.POST("/redeem", redeem, h.redeem)
-	v1.POST("/redeem/holder", redeem, h.holder)
-	v1.POST("/redeem/holder/rotate", redeem, h.holderRotate)
 }
 
 // ---- 分销中心 ----
 
 type giftCardDTO struct {
-	ShopManaged    bool       `json:"shop_managed"`
+	// SubscriptionID 只有本店管理码兑换后才有
 	SubscriptionID *uuid.UUID `json:"subscription_id,omitempty"`
 	PayOnRedeem    bool       `json:"pay_on_redeem"`
 	ID             string     `json:"id"`
@@ -95,13 +92,13 @@ type giftCardDTO struct {
 	PlanName       string     `json:"plan_name"`
 	// Tail 是卡密末尾 4 位（列表里只有它，没有完整卡密）
 	Tail string `json:"tail"`
-	// Status：stock（没取出过，可退款）、revealed（取出过，未兑换）、redeemed、voided（已退款）
+	// Status：stock（没取出过）、revealed（取出过，未兑换）、redeemed、voided（作废，旧密码卡是退款）
 	Status     string  `json:"status"`
 	CreatedAt  string  `json:"created_at"`
 	RevealedAt *string `json:"revealed_at"`
 	RedeemedAt *string `json:"redeemed_at"`
 	VoidedAt   *string `json:"voided_at"`
-	// UnitPrice 是开卡时这张的实付（整数分；退款原数退回）
+	// UnitPrice 是这张实扣的钱（整数分；兑换时扣款的卡兑换前是 0）
 	UnitPrice int64 `json:"unit_price"`
 }
 
@@ -149,8 +146,8 @@ func (h *Handler) giftCards(c *gin.Context) {
 	}
 	for _, it := range page.Items {
 		out.Items = append(out.Items, giftCardDTO{
-			ShopManaged: it.ShopManaged, SubscriptionID: it.SubscriptionID,
-			UnitPrice: cc.of(it.UnitPrice), PayOnRedeem: it.PayOnRedeem,
+			SubscriptionID: it.SubscriptionID,
+			UnitPrice:      cc.of(it.UnitPrice), PayOnRedeem: it.PayOnRedeem,
 			ID: it.ID.String(), PlanID: it.PlanID.String(), PlanName: it.PlanName, Tail: it.Tail, Status: it.Status,
 			CreatedAt: it.CreatedAt.UTC().Format(time.RFC3339), RevealedAt: optTime(it.RevealedAt), RedeemedAt: optTime(it.RedeemedAt), VoidedAt: optTime(it.VoidedAt),
 		})
@@ -302,44 +299,26 @@ type giftRevealedResponse struct {
 	Cards []revealedCardDTO `json:"cards"`
 }
 
-type giftRefundedResponse struct {
-	Count int   `json:"count"`
-	Total int64 `json:"total"`
+type giftVoidedResponse struct {
+	Count int `json:"count"`
 }
 
-func giftRefundedFrom(r service.GiftRefunded) (giftRefundedResponse, error) {
-	n, err := money.ToCents(r.Total)
-	if err != nil {
-		return giftRefundedResponse{}, err
-	}
-	return giftRefundedResponse{Count: r.Count, Total: n}, nil
+func giftVoidedReply(n int) (idemsvc.Response, error) {
+	return idemsvc.JSON(http.StatusOK, giftVoidedResponse{Count: n})
 }
 
-func giftRefundedReply(r service.GiftRefunded) (idemsvc.Response, error) {
-	out, err := giftRefundedFrom(r)
-	if err != nil {
-		return idemsvc.Response{}, err
-	}
-	return idemsvc.JSON(http.StatusOK, out)
-}
-
-func (h *Handler) giftRefund(c *gin.Context) {
+func (h *Handler) giftVoid(c *gin.Context) {
 	var req giftIDsRequest
 	if err := httpx.BindJSON(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	got, err := h.svc.RefundGiftCards(c.Request.Context(), req.IDs, giftRefundedReply)
+	n, err := h.svc.VoidGiftCards(c.Request.Context(), req.IDs, giftVoidedReply)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	out, err := giftRefundedFrom(got)
-	if err != nil {
-		httpx.Fail(c, errs.Wrap(errs.Internal, err))
-		return
-	}
-	httpx.OK(c, out)
+	httpx.OK(c, giftVoidedResponse{Count: n})
 }
 
 type introRequest struct {
@@ -385,18 +364,11 @@ func (h *Handler) giftLookup(c *gin.Context) {
 type redeemRequest struct {
 	RetryToken string `json:"retry_token"`
 	Code       string `json:"code"`
-	Password   string `json:"password"`
 }
 
-type holderRequest struct {
-	HolderID string `json:"holder_id"`
-	Password string `json:"password"`
-}
-
-// holdingResponse 是客户手里的那一份。state：pending（还没开始计时）、live、expired、ended。
+// holdingResponse 是兑换给客户的那一份。state：pending（还没开始计时）、live、expired、ended。
 type holdingResponse struct {
 	ImportURL    string  `json:"import_url"`
-	HolderID     string  `json:"holder_id,omitempty"`
 	PlanName     string  `json:"plan_name"`
 	State        string  `json:"state"`
 	PeriodEnd    *string `json:"period_end"`
@@ -406,37 +378,11 @@ type holdingResponse struct {
 	Link         string  `json:"link"`
 }
 
-func writeHolding(c *gin.Context, g service.GiftHolding, err error) {
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	v := g.View
-	out := holdingResponse{
-		HolderID: g.HolderID, PlanName: v.PlanName, State: v.State, Permanent: v.Permanent,
-		TrafficLimit: v.TrafficLimit, TrafficUsed: v.TrafficUsed, Link: v.Link,
-	}
-	if shop, ok := domainrole.CurrentShop(c); ok && g.ShopManaged {
-		out.ImportURL, err = shop.IssueImport(c, v.Link)
-		if err != nil {
-			httpx.Fail(c, err)
-			return
-		}
-	}
-	// 待激活的到期时刻还没定（第一次拉取才开始计时），永久的没有到期
-	if v.State != "pending" && !v.Permanent {
-		out.PeriodEnd = optTime(&v.PeriodEnd)
-	}
-	c.Header("Cache-Control", "no-store")
-	httpx.OK(c, out)
-}
-
 type previewResponse struct {
-	ShopManaged  bool   `json:"shop_managed"`
 	PlanName     string `json:"plan_name"`
 	Permanent    bool   `json:"permanent"`
 	TrafficLimit *int64 `json:"traffic_limit"`
-	// Redeemed 为真：这张卡已经兑换过，输当时设的管理密码取回链接与管理编号
+	// Redeemed 为真：这张卡已经兑换过
 	Redeemed bool `json:"redeemed"`
 }
 
@@ -452,7 +398,7 @@ func (h *Handler) preview(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	httpx.OK(c, previewResponse{ShopManaged: p.ShopManaged, PlanName: p.PlanName, Permanent: p.Permanent, TrafficLimit: p.TrafficLimit, Redeemed: p.Redeemed})
+	httpx.OK(c, previewResponse{PlanName: p.PlanName, Permanent: p.Permanent, TrafficLimit: p.TrafficLimit, Redeemed: p.Redeemed})
 }
 
 func (h *Handler) redeem(c *gin.Context) {
@@ -461,26 +407,26 @@ func (h *Handler) redeem(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	g, err := h.svc.RedeemGiftCard(c.Request.Context(), req.Code, req.Password, req.RetryToken)
-	writeHolding(c, g, err)
-}
-
-func (h *Handler) holder(c *gin.Context) {
-	var req holderRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
+	v, err := h.svc.RedeemGiftCard(c.Request.Context(), req.Code, req.RetryToken)
+	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	g, err := h.svc.GiftHolder(c.Request.Context(), req.HolderID, req.Password)
-	writeHolding(c, g, err)
-}
-
-func (h *Handler) holderRotate(c *gin.Context) {
-	var req holderRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
+	out := holdingResponse{
+		PlanName: v.PlanName, State: v.State, Permanent: v.Permanent,
+		TrafficLimit: v.TrafficLimit, TrafficUsed: v.TrafficUsed, Link: v.Link,
 	}
-	g, err := h.svc.GiftHolderRotate(c.Request.Context(), req.HolderID, req.Password)
-	writeHolding(c, g, err)
+	if shop, ok := domainrole.CurrentShop(c); ok {
+		out.ImportURL, err = shop.IssueImport(c, v.Link)
+		if err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+	}
+	// 待激活的到期时刻还没定（第一次拉取才开始计时），永久的没有到期
+	if v.State != "pending" && !v.Permanent {
+		out.PeriodEnd = optTime(&v.PeriodEnd)
+	}
+	c.Header("Cache-Control", "no-store")
+	httpx.OK(c, out)
 }

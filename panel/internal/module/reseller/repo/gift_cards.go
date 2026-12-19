@@ -64,11 +64,6 @@ func (r *Repo) GiftCardByCode(ctx context.Context, hash []byte) (model.GiftCard,
 	return r.giftCardBy(ctx, "code_hash = ?", hash, false)
 }
 
-// GiftCardByHolder 按管理编号哈希读一张已兑换的卡；没有回 false。
-func (r *Repo) GiftCardByHolder(ctx context.Context, hash []byte) (model.GiftCard, bool, error) {
-	return r.giftCardBy(ctx, "holder_id_hash = ?", hash, false)
-}
-
 func (r *Repo) giftCardBy(ctx context.Context, cond string, arg []byte, lock bool) (model.GiftCard, bool, error) {
 	q := r.d.Conn(ctx)
 	if lock {
@@ -93,20 +88,19 @@ func (r *Repo) MarkGiftCardsRevealed(ctx context.Context, ids []uuid.UUID, at ti
 	return res.RowsAffected, mapErr(res.Error)
 }
 
-// VoidGiftCard 把一张没取出、没兑换的卡作废并清掉封存的卡密；状态已变回 false。
+// VoidGiftCard 把一张没兑换的本店管理码作废并清掉封存的卡密；状态已变（或是旧密码卡）回 false。
 func (r *Repo) VoidGiftCard(ctx context.Context, id uuid.UUID, at time.Time) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE reseller_gift_cards SET voided_at = ?, code_sealed = NULL
-		 WHERE id = ? AND (pay_on_redeem OR revealed_at IS NULL) AND redeemed_at IS NULL AND voided_at IS NULL`, at, id)
+		 WHERE id = ? AND shop_managed AND redeemed_at IS NULL AND voided_at IS NULL`, at, id)
 	return res.RowsAffected == 1, mapErr(res.Error)
 }
 
-// RedeemGiftCard 把一张已取出、没兑换、没退款的卡记成已兑换：写管理凭证、清掉封存的卡密；状态已变回 false。
+// RedeemGiftCard 把一张已取出、没兑换、没作废的本店管理码记成已兑换：写重试凭证、清掉封存的卡密；状态已变回 false。
 func (r *Repo) RedeemGiftCard(ctx context.Context, card model.GiftCard, at time.Time) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE reseller_gift_cards
-		   SET redeemed_at = ?, holder_id_hash = ?, holder_id_sealed = ?, holder_secret = ?, code_sealed = NULL,
-		       subscription_id = ?, unit_price = ?, retry_hash = ?
-		 WHERE id = ? AND revealed_at IS NOT NULL AND redeemed_at IS NULL AND voided_at IS NULL`,
-		at, card.HolderIDHash, card.HolderIDSealed, card.HolderSecret, card.SubscriptionID, card.UnitPrice, card.RetryHash, card.ID)
+		   SET redeemed_at = ?, code_sealed = NULL, subscription_id = ?, unit_price = ?, retry_hash = ?
+		 WHERE id = ? AND shop_managed AND revealed_at IS NOT NULL AND redeemed_at IS NULL AND voided_at IS NULL`,
+		at, card.SubscriptionID, card.UnitPrice, card.RetryHash, card.ID)
 	return res.RowsAffected == 1, mapErr(res.Error)
 }
 
@@ -120,7 +114,6 @@ type GiftCardFilter struct {
 
 // GiftCardRow 是卡列表的一行（带开卡批次的套餐）。
 type GiftCardRow struct {
-	ShopManaged    bool
 	SubscriptionID *uuid.UUID
 	PayOnRedeem    bool
 	ID             uuid.UUID  `gorm:"column:id"`
@@ -131,7 +124,7 @@ type GiftCardRow struct {
 	RevealedAt     *time.Time `gorm:"column:revealed_at"`
 	RedeemedAt     *time.Time `gorm:"column:redeemed_at"`
 	VoidedAt       *time.Time `gorm:"column:voided_at"`
-	// UnitPrice 是开卡时这张的实付（退款原数退回）
+	// UnitPrice 是这张实扣的钱（兑换时扣款的卡没兑换前是 0）
 	UnitPrice decimal.Decimal `gorm:"column:unit_price"`
 	Total     int             `gorm:"column:total"`
 }
@@ -150,7 +143,7 @@ func (r *Repo) GiftCards(ctx context.Context, owner uuid.UUID, f GiftCardFilter)
 	args = append(args, f.Limit, f.Offset)
 	var out []GiftCardRow
 	err := r.d.Conn(ctx).Raw(`SELECT c.id, b.plan_id, c.pay_on_redeem, c.code_tail, `+giftStatusSQL+` AS status, c.created_at,
-		       c.shop_managed, CASE WHEN c.shop_managed THEN c.subscription_id END AS subscription_id,
+		       CASE WHEN c.shop_managed THEN c.subscription_id END AS subscription_id,
 		       c.revealed_at, c.redeemed_at, c.voided_at, c.unit_price, count(*) OVER () AS total
 		  FROM reseller_gift_cards c JOIN reseller_gift_card_batches b ON b.id = c.batch_id
 		 WHERE c.reseller_id = ?`+cond+`

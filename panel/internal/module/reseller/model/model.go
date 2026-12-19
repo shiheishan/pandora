@@ -82,9 +82,6 @@ type GiftCard struct {
 	RevealedAt     *time.Time      `gorm:"column:revealed_at"`
 	RedeemedAt     *time.Time      `gorm:"column:redeemed_at"`
 	VoidedAt       *time.Time      `gorm:"column:voided_at"`
-	HolderIDHash   []byte          `gorm:"column:holder_id_hash"`
-	HolderIDSealed []byte          `gorm:"column:holder_id_sealed"`
-	HolderSecret   *string         `gorm:"column:holder_secret"`
 	CreatedAt      time.Time       `gorm:"column:created_at;autoCreateTime"`
 }
 
