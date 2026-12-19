@@ -153,7 +153,6 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['order.marked_paid', '标记已支付'],
   ['order.node_purchase_refunded', '单买节点没开通退款'],
   ['order.payment_queried', '向渠道查单'],
-  ['order.reseller_gift_card_refunded', '分销兑换码退款订单入账'],
   ['order.reseller_opened', '分销批量开通'],
   ['order.reseller_refunded', '分销销毁退款'],
   ['order.reseller_renewed', '分销批量续费'],
@@ -255,8 +254,6 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['subscription.extended', '订阅加时长'],
   // 不是审计动作，是访问日志给订阅拉取行起的名字
   ['subscription.fetch', '拉取订阅'],
-  ['subscription.gift_card_link_rotated', '客户更换兑换码订阅链接'],
-  ['subscription.gift_card_voided', '作废分销兑换码订阅'],
   ['subscription.import_opened', '用户开订阅导入窗口'],
   ['subscription.inactivity_exempt_changed', '改订阅不活跃豁免'],
   ['subscription.inactivity_settings_changed', '改不活跃暂停设置'],
