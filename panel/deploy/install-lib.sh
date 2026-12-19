@@ -1014,8 +1014,13 @@ pandora_bootstrap_db() {
 }
 
 #---- 8. 服务、健康、防火墙
+# 只在升级时调。单元还没装时 stop 会失败，不算；停完还有一个在跑就不往下走：接下来要换程序、迁移、就地写 pdnd-dist，
+# 旧程序不能在新表结构上接着跑
 pandora_stop_services() {
   systemctl stop "${SERVICES[@]}" 2>/dev/null || true
+  if systemctl is-active --quiet "${SERVICES[@]}"; then
+    die "停不下 pandora 服务（systemctl stop ${SERVICES[*]}，原因看 journalctl）：程序、配置与库都没动"
+  fi
 }
 
 pandora_start_services() {
