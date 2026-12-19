@@ -962,7 +962,7 @@ cancel_package() {
 # 只取消已经完成一步且仍健康的自动轮。重试会复用版本和序号，开轮时刻也必须一致。
 cmd_cancel() {
   local LC_ALL=C.UTF-8 why r="$DIR/round.env" g="$DIR/gate.env" wave at green t jobs outcome installed still
-  local dist="$INSTALL_DIR/pdnd-dist" pending="$DIR/pending-dist" package=none intent live
+  local dist="$INSTALL_DIR/pdnd-dist" pending="$DIR/pending-dist" package=none intent live back
   [[ $# == 4 && $1 =~ ^[A-Za-z0-9._+-]+$ && $2 =~ ^[1-9][0-9]*$ && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^(T-[A-Za-z0-9-]+|-)$ ]] || die '轮次标识或线程不合规' 64
   IFS= read -r why && [[ $why =~ [^[:space:]] && $why != *[[:cntrl:]]* && ${#why} -le 200 ]] || die '要写明主动收轮原因' 64
   [ -d "$DIR" ] || die '没有在进行的轮次' 8
@@ -1011,7 +1011,18 @@ cmd_cancel() {
   outcome="$(round_outcome)"
   installed="$(installed_at | tr ',' '\n' | sort)"
   still="$(tr ',' '\n' <<<"${outcome%%$'\t'*}" | sort)"
-  [[ -n $installed && $still == "$installed" && $outcome == *$'\t\t'* ]] || die '无法确认本轮已升机器仍在新版' 3
+  [[ -n $installed && $still == "$installed" ]] || die '无法确认本轮已升机器仍在新版' 3
+  # 退回一列里只许有明确没升成的：库里它这一轮的任务全是升级、全是 failed（下载或安装被拒，没换过程序），复核后被 resume
+  # 记成这一步不再等。rolled_back（装上又自己退回）、经通道退回过、没有记录的照旧拒绝；记着装好而现在不在这一版的上一行已拒绝。
+  # round_outcome 的分列不动：没升一列会被补升拿去重发，发过的不自动重试。
+  back="$(cut -f2 <<<"$outcome" | tr ',' '\n' | awk 'NF')"
+  if [ -n "$back" ]; then
+    ! grep -vqE "$UUID_RE" <<<"$back" || die '无法确认本轮已升机器仍在新版' 3
+    jobs="$(psql_ro "SELECT /* cancel skipped */ count(*) FROM (SELECT server_id FROM server_instance_upgrades
+      WHERE server_id IN ($(sed "s/.*/'&'/" <<<"$back" | paste -sd, -)) AND created_at >= to_timestamp($3)
+      GROUP BY server_id HAVING bool_and(kind='upgrade' AND status='failed' AND target_serial=$2)) q")" || die '读不出没升成机器的任务结局' 3
+    [ "$jobs" = "$(wc -l <<<"$back")" ] || die '没升成的机器里有装上又退回、经通道退回或结局不明的' 3
+  fi
   intent="主动结束（$4）：$why"
   kv_set "$r" "CANCEL_WHY=$intent" "CANCEL_OUTCOME=$outcome" "CANCEL_PACKAGE=$package"
   finish_round failed "$intent" "$outcome"

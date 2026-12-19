@@ -433,6 +433,7 @@ case "\$*" in
   *"/* revert target */"*) cat "$W/revert_target" 2>/dev/null; exit 0 ;;
   *"/* pools */"*) [ ! -f "$W/pools_fail" ] || exit 1; cat "$W/pools"; exit 0 ;;
   *"/* probe names */"*) cat "$W/node_names" 2>/dev/null; exit 0 ;;
+  *"/* cancel skipped */"*) [ ! -f "$W/psql_skip_fail" ] || exit 1; cat "$W/skipped_failed" 2>/dev/null || echo 0; exit ;;
   *"/* cancel */"*) cat "$W/open_jobs"; exit ;;
 esac
 cat "$W/rows"
@@ -561,6 +562,19 @@ echo amd64 >"$p/pandora-native-linux-arm64"; reject_cancel 3; echo arm64 >"$p/pa
   cancel && [ ! -e "$G/round.env" ] && [ "$(cut -f6 "$G/history.tsv")" = failed ] &&
     grep -q '"serial":10' "$SB/opt/pandora/pdnd-dist/pdnd-manifest.json" || fail '正常收轮应一次成功'
 )
+# 记着装好、现在不在这一版的是退回，不许主动收轮。发了没升成、复核后被 resume 记成这一步不再等（skip）的，库里这一轮的任务
+# 全是 failed 才不挡（没换过程序）；装上又自己退回（rolled_back）、结局不明、读不出库的照旧拒绝
+# （2026-12-19 生产：两台下载或安装失败的机器被当成退回，round-end 报「无法确认本轮已升机器仍在新版」）。
+cp "$G/sent1.tsv" "$W/sent1"; printf '%s\tsent\n' "$C" >>"$G/sent1.tsv"; echo 1 >"$W/skipped_failed"; reject_cancel 3
+printf '%s\tskip\n' "$C" >>"$G/sent1.tsv"; echo 0 >"$W/skipped_failed"; reject_cancel 3
+touch "$W/psql_skip_fail"; reject_cancel 3; rm "$W/psql_skip_fail"; echo 1 >"$W/skipped_failed"
+(
+  cp -a "$SB" "$W/skipped"; SB="$W/skipped"; G="$SB/var/lib/pandora-node-round"
+  cancel || fail '没升成、已跳过的机器不应挡主动收轮'
+  awk -F '\t' -v b="$B" -v c="$C" '$6=="failed" && index($10,b ":")==1 && $11==$10 && $12==c' "$G/history.tsv" | grep -q . ||
+    fail "收轮记录的分列不该变：$(cut -f10-13 "$G/history.tsv")"
+)
+cp "$W/sent1" "$G/sent1.tsv"; rm "$W/skipped_failed"
 # 新包按独立的节点版本核对，哪怕面板版本恰好等于错误的候选也不放行。
 echo PANDORA_NODE_VERSION=v11 >>"$SB/opt/pandora/release.env"
 reject_cancel 3
