@@ -4,7 +4,7 @@ import socket
 import unittest
 from unittest.mock import patch
 
-with patch.dict(os.environ, BUILD='.', OPS='.', PANDORA_PDND_DIST_DIR='.'):
+with patch.dict(os.environ, BUILD='.', PANDORA_PDND_DIST_DIR='.'):
     import check
 
 

@@ -46,7 +46,7 @@ function overlay(pdnd, version) {
 }
 
 const arch = execFileSync('go', ['env', 'GOARCH'], { encoding: 'utf8' }).trim()
-const versions = process.env.UPGRADE_DRILL === 'rapid' ? 'ABCDE' : 'ABC'
+const versions = process.env.UPGRADE_DRILL === 'rapid' ? 'ABCDE' : 'ABCD'
 for (const [index, version] of [...versions].entries()) {
   const serial = 101 + index
   const dir = `${work}/${version}`
