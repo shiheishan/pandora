@@ -19,8 +19,6 @@ cat >"$W/bin/ssh" <<'EOF'
 #!/bin/bash
 case "$*" in
  *'list-units'*) echo v1.0.0;;
- *'fleet servers'*) exit 0;;
- *'node-round.sh status'*) cat "$FAKE_DIR/round.env";;
  *'uname -m'*) echo x86_64;;
  *'upgrade.sh status'*) echo '程序：v1.0.0(sha256:test)';;
  *) exec test-ssh "$@";;
@@ -46,10 +44,6 @@ case "$*" in
 esac
 EOF
 /bin/chmod +x "$W/bin/ssh" "$W/bin/gh"
-printf 'ROUND=active\nWAVE=0\nGREEN=0\n' >"$W/round.env"
-cp "$W/round.env" "$W/original"
-mkdir -p "$W/remote/tool"
-echo old >"$W/remote/tool/node-round.sh"
 printf '1\t观察\n8\t结论：成功\nEND\t8\n' >"$W/scenario"
 echo 'echo launch >>"$FAKE_DIR/count"' >>"$W/bin/systemd-run"
 echo AUTO_RELEASE=on >"$W/pause"
@@ -108,9 +102,6 @@ test ! -e "$W/count"
 git -C "$W/src" push -q origin ":refs/tags/prod-start/$v"; git -C repo tag -d "prod-start/$v" >/dev/null
 run; run
 test "$(wc -l <"$W/count")" = 1
-cmp "$W/original" "$W/round.env"
-cmp "$here/../node-round.sh" "$W/remote/tool/node-round.sh"
-grep -Fq " $sha " "$W/remote/tool/node-round.sh.src"
 test "$(cut -f4 events | paste -sd,)" = ok
 unit=$(head -1 events | cut -f3)
 grep -Fq 'PANDORA_UPGRADE_SIGNED_PULL=1' "$W/units/$unit/argv"
@@ -143,7 +134,7 @@ test ! -e "$v/pending"
 run
 test "$(wc -l <"$W/wakes")" = 2
 test "$(wc -l <"$W/count")" = 2
-echo 'PASS 签名认领、旧入口互斥、未启用、错公钥、错摘要、暂停、重复交接、直接返回终态与断线补记'
+echo 'PASS 签名认领、未启用、错公钥、错摘要、暂停、重复交接、直接返回终态与断线补记'
 
 # 安装器只替换系统路径和远端地址。用真实 git 与文件权限，systemctl 只记请求。
 mkdir "$W/stage" "$W/system"

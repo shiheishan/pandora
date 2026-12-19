@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # verify-release.sh 的契约用例：临时仓库里造一个带每日定时任务的模块、一个缺陷修复提交与 track/ 登记，不连 GitHub。
 # 管（xiaobai 12-12 定）：改到的模块里的定时任务按 UTC 算出生效后第一次执行（分销到期清理 04:17 那种要等到第二天）；
-# 缺陷修复带出登记的验收条件，没登记的打印「验收 缺」；改了节点端的另记对象 pdnd；只改说明的不用核验。
+# 缺陷修复带出登记的验收条件，没登记的打印「验收 缺」；改了节点端的另记对象 pdnd（版本是最早含它的 v 标签）；只改说明的不用核验。
 set -euo pipefail
 VR="$(cd "$(dirname "$0")" && pwd -P)/verify-release.sh"
 W="$(mktemp -d)"
@@ -68,11 +68,9 @@ out="$(bash "$VR" "$PD")"
 check c.节点端 "$out" "对象 pdnd 还没上" "类型 节点程序 缺陷修复" "验收 缺（从提交说明与关联线程补出原触发条件和修好后的预期，再核）"
 out="$(bash "$VR" "$DOC")"
 check d.只改说明 "$out" "对象 无（只改说明、skill、测试、CI，不用核验）"
-mkdir -p .agents/skills/prod-ops
-touch .agents/skills/prod-ops/node-round.sh
-git add .agents; git commit -qm round
-check e.轮次脚本随面板核验 "$(bash "$VR" HEAD)" '对象 panel 还没上'
-git tag prod/v1; git tag prod/v2; git tag prod-failed/v2; git tag node/v2
-check f.面板回滚不影响节点 "$(bash "$VR" "$FIX")" '对象 panel v1'
-check g.节点独立 "$(bash "$VR" "$PD")" '对象 pdnd v2'
+# 节点端版本号是最早含它的 v 标签（v2 被跳过没上生产，v3 带着同一份节点包上了），面板回滚了的版本不算上了生产
+git tag v1 "$FIX2"; git tag prod/v1 "$FIX2"
+git tag v2 "$PD"; git tag v3 "$DOC"; git tag prod/v3 "$DOC"; git tag prod/v4 "$DOC"; git tag prod-failed/v4 "$DOC"
+check f.面板回滚不算上了 "$(bash "$VR" "$FIX")" '对象 panel v3' '替代 v1 v3'
+check g.节点端版本取最早含它的v标签 "$(bash "$VR" "$PD")" '对象 pdnd v2'
 exit "$FAILED"

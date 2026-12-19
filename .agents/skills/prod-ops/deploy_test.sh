@@ -65,8 +65,7 @@ printf '[t] 开始\n' >"$FAKE_DIR/units/$u/log"
 EOF
 cat >"$W/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
-# 面板部署前没有旧节点任务在执行。升级单元每问一次往前走一步。
-if [[ $* = 'show -p ActiveState --value pandora-node-gate.service' ]]; then echo inactive; exit 0; fi
+# 升级单元每问一次往前走一步。
 [ "$1" = is-active ] || exit 1
 d="$FAKE_DIR/units/${*: -1}"
 [ -d "$d" ] || exit 3
@@ -198,7 +197,7 @@ run 1 'n3 没有这个版本的标签：不升' upgrade vnosuchtag
 [ "$(sed -n 's/^CONTROL_API=//p' "$DS")" = "$(sed -n 's/^CONTROL_API=//p' "$REPO_T/panel/deploy/upgrade.sh")" ] \
   && echo "PASS n3：CONTROL_API 两边同值" || { echo "FAIL n3：deploy.sh 与 upgrade.sh 的 CONTROL_API 不同"; FAILED=1; }
 
-# j 本检出比面板机上的 upgrade.sh 旧时拒绝、什么都不传（12-10 旧检出覆盖了面板机上较新的 node-round.sh）
+# j 本检出比面板机上的 upgrade.sh 旧时拒绝、什么都不传（12-10 旧检出覆盖了面板机上较新的轮次脚本）
 T="$W/remote/tool" UP="$HERE/../../../panel/deploy/upgrade.sh"
 head_t="$(git -C "$HERE" log -1 --format=%ct HEAD)"
 sha() { sha256sum "$1" | cut -c1-64; }

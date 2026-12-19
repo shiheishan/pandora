@@ -4,7 +4,9 @@
 #   bash .agents/skills/verify/verify-release.sh <提交> [--since <版本生效时间>]
 # 按这个提交改到的路径判出改动类型（登录、支付、订阅、前端、定时任务、节点程序、缺陷修复、性能，口径见 verify skill
 # 「核验方法」），输出：
-#   对象 <panel|pdnd> <含它的生产版本或「还没上」>      一个提交改了哪边就各一行（对象口径同 release.sh 的核验记录）
+#   对象 <panel|pdnd> <含它的生产版本或「还没上」>      一个提交改了哪边就各一行（对象口径同 release.sh 的核验记录）；pdnd 的版本
+#                                                     是节点端版本号（最早含它的 v 标签）：节点包随含它的面板版本到面板机，
+#                                                     面板自己收敛，生产上 agent_version 不低于它的机器才含这次改动
 #   替代 <最早含它的版本> <现在的版本>                   最早的那一版已被后续版本替代时
 #   类型 <类型…>
 #   证据 <类型>：<要拿到的证据>                          每类一行，check.sh 之外要自己看的也在这里
@@ -35,12 +37,12 @@ SUBJ="$(git log -1 --format=%s "$C")"
 
 # ---- 对象与生效版本 ----
 has() { local p; for p in "${FILES[@]}"; do [[ "$p" == $1 ]] && return 0; done; return 1; }
-# 含这个提交的版本：<标签前缀…>，最早的在前
+# 含这个提交的生产版本（prod/、prod-guard/，打了 prod-failed/ 的不算），最早的在前
 versions_with() {
   local t v
-  for t in $(git tag --contains "$C" -l "$@"); do
+  for t in $(git tag --contains "$C" -l 'prod/*' 'prod-guard/*'); do
     v="${t#*/}"
-    if [[ $t != node/* ]] && git show-ref --verify --quiet "refs/tags/prod-failed/$v"; then continue; fi
+    if git show-ref --verify --quiet "refs/tags/prod-failed/$v"; then continue; fi
     echo "$v"
   done | sort -uV
 }
@@ -48,15 +50,19 @@ objects=()
 if has 'pdnd/*' || has 'nodeapi/*'; then objects+=(pdnd); fi
 for p in "${FILES[@]}"; do
   case "$p" in
-    .agents/skills/prod-ops/node-round.sh) ;; # 随面板包安装
     pdnd/* | .agents/* | .github/* | docs/* | tools/* | tests/*) continue ;;
   esac
   objects=(panel "${objects[@]}"); break
 done
 [ "${#objects[@]}" -gt 0 ] || { echo "对象 无（只改说明、skill、测试、CI，不用核验）"; exit 0; }
+mapfile -t vs < <(versions_with)
 for o in "${objects[@]}"; do
-  if [ "$o" = panel ]; then mapfile -t vs < <(versions_with 'prod/*' 'prod-guard/*'); else mapfile -t vs < <(versions_with 'node/*'); fi
   if [ "${#vs[@]}" = 0 ]; then echo "对象 $o 还没上"; continue; fi
+  if [ "$o" = pdnd ]; then
+    # 节点端版本号沿用最早含这份节点代码的正式标签，所以最早含这个提交的 v 标签就是要找的节点端版本
+    nv="$(git tag --contains "$C" -l 'v*' | sort -V | head -n 1)"
+    echo "对象 pdnd ${nv:-${vs[0]}}"; continue
+  fi
   echo "对象 $o ${vs[-1]}"
   [ "${#vs[@]}" = 1 ] || echo "替代 ${vs[0]} ${vs[-1]}"
 done
@@ -123,7 +129,7 @@ for t in "${types[@]}"; do
     订阅) echo "证据 订阅：订阅拉取（/:prefix/:token）升级后有成功请求、5xx 不变多；探测站的订阅探测能解析、相关协议真连通" ;;
     前端) echo "证据 前端：用户端起得来（/v1/site-config 有升级后的请求），前端报错没有新的「启动失败」；改了的页面用 agent-browser 在正式域名上点一遍关键交互" ;;
     定时任务) echo "证据 定时任务：下面每个任务生效后第一次真实执行成功（task done），处理结果符合预期，失败不比对照多" ;;
-    节点程序) echo "证据 节点程序：收轮（node/ 标签）后看实际版本摘要（agent 版本与轮次记录）、启用的节点都 running、探测站真连通、轮次健康闸前后指标；只核仍在新版上的机器（统一入口的四类登记）" ;;
+    节点程序) echo "证据 节点程序：节点由面板自己收敛，不等人升；巡检账号读 servers 的 agent_version 与心跳，节点端不低于「对象 pdnd」那一版的服务器才算（一台都没有是无样本），它们在线、启用的节点都 running，serve 日志里这一版没有「节点收敛停发」，探测站真连通；只核已在新版上的服务器（verify skill「核验方法」）" ;;
     缺陷修复) echo "证据 缺陷修复：原触发条件在升级后再次出现（下面的验收条件），原错误没有复发，行为符合预期；触发条件没出现就是无样本，能安全地自己触发（只读接口、测试账号）就自己触发" ;;
     性能) echo "证据 性能：同等请求量下改到的接口平均耗时（check.sh 接口一节的毫秒）、错误率达到提交说明里的预期" ;;
   esac

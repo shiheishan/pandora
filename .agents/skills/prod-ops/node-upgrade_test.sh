@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # node-upgrade.sh 的契约用例：假 ssh（扮面板机上的后台接口、server_instance_upgrades，与节点机），不连生产。
 # 管：登不进后台（两步验证、人机验证）停下不发起；口令只走标准输入且转义正确、用完登出；rollback 先经通道退回、退不了再装回 .prev；
-# 轮次子命令只在面板机上调 node-round.sh；各自的退出码。
+# 各自的退出码。
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 NU="${NODE_UPGRADE_SH:-$HERE/node-upgrade.sh}"
@@ -29,60 +29,6 @@ def event(e):
     with open(W + "/events.log", "a") as f:
         f.write(e + "\n")
 cmd = args[-1]
-if "/var/lib/pandora-upgrade/tool" in cmd and "mktemp -d" in cmd:
-    # push-tool.sh 建暂存目录
-    print(".push.abcd1234"); sys.exit(0)
-if "/var/lib/pandora-upgrade/tool" in cmd and "flock" in cmd:
-    # push-tool.sh 持锁核对并换上：tool_newer 时扮面板机上的 node-round.sh 比本检出新
-    sys.stdin.read()
-    event("push-commit")
-    if sc.get("tool_newer"):
-        print("push-tool: 面板机上的 node-round.sh 来自提交 abc（x），比本检出 HEAD def（y）新", file=sys.stderr); sys.exit(3)
-    sys.exit(0)
-m = re.search(r"bash \S*node-round\.sh (.*)$", cmd)
-if m:
-    # 面板机上的 node-round.sh：记下子命令，status 按轮次状态答，lease 按场景退出
-    sub = m.group(1).split()
-    extra = ""
-    if sub[0] in ("wave", "revert-add", "cancel"):
-        extra = " " + " ".join(sys.stdin.read().split())
-    event("round " + " ".join(sub) + extra)
-    if sub[0] == "cancel":
-        sys.exit(sc.get("cancel_rc", 0))
-    if sub[0] == "status":
-        import time
-        if st.get("leased") and sc.get("status_rc"):
-            sys.exit(sc["status_rc"])
-        if not sc.get("old_script"):
-            print("RELEASE_MODE=explicit")
-        if sc.get("round_active"):
-            if sc.get("cancel_pending"):
-                print("CANCEL_WHY=主动结束")
-            print("STARTED=123")
-            print("ROUND=active\nVERSION=v9\nSERIAL=9\nWAVE=%s\nWAVE1_DONE=1\nWAVE2_DONE=1\nWAVE3_DONE=%s\nWAVE4_DONE=1\nGREEN=%s\nWAVE1_IDS=%s" % (sc.get("wave", 1), sc.get("wave3_done", 1), sc.get("green", 0), sc.get("wave1_ids", "")))
-            print("GATE_VERDICT=%s\nGATE_BAD=%s\nGATE_DUE_AT=%s\nGATE_AT=%d\nGATE_PROBLEMS=%s" % (sc.get("gate", "ok"), sc.get("gate_bad", ""), sc.get("due", ""), int(time.time()) - sc.get("gate_age", 0), sc.get("problems", "x")))
-            if sc.get("revert_ids"):
-                print("REVERT_IDS=%s" % sc["revert_ids"])
-            if sc.get("gate") == "bad" and not sc.get("legacy"):
-                print("FAILED_LOGGED=1")
-            if sc.get("old_round"):
-                print("ROUND_OLD=1")
-        else:
-            print("ROUND=none")
-        if "marker_in" in sc:
-            print("MARKER_KIND=panel\nMARKER_UNTIL=%d" % (int(time.time()) + sc["marker_in"]))
-    if sub[0] == "revert-add" and sc.get("revert_add_rc"):
-        sys.exit(sc["revert_add_rc"])
-    if sub[0] == "lease":
-        st["leased"] = True; jsave("state.json", st)
-        sys.exit(sc.get("lease_rc", 0))
-    if sub[0] == "wave":
-        sys.exit(sc.get("wave_rc", 0))
-    sys.exit(0)
-if cmd.startswith("cat >") and ".note" in cmd:
-    event("note-text " + sys.stdin.read()); sys.exit(0)
-if cmd.startswith("install -d"):
-    sys.exit(0)
 if any(a.startswith("root@") for a in args):
     # 假节点机：在 $FAKE_DIR/node 下照真脚本跑（NODE_ROOT），现在装的是 node_cur、.prev 是 node_prev（缺省 bad、good；node_fail 没有 .prev）
     script = sys.stdin.read()
@@ -108,8 +54,6 @@ if "/* revert target */" in cmd:
     if sc.get("rollback_id") and not sc.get("no_target"):
         print("v8\t" + ("-" if sc.get("no_from_sha") else GOOD))
     sys.exit(0)
-if "pdnd-manifest.json" in cmd:
-    print(json.dumps({"version": "v9", "serial": 9})); sys.exit(0)
 if "/* reverts */" in cmd:
     for line in sc.get("revert_rows", []):
         print(line)
@@ -342,68 +286,5 @@ check "k3 没退回、没上节点机" bash -c '! grep -qs "^revert\|^node-rollb
 setup "{\"rollback_id\": \"$A\", \"machines\": 2, \"node_cur\": \"good\"}"
 jq --arg g "$GOOD" '.servers[0].binary_sha256 = $g' "$W/run/state.json" >"$W/run/s" && mv "$W/run/s" "$W/run/state.json"
 run 3 "k3 两台机器的服务器：主机器已是目标不算退完" rollback $A
-
-# 轮次：这个入口不能开轮，连试点名单、重试原因都不能写。
-setup '{}'
-NODE_PILOT_IDS="$A" run 64 'l 拒绝未锁版开轮' round-start
-run 64 'l 拒绝未锁版重试' round-start --retry '重放证明是误判'
-check 'l 提示走统一入口' grep -q 'prod-upgrade.sh plan nodes' "$W/run/out"
-check 'l 不连面板机' test ! -s "$W/run/argv.log"
-setup '{"old_script":true}'
-run 0 'm 旧脚本只读，不能顺手重启自动开轮的定时器' round-status
-check 'm 只读状态' test "$(events)" = 'round status --ro'
-setup '{}'
-run 0 'm 新脚本照常维护定时器' round-status
-check 'm 仍查非只读状态' grep -qx 'round status' "$W/run/events.log"
-setup "{\"round_active\": true, \"gate\": \"bad\", \"gate_bad\": \"$A\", \"rollback_id\": \"$A\", \"problems\": \"示例机：升后连着两次'不通'\"}"
-run 0 "n round-stop 只确认已停止的轮次" round-stop
-check "n 不再登录节点或重复收轮" bash -c '! grep -E "^(node-rollback|login|round (end|revert-add|unlease))" "$0"' "$W/run/events.log"
-setup "{\"round_active\": true, \"gate\": \"bad\", \"gate_bad\": \"$A\", \"rollback_id\": \"$A\", \"revert_ids\": \"$A\"}"
-run 0 "n2 round-stop：面板机已在定向退回的不再从这里退" round-stop
-check "n2 没登录后台、没上节点机" bash -c '! grep -q "^login\|^revert\|^node-rollback" "$0"' "$W/run/events.log"
-check "n2 结论说交给了面板机" grep -q "面板机已停止放量" "$W/run/out"
-setup '{"round_active": true, "gate": "bad", "legacy": true}'
-run 3 "n3 旧判定不触发回退" round-stop
-check "n3 没收轮" bash -c '! grep -q "^round end" "$0"' "$W/run/events.log"
-setup "{\"round_active\": true, \"gate\": \"hold\"}"
-run 3 "n4 迟到的停止消息不能退暂停的轮次" round-stop
-run 64 "n5 不接受扩大回退名单" round-stop "$A"
-run 64 'n6 必须锁定开轮时刻' round-end --expect v9 9 --why 不再继续
-run 64 'n6 拒绝非法版本' round-end --expect 'v9;id' 9 123 --why 不再继续
-run 64 'n6 拒绝空理由' round-end --expect v9 9 123 --why '  '
-run 0 'n6 原因走标准输入，原样保留引号' round-end --expect v9 9 123 --why "不再继续 'v9'"
-check 'n6 只调用受保护入口' grep -Fxq "round cancel v9 9 123 T-test-thread 不再继续 'v9'" "$W/run/events.log"
-setup '{"round_active": true, "cancel_pending": true}'
-run 3 'n6 收轮中断不可报正常' round-status
-check 'n6 提示用原命令续做' grep -q '原 round-end 续做' "$W/run/out"
-setup '{"round_active": true, "gate": "hold", "cancel_rc": 8}'
-run 8 'n6 轮次变了原样报错' round-end --expect v9 9 123 --why 不再继续
-run 3 "o round-status 遇到暂停：说要复核" round-status
-check 'o 显示可核对的本轮标识' grep -Fxq '本轮标识：--expect v9 9 123' "$W/run/out"
-check "o 提示 round-resume" grep -q 'round-resume' "$W/run/out"
-run 0 "o round-resume 交给面板机" round-resume $A
-check "o 面板机收到 resume" grep -qx "round resume $A" "$W/run/events.log"
-run 0 "o2 round-resume --note：复核结论记进这一轮再解除" round-resume --note '不归开发：对照组一起掉' $A
-check "o2 结论经标准输入传上去、先记再 resume" bash -c 'grep -qx "note-text 不归开发：对照组一起掉" "$0" && grep -n "^round note\|^round resume" "$0" | tail -n 2 | head -n 1 | grep -q "round note"' "$W/run/events.log"
-# round-status 打出没到期的变更标记（面板的变更没完时硬故障只暂停，值班看这一行在不在）；没有标记就不打
-setup "{\"round_active\": true, \"marker_in\": 600}"
-run 0 "p3 round-status：面板的变更标记在" round-status
-check "p3 打出变更标记" grep -q '^变更标记：panel，最晚到 ' "$W/run/out"
-setup "{\"round_active\": true}"
-run 0 "p3 round-status：没有变更标记" round-status
-check "p3 不打变更标记" bash -c '! grep -q "变更标记" "$0"' "$W/run/out"
-# r 面板机上的 node-round.sh 只经发版换新：轮次子命令不推本检出的，面板机上的比本检出新也照常调（12-12 停在 dev 的检出
-# 顺手推上了没发版的脚本，之后停在 main 的检出 round-status 被拒）
-for c in "round-status" "round-stop" "round-resume $A"; do
-  case "$c" in
-    round-stop) setup "{\"round_active\": true, \"tool_newer\": true, \"gate\": \"bad\", \"gate_bad\": \"$A\", \"rollback_id\": \"$A\"}" ;;
-    round-resume*) setup '{"round_active": true, "tool_newer": true, "gate": "hold"}' ;;
-    *) setup '{"round_active": true, "tool_newer": true}' ;;
-  esac
-  # shellcheck disable=SC2086
-  run 0 "r $c：面板机上的比检出新照常调" $c
-  check "r $c：没推脚本" bash -c '! grep -q "^scp\|^push-commit" "$0"' "$W/run/events.log"
-  check "r $c：调了面板机上的" grep -q "^round " "$W/run/events.log"
-done
 
 [ "$FAILED" = 0 ] && echo "node-upgrade_test: 全部通过" || { echo "node-upgrade_test: 有失败"; exit 1; }

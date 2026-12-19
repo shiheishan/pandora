@@ -443,22 +443,16 @@ check_plan 新模块 panel/internal/module/wallet/service/a.go
 check_plan 钱模块里只改测试 panel/internal/module/payment/service/a_test.go panel/internal/module/subscription/service/a.go
 check_plan 短守模块加清单外的pkg panel/internal/module/clientlog/service/a.go panel/internal/pkg/httpx/mw.go panel/frontend/src/c.tsx
 check_plan 只改升级脚本 panel/deploy/upgrade.sh
-check_plan 随包轮次脚本 .agents/skills/prod-ops/node-round.sh
 mkdir -p panel/internal/x panel/frontend/src .github/workflows
 plan_rc() { local rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?; echo "$rc"; }
 only() { echo x >>"$1"; git add -A; git commit -q -m "$1"; git push -q origin dev; }
 only docs/a.md; only .agents/skills/x/SKILL.md; only README.md; only panel/AGENTS.md
 mkdir -p .agents/skills/prod-ops
-only .agents/skills/prod-ops/node-round_test.sh
+only .agents/skills/prod-ops/deploy_test.sh
 only panel/internal/x/x_test.go; only panel/frontend/src/a.test.ts; only .github/workflows/ci.yml
 rc="$(plan_rc)"
 if [ "$rc" = 3 ] && grep -q '只改了说明' "$W/plan.out"; then echo "PASS plan 只改说明与测试：退出码 3"
 else echo "FAIL plan 只改说明与测试：期望退出码 3，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-only .agents/skills/prod-ops/node-round.sh
-rc="$(plan_rc)"
-if [ "$rc" = 0 ] && grep -q '^ship ' "$W/plan.out"; then echo 'PASS plan 随包轮次脚本单独触发发版'
-else echo "FAIL plan 漏发轮次脚本：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-git revert --no-edit HEAD >/dev/null; git push -q origin dev
 only .github/workflows/release.yml
 rc="$(plan_rc)"
 if [ "$rc" = 0 ]; then echo "PASS plan 改了 release.yml：出 Release"
@@ -542,7 +536,7 @@ c_old="$(GIT_COMMITTER_DATE='2026-12-01T00:00:00Z' cm old panel/internal/x/t.go)
 c_a="$(cm a panel/internal/x/t.go "$(T a1)")"
 c_b="$(cm b panel/internal/x/t.go "$(T a2)")"
 c_c="$(cm c panel/internal/x/t.go)"
-c_d="$(cm d .agents/skills/prod-ops/node-round.sh)"
+c_d="$(cm d panel/deploy/t.sh)"
 c_e="$(cm e docs/t.md)"
 c_f="$(cm f panel/internal/x/t.go "$(T f1)")"
 c_l="$(GIT_COMMITTER_DATE='@1797050000 +0000' cm l panel/internal/x/t.go "$(T d1)")"
@@ -627,10 +621,10 @@ if [ "$rc" = 4 ] && grep -q '只改前端的 v50.2' "$W/plan.out"; then echo "PA
 else echo "FAIL plan 带迁移、只改前端的上一版还在出包：期望退出码 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 cd "$W/repo"
 # 会出 Release 的改动都要有 dev 候选构建与回滚兼容预验证：两个 workflow 的 push 触发范围要盖住 NO_RELEASE_PATHS 的取反加
-# RELEASE_INPUTS（12-19 04c2fc811 只改 node-round.sh、没有候选，出包按 plan 那一刻取号，比后面两版的候选号还新，连推的
+# RELEASE_INPUTS（12-19 04c2fc811 只改了随包的节点轮次脚本、没有候选，出包按 plan 那一刻取号，比后面两版的候选号还新，连推的
 # 两版都用不上候选、回滚兼容各重跑 5 分钟；proto、根目录文件、RUNBOOK.md 同样漏过）。对仓库里每个文件按 GitHub 的路径规则算
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
-eval "$(sed -n '/^NO_RELEASE_PATHS=(/,/^)/p; /^ROUND_SCRIPT=/p; /^RELEASE_INPUTS=(/p' "$RS")"
+eval "$(sed -n '/^NO_RELEASE_PATHS=(/,/^)/p; /^RELEASE_INPUTS=(/p' "$RS")"
 { git -C "$ROOT" ls-files -- . "${NO_RELEASE_PATHS[@]}"; git -C "$ROOT" ls-files -- "${RELEASE_INPUTS[@]}"; } >"$W/release-files"
 for wf in panel-candidate rollback-compat; do
   miss="$(python3 - "$ROOT/.github/workflows/$wf.yml" "$W/release-files" <<'PY'
