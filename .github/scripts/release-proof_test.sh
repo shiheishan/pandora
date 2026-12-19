@@ -61,7 +61,7 @@ reuse() { GITHUB_SHA=$(git rev-parse HEAD) bash .github/scripts/release-proof.sh
 commit docs/a.md README.md panel/AGENTS.md .agents/skills/x/SKILL.md .github/workflows/other.yml tools/t.go
 [[ $(reuse) == "$binary" ]] || { echo 'FAIL 只改说明的头提交应复用前面提交的凭据'; exit 1; }
 for f in panel/b.go panel/notes.md panel/tests/e2e.sh .agents/skills/release/release.sh .github/scripts/release-proof.sh \
-  .github/scripts/release-rollback.sh .github/workflows/rollback-compat.yml .agents/skills/prod-ops/node-round.sh; do
+  .github/scripts/release-rollback.sh .github/workflows/rollback-compat.yml; do
   git reset -q --hard "$ran"; commit docs/a.md; commit "$f"; commit docs/b.md
   if reuse >/dev/null; then echo "FAIL 中间改了会触发的 $f 不能复用"; exit 1; fi
 done

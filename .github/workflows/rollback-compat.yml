@@ -31,7 +31,6 @@ on:
       - "!.gitleaks.toml"
       - "!.git-blame-ignore-revs"
       - "!.gitignore"
-      - ".agents/skills/prod-ops/node-round.sh"
       - ".agents/skills/release/release.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/rollback-compat.yml"
