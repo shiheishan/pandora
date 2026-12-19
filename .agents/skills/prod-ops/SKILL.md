@@ -59,7 +59,7 @@ bash .agents/skills/prod-ops/connect.sh     # 升级、回滚、修复：root，
 
 新加或改了 secret 后先 `amp orb restart-processes`，环境变量才更新。连不上就照 connect.sh 的报错说给用户，不自己猜地址。
 
-`pandora-ro`（`install.sh` 建，没有 sudo、没有可用口令，家目录与 `authorized_keys` 归 root）能做的：`systemctl show/status/--failed`、`journalctl`（systemd-journal 组）、读 `/var/log/pandora` 下的日志（ACL）、列备份目录（文件本身读不了）、`curl` 本机 readyz、`df`，以及以同名库角色经本机套接字读 `check.sh` 用到的几列（servers、nodes、integrity_checks、goose_db_version 的部分列，只读），和下面「看工单」用到的工单、图片与账号、订阅、订单的几列。读不了 `/etc/pandora`、密钥与备份内容，改不了 `/opt/pandora`，起停不了服务，写不了库，`pre-upgrade/` 里的升级前备份数它看不到（`check.sh` 写「?」）。它的公钥由 `deploy.sh ro-key` 从 `PROD_RO_SSH_KEY` 推出来装上（带 `restrict`：不给转发、pty），换钥时改 secret、`amp orb restart-processes` 后重跑。
+`pandora-ro`（`install.sh` 建，没有 sudo、没有可用口令，家目录与 `authorized_keys` 归 root）能做的：`systemctl show/status/--failed`、`journalctl`（systemd-journal 组）、读 `/var/log/pandora` 下的日志（ACL）、列备份目录（文件本身读不了）、`curl` 本机 readyz、`df`，以及以同名库角色经本机套接字读 `check.sh` 用到的几列（servers、nodes、integrity_checks、goose_db_version 的部分列，只读），下面「看工单」用到的工单、图片与账号、订阅、订单的几列，和 `fleet-jobs.sh` 用到的节点升级几列（每台机器的版本与心跳、升级任务的状态与原因码、收敛的设置；机器地址、主机名、任务详情、暂不升的原因不给）。读不了 `/etc/pandora`、密钥与备份内容，改不了 `/opt/pandora`，起停不了服务，写不了库，`pre-upgrade/` 里的升级前备份数它看不到（`check.sh` 写「?」）。它的公钥由 `deploy.sh ro-key` 从 `PROD_RO_SSH_KEY` 推出来装上（带 `restrict`：不给转发、pty），换钥时改 secret、`amp orb restart-processes` 后重跑。
 
 撤销 agent 的访问：pandora-ro 的在运维项目里删掉 `PROD_RO_SSH_KEY`，并以 root 清空 `/var/lib/pandora-ro/.ssh/authorized_keys`（走 `deploy.sh ro-key` 换一把即可让旧的失效）；root 的让用户在面板机上从 `/root/.ssh/authorized_keys` 删掉这把公钥那一行，再在运维项目设置里删掉上面几个 secret。只删 secret 不够：已经开着的 orb 的 `~/.env` 里还留着旧值，要真正收回就得换掉凭据本身（换钥、改口令）。
 
@@ -229,6 +229,9 @@ ssh prod /opt/pandora/bin/pandora fleet rollout set --pilot <服务器 id>,<服�
 ssh prod "/opt/pandora/bin/pandora fleet rollout exclude <服务器 id> --why '<原因>'"  # 暂不升；停发后查明是那台机器自己的事，用它放行
 ssh prod /opt/pandora/bin/pandora fleet rollout include <服务器 id>    # 移出暂不升名单
 ssh prod /opt/pandora/bin/pandora fleet upgrade <服务器 id>            # 单台点名升级到面板机上现在的节点包，不等收敛
+ssh prod-ro 'bash -s' < .agents/skills/prod-ops/fleet-jobs.sh                        # 只读，开发项目也能跑：收敛的设置、各版本台数、没到目标的每台机器与最近一条任务的原因码
+ssh prod-ro 'bash -s -- jobs <服务器 id>' < .agents/skills/prod-ops/fleet-jobs.sh     # 只读：一台服务器最近的升级与退回任务
+ssh prod-ro 'bash -s -- failed 24' < .agents/skills/prod-ops/fleet-jobs.sh            # 只读：最近 24 小时没成的任务，按原因码计数
 bash .agents/skills/prod-ops/node-upgrade.sh rollback <服务器 id> [--to <摘要>]   # 单台退回，见下面「单台退回」
 ```
 
@@ -238,7 +241,7 @@ bash .agents/skills/prod-ops/node-upgrade.sh rollback <服务器 id> [--to <摘�
 
 **停发了怎么查、怎么放行**：停发只凭硬证据：升完被节点自己装回旧版（`rolled_back`）、经通道退回过（`reverted`）、升完 30 分钟内掉线且到现在没回来（`offline`）、升完 30 分钟内名下节点起不来（`nodes_failed`）。还没有一台稳定时一台有证据就停，否则累计两台。停发时面板把「节点起不来」的那几台经通道退回上一版（每台只自动退一次），记一行 error「节点收敛停发」，由下面「每小时报错分组」开线程来查。掉线的机器自己回来了证据就没了，放量自动继续；别的证据不会自己消失。查的做法：
 
-1. 看哪几台是 `faulty`、原因码是什么：运维项目 `pandora fleet rollout`；开发项目用巡检账号看 serve 日志「节点收敛停发」那一行、`check.sh` 的「节点」一节和那几台节点端自己报的原因（后台节点页）。
+1. 看哪几台是 `faulty`、原因码是什么：运维项目 `pandora fleet rollout`；开发项目用巡检账号看 serve 日志「节点收敛停发」那一行、`check.sh` 的「节点」一节，再用 `fleet-jobs.sh` 看没到目标的每台机器与它们任务的原因码（命令在上面的代码块里；只有库里记着的版本与任务，任务详情与机器地址巡检账号读不到）。
 2. 照根 AGENTS.md「职责划分」分清归谁（放行口只有 `exclude`，以 `.agents/rules/module-fleet.md`「收敛」为准）。那台机器自己断网、停机、线路、后台填错的配置（对照组一起掉、换版本前就不稳）不归开发：在运维项目 `exclude <服务器 id> --why '不归开发：<现象>'`，它不再算证据，下一拍接着发；机器修好后 `include` 放回来。这是停发唯一的人工放行口；`set --target current`（或先 `--target none` 再指定）会把全部机器对这个目标的证据清零，停发时等于绕过健康闸，属根 AGENTS.md 第二档：面板程序自己拒绝（回 409，关了总开关再指定也拒），被拒不换写法绕（xiaobai 12-19 定）。不想再发这个版本用 `set --mode off` 或 `withdraw`。
 3. 证据指向新版本（新版让节点起不来、反复崩溃、连接质量下降，对照组没事）：保持停发，等新的节点版本，在开发项目开修复线程；修好的节点包随下一版面板到面板机，序号更高自动成为新目标，没升完的直接追它。已经升上去、出问题的其余机器照下面「单台退回」处理。
 

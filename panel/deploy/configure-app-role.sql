@@ -231,7 +231,7 @@ END $$;
 
 -- 10. 巡检只读：install.sh 建的系统账号 pandora-ro 经本机套接字 peer 认证登录同名角色（没有口令，127.0.0.1 的 scram 登不上），
 -- 继承不登录的 pandora_readonly；列权限只授给 pandora_readonly，所以备份里出现的被授权者只是它（restore-postgres.sh 的白名单）。
--- 只给 prod-ops 的 check.sh、ticket.sh 与 error-groups.sh 用到的列：servers 的地址、nodes 的协议配置这类列不给。
+-- 只给 prod-ops 的 check.sh、ticket.sh、fleet-jobs.sh 与 error-groups.sh 用到的列：servers 的地址、nodes 的协议配置这类列不给。
 -- 列不存在就跳过：以后迁移改了列名，巡检那条查询报错，不拦升级。每次先收回再授予；登录角色自己什么权限都不留。
 DO $$
 DECLARE
@@ -286,6 +286,21 @@ BEGIN
               ('servers', 'last_heartbeat_at'), ('servers', 'deleted_at'),
               ('nodes', 'server_id'), ('nodes', 'serving_status'), ('nodes', 'runtime_status'),
               ('nodes', 'runtime_reason'), ('nodes', 'runtime_state_at'), ('nodes', 'deleted_at'),
+              -- 节点升级只读（prod-ops fleet-jobs.sh）：开发线程跟自己的节点改动时看哪台没到目标、任务的状态与原因码。
+              -- 不给：机器的地址与主机名（remote_ip、hostname）、任务详情（detail 是节点自报的原文，可能带地址）、
+              -- 暂不升的原因（reason 是运维手写的，可能带地址）、接入身份的证书材料（server_identities 只给判下线用的两列）
+              ('server_instances', 'id'), ('server_instances', 'server_id'), ('server_instances', 'agent_version'),
+              ('server_instances', 'last_heartbeat_at'),
+              ('server_identities', 'instance_id'), ('server_identities', 'status'),
+              ('server_instance_upgrades', 'id'), ('server_instance_upgrades', 'server_id'),
+              ('server_instance_upgrades', 'instance_id'), ('server_instance_upgrades', 'kind'),
+              ('server_instance_upgrades', 'target_version'), ('server_instance_upgrades', 'target_serial'),
+              ('server_instance_upgrades', 'from_version'), ('server_instance_upgrades', 'status'),
+              ('server_instance_upgrades', 'reason_code'), ('server_instance_upgrades', 'created_at'),
+              ('server_instance_upgrades', 'finished_at'), ('server_instance_upgrades', 'deadline_at'),
+              ('fleet_rollout', 'mode'), ('fleet_rollout', 'follow'), ('fleet_rollout', 'target_version'),
+              ('fleet_rollout', 'target_serial'), ('fleet_rollout', 'target_since'), ('fleet_rollout', 'pilots'),
+              ('fleet_rollout_excluded', 'server_id'),
               -- 工单只读（xiaobai 12-11 定「运维开放工单读取」）：prod-ops ticket.sh 读一张工单的正文、图片与它涉及的账号、
               -- 订阅、订单，error-groups.sh 把新工单列进报错分组。不给：用户的显示名与后台备注、订阅的连接凭据
               --（proxy_uuid、subscription_credentials）、账本与余额、支付流水

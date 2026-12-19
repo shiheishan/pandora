@@ -144,6 +144,23 @@ as_ro "SELECT s.id, s.agent_version, n.server_id, n.runtime_reason, n.runtime_st
 ro_deny 'read admin alerts' 'SELECT detail FROM admin_alerts'
 as_ro "SELECT max(version_id), max(tstamp) FROM goose_db_version WHERE is_applied" >/dev/null || fail 'pandora-ro cannot read the migration version'
 ro_deny 'read server addresses' 'SELECT public_ipv4 FROM servers'
+# 节点升级只读（prod-ops fleet-jobs.sh）：机器的版本、升级任务的状态与原因码、收敛的设置读得到；
+# 机器地址与主机名、任务详情（节点自报的原文）、暂不升的原因（人手写的）、接入身份的证书材料读不到，也改不了
+as_ro "SELECT r.mode, r.follow, r.target_version, r.target_serial, r.target_since, r.pilots, e.server_id
+         FROM fleet_rollout r LEFT JOIN fleet_rollout_excluded e ON true" >/dev/null \
+  || fail 'pandora-ro cannot read the rollout settings fleet-jobs.sh uses'
+as_ro "SELECT si.id, si.server_id, si.agent_version, si.last_heartbeat_at, j.id, j.server_id, j.kind, j.target_version,
+              j.target_serial, j.from_version, j.status, j.reason_code, j.created_at, j.finished_at, j.deadline_at
+         FROM server_instances si LEFT JOIN server_instance_upgrades j ON j.instance_id = si.id
+        WHERE NOT EXISTS (SELECT 1 FROM server_identities i WHERE i.instance_id = si.id AND i.status = 'revoked')" >/dev/null \
+  || fail 'pandora-ro cannot read the machine and upgrade-job columns fleet-jobs.sh uses'
+ro_deny 'read machine addresses' 'SELECT remote_ip FROM server_instances'
+ro_deny 'read machine hostnames' 'SELECT hostname FROM server_instances'
+ro_deny 'read upgrade job details' 'SELECT detail FROM server_instance_upgrades'
+ro_deny 'read exclusion free text' 'SELECT reason FROM fleet_rollout_excluded'
+ro_deny 'read node certificates' 'SELECT cert_pem FROM server_identities'
+ro_deny 'change the rollout settings' "SET default_transaction_read_only = off; UPDATE fleet_rollout SET mode = 'off'"
+ro_deny 'delete upgrade jobs' 'SET default_transaction_read_only = off; DELETE FROM server_instance_upgrades WHERE false'
 ro_deny 'read node protocol config' 'SELECT protocol_config FROM nodes'
 # 工单只读（prod-ops ticket.sh、error-groups.sh）：工单、消息、图片与它涉及的账号、订阅、订单的那几列读得到
 as_ro "SELECT t.ticket_no, t.subject, m.body, a.mime, b.data FROM tickets t JOIN ticket_messages m ON m.ticket_id = t.id
