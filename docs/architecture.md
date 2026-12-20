@@ -460,7 +460,7 @@ gRPC 端口直接对外，由面板进程自己终结 mTLS，不经 nginx（经 
 | 只升不降 | 清单 serial 必须大于本机 build_serial；本地自动回退只用 `.prev`。唯一的例外是下面「经通道退回」 |
 | 经通道退回 | xiaobai 12-10 批准：带 `revert` 的 `Command.upgrade`（不带清单、签名、地址），只发给协商出 `revert_v1` 的会话。节点进程写带 `revert` 的 `request`，root 助手只认 `.prev`：它在、与现在的二进制不同、修改时间在 48 小时内、不是工作区 `reverted` 里记的「上次退回换下来的那一版」；先把现在的二进制留作 `.prev` 再装回，同样等确认、超时再装回去。面板只对最近一次任务是 48 小时内成功的升级、且这台正跑着那次目标的机器建 `kind = revert` 的任务（00229），目标是那次任务的 `from_*`；每次留审计 `server.revert_requested`。正常升级成功时清掉 `reverted` |
 | 能力协商 | pdnd 在发布构建、内置公钥非空、二进制在 `/usr/local/bin/pandora-native`、root 助手的 path 单元已装时才声明 `upgrade_v1`；面板只对协商出这项的会话下发 `Command.upgrade` |
-| 节点进程 | 验签 → 解析 → 本机架构 → serial → 下载（https，5 分钟、128 MiB）→ 核摘要，暂存到 `/var/lib/pandora-native/upgrade/`，最后写 `request`；回 STAGED 或 FAILED + 原因码 |
+| 节点进程 | 验签 → 解析 → 本机架构 → serial → 下载（https，一次 5 分钟、128 MiB；没下完的留着，同一个目标再来时带 Range 与 If-Range 续传）→ 核摘要，暂存到 `/var/lib/pandora-native/upgrade/`，最后写 `request`；回 STAGED 或 FAILED + 原因码 |
 | root 助手 | `pandora-native-upgrade.path` 触发 `pandora-native upgrade-apply`：把暂存件以 O_NOFOLLOW、只认普通文件、有上限的方式拷进 root 0700 工作区再用自己内置的公钥与 build_serial 验一遍；留 `.prev`、换上新版、重启，在确认时限（面板给 180 秒）内等新进程拿到 Welcome 后写的 `healthy`，等不到就装回 `.prev`（ROLLED_BACK + `confirm_timeout`）。被打断后（含确认窗口里整机重启）由 `.prev` 跑助手、按当前二进制摘要续做，不来回循环：那时装着的新版可能一启动就崩 |
 | 结局 | 失败与回退写结果文件，经 Hello 的 `last_upgrade` 或会话里的 UpgradeReport 报给面板。成功不靠回报：面板看新 Hello 的 binary_sha256 等于目标 |
 | 多台机器 | 一个服务器下的每台机器（`server_instances`）各建一条任务（`server_instance_upgrades`，迁移 00226）、各经自己的会话下发、只对账自己的回报与 Hello；后台服务器上的「最近一次升级」汇总各台，机器列表各显示各的（用户 12-10 定，此前只发给主实例） |

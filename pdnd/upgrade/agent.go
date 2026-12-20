@@ -79,6 +79,7 @@ func (a *Agent) removeStagingFiles() {
 }
 
 // Stage 验签后下载二进制并原子写出 manifest、签名与 request。
+// 失败时暂存件都清掉，只有没下完的二进制（next.part 与它的记录）留给同一个目标的下一次接着下。
 func (a *Agent) Stage(ctx context.Context, req StageRequest) error {
 	if !ValidJobID(req.JobID) {
 		return Errorf(ReasonManifestInvalid, "任务 id 格式不对")
@@ -127,12 +128,8 @@ func (a *Agent) Stage(ctx context.Context, req StageRequest) error {
 	}()
 
 	tmpPath := filepath.Join(a.Dir, FileNextTmp)
-	digest, err := a.download(ctx, req.BinaryURL, tmpPath, a.maxBytes())
-	if err != nil {
+	if err := a.download(ctx, req.BinaryURL, art.SHA256, tmpPath, a.maxBytes()); err != nil {
 		return err
-	}
-	if digest != art.SHA256 {
-		return Errorf(ReasonSHA256Mismatch, "下载的二进制摘要与清单不符")
 	}
 
 	if err := os.Rename(tmpPath, filepath.Join(a.Dir, FileNext)); err != nil {
@@ -202,6 +199,7 @@ func (a *Agent) Revert(_ context.Context, jobID string, confirmWithinSec uint32)
 	}
 
 	a.removeStagingFiles()
+	a.removePartial()
 	reqBody, err := json.Marshal(Request{JobID: jobID, ConfirmWithinSec: confirmWithinSec, Revert: true})
 	if err != nil {
 		return Errorf(ReasonApplyFailed, "序列化 request 失败：%v", err)

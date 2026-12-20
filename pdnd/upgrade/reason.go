@@ -46,15 +46,18 @@ const (
 
 // 目录里的文件名（StateDir 与 WorkDir 共用这些名字）。
 const (
-	FileRequest   = "request"
-	FileNext      = "next"
-	FileNextTmp   = "next.tmp"
-	FileManifest  = "manifest.json"
-	FileSignature = "manifest.json.sig"
-	FileApplying  = "applying"
-	FileHealthy   = "healthy"
-	FileResult    = "result"
-	FileReverted  = "reverted" // 只在 WorkDir：最近一次退回换下来的版本（revertedRecord）
+	FileRequest = "request"
+	FileNext    = "next"
+	FileNextTmp = "next.tmp"
+	// FilePartial 与 FilePartialMeta 只在 StateDir：没下完的二进制（服务器发来的原样字节）和它属于哪个目标（partialMeta）
+	FilePartial     = "next.part"
+	FilePartialMeta = "next.part.json"
+	FileManifest    = "manifest.json"
+	FileSignature   = "manifest.json.sig"
+	FileApplying    = "applying"
+	FileHealthy     = "healthy"
+	FileResult      = "result"
+	FileReverted    = "reverted" // 只在 WorkDir：最近一次退回换下来的版本（revertedRecord）
 	// FileHandoverError 只在 StateDir：热交接为什么没成（纯文本，新进程先写，旧进程没人写过时补上），助手 reload 失败时读进详情
 	FileHandoverError = "handover-error"
 	// MaxHandoverErrorBytes 是 FileHandoverError 的大小上限（面板把详情截到 1024 字节）

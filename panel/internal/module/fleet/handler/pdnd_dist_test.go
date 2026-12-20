@@ -157,6 +157,42 @@ func TestPdndBinaryGzip(t *testing.T) {
 	}
 }
 
+// 节点端的断点续传（pdnd/upgrade/download.go）靠这几条：ETag 是强校验值；压缩表示认 Range，If-Range 带它自己的 ETag 时
+// 回 206、字节接得上；带别的校验值（另一种表示的，或换版前那一份的）时回整份 200，节点端据此从头下。
+func TestPdndBinaryGzipRange(t *testing.T) {
+	e := newPdndEngine(t, "")
+	get := func(rng, ifRange string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		if rng != "" {
+			req.Header.Set("Range", rng)
+			req.Header.Set("If-Range", ifRange)
+		}
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, req)
+		return w
+	}
+	full := get("", "")
+	etag, body := full.Header().Get("ETag"), full.Body.Bytes()
+	if !strings.HasPrefix(etag, `"`) || len(body) < 4 {
+		t.Fatalf("压缩表示应带强 ETag：%q，%d 字节", etag, len(body))
+	}
+	cut := len(body) / 2
+	rng := fmt.Sprintf("bytes=%d-", cut)
+
+	part := get(rng, etag)
+	if part.Code != http.StatusPartialContent || part.Header().Get("Content-Encoding") != "gzip" ||
+		part.Header().Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", cut, len(body)-1, len(body)) ||
+		!bytes.Equal(part.Body.Bytes(), body[cut:]) {
+		t.Fatalf("续传应回 206 与剩下的字节：%d %v", part.Code, part.Header())
+	}
+
+	plainTag := strings.TrimSuffix(etag, `-gzip"`) + `"`
+	if stale := get(rng, plainTag); stale.Code != http.StatusOK || !bytes.Equal(stale.Body.Bytes(), body) {
+		t.Fatalf("If-Range 对不上应回整份：%d，%d 字节", stale.Code, stale.Body.Len())
+	}
+}
+
 // gateReader 第一次被读时报信，放行后才给内容；记下自己被读过没有。
 type gateReader struct {
 	started chan struct{}

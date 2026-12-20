@@ -41,8 +41,9 @@ const revertJobID = "550e8400-e29b-41d4-a716-446655440000"
 
 func TestAgentRevertWritesRequest(t *testing.T) {
 	a, _ := newRevertAgent(t)
-	// 上一次暂存留下的件要清掉，助手看到的只有 revert 请求
-	for _, name := range []string{FileNext, FileManifest, FileSignature} {
+	// 上一次暂存留下的件（含没下完的半截）要清掉，助手看到的只有 revert 请求
+	stale := []string{FileNext, FileManifest, FileSignature, FilePartial, FilePartialMeta}
+	for _, name := range stale {
 		if err := os.WriteFile(filepath.Join(a.Dir, name), []byte("stale"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +62,7 @@ func TestAgentRevertWritesRequest(t *testing.T) {
 	if got["job_id"] != revertJobID || got["confirm_within_sec"] != float64(120) || got["revert"] != true {
 		t.Fatalf("request = %s", raw)
 	}
-	for _, name := range []string{FileNext, FileManifest, FileSignature} {
+	for _, name := range stale {
 		if _, err := os.Lstat(filepath.Join(a.Dir, name)); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("暂存件 %s 应删掉：%v", name, err)
 		}

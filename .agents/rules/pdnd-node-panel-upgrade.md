@@ -22,8 +22,11 @@ globs:
   助手用的是**已安装的 root 属主二进制自己的**公钥与 buildSerial。`keys/` 里没有 `.pub` = 一切升级 `signature_invalid`。
 - `main.buildSerial` 由 `panel/deploy/build-release.sh` 以 `-X` 注入（提交时间）；缺省 `"0"` 是 dev 构建，不声明能力、助手也拒绝。
   `upgrade_v1` 只在四项都满足时声明（`upgradeEnv.upgradeUnsupported`）：serial > 0、内置公钥非空、二进制就是 `/usr/local/bin/pandora-native`、装了 `/etc/systemd/system/pandora-native-upgrade.path`。
-- 节点进程（`upgrade.Agent`）只写 `/var/lib/pandora-native/upgrade/`：下载只走 https（`upgrade.allow_http` 只给验收），不跟随降到 http 的跳转，5 分钟、128 MiB；
-  日志与回报里的地址去掉查询串。`next.tmp` 核过摘要才 rename，`request` 最后写；任一步失败不留半截。`request` 或 `applying` 已在 = `busy`。
+- 节点进程（`upgrade.Agent`）只写 `/var/lib/pandora-native/upgrade/`：下载只走 https（`upgrade.allow_http` 只给验收），不跟随降到 http 的跳转，一次 5 分钟、128 MiB；
+  日志与回报里的地址去掉查询串。`next.tmp` 核过摘要才 rename，`request` 最后写；失败时暂存件都清掉，只留没下完的二进制。`request` 或 `applying` 已在 = `busy`。
+- 断点续传（`upgrade/download.go`，12-20：慢线路上一台机器每次卡满 5 分钟、每次重试又从零下）：5 分钟没下完时，到手的字节留在 `next.part`，`next.part.json` 记它属于哪个目标（清单里本机架构的摘要）、服务器给的强 ETag、是原文还是 gzip 表示。面板按退避再发同一个目标时带 `Range` 与 `If-Range` 接着下，206 就追加，200（面板上的内容或压缩结果换了）就从头来。节点端自己写 `Accept-Encoding: gzip`、落盘的是面板发来的原样字节（Transport 不再透明解压），下完后解压到 `next.tmp` 再核摘要：按 gzip 表示续传的流量约是按原文的 1/3。
+  半截不是信任依据，拼出来的文件照样要过清单摘要。清掉重来的情况：换了目标、记录读不出、没有强 ETag、206 接不上、416、解压失败、摘要不符、经通道退回；面板一时的 5xx、429 与连不上不清。失败详情里写「已下多少字节」，分得出是没收到响应还是传到一半。
+  这是节点进程的逻辑，从装着这版的机器再升级时才生效；一键安装的重置（`pandora_reset_upgrade`）不删半截，留着也只在同一个目标再来时用上。面板那边的契约是 `handler/pdnd_dist.go` 的强 ETag 与 `http.ServeContent`，守卫 `TestPdndBinaryGzipRange`；节点端守卫 `TestAgentStageResumesInterruptedDownload`、`TestAgentStageResumeFallsBack`。
 - root 助手（`upgrade-apply`，`upgrade.Helper`）：单元平时跑装着的二进制，工作区有 `applying`（被打断要续做）且 `.prev` 可执行时改跑 `.prev`——续做时装着的是还没确认的新版，它一启动就崩的话回退跑不起来（10-21 真机测出）。所以续做与回退的逻辑以旧版为准：新版里对续做、回退的修复要到再下一次升级才生效。不收参数，路径全用固定值，不信 request 里的任何路径。暂存目录一律经 `os.Root`；每个文件 Lstat 只认普通文件、大小上限、
   `O_NOFOLLOW|O_NONBLOCK` 打开后 `SameFile` 核对、链接数必须为 1（防硬链接），先拷进 root 0700 工作区 `/var/lib/pandora-native-upgrade/` 再验，验过的那份才装。
   工作区 `applying` 记 installing / installed / rolling_back，被打断后按当前二进制摘要续做；只补一次确认窗口（`Resumed`），回退不来回循环；记录最后删。
