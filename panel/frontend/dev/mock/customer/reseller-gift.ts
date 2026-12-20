@@ -22,7 +22,7 @@ import { DISABLED, linkAccounts, Refuse, requireActive, rs, run, setGiftAny, uni
 const ALPHA = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
 const REDEEM_URL = 'https://rsub.example.test/redeem'
 const PREFIX = 'PD'
-const UNUSABLE = '这个兑换码用不了：可能输错了、已经兑换过或已作废。请核对后再试，或联系卖家。'
+const UNUSABLE = '这个兑换码用不了：可能输错了或已作废。请核对后再试，或联系卖家。'
 const STD = '6f1c2a10-0000-4000-8000-000000000001'
 const STD_MONTH = '6f1c2a10-0000-4000-8000-000000000011'
 const FOREVER = '6f1c2a10-0000-4000-8000-000000000005'

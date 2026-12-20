@@ -19,8 +19,8 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// ErrGiftCodeUnusable 是卡密用不了：输错、已兑换、已作废、还没交到客户手里、旧密码卡，一律这一句。
-var ErrGiftCodeUnusable = errs.Newf(errs.Conflict, "这个兑换码用不了：可能输错了、已经兑换过或已作废。请核对后再试，或联系卖家。")
+// ErrGiftCodeUnusable 是卡密用不了：输错、已作废、还没交到客户手里、旧密码卡，一律这一句（已兑换的能取回，不走这里）。
+var ErrGiftCodeUnusable = errs.Newf(errs.Conflict, "这个兑换码用不了：可能输错了或已作废。请核对后再试，或联系卖家。")
 
 // GiftPreview 是兑换前看到的那张卡：套餐与流量；Redeemed 为真是已经兑换过。
 type GiftPreview struct {
