@@ -38,18 +38,19 @@ func TestClashMetaGroupsFollowLegacyTemplate(t *testing.T) {
 	body := clashMetaBody(t)
 
 	main := groupLine(t, body, "节点选择")
-	for _, want := range []string{"自动选择", "故障转移", "DIRECT", `"剩余流量：1.00 GB"`} {
+	for _, want := range []string{"DIRECT", `"剩余流量：1.00 GB"`} {
 		if !strings.Contains(main, want) {
 			t.Fatalf("节点选择缺 %s: %s", want, main)
 		}
 	}
-
-	failover := groupLine(t, body, "故障转移")
-	if !strings.Contains(failover, "type: fallback") || !strings.Contains(failover, "expected-status: 204") || strings.Contains(failover, "剩余流量") {
-		t.Fatalf("故障转移应是 fallback、只认 204 且不含信息节点: %s", failover)
+	// 不做自动测速（2026-12-20 用户定）：没有 url-test / fallback 组，节点选择第一个是真实节点（客户端默认用它）
+	for _, bad := range []string{"自动选择", "故障转移", "url-test", "fallback", "load-balance"} {
+		if strings.Contains(body, "type: "+bad) || strings.Contains(main, bad) {
+			t.Fatalf("不该有自动测速组 %s:\n%s", bad, body)
+		}
 	}
-	if auto := groupLine(t, body, "自动选择"); strings.Contains(auto, "剩余流量") || !strings.Contains(auto, "lazy: true") || !strings.Contains(auto, "expected-status: 204") {
-		t.Fatalf("自动选择不含信息节点、lazy 且只认 204: %s", auto)
+	if !strings.HasPrefix(main, `  - {name: 节点选择, type: select, proxies: ["示例`) {
+		t.Fatalf("节点选择第一个应是真实节点: %s", main)
 	}
 	if !strings.Contains(groupLine(t, body, "流媒体"), "[节点选择,") {
 		t.Fatal("流媒体应跟节点选择")

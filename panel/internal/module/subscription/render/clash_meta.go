@@ -273,36 +273,33 @@ func clashMetaDNSPolicy(used map[string]struct{}, servers []string) string {
 const probeGstatic = "url: 'https://www.gstatic.com/generate_204', expected-status: 204"
 
 // clashMetaGroups 生成 Meta 的策略组，沿用旧系统模板的行为：
-//   - 节点选择：手动，含自动选择、故障转移、信息节点和 DIRECT；
-//   - 自动选择（测速取最快）与故障转移（按顺序用第一个可用的），都不含信息节点；
+//   - 节点选择：手动，真实节点在前（客户端默认用第一个真实节点），其后专属协议组、信息节点和 DIRECT；
+//   - 不做自动选择（url-test）与故障转移（fallback）：客户端不自动测速换节点（2026-12-20 用户定）；
 //   - 流媒体：默认跟节点选择，可单独指定节点。
 //
 // 没有真实节点时节点选择只含 DIRECT，流媒体跟它走。没有 AI 服务组（2026-11-09 用户定，这一版去掉）。
 //
-// exclusiveNames 是专属协议（hy3、fless、fraw）节点：另有「专属协议」手动组，节点选择与流媒体里照常能手选，
-// 但不进自动选择与故障转移，免得测速把还在验证的新协议自动选成出口。只有专属协议节点、没有通用节点时，
-// 两个自动组（不能为空）仍放全部节点。
+// exclusiveNames 是专属协议（hy3、fless、fraw）节点：另有「专属协议」手动组，节点选择与流媒体里照常能手选。
 func clashMetaGroups(realNames, infoNames, exclusiveNames []string) string {
 	if len(realNames) == 0 {
 		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
 			"  - {name: 流媒体, type: select, proxies: [节点选择]}"
 	}
 	nodes := joinQuoted(realNames)
-	selectNames := nodes
-	if len(infoNames) > 0 {
-		selectNames = joinQuoted(infoNames) + ", " + nodes
-	}
-	autoNodes := nodes
+	// 节点选择默认用第一个：通用节点排前，还在验证的专属协议节点排后（只有专属协议节点时照原样）
+	first := nodes
 	exclusiveRef, exclusiveGroup := "", ""
 	if len(exclusiveNames) > 0 {
 		if general := slices.DeleteFunc(slices.Clone(realNames), func(n string) bool { return slices.Contains(exclusiveNames, n) }); len(general) > 0 {
-			autoNodes = joinQuoted(general)
+			first = joinQuoted(append(general, exclusiveNames...))
 		}
 		exclusiveRef = "专属协议, "
 		exclusiveGroup = "\n  - {name: 专属协议, type: select, proxies: [" + joinQuoted(exclusiveNames) + "]}"
 	}
-	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + exclusiveRef + selectNames + ", DIRECT]}\n" +
-		"  - {name: 自动选择, type: url-test, " + probeGstatic + ", interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + autoNodes + "]}\n" +
-		"  - {name: 故障转移, type: fallback, " + probeGstatic + ", interval: 300, lazy: true, timeout: 5000, proxies: [" + autoNodes + "]}\n" +
+	infoRef := ""
+	if len(infoNames) > 0 {
+		infoRef = joinQuoted(infoNames) + ", "
+	}
+	return "  - {name: 节点选择, type: select, proxies: [" + first + ", " + exclusiveRef + infoRef + "DIRECT]}\n" +
 		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}" + exclusiveGroup
 }

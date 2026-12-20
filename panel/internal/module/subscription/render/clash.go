@@ -25,7 +25,7 @@ const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlo
 
 // renderClash 渲染 Clash 系配置（Clash Meta / Premium / Stash）。
 // 用内置 defaultClashTemplate 做占位替换生成。
-// 信息节点（剩余流量等）排在最前，仅进手动选择组（节点选择），不进自动选择组（自动选择）；
+// 信息节点（剩余流量等）只进手动选择组（节点选择），排在真实节点之后；没有自动测速组；
 // 当没有真实节点时，不输出信息节点，节点数只计真实节点。
 func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	// 伪装域名只给 Clash Meta：Premium 与 Stash 不认 proxy-server-nameserver-policy（clash_cover.go）
@@ -130,14 +130,12 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	if len(realProxies) == 0 {
 		proxyGroupsVal = "  - {name: 节点选择, type: select, proxies: [DIRECT]}"
 	} else {
-		proxyNamesVal := joinQuoted(realNames)
-		selectNames := proxyNamesVal
+		// 不做自动测速组（2026-12-20 用户定）：节点选择只手动，真实节点在前（默认用第一个真实节点），信息节点在后
+		selectNames := joinQuoted(realNames)
 		if len(infoNames) > 0 {
-			selectNames = joinQuoted(infoNames) + ", " + proxyNamesVal
+			selectNames += ", " + joinQuoted(infoNames)
 		}
-		proxyGroupsVal = "  - {name: 自动选择, type: url-test, url: 'http://www.gstatic.com/generate_204', interval: 300, proxies: [" +
-			proxyNamesVal + "]}\n" +
-			"  - {name: 节点选择, type: select, proxies: [自动选择, " + selectNames + "]}"
+		proxyGroupsVal = "  - {name: 节点选择, type: select, proxies: [" + selectNames + "]}"
 	}
 
 	format := FormatClashPremium

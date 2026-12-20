@@ -101,13 +101,13 @@ func TestSurfboardCommentNameReferenced(t *testing.T) {
 	if !proxyNames["01 香港"] {
 		t.Fatalf("[Proxy] 段应有去掉 # 后的名字「01 香港」，集合=%v", proxyNames)
 	}
-	autoRefs := surfboardAutoSelectRefs(string(sbBody))
-	if len(autoRefs) == 0 {
-		t.Fatalf("没找到自动选择组的引用:\n%s", sbBody)
+	selRefs := surfboardSelectRefs(string(sbBody))
+	if len(selRefs) == 0 {
+		t.Fatalf("没找到节点选择组的引用:\n%s", sbBody)
 	}
-	for _, ref := range autoRefs {
+	for _, ref := range selRefs {
 		if !proxyNames[ref] {
-			t.Fatalf("自动选择引用了 [Proxy] 里没有的名字: %q，集合=%v", ref, proxyNames)
+			t.Fatalf("节点选择引用了 [Proxy] 里没有的名字: %q，集合=%v", ref, proxyNames)
 		}
 	}
 
@@ -156,12 +156,12 @@ func surfboardProxyNames(body string) map[string]bool {
 	return names
 }
 
-func surfboardAutoSelectRefs(body string) []string {
+func surfboardSelectRefs(body string) []string {
 	for _, line := range surfboardSection(body, "Proxy Group") {
-		if !strings.HasPrefix(line, "自动选择 = url-test, ") {
+		if !strings.HasPrefix(line, "节点选择 = select, ") {
 			continue
 		}
-		rest := strings.TrimPrefix(line, "自动选择 = url-test, ")
+		rest := strings.TrimPrefix(line, "节点选择 = select, ")
 		parts := strings.Split(rest, ", ")
 		var refs []string
 		for _, p := range parts {

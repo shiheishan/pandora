@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -86,19 +87,15 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 	all = append(all, helpers...)
 	finalOutbound, ruleSetVia := "direct", ""
 	if len(tags) > 0 {
-		selectorOutbounds := append([]string{"自动选择"}, infoTags...)
-		selectorOutbounds = append(selectorOutbounds, tags...)
+		// 不做自动测速（urltest）组（2026-12-20 用户定）：真实节点在前，信息节点在后
+		selectorOutbounds := append(slices.Clone(tags), infoTags...)
 		selector := map[string]any{
 			"type": "selector", "tag": "节点选择",
 			"outbounds": selectorOutbounds,
 		}
-		urltest := map[string]any{
-			"type": "urltest", "tag": "自动选择",
-			"outbounds": tags, "url": "http://www.gstatic.com/generate_204", "interval": "5m",
-		}
-		groups := append([]map[string]any{selector, urltest}, groupSet.singboxGroups()...)
+		groups := append([]map[string]any{selector}, groupSet.singboxGroups()...)
 		all = append(groups, all...)
-		finalOutbound, ruleSetVia = "节点选择", "自动选择"
+		finalOutbound, ruleSetVia = "节点选择", "节点选择"
 	}
 	all = append(all, map[string]any{"type": "direct", "tag": "direct"})
 

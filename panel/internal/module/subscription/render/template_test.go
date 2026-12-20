@@ -185,11 +185,11 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 			t.Fatalf("domestic DNS must be direct: %v", s)
 		}
 	}
-	// 规则集：缺省 SagerNet 公开地址、二进制格式、经「自动选择」下载（认不出内核版本时用
+	// 规则集：缺省 SagerNet 公开地址、二进制格式、经「节点选择」下载（认不出内核版本时用
 	// download_detour）；没开广告拦截就没有广告规则集
 	urls := map[string]string{}
 	for _, rs := range doc.Route.RuleSet {
-		if rs["type"] != "remote" || rs["format"] != "binary" || rs["download_detour"] != "自动选择" {
+		if rs["type"] != "remote" || rs["format"] != "binary" || rs["download_detour"] != "节点选择" {
 			t.Fatalf("rule-set shape: %v", rs)
 		}
 		urls[rs["tag"].(string)] = rs["url"].(string)
@@ -290,9 +290,9 @@ func TestSingboxRuleSetDownloadDialect(t *testing.T) {
 			t.Fatalf("%s (%q): download_detour present=%v, want %v\n%s", c.comment, c.ua, !c.modern, !c.modern, body)
 		}
 		if c.modern {
-			if len(doc.HTTPClients) != 1 || doc.HTTPClients[0]["detour"] != "自动选择" ||
+			if len(doc.HTTPClients) != 1 || doc.HTTPClients[0]["detour"] != "节点选择" ||
 				doc.Route.DefaultHTTPClient != doc.HTTPClients[0]["tag"] {
-				t.Fatalf("%s: rule-sets must download via an http client through 自动选择: %v / %q",
+				t.Fatalf("%s: rule-sets must download via an http client through 节点选择: %v / %q",
 					c.comment, doc.HTTPClients, doc.Route.DefaultHTTPClient)
 			}
 		} else if len(doc.HTTPClients) != 0 || doc.Route.DefaultHTTPClient != "" {

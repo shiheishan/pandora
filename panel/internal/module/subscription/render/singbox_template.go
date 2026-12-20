@@ -10,8 +10,8 @@ package render
 //   - 基础路由：先嗅探（TUN 只看得到 IP，按域名分流要先认出 SNI / Host）、劫持 DNS，
 //     私网直连、国内（geosite-cn / geoip-cn）直连，其余走「节点选择」；广告拦截可选（默认关）。
 // 规则集用远程 rule-set（二进制 .srs），地址前缀可配置（Options.Singbox），缺省是 SagerNet 公开发布的
-// sing-geosite / sing-geoip 的 rule-set 分支；经「自动选择」（urltest）下载（用户 2026-10-08 定），
-// 国内直连 GitHub 常常不通，跟着「节点选择」走的话用户手选了一个坏节点规则集就下不来。
+// sing-geosite / sing-geoip 的 rule-set 分支；经「节点选择」下载（国内直连 GitHub 常常不通）。
+// 2026-12-20 用户定取消自动测速组，原先经「自动选择」（urltest，10-08 定）下载改为跟节点选择走。
 // 开了 cache_file：规则集下载一次后缓存，客户端每次启动不必重新下载。
 //
 // 规则集下载出口的写法分两种（singboxDialect）：
@@ -124,7 +124,7 @@ func leadingInt(s string) (int, string, bool) {
 
 // singboxFrame 在出站列表外面套上 log、dns、inbounds、route 与 experimental。proxy 是默认出站：
 // 有节点时是「节点选择」，一个节点都没有时是 direct（这时境外 DNS 与规则集下载也只能直连）。
-// ruleSetVia 是规则集下载出口：有节点时是「自动选择」，没有时为空（直连）。groupRules 是分流组的路由规则（ruleGroupSet.singboxRules），
+// ruleSetVia 是规则集下载出口：有节点时是「节点选择」，没有时为空（直连）。groupRules 是分流组的路由规则（ruleGroupSet.singboxRules），
 // 排在私有地址直连之后、广告与国内规则之前。
 func singboxFrame(outbounds []map[string]any, proxy, ruleSetVia string, groupRules []map[string]any, dialect singboxDialect, tmpl SingboxTemplate, cover *singboxCoverDNS) map[string]any {
 	t := tmpl.withDefaults()
