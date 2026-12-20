@@ -96,15 +96,28 @@ func (m *monitor) record(ctx context.Context, rs []result) {
 	cs := m.st.apply(now, rs)
 	m.n.queue(m.st, now, cs)
 	if len(m.st.Outbox) > 0 {
-		if left := m.n.flush(ctx, m.st, now); left > 0 {
-			log.Printf("还有 %d 条告警没推送成功，下一轮重试", left)
-		}
+		m.flush(ctx, now)
 	}
 	for _, c := range cs {
 		log.Printf("%s %s → %s：%s", c.Check, c.Previous, c.State, c.Message)
 	}
 	if err := m.st.save(); err != nil {
 		log.Printf("状态写盘失败：%v", err)
+	}
+}
+
+// flush 推送待发的告警，调用方持有 m.mu。告警送不出去的入口把体检提到现在：ping 平时 6 小时才一次（hook.go），
+// 送不到就是入口可能坏了的现成证据，不等下一次。刚体检过的（hookPullGap 以内）不提：待发的告警每轮重试也不会追着 ping，
+// 不通的入口本来就每 5 分钟体检一次、轮不到这里提，和原来一样要两次 ping 都不通才翻转。
+func (m *monitor) flush(ctx context.Context, now time.Time) {
+	left, failed := m.n.flush(ctx, m.st, now)
+	for key := range failed {
+		if cs := m.st.Checks[key]; cs == nil || now.Sub(cs.CheckedAt) >= hookPullGap {
+			m.due[key] = now
+		}
+	}
+	if left > 0 {
+		log.Printf("还有 %d 条告警没推送成功，下一轮重试", left)
 	}
 }
 

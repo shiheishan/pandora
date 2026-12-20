@@ -105,7 +105,8 @@ func TestHookPingSignedAndFlipsAfterTwo(t *testing.T) {
 	if cs := m.st.Checks["hook:alerts"]; cs.State != stateOK || len(alerts) != 2 || alerts[1].Changes[0].State != stateOK {
 		t.Fatalf("recovery: %+v %+v", cs, alerts)
 	}
-	now = now.Add(29 * time.Minute)
+	// 通了以后 6 小时才再 ping 一次：每次 ping 都叫醒宿主的机器
+	now = now.Add(6*time.Hour - time.Minute)
 	tick()
 	if pings != 3 {
 		t.Fatalf("early retry after recovery: %d", pings)
@@ -188,7 +189,7 @@ func TestHooksWatchEachOther(t *testing.T) {
 	// 主入口宿主被归档：两次 404 后翻转只到备用入口
 	setDown(main, true)
 	for range 2 {
-		now = now.Add(30 * time.Minute)
+		now = now.Add(6 * time.Hour)
 		m.tick(context.Background())
 	}
 	if g := got(fb); !slices.Equal(g, []string{"hook:alerts down"}) {
@@ -205,7 +206,7 @@ func TestHooksWatchEachOther(t *testing.T) {
 	// 备用入口宿主被归档：翻转推主入口；别的告警也只推主入口
 	setDown(fb, true)
 	for range 2 {
-		now = now.Add(30 * time.Minute)
+		now = now.Add(6 * time.Hour)
 		m.tick(context.Background())
 	}
 	if g := got(main); !slices.Equal(g, []string{"hook:fallback down"}) {
@@ -223,6 +224,124 @@ func TestHooksWatchEachOther(t *testing.T) {
 	m.n.queue(s, now, []change{{Check: fallbackHookKey, Kind: "hook", State: stateOK}, {Check: "http:user", Kind: "http", State: stateOK}})
 	if len(s.Outbox) != 2 || len(s.Outbox[0].Alert.Changes) != 1 || len(s.Outbox[1].Alert.Changes) != 1 || s.Outbox[1].Alert.Changes[0].Kind != "hook" {
 		t.Fatalf("hook flips must be their own alert: %+v", s.Outbox)
+	}
+}
+
+// ping 平时 6 小时一次。真告警送不出去就补一次 ping，不等下一次；补 ping 守三条：离上次体检不到 30 分钟不补，
+// 补过且通的不再追着补（告警因别的原因送不出去时不把宿主一直叫醒），记过失败的照 5 分钟重试、两次不通才翻转推备用入口。
+func TestUndeliveredAlertPullsPingForward(t *testing.T) {
+	const secret = "alerts-secret-fixture"
+	var mu sync.Mutex
+	var alertsFail, pingsFail bool
+	var mainPings int
+	var fbChecks []string
+	main := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		if isPing(body) {
+			mainPings++
+			if pingsFail {
+				http.NotFound(w, r)
+			}
+			return
+		}
+		if alertsFail {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+		}
+	}))
+	defer main.Close()
+	fb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var a Alert
+		_ = json.Unmarshal(body, &a)
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range a.Changes {
+			fbChecks = append(fbChecks, c.Check+" "+c.State)
+		}
+	}))
+	defer fb.Close()
+	ctl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer ctl.Close()
+	cfg := &Config{ControlURL: ctl.URL, WebhookURL: main.URL, FallbackURL: fb.URL, WebhookSecret: secret, DataDir: t.TempDir()}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	m, err := newMonitor(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+	m.p.now = m.now
+	pings := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return mainPings
+	}
+	// 往前走 d 再跑两轮：第一轮重试待发的告警（送不出去就把体检提到现在），第二轮才轮到体检
+	step := func(d time.Duration) {
+		now = now.Add(d)
+		m.tick(context.Background())
+		m.tick(context.Background())
+	}
+	m.tick(context.Background())
+	if pings() != 1 {
+		t.Fatalf("first tick must ping once: %d", pings())
+	}
+
+	// 10:10 来了一条真告警，主入口收不下：留在待发里。离上次体检才 10 分钟，不补
+	now = now.Add(10 * time.Minute)
+	mu.Lock()
+	alertsFail = true
+	mu.Unlock()
+	m.record(context.Background(), []result{{Key: "http:user", Kind: "http", Name: "用户端", State: stateDown, Need: 1}})
+	step(19 * time.Minute)
+	if len(m.st.Outbox) != 1 || pings() != 1 {
+		t.Fatalf("no pull within 30 minutes of the last ping: outbox %d pings %d", len(m.st.Outbox), pings())
+	}
+	// 10:30 满 30 分钟：补一次，不等到 16:00
+	step(time.Minute)
+	if pings() != 2 {
+		t.Fatalf("undelivered alert must pull the ping forward: %d", pings())
+	}
+	// ping 是通的、告警照样送不出去：接下来 29 分钟每分钟重试告警，不追着 ping
+	for range 29 {
+		step(time.Minute)
+	}
+	if cs := m.st.Checks[alertHookKey]; pings() != 2 || cs.State != stateOK || len(m.st.Outbox) != 1 {
+		t.Fatalf("pending alert must not chase pings: pings %d %+v outbox %d", pings(), cs, len(m.st.Outbox))
+	}
+
+	// 宿主被归档，ping 也回 404。11:00 再补一次：一次不通还不翻转
+	mu.Lock()
+	pingsFail = true
+	mu.Unlock()
+	step(time.Minute)
+	if cs := m.st.Checks[alertHookKey]; pings() != 3 || cs.State == stateDown || cs.Fails != 1 {
+		t.Fatalf("pull after the gap, one failure must not flip: pings %d %+v", pings(), cs)
+	}
+	// 记过一次失败后不再往前提，等 5 分钟的重试
+	for range 4 {
+		step(time.Minute)
+	}
+	if pings() != 3 {
+		t.Fatalf("failed entry must wait for the retry: %d", pings())
+	}
+	step(time.Minute)
+	mu.Lock()
+	got := slices.Clone(fbChecks)
+	mu.Unlock()
+	if cs := m.st.Checks[alertHookKey]; pings() != 4 || cs.State != stateDown || !slices.Equal(got, []string{"hook:alerts down"}) {
+		t.Fatalf("second failed ping must flip and reach the fallback: pings %d %+v fallback %v", pings(), cs, got)
+	}
+	// 判了不通以后照 5 分钟的间隔重试，待发的告警不让它更密
+	for range 4 {
+		step(time.Minute)
+	}
+	if pings() != 4 {
+		t.Fatalf("down entry must keep the retry cadence: %d", pings())
 	}
 }
 

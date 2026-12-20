@@ -78,22 +78,31 @@ func (n *notifier) queue(s *store, now time.Time, cs []change) {
 	}
 }
 
-// flush 逐条送；送成或过期的移出。返回还剩几条。
-func (n *notifier) flush(ctx context.Context, s *store, now time.Time) int {
+// flush 逐条送；送成或过期的移出。返回还剩几条，以及这一轮哪个入口没送成（hook 的键）。
+func (n *notifier) flush(ctx context.Context, s *store, now time.Time) (left int, failed map[string]bool) {
+	failed = map[string]bool{}
 	keep := s.Outbox[:0]
 	for _, e := range s.Outbox {
-		if e.AmpPending && n.sendAmp(ctx, n.cfg.WebhookURL, e.Alert) == nil {
-			e.AmpPending = false
+		if e.AmpPending {
+			if n.sendAmp(ctx, n.cfg.WebhookURL, e.Alert) == nil {
+				e.AmpPending = false
+			} else {
+				failed[alertHookKey] = true
+			}
 		}
-		if e.FallbackPending && n.sendAmp(ctx, n.cfg.FallbackURL, e.Alert) == nil {
-			e.FallbackPending = false
+		if e.FallbackPending {
+			if n.sendAmp(ctx, n.cfg.FallbackURL, e.Alert) == nil {
+				e.FallbackPending = false
+			} else {
+				failed[fallbackHookKey] = true
+			}
 		}
 		if (e.AmpPending || e.FallbackPending) && now.Sub(e.Alert.At) < 24*time.Hour {
 			keep = append(keep, e)
 		}
 	}
 	s.Outbox = keep
-	return len(keep)
+	return len(keep), failed
 }
 
 // sendAmp 发给值班插件的一个 webhook：Idempotency-Key 用告警 id（重试不重复），

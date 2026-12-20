@@ -153,9 +153,7 @@ func (m *monitor) checkRelease(ctx context.Context, now time.Time) {
 		m.n.queue(m.st, now, []change{c})
 	}
 	if len(cs) > 0 {
-		if left := m.n.flush(ctx, m.st, now); left > 0 {
-			log.Printf("还有 %d 条告警没推送成功，下一轮重试", left)
-		}
+		m.flush(ctx, now)
 	}
 	if err := m.st.save(); err != nil {
 		log.Printf("状态写盘失败：%v", err)
