@@ -42,6 +42,7 @@ on:
       - ".github/scripts/panel-*.sh"
       - ".github/workflows/panel-receipt.yml"
       - ".agents/skills/prod-ops/check*.sh"
+      - ".agents/skills/prod-ops/patrol*.sh"
       - ".agents/skills/verify/verify-release*.sh"
       - ".github/scripts/migrations-frozen.sh"
       - ".github/scripts/migrations-frozen_test.sh"
@@ -81,6 +82,7 @@ on:
       - ".github/scripts/panel-*.sh"
       - ".github/workflows/panel-receipt.yml"
       - ".agents/skills/prod-ops/check*.sh"
+      - ".agents/skills/prod-ops/patrol*.sh"
       - ".agents/skills/verify/verify-release*.sh"
       - ".github/scripts/migrations-frozen.sh"
       - ".github/scripts/migrations-frozen_test.sh"
@@ -295,6 +297,9 @@ jobs:
       # 上线核验：巡检每项分正常、异常、采集失败、无样本，按版本生效时间切开比；按改动匹配核验方法与定时任务
       - name: Run check_test.sh
         run: bash .agents/skills/prod-ops/check_test.sh
+      # 定时运行的确定步骤：巡检兜底与报错分组一条命令出结论（假 ssh、amp、gh）
+      - name: Run patrol_test.sh
+        run: bash .agents/skills/prod-ops/patrol_test.sh
       - name: Run verify-release_test.sh
         run: bash .agents/skills/verify/verify-release_test.sh
 
