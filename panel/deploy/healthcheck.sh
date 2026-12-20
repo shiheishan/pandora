@@ -5,7 +5,8 @@
 # 有问题才退非零 —— systemd 会把这个单元记成 failed，systemctl list-units --failed 一眼能看见。
 #
 # 查的：pandora-serve / pandora-worker 两个服务、用户端与后台的 /readyz、worker 与定时任务调度器的 asynq 心跳、
-# Redis、PostgreSQL、磁盘、备份新鲜度、面板 HTTPS 证书剩余天数与续期结论、通知积压、节点集体失联。
+# Redis（连通与内存用量）、PostgreSQL、磁盘、备份新鲜度、面板 HTTPS 证书剩余天数与续期结论、通知积压、节点集体失联，
+# 以及给心跳取报错标签的扫描是不是连着没跑完。
 #
 # 本脚本不自己推消息：每一轮的结论作为心跳发给外部探测站（PANDORA_HEARTBEAT_URL，见 send_heartbeat），探测站推值班插件，
 # 值班线程跑 prod-ops 的 check.sh 读这里的原文（xiaobai 2026-12-19 定，去掉 Telegram 告警渠道）。不靠面板自己的通知链路：
@@ -152,6 +153,7 @@ REDIS_DB=""
 REDIS_USER=""
 REDIS_PASS=""
 REDIS_TLS=0
+REDIS_MEM_PERCENT=80 # Redis 已用内存占上限的百分之几就报
 # 解析连接串到上面几个变量；格式不对返回 1
 parse_redis_url() {
   local url="$1"
@@ -228,6 +230,17 @@ else
     note "读不出定时任务调度器心跳（asynq:schedulers）"
   elif [ "$schedulers" -lt 1 ]; then
     note "定时任务调度器没有心跳（到期、续费、清理都不会跑：systemctl status pandora-worker）"
+  fi
+  # 安装器给 Redis 配了上限（maxmemory）且不淘汰：写满时会话、限流计数、任务入队一起报错，而 PING 照样通。
+  # 到八成就报，还来得及查是什么在涨；没设上限（maxmemory 为 0）不判
+  mem=$(redis_cmd INFO memory 2>/dev/null | tr -d '\r')
+  used=$(sed -n 's/^used_memory://p' <<<"$mem")
+  max=$(sed -n 's/^maxmemory://p' <<<"$mem")
+  if ! [[ "$used" =~ ^[0-9]+$ && "$max" =~ ^[0-9]+$ ]]; then
+    note "读不出 Redis 内存用量（INFO memory）"
+  elif [ "$max" -gt 0 ]; then
+    pct=$(( used * 100 / max ))
+    [ "$pct" -lt "$REDIS_MEM_PERCENT" ] || note "Redis 内存已用 $pct%（上限 $(( max / 1048576 )) MB、不淘汰，写满后登录、限流与任务入队都会失败）"
   fi
 fi
 
@@ -363,18 +376,36 @@ fi
 # 不改本轮结论与退出码；探测站那边会因为收不到而报
 # 另带 errs=<标签,…>：本目录 error-groups.sh（与 prod-ops「报错分组」同一个脚本）此刻列出的新出现或变多的报错类，
 # 只带标签 err-<12 位>（日志内容不出机器），按条数从多到少最多 20 个；探测站见到 24 小时内没报过的标签才叫醒报错分组。
-# 脚本还没装（升级前的版本）、超时或输出不对都不带，心跳照发。低优先级跑（平时 20 多秒），限时取 60 秒与剩余预算
+# 脚本还没装（升级前的版本）不扫；超时或出错时已经列出的标签照带，心跳照发。低优先级跑（平时 20 多秒），限时取 60 秒与剩余预算
 # 的较小值：单元的 TimeoutStartSec 是 120 秒，扫描最晚在开跑后第 HEALTHCHECK_SCAN_DEADLINE（缺省 90）秒结束，
 # 给心跳（curl -m 10）留够；前面的检查已经很慢、剩不到 15 秒就不扫。
 # timeout 给整个进程组发信号（zcat、awk 一起停），-k 3 兜住不理 TERM 的
-error_labels() {
-  local eg="$ROOT/deploy/error-groups.sh" budget
+# 没扫完（超时、出错、没时间扫）和「没有新报错」在心跳里长得一样，所以连着 SCAN_FAIL_ROUNDS 轮没扫完就记一条告警：
+# 日志涨大后每一轮都超时的话，新报错叫醒报错分组这条路就断了。轮数记在日志目录里（巡检单元只有这个目录可写），扫完一次就清掉
+SCAN_FAILS_FILE="$LOG_DIR/.scan-fails"
+SCAN_FAIL_ROUNDS=3
+ERRS=""
+scan_errors() {
+  local eg="$ROOT/deploy/error-groups.sh" budget out rc=0 n
   [ -f "$eg" ] || return 0
   budget=$(( ${HEALTHCHECK_SCAN_DEADLINE:-90} - SECONDS ))
   [ "$budget" -le 60 ] || budget=60
-  [ "$budget" -ge 15 ] || return 0
-  PANDORA_LOG_DIR="$LOG_DIR" timeout -k 3 "$((budget - 3))" nice -n 19 bash "$eg" 2>/dev/null \
-    | cut -f5 | grep -E '^err-[0-9a-f]{12}$' | awk '!seen[$0]++' | head -n 20 | paste -sd, -
+  if [ "$budget" -ge 15 ]; then
+    out="$(PANDORA_LOG_DIR="$LOG_DIR" timeout -k 3 "$((budget - 3))" nice -n 19 bash "$eg" 2>/dev/null)" || rc=$?
+    ERRS="$(printf '%s\n' "$out" | cut -f5 | grep -E '^err-[0-9a-f]{12}$' | awk '!seen[$0]++' | head -n 20 | paste -sd, -)"
+  else
+    rc=1
+  fi
+  if [ "$rc" -eq 0 ]; then
+    rm -f "$SCAN_FAILS_FILE" 2>/dev/null
+    return 0
+  fi
+  n="$(cat "$SCAN_FAILS_FILE" 2>/dev/null)"
+  [[ "$n" =~ ^[0-9]{1,6}$ ]] || n=0
+  n=$((n + 1))
+  # 轮数记不下来就数不出「连着几轮」，当成已经到线，不让它一直静着
+  printf '%s\n' "$n" >"$SCAN_FAILS_FILE" 2>/dev/null || n=$SCAN_FAIL_ROUNDS
+  [ "$n" -lt "$SCAN_FAIL_ROUNDS" ] || note "报错扫描连续 $n 轮没跑完（error-groups.sh 超时、出错或没时间跑），新报错叫不醒报错分组"
 }
 
 # 这一轮问题集合的摘要（12 位十六进制），告警原文不出本机。探测站在心跳已经是 alert 时见到摘要变了就再推一次
@@ -386,16 +417,14 @@ problems_digest() {
 }
 
 send_heartbeat() {
-  local url
-  url="$(file_value "$DEPLOY_ENV" PANDORA_HEARTBEAT_URL)"
+  local url="$HEARTBEAT_URL"
   [ -n "$url" ] || return 0
   # 写进 curl 配置的是带引号的字符串：引号、反斜杠、控制字符会改写地址，一律不发（特殊字符要百分号编码）
   case "$url" in
     *[\"\\]* | *[[:cntrl:]]*) echo "PANDORA_HEARTBEAT_URL 含引号、反斜杠或控制字符，不发心跳" >&2; return 0 ;;
   esac
-  local extra=() errs
-  errs="$(error_labels)"
-  [ -z "$errs" ] || extra+=(--data-urlencode "errs=$errs")
+  local extra=()
+  [ -z "$ERRS" ] || extra+=(--data-urlencode "errs=$ERRS")
   [ -z "$MAINT" ] || extra+=(--data-urlencode "maint=$MAINT")
   [ -z "$UPGRADE_RESULT" ] || extra+=(--data-urlencode "upgrade=$UPGRADE_RESULT")
   [ "$1" != alert ] || extra+=(--data-urlencode "digest=$(problems_digest)")
@@ -408,6 +437,9 @@ send_heartbeat() {
 }
 
 #--- 汇报 ---
+# 报错标签只随心跳出去，没配心跳就不扫。扫描排在所有检查之后（用剩下的时间）、定结论之前（连着没扫完要进这一轮的告警）
+HEARTBEAT_URL="$(file_value "$DEPLOY_ENV" PANDORA_HEARTBEAT_URL)"
+[ -z "$HEARTBEAT_URL" ] || scan_errors
 TS=$(date '+%Y-%m-%d %H:%M:%S')
 if [ ${#PROBLEMS[@]} -eq 0 ]; then
   echo "$TS OK" >> "$LOG" 2>/dev/null || echo "$TS OK"

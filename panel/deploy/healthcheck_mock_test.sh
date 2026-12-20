@@ -152,6 +152,7 @@ grep -Fq 'BK="${HEALTHCHECK_BACKUP_DIR:-$("$PANDORA_BIN" backup dir 2>/dev/null)
 # 桩的开关都在 $MF/k/ 下（每个场景开头清空）：
 #   inactive.<单元> 该单元 is-active 答 failed；readyz.<端口> 该端口 /readyz 答文件里的状态码（空 = 无响应）；
 #   redis.down PING 不答 PONG；servers / schedulers ZCOUNT 答文件里的值（缺省 1，「err」= 报错退出）；
+#   redis.mem INFO memory 答「<已用字节> <上限字节>」（缺省 1 MB / 256 MB，「err」= 报错退出）；
 #   df.use 磁盘已用百分比（缺省 10）；bk.age_s 最新备份距今秒数（缺省 0）；bk.size 字节数（缺省 20000）；
 #   bkdir.fail pandora backup dir 失败。psql 桩同旧：fail-pattern 命中的查询按 fail-mode 出错，values 按子串给计数
 MF="$T/mf"
@@ -212,9 +213,13 @@ cat >"$MF/bin/redis-cli" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$MF/redis.args"
 printf 'AUTH=%s\n' "\${REDISCLI_AUTH:-}" >>"$MF/redis.env"
-cmd=""; for a in "\$@"; do case "\$a" in PING|ZCOUNT) cmd="\$a" ;; esac; done
+cmd=""; for a in "\$@"; do case "\$a" in PING|ZCOUNT|INFO) cmd="\$a" ;; esac; done
 case "\$cmd" in
   PING) [ -f "$MF/k/redis.down" ] && { echo 'Could not connect to Redis' >&2; exit 1; }; echo PONG ;;
+  INFO)
+    v="\$(cat "$MF/k/redis.mem" 2>/dev/null || echo '1048576 268435456')"
+    [ "\$v" = err ] && { echo 'ERR unknown command' >&2; exit 1; }
+    printf '# Memory\r\nused_memory:%s\r\nused_memory_human:x\r\nmaxmemory:%s\r\nmaxmemory_policy:noeviction\r\n' \${v% *} \${v#* } ;;
   ZCOUNT)
     key=""; for a in "\$@"; do case "\$a" in asynq:servers) key=servers ;; asynq:schedulers) key=schedulers ;; esac; done
     v="\$(cat "$MF/k/\$key" 2>/dev/null || echo 1)"
@@ -294,6 +299,15 @@ knob redis.down;              expect_alert 'Redis down' 'Redis 连不上'
 knob servers 0;               expect_alert 'no worker heartbeat' 'worker 没有心跳'
 knob servers err;             expect_alert 'worker heartbeat unreadable' '读不出 worker 心跳'
 knob schedulers 0;            expect_alert 'no scheduler heartbeat' '定时任务调度器没有心跳'
+# Redis 内存：到上限的八成就报（256 MB 的 80% 是 214748364.8 字节），差一个字节不报；没设上限不判；读不出要说
+grep -Eq 'INFO memory$' "$MF/redis.args" || fail "Redis memory was not read: $(cat "$MF/redis.args")"
+knob redis.mem '214748365 268435456'; expect_alert 'Redis at 80%' 'Redis 内存已用 80%（上限 256 MB'
+knob redis.mem '214748364 268435456'; main_flow ''
+[ "$rc" -eq 0 ] && grep -q ' OK$' <<<"$out" || fail "Redis just under 80% alerted (rc=$rc): $out"
+knob redis.mem '900000000 0'; main_flow ''
+[ "$rc" -eq 0 ] && grep -q ' OK$' <<<"$out" || fail "Redis without maxmemory alerted (rc=$rc): $out"
+knobs
+knob redis.mem err;           expect_alert 'Redis memory unreadable' '读不出 Redis 内存用量'
 knob schedulers err;          expect_alert 'scheduler heartbeat unreadable' '读不出定时任务调度器心跳'
 # 磁盘与备份
 knob df.use 91;               expect_alert 'disk full' '/ 已用 91%'
@@ -445,6 +459,8 @@ rm -f "$MF/hb.args"; main_flow ''
 errs="$(grep -o 'errs=[^ ]*' "$MF/hb.args" | head -n 1)"; errs="${errs#errs=}"
 [ "$rc" -eq 0 ] && [ "$(tr ',' '\n' <<<"$errs" | wc -l)" = 20 ] && [[ "$errs" == err-00000000001e,err-00000000001d,* ]] \
   && [[ "$errs" != *zzz* ]] || fail "errs not filtered, ordered and capped (rc=$rc): $errs"
+# 没扫完的轮数记在日志目录里：一轮、两轮都不报（下面两个场景接着数），第三轮才报
+[ "$(cat "$MF/logs/.scan-fails")" = 1 ] || fail "failed scan was not counted: $(cat "$MF/logs/.scan-fails" 2>&1)"
 # 扫描卡住：用真的 timeout，限时取剩余预算（这里把截止定在开跑后 20 秒），到点连子进程一起停，心跳照发、不拖过截止
 printf '#!/usr/bin/env bash\necho "新\t服务端\t9\t0\terr-00000000beef\tk"\nsleep 300 | cat\n' >"$MF/deploy/error-groups.sh"
 mv "$MF/bin/timeout" "$MF/timeout.stub"
@@ -452,12 +468,34 @@ rm -f "$MF/hb.args"; start=$SECONDS; HEALTHCHECK_SCAN_DEADLINE=20 main_flow ''; 
 mv "$MF/timeout.stub" "$MF/bin/timeout"
 [ "$rc" -eq 0 ] && [ "$took" -le 22 ] && grep -q 'status=ok' "$MF/hb.args" && grep -q 'errs=err-00000000beef' "$MF/hb.args" \
   || fail "hung scan was not cut at the deadline (rc=$rc, ${took}s): $(cat "$MF/hb.args" 2>/dev/null)"
-# 前面的检查已经用掉预算：不扫，心跳照发、不带 errs
+[ "$(cat "$MF/logs/.scan-fails")" = 2 ] || fail "timed-out scan was not counted: $(cat "$MF/logs/.scan-fails" 2>&1)"
+# 前面的检查已经用掉预算：不扫，心跳照发、不带 errs。这是连着第三轮没扫完（出错、超时、没时间扫各一轮）：
+# 进这一轮的告警，心跳是 alert，否则日志涨大后每轮都超时也只会一直报「没有新报错」
 printf '#!/usr/bin/env bash\ntouch "%s/scanned"\necho "新\t服务端\t9\t0\terr-00000000beef\tk"\n' "$MF" >"$MF/deploy/error-groups.sh"
 rm -f "$MF/hb.args" "$MF/scanned"; HEALTHCHECK_SCAN_DEADLINE=5 main_flow ''
-[ "$rc" -eq 0 ] && grep -q 'status=ok' "$MF/hb.args" && ! grep -q 'errs=' "$MF/hb.args" && [ ! -e "$MF/scanned" ] \
-  || fail "scan ran without budget (rc=$rc): $(cat "$MF/hb.args" 2>/dev/null)"
-rm -f "$MF/deploy/error-groups.sh" "$MF/logs/serve.log"
+[ "$rc" -ne 0 ] && grep -q 'ALERT 报错扫描连续 3 轮没跑完' <<<"$out" && grep -q 'status=alert' "$MF/hb.args" && grep -q 'problems=1' "$MF/hb.args" \
+  && ! grep -q 'errs=' "$MF/hb.args" && [ ! -e "$MF/scanned" ] \
+  || fail "third unfinished scan did not alert, or scan ran without budget (rc=$rc): $out / $(cat "$MF/hb.args" 2>/dev/null)"
+# 第四轮还没扫完：照报，摘要不变（轮数是数字，探测站不重复推）
+d3="$(grep -o 'digest=[0-9a-f]*' "$MF/hb.args" | tail -1)"
+rm -f "$MF/hb.args"; HEALTHCHECK_SCAN_DEADLINE=5 main_flow ''
+[ "$rc" -ne 0 ] && grep -q '连续 4 轮没跑完' <<<"$out" && [ -n "$d3" ] && [ "$(grep -o 'digest=[0-9a-f]*' "$MF/hb.args" | tail -1)" = "$d3" ] \
+  || fail "fourth unfinished scan (rc=$rc): $out / $(cat "$MF/hb.args" 2>/dev/null)"
+# 扫完一次（退出 0）：告警消失、计数清掉、标签照带；之后单独一轮没扫完又从 1 数起
+rm -f "$MF/hb.args"; main_flow ''
+[ "$rc" -eq 0 ] && grep -q ' OK$' <<<"$out" && [ ! -e "$MF/logs/.scan-fails" ] && grep -q 'errs=err-00000000beef' "$MF/hb.args" \
+  || fail "finished scan did not clear the count (rc=$rc): $out / $(cat "$MF/hb.args" 2>/dev/null)"
+HEALTHCHECK_SCAN_DEADLINE=5 main_flow ''
+[ "$rc" -eq 0 ] && [ "$(cat "$MF/logs/.scan-fails")" = 1 ] || fail "count did not restart from 1 (rc=$rc): $(cat "$MF/logs/.scan-fails" 2>&1)"
+# 计数文件里不是数字（被人改过、写了一半）：从 1 数起，不当成很大的数直接报
+printf 'x9\n' >"$MF/logs/.scan-fails"; HEALTHCHECK_SCAN_DEADLINE=5 main_flow ''
+[ "$rc" -eq 0 ] && [ "$(cat "$MF/logs/.scan-fails")" = 1 ] || fail "garbage count (rc=$rc): $(cat "$MF/logs/.scan-fails" 2>&1)"
+# 没配心跳：不扫也不数（标签只随心跳出去）
+cp "$MF/etc/deploy.env" "$MF/etc/deploy.env.hb"; sed -i '/^PANDORA_HEARTBEAT_URL=/d' "$MF/etc/deploy.env"
+printf '2\n' >"$MF/logs/.scan-fails"; rm -f "$MF/scanned"; main_flow ''
+[ "$rc" -eq 0 ] && [ ! -e "$MF/scanned" ] && [ "$(cat "$MF/logs/.scan-fails")" = 2 ] || fail "scan ran or counted without a heartbeat URL (rc=$rc)"
+mv "$MF/etc/deploy.env.hb" "$MF/etc/deploy.env"
+rm -f "$MF/deploy/error-groups.sh" "$MF/logs/serve.log" "$MF/logs/.scan-fails"
 # 变更标记没到期：带 maint=<kind>，本轮照样 OK；过期的标记不带
 printf 'kind=panel\nversion=v9\nstarted=2026-12-10T00:00:00Z\nuntil=%s\nthread=T-x\n' "$(date -u -d '+30 minutes' +%FT%TZ)" >"$MF/change-in-progress"
 rm -f "$MF/hb.args"; main_flow ''

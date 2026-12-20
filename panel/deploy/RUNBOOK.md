@@ -87,6 +87,8 @@ sudo grep -h '<req_id>' /var/log/pandora/serve.log /var/log/pandora/worker.log
 | `服务 pandora-serve 状态为 …`、`服务 pandora-worker 状态为 …`、`服务 … 最近自动重启` | [1. 面板 5xx / 服务起不来](#1-面板-5xx--服务起不来) |
 | `public 端口 9000 探活返回 …`、`admin 端口 9001 探活返回 …`（/readyz） | [1](#1-面板-5xx--服务起不来) |
 | `读不出 Redis 连接串`、`Redis 连不上` | [7. 数据库或 Redis 连不上、连接满、慢](#7-数据库或-redis-连不上连接满慢) |
+| `读不出 Redis 内存用量`、`Redis 内存已用 N%` | [7](#7-数据库或-redis-连不上连接满慢)（原因表「Redis 内存快满」一行） |
+| `报错扫描连续 N 轮没跑完` | 本节下面「报错扫描没跑完」一段 |
 | `读不出 worker 心跳`、`worker 没有心跳`、`读不出定时任务调度器心跳`、`定时任务调度器没有心跳` | [1](#1-面板-5xx--服务起不来)（worker 一节） |
 | `数据库连不上` | [7](#7-数据库或-redis-连不上连接满慢)（库进程本身挂了也在这章） |
 | `/ 已用 N%`、`/tmp 已用 N%` | [8. 磁盘满](#8-磁盘满) |
@@ -100,6 +102,8 @@ sudo grep -h '<req_id>' /var/log/pandora/serve.log /var/log/pandora/worker.log
 | `IP 库：DB-IP … 下载到的文件与钉住的 SHA-256 不一致` | [20. IP 归属地库](#20-ip-归属地库钉住的版本回滚日期)（摘要不符不装、旧库保留；换钉照本章） |
 
 续期单元 `pandora-tls-renew.service` 记为 failed 也指到第 4 章。续期自己不往外推告警：结论由巡检读，随心跳交给值班（xiaobai 2026-12-19 定，去掉 Telegram）。
+
+**报错扫描没跑完。** 巡检每轮最后跑一次 `deploy/error-groups.sh`，把新出现或变多的报错标签放进心跳，探测站据此叫醒报错分组。它超时、出错，或前面的检查太慢没时间跑，在心跳里和「没有新报错」长得一样，所以连着 3 轮（约 30 分钟）没扫完才报这一条；扫完一次自己消失。这段时间新报错只靠定时的报错分组接着。只读确认：`cat /var/log/pandora/.scan-fails`（连着几轮），`time nice -n 19 bash /opt/pandora/deploy/error-groups.sh >/dev/null; echo $?`（超过 57 秒就是超时；非零退出看它的 stderr）。日志太大导致的超时归开发：改脚本，不删日志。
 
 面板自己的数据巡检（worker 的 `report:integrity`，每 30 分钟）不走 `healthcheck.sh`：告警发到后台配置的 Telegram 管理员群组，文案以 `数据巡检发现异常` 开头，后台仪表盘「要处理」出红色的「数据巡检」格，见 [16. 数据巡检告警](#16-数据巡检告警)。
 
@@ -528,6 +532,7 @@ echo | openssl s_client -connect <面板地址>:443 -servername <面板域名> 2
 | 保留期清理积压，表越来越大、查询越来越慢 | `worker.log` 里有清理失败 |
 | Redis 没起来、口令改了 | `Redis 连不上`；serve 与 worker 都会报连 Redis 失败 |
 | Redis 内存满 | 日志 `OOM command not allowed when used memory > 'maxmemory'`：会话写不进、任务排不进队。先查是什么占的（`MEMORY STATS`），再评估调高 `maxmemory` |
+| Redis 内存快满 | 巡检 `Redis 内存已用 N%`（到上限的八成就报，这时还没有写入失败）。先查是什么在涨：`redis-cli --bigkeys`、`MEMORY STATS`；asynq 队列积压（worker 停了）会涨，面板写的键没有过期时间一直涨归开发。`读不出 Redis 内存用量` 是 `INFO memory` 没答或答的不是数字 |
 
 **自动拉起被杀掉的 PostgreSQL。** PostgreSQL 的 drop-in 写了 `OOMPolicy=continue`：被 OOM 杀掉的多半是某个后端连接，单元不停，postmaster 自己做崩溃恢复。postmaster 本身真被杀了（`kill -9`、OOM 杀到它本身），drop-in 的 `ExecStopPost` 跑 `deploy/pg-revive.sh`：systemd 说 postmaster 是被信号杀掉的、且这个单元没有 `systemctl stop`/`restart` 在处理，就排一个 5 秒后的 `systemctl start`（`journalctl -t pandora-pg-revive` 有记录）；60 秒内再死一次就不再拉。**要让一个被杀掉的库保持停着**，先 `systemctl stop pandora-pg-revive-18-main.timer` 取消排好的拉起（5 秒窗口内），之后再 `systemctl stop postgresql@18-main`。有意停库（`systemctl stop`、`pg_ctlcluster 18 main stop`）不会被拉回来。
 
