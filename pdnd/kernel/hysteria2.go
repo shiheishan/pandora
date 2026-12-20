@@ -65,7 +65,9 @@ type hysteria2Adapter struct {
 	slots []hysteria2Slot
 	// sessions 登记 TCP 子流与 UDP 会话（删用户即断），流量也随搬随记在这里。
 	sessions userSessions
-	online   onlineDevices
+	// outer 是 QUIC 连接表，只在热升级后的上一代里用来关空着的连接（outer_idle.go）。
+	outer  outerSessions
+	online onlineDevices
 	// udpQuota 限每用户在途 UDP 会话数（udp_session_quota.go）。
 	udpQuota udpSessionQuota
 	service  *hy2.Service[int]
@@ -609,6 +611,12 @@ func (a *hysteria2Adapter) NewConnectionEx(ctx context.Context, conn net.Conn, s
 		if onClose != nil {
 			defer onClose(nil)
 		}
+		// 上一代排空时关空着的 QUIC 连接（outer_idle.go）；刚被关掉就不再接这条流。
+		outer := outerRefFrom(ctx)
+		if !a.outer.enter(outer) {
+			return
+		}
+		defer a.outer.leave(outer, nil)
 		epoch := a.sessions.epoch()
 		index, user, ok := a.userFromContext(ctx)
 		if admitErr := base.AdmissionError(a.Protocol(), ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
@@ -661,6 +669,12 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 		if onClose != nil {
 			defer onClose(nil)
 		}
+		// UDP 会话按最后收发包的时刻算空闲（outer_idle.go）。
+		outer := outerRefFrom(ctx)
+		if !a.outer.enterPacket(outer, conn) {
+			return
+		}
+		defer a.outer.leave(outer, conn)
 		// epoch 要在查用户之前取，见 userSessions 的竞态说明。
 		epoch := a.sessions.epoch()
 		_, user, ok := a.userFromContext(ctx)
@@ -757,6 +771,8 @@ func nonNegativeInt(value any) (int, bool) {
 func (a *hysteria2Adapter) usersBeforeStart() {}
 
 func (a *hysteria2Adapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *hysteria2Adapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *hysteria2Adapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {

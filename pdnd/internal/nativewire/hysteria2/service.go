@@ -368,8 +368,9 @@ const (
 
 func (s *Service[U]) handleConnection(connection *quic.Conn) {
 	session := &serverSession[U]{
-		Service:  s,
-		ctx:      s.ctx,
+		Service: s,
+		// Pandora 改动：处理器经 ctx 认出流所在的 QUIC 连接（quiclife.WithConn）。
+		ctx:      quiclife.WithConn(s.ctx, connection),
 		quicConn: connection,
 		connDone: make(chan struct{}),
 		link:     &connLink{conn: connection},

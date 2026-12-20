@@ -35,7 +35,9 @@ type tuicAdapter struct {
 	users    map[string]int
 	slots    []tuicSlot
 	sessions userSessions
-	online   onlineDevices
+	// outer 是 QUIC 连接表，只在热升级后的上一代里用来关空着的连接（outer_idle.go）。
+	outer  outerSessions
+	online onlineDevices
 	// udpQuota 限每用户在途 UDP 会话数（udp_session_quota.go）。
 	udpQuota  udpSessionQuota
 	service   *tuic.Service[int]
@@ -365,6 +367,12 @@ func (a *tuicAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, source
 		if onClose != nil {
 			defer onClose(nil)
 		}
+		// 上一代排空时关空着的 QUIC 连接（outer_idle.go）；刚被关掉就不再接这条流。
+		outer := outerRefFrom(ctx)
+		if !a.outer.enter(outer) {
+			return
+		}
+		defer a.outer.leave(outer, nil)
 		epoch := a.sessions.epoch()
 		index, user, ok := a.userFromContext(ctx)
 		if admitErr := base.AdmissionError("tuic", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
@@ -406,6 +414,12 @@ func (a *tuicAdapter) NewPacketConnectionEx(ctx context.Context, conn N.PacketCo
 		if onClose != nil {
 			defer onClose(nil)
 		}
+		// UDP 会话按最后收发包的时刻算空闲（outer_idle.go）。
+		outer := outerRefFrom(ctx)
+		if !a.outer.enterPacket(outer, conn) {
+			return
+		}
+		defer a.outer.leave(outer, conn)
 		// epoch 要在查用户之前取，见 userSessions 的竞态说明。
 		epoch := a.sessions.epoch()
 		_, user, ok := a.userFromContext(ctx)
@@ -489,6 +503,8 @@ func (a *tuicAdapter) Close() error {
 func (a *tuicAdapter) usersBeforeStart() {}
 
 func (a *tuicAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *tuicAdapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *tuicAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {

@@ -102,6 +102,8 @@ type ss2022Adapter struct {
 	users    map[[16]byte]*ssUser
 	snapshot atomic.Pointer[map[[16]byte]*ssUser]
 	sessions userSessions
+	// outer 是外层会话表，只在热升级后的上一代里用来关空着的复用连接（outer_idle.go）。
+	outer    outerSessions
 	limiters core.SpeedLimiters
 	online   onlineDevices
 	muxUDP   udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
@@ -397,6 +399,8 @@ func (a *ss2022Adapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 func (a *ss2022Adapter) usersBeforeStart() {}
 
 func (a *ss2022Adapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *ss2022Adapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *ss2022Adapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {

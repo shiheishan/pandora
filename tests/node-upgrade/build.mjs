@@ -53,12 +53,13 @@ function overlay(pdnd, version) {
   // 没有这个文件的是还没有排空时限的旧版，照原样构建。
   const limits = `${pdnd}/drain_limits.go`
   if (drill === 'drain' && existsSync(limits)) {
-    const values = '{idleAfter: 24 * time.Hour, idle: 5 * time.Minute, hard: 72 * time.Hour}'
+    // 只换前三项：之后的字段（如 outerIdle）照原值。
+    const values = '{idleAfter: 24 * time.Hour, idle: 5 * time.Minute, hard: 72 * time.Hour'
     const code = readFileSync(limits, 'utf8')
     if (code.split(values).length !== 2) throw new Error(`请核对 ${version} 的排空时限`)
     const short = `${work}/drain-limits-${version}.go`
     const { idle_after: after, idle, hard } = drainLimits
-    writeFileSync(short, code.replace(values, `{idleAfter: ${after} * time.Second, idle: ${idle} * time.Second, hard: ${hard} * time.Second}`))
+    writeFileSync(short, code.replace(values, `{idleAfter: ${after} * time.Second, idle: ${idle} * time.Second, hard: ${hard} * time.Second`))
     replace[limits] = short
   }
   writeFileSync(path, JSON.stringify({ Replace: replace }))

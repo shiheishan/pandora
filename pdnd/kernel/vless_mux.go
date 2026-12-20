@@ -41,8 +41,10 @@ type vlessMuxSession struct {
 	ctx     context.Context
 	user    core.User
 	// source 是外层连接的客户端地址，TCP 与 UDP 子流的路由元数据都带它（访问留证按它记来源）。
-	source  netip.Addr
-	writer  *bufio.Writer
+	source netip.Addr
+	writer *bufio.Writer
+	// outer 是这条外层连接在入站外层会话表里的登记：上一代排空时没有子流就关（outer_idle.go）。
+	outer   *outerRef
 	mu      sync.Mutex
 	streams map[uint16]*vlessMuxStream
 	wg      sync.WaitGroup
@@ -85,8 +87,11 @@ func (u *vlessMuxUDP) close() {
 func (a *vlessAdapter) handleVLESSMux(ctx context.Context, conn net.Conn, user core.User, realitySession *RealitySession, remoteIPValue string) error {
 	// 解不出时保持零值：与非 mux 路径同口径。
 	source, _ := netip.ParseAddr(remoteIPValue)
+	outerDone, outerEnd := context.WithCancel(context.Background())
+	defer outerEnd()
+	outer := &outerRef{key: conn, done: outerDone, close: func() { _ = conn.Close() }}
 	s := &vlessMuxSession{
-		adapter: a, ctx: ctx, user: user, source: source,
+		adapter: a, ctx: ctx, user: user, source: source, outer: outer,
 		writer:  bufio.NewWriterSize(conn, 32<<10),
 		streams: make(map[uint16]*vlessMuxStream),
 	}
@@ -119,7 +124,10 @@ func (a *vlessAdapter) handleVLESSMux(ctx context.Context, conn net.Conn, user c
 			if network != vlessMuxNetworkTCP && network != vlessMuxNetworkUDP {
 				return fmt.Errorf("vless mux network %d unsupported", network)
 			}
-			stream = s.newStream(streamID, network, destination, realitySession != nil)
+			if stream = s.newStream(streamID, network, destination, realitySession != nil); stream == nil {
+				// 上一代排空时这条连接刚被关掉。
+				return nil
+			}
 		case vlessMuxStatusKeep:
 			if stream == nil {
 				_ = s.writeClose(streamID, true)
@@ -161,6 +169,9 @@ func (a *vlessAdapter) handleVLESSMux(ctx context.Context, conn net.Conn, user c
 }
 
 func (s *vlessMuxSession) newStream(id uint16, network byte, destination M.Socksaddr, reality bool) *vlessMuxStream {
+	if !s.adapter.outer.enter(s.outer) {
+		return nil
+	}
 	pipeR, pipeW := io.Pipe()
 	stream := &vlessMuxStream{sessionID: id, network: network, dest: destination, pipeW: pipeW, pipeR: pipeR}
 	s.mu.Lock()
@@ -348,6 +359,7 @@ func (s *vlessMuxSession) removeStream(id uint16, withError bool) {
 	delete(s.streams, id)
 	s.mu.Unlock()
 	if stream != nil {
+		s.adapter.outer.leave(s.outer, nil)
 		if stream.udp != nil {
 			stream.udp.close()
 		}
@@ -369,6 +381,7 @@ func (s *vlessMuxSession) closeAll() {
 	}
 	s.mu.Unlock()
 	for _, stream := range streams {
+		s.adapter.outer.leave(s.outer, nil)
 		if stream.udp != nil {
 			stream.udp.close()
 		}

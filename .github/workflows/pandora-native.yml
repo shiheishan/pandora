@@ -270,11 +270,11 @@ jobs:
       - name: External Xray TLS XHTTP H3 interoperability
         # This is intentionally a non-race opt-in gate: the external Xray
         # client currently contains a known WaitReadCloser race of its own.
-        run: go test -mod=mod -tags interop -run 'TestExternalXray(VLESSXHTTPRealityH2Interop|VLESSXHTTPH3Interop|XHTTPH3Transport|VMessInterop|VLESSRealityVisionTLS13Interop)$' -count=1 ./kernel
+        run: go test -mod=mod -tags interop -run 'TestExternalXray(VLESSXHTTPRealityH2Interop|VLESSXHTTPH3Interop|XHTTPH3Transport|VMessInterop|VLESSRealityVisionTLS13Interop|MuxIdleOuterInterop)$' -count=1 ./kernel
       - name: External AnyTLS client interoperability
         # Non-race for the same reason: sing-anytls (v0.0.11 and v0.0.13)
         # races between Stream.closeLocally and Stream.Write inside the client.
-        run: go test -mod=readonly -tags interop -run 'TestAnyTLS(NativeClientTCPAndUOTUDP|RealityNativeClient)$' -count=3 ./kernel
+        run: go test -mod=readonly -tags interop -run 'TestAnyTLS(NativeClientTCPAndUOTUDP|RealityNativeClient|ClientReconnectsAfterIdleOuterClosed)$' -count=3 ./kernel
       - name: External Mihomo interoperability
         # mihomo 是用户最多的客户端：每次都用官方二进制逐协议真连 NativeCore。
         # 下载包的 SHA-256 取自 GitHub release 公布的 digest；升级时版本与哈希成对改（deps-upgrade skill），

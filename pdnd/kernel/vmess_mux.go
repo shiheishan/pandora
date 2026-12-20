@@ -35,8 +35,10 @@ type vmessMuxSession struct {
 	ctx     context.Context
 	user    core.User
 	// source 是外层连接的客户端地址，TCP 与 UDP 子流的路由元数据都带它（访问留证按它记来源）。
-	source  netip.Addr
-	writer  io.Writer
+	source netip.Addr
+	writer io.Writer
+	// outer 是这条外层连接在入站外层会话表里的登记：上一代排空时没有子流就关（outer_idle.go）。
+	outer   *outerRef
 	mu      sync.Mutex
 	streams map[uint16]*vmessMuxStream
 	wg      sync.WaitGroup
@@ -60,7 +62,10 @@ func (a *vmessAdapter) handleMux(ctx context.Context, conn net.Conn, user core.U
 	}
 	writer := body.responseWriter(conn)
 	source, _ := netip.ParseAddr(remoteIP(conn.RemoteAddr()))
-	session := &vmessMuxSession{adapter: a, ctx: ctx, user: user, source: source, writer: writer, streams: make(map[uint16]*vmessMuxStream)}
+	outerDone, outerEnd := context.WithCancel(context.Background())
+	defer outerEnd()
+	outer := &outerRef{key: conn, done: outerDone, close: func() { _ = conn.Close() }}
+	session := &vmessMuxSession{adapter: a, ctx: ctx, user: user, source: source, writer: writer, outer: outer, streams: make(map[uint16]*vmessMuxStream)}
 	// 同 vless mux：任何返回路径都收掉子流并等转发协程退出
 	defer func() {
 		session.closeAll()
@@ -89,7 +94,10 @@ func (a *vmessAdapter) handleMux(ctx context.Context, conn net.Conn, user core.U
 			if network != vmessMuxNetworkTCP && network != vmessMuxNetworkUDP {
 				return fmt.Errorf("vmess mux network %d unsupported", network)
 			}
-			stream = session.newStream(streamID, network, destination)
+			if stream = session.newStream(streamID, network, destination); stream == nil {
+				// 上一代排空时这条连接刚被关掉。
+				return nil
+			}
 		case vmessMuxStatusKeep:
 			if stream == nil {
 				_ = session.writeClose(streamID, true)
@@ -138,6 +146,9 @@ func (a *vmessAdapter) handleMux(ctx context.Context, conn net.Conn, user core.U
 }
 
 func (s *vmessMuxSession) newStream(id uint16, network byte, destination M.Socksaddr) *vmessMuxStream {
+	if !s.adapter.outer.enter(s.outer) {
+		return nil
+	}
 	reader, writer := io.Pipe()
 	stream := &vmessMuxStream{sessionID: id, network: network, dest: destination, udpDest: destination, pipeW: writer, pipeR: reader, closed: make(chan struct{})}
 	s.mu.Lock()
@@ -296,6 +307,7 @@ func (s *vmessMuxSession) removeStream(id uint16, withError bool) {
 	delete(s.streams, id)
 	s.mu.Unlock()
 	if stream != nil {
+		s.adapter.outer.leave(s.outer, nil)
 		close(stream.closed)
 		_ = stream.pipeW.CloseWithError(func() error {
 			if withError {
@@ -315,6 +327,7 @@ func (s *vmessMuxSession) closeAll() {
 	}
 	s.mu.Unlock()
 	for _, stream := range streams {
+		s.adapter.outer.leave(s.outer, nil)
 		close(stream.closed)
 		_ = stream.pipeW.Close()
 	}

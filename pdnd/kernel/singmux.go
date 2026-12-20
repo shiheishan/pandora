@@ -58,6 +58,8 @@ type singMuxEnv struct {
 	// 必填（见 singMuxTrack）：漏接的入站一跑子流就会 panic，接线用例 TestSingMuxServesProxyProtocols 当场抓到。
 	// 返回 wg 而不是 wg.Done：方法值会逃逸，每条子流多一次分配。
 	track func() *sync.WaitGroup
+	// outer 是入站的外层会话表：上一代排空时关掉没有子流的复用连接（outer_idle.go）。
+	outer *outerSessions
 }
 
 // singMuxTrack 给 singMuxEnv.track：入站没关就 wg.Add(1)。与适配器 Close 用同一把锁、同一个
@@ -77,7 +79,11 @@ func singMuxTrack(mu *sync.RWMutex, closed *bool, wg *sync.WaitGroup) func() *sy
 // serveSingMux 在已认证的连接上跑复用会话，直到客户端关闭或会话出错。
 // stream 是解密后的明文流（VMess / SS 的读写各自分块加解密），conn 是底层连接，用作地址与关闭。
 func serveSingMux(ctx context.Context, conn net.Conn, stream io.ReadWriter, user core.User, sess *userSession, env singMuxEnv) error {
-	h := &singMuxHandler{env: env, user: user, sess: sess, remote: conn.RemoteAddr()}
+	// 复用会话在这次调用里跑完（子流可能晚一点收尾），返回即注销外层会话。
+	outerDone, outerEnd := context.WithCancel(context.Background())
+	defer outerEnd()
+	outer := &outerRef{key: conn, done: outerDone, close: func() { _ = conn.Close() }}
+	h := &singMuxHandler{env: env, user: user, sess: sess, remote: conn.RemoteAddr(), outer: outer}
 	service, err := mux.NewService(mux.ServiceOptions{
 		NewStreamContext: func(ctx context.Context, _ net.Conn) context.Context { return ctx },
 		Logger:           logger.NOP(),
@@ -109,6 +115,7 @@ type singMuxHandler struct {
 	user   core.User
 	sess   *userSession
 	remote net.Addr
+	outer  *outerRef
 }
 
 func (h *singMuxHandler) meta(network string, source, destination M.Socksaddr) route.Meta {
@@ -127,6 +134,11 @@ func (h *singMuxHandler) NewConnectionEx(ctx context.Context, conn net.Conn, sou
 	}
 	defer wg.Done()
 	defer recoverConnPanic(conn)
+	if !h.env.outer.enter(h.outer) {
+		_ = N.CloseOnHandshakeFailure(conn, onClose, net.ErrClosed)
+		return
+	}
+	defer h.env.outer.leave(h.outer, nil)
 	upstream, err := h.env.plane.DialTCP(ctx, h.meta("tcp", source, destination), destination)
 	if err != nil {
 		h.env.connErr.addr(StageSession, h.remote, err)
@@ -164,6 +176,11 @@ func (h *singMuxHandler) NewPacketConnectionEx(ctx context.Context, conn N.Packe
 			onClose(nil)
 		}
 	}()
+	// UDP 子流开着就算在用：sing-mux 的 UDP 子流由客户端在会话结束时关。
+	if !h.env.outer.enter(h.outer) {
+		return
+	}
+	defer h.env.outer.leave(h.outer, nil)
 	counter := h.sess.owner.retain(h.user)
 	if counter == nil {
 		return

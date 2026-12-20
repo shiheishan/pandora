@@ -30,10 +30,12 @@ import (
 // the Trojan password; only the SHA-224 password proof is kept in the lookup
 // table so plaintext credentials do not remain in the adapter state.
 type trojanAdapter struct {
-	spec       InboundSpec
-	mu         sync.RWMutex
-	users      map[string]trojanUser
-	sessions   userSessions
+	spec     InboundSpec
+	mu       sync.RWMutex
+	users    map[string]trojanUser
+	sessions userSessions
+	// outer 是外层会话表，只在热升级后的上一代里用来关空着的复用连接（outer_idle.go）。
+	outer      outerSessions
 	online     onlineDevices
 	muxUDP     udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
 	listener   net.Listener
@@ -498,7 +500,7 @@ func (a *trojanAdapter) serveConn(ctx context.Context, conn net.Conn, realitySes
 		protocol = "trojan-reality"
 	}
 	if isSingMuxDestination(destination.Host, destination.Port) {
-		return serveSingMux(ctx, conn, nil, user, sess, singMuxEnv{protocol: protocol, plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr, track: singMuxTrack(&a.mu, &a.closed, &a.wg)})
+		return serveSingMux(ctx, conn, nil, user, sess, singMuxEnv{protocol: protocol, plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr, track: singMuxTrack(&a.mu, &a.closed, &a.wg), outer: &a.outer})
 	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	var sourcePort uint16
@@ -736,6 +738,8 @@ func (a *trojanAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 func (a *trojanAdapter) usersBeforeStart() {}
 
 func (a *trojanAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *trojanAdapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *trojanAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {

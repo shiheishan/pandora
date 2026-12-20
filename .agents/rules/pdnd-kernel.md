@@ -10,7 +10,7 @@ globs:
 
 协议以 Adapter 注册进 `AdapterRegistry`，只经 `DataPlane` 拨号与监听，流量在此按用户计量。增删协议另见 `pdnd/AGENTS.md`。
 
-本文件只放各协议共用的小约定：转发空闲回收、连接失败观测链、在线设备、传输与订阅的对口、互操作测试门。其余按子领域拆在下面几份，改到对应代码时自动加载；要用到某一节而它没加载时，直接打开那份。
+本文件只放各协议共用的小约定：转发空闲回收、外层会话表、连接失败观测链、在线设备、传输与订阅的对口、互操作测试门。其余按子领域拆在下面几份，改到对应代码时自动加载；要用到某一节而它没加载时，直接打开那份。
 
 | 文件 | 管什么（原来这份里的哪几节） |
 | --- | --- |
@@ -28,6 +28,10 @@ globs:
 
 - `core.Relay` 两个方向都没有数据超过 `runtime.connection_idle_seconds`（默认 1800 即 30 分钟，用户 10-08 定；与 Xray connIdle 同义但 Xray 默认 300；0 不回收）即断开，整段无数据的长连接（iperf3 的控制连接、不发保活的 SSH）也在此列。
 - 这个值是进程级的，转发在每次计时到点时取当前值：热升级后排空满 24 小时的上一代会把它收紧到 5 分钟（`pdnd-node-panel-upgrade.md`「热升级与上一代」），不要在转发里把它存成每条连接的副本。守卫 `TestRelayIdleTightenedWhileRelaying`。
+
+## 外层会话表
+
+- 一条外层连接承载多条流的入站（AnyTLS、Hysteria2、TUIC，以及 sing-mux 与 VLESS / VMess mux 的复用连接）每条流进出都登记进适配器的 `outerSessions`（`outer_idle.go`：`enter` / `leave`，UDP 会话用 `enterPacket`），热升级后的上一代据此关空着的外层连接。新增这类承载、或给它加新的子流入口时一起登记，漏登记的流在排空时会被当成空闲连接断掉。为什么关、按什么关见 `pdnd-node-panel-upgrade.md`「热升级与上一代」；守卫 `TestCloseIdleOuterQUIC`、`TestCloseIdleOuterSingMux`，interop 门的 `TestAnyTLSClientReconnectsAfterIdleOuterClosed`、`TestExternalXrayMuxIdleOuterInterop`。
 
 ## 连接失败观测链
 

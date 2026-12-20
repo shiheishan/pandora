@@ -93,3 +93,10 @@ func TestAnyTLSClientKickedOnUserRemoval(t *testing.T) {
 		t.Fatalf("删用户后在途会话=%d", live)
 	}
 }
+
+// 上一代排空时关空着的 AnyTLS 会话（outer_idle.go）：客户端把被关的会话移出空闲池，下一个请求开新会话。
+func TestAnyTLSClientReconnectsAfterIdleOuterClosed(t *testing.T) {
+	c, _, client, echo, _ := startAnyTLSLifecycle(t)
+	target := M.SocksaddrFromNet(echo.addr())
+	checkIdleOuterClosed(t, c, func() (net.Conn, error) { return client.CreateProxy(context.Background(), target) })
+}

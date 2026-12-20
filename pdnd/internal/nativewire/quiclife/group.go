@@ -20,6 +20,20 @@ func (g *Group) Track(c *quic.Conn) {
 	context.AfterFunc(c.Context(), func() { g.active.Delete(c) })
 }
 
+type connKey struct{}
+
+// WithConn 把承载流与 UDP 会话的 QUIC 连接挂进交给处理器的 ctx。内核按它认出
+// 流属于哪条外层连接：热升级后的上一代排空时，关掉空着的外层连接（kernel 的 outer_idle.go）。
+func WithConn(ctx context.Context, c *quic.Conn) context.Context {
+	return context.WithValue(ctx, connKey{}, c)
+}
+
+// ConnFrom 取出 WithConn 挂上的连接；没有时（HY3 的 TCP 回落等）返回 nil。
+func ConnFrom(ctx context.Context) *quic.Conn {
+	c, _ := ctx.Value(connKey{}).(*quic.Conn)
+	return c
+}
+
 // Close 放在关监听和关 transport 之间。先等最后一次 Accept 完成登记，
 // 再同步发关闭帧；直接关 transport 会静默销毁连接，客户端仍会复用它。
 func (g *Group) Close() error {

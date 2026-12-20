@@ -184,8 +184,9 @@ func (s *Service[U]) Close() error {
 func (s *Service[U]) handleConnection(connection *quic.Conn) {
 	setCongestion(s.ctx, connection, s.congestionControl)
 	session := &serverSession[U]{
-		Service:    s,
-		ctx:        s.ctx,
+		Service: s,
+		// Pandora 改动：处理器经 ctx 认出流所在的 QUIC 连接（quiclife.WithConn）。
+		ctx:        quiclife.WithConn(s.ctx, connection),
 		quicConn:   connection,
 		connDone:   make(chan struct{}),
 		authDone:   make(chan struct{}),

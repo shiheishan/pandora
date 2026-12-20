@@ -16,4 +16,9 @@ var drainLimits = struct {
 	// 排空满 hard，新一代关掉控制通道，上一代照「控制通道断开」收尾退出（等 shutdown_drain_seconds
 	// 后强关剩下的连接）。写在新一代这边，所以对没有前一档的旧版上一代同样生效。
 	hard time.Duration
-}{idleAfter: 24 * time.Hour, idle: 5 * time.Minute, hard: 72 * time.Hour}
+	// 排空期间，客户端复用的外层会话（AnyTLS 会话、Hysteria2 / TUIC 的 QUIC 连接）里没有
+	// 在途的流、UDP 会话也没有收发，这样满 outerIdle 就由上一代关掉，客户端下一个请求
+	// 重连到新一代（kernel 的 outer_idle.go）。取值依据是真客户端实测的失败率，
+	// 见 .agents/rules/pdnd-node-panel-upgrade.md「热升级与上一代」。
+	outerIdle time.Duration
+}{idleAfter: 24 * time.Hour, idle: 5 * time.Minute, hard: 72 * time.Hour, outerIdle: 10 * time.Second}

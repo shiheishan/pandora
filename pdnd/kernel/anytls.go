@@ -31,10 +31,12 @@ type anyTLSSlot struct {
 type anyTLSAdapter struct {
 	spec InboundSpec
 
-	mu        sync.RWMutex
-	users     map[string]int
-	slots     []anyTLSSlot
-	sessions  userSessions
+	mu       sync.RWMutex
+	users    map[string]int
+	slots    []anyTLSSlot
+	sessions userSessions
+	// outer 是外层会话表，只在热升级后的上一代里用来关空着的会话（outer_idle.go）。
+	outer     outerSessions
 	online    onlineDevices
 	udpQuota  udpSessionQuota // 每用户在途 UDP 会话数（udp_session_quota.go），UoT 每个目标占一个
 	service   *anytls.Service
@@ -408,7 +410,11 @@ func (a *anyTLSAdapter) handleAccepted(conn net.Conn) {
 		ctx = context.WithValue(ctx, anyTLSNegotiatedH2{}, wrapped.ConnectionState().NegotiatedProtocol == "h2")
 	}
 	source := M.SocksaddrFromNet(conn.RemoteAddr()).Unwrap()
-	ctx = context.WithValue(ctx, anyTLSOuterConnKey{}, conn)
+	// 子流经 ctx 认出所在的外层会话：踢人时整条断开，上一代排空时空着就关（outer_idle.go）。
+	outerDone, outerEnd := context.WithCancel(context.Background())
+	defer outerEnd()
+	outer := conn
+	ctx = withOuterRef(ctx, &outerRef{key: outer, done: outerDone, close: func() { _ = outer.Close() }})
 	// NewConnection 的错误是 AnyTLS 会话层的：口令不对（"unknown user
 	// password"）、padding 帧读不全。通过认证的子流失败在 NewConnectionEx 里报。
 	if err := service.NewConnection(ctx, conn, source, nil); err != nil {
@@ -444,6 +450,12 @@ func (a *anyTLSAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 			}
 		}()
 		remote := source.TCPAddr()
+		outer := outerRefFrom(ctx)
+		if !a.outer.enter(outer) {
+			// 上一代排空时这条外层会话刚被关掉。
+			return
+		}
+		defer a.outer.leave(outer, nil)
 		epoch := a.sessions.epoch()
 		name, ok := auth.UserFromContext[string](ctx)
 		if !ok {
@@ -456,7 +468,11 @@ func (a *anyTLSAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 			return
 		}
 		// 登记子流与它所在的外层会话：用户被移出名单时整条 AnyTLS 会话断开。
-		sess := a.sessions.open(user, epoch, conn, anyTLSOuterConn(ctx))
+		var outerConn io.Closer
+		if outer != nil {
+			outerConn, _ = outer.key.(io.Closer)
+		}
+		sess := a.sessions.open(user, epoch, conn, outerConn)
 		if sess == nil {
 			a.connErr.addr(StageSession, remote, errSessionRevoked)
 			return
@@ -548,23 +564,13 @@ func (a *anyTLSAdapter) Close() error {
 	return nil
 }
 
-// anyTLSOuterConnKey 把外层会话连接挂进 ctx，子流登记时一并登记它：踢人要断整条
-// 会话，否则客户端还能在同一会话上开新流（新流会被 lookupUser 拒，但已开的流
-// 只关子流不够干净）。
-type anyTLSOuterConnKey struct{}
-
-func anyTLSOuterConn(ctx context.Context) io.Closer {
-	if conn, ok := ctx.Value(anyTLSOuterConnKey{}).(net.Conn); ok {
-		return conn
-	}
-	return nil
-}
-
 func (a *anyTLSAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 
 func (a *anyTLSAdapter) usersBeforeStart() {}
 
 func (a *anyTLSAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *anyTLSAdapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *anyTLSAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {

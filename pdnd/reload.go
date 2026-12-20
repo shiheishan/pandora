@@ -465,6 +465,14 @@ func (c *channel) drainOld(ctx context.Context, ts []*tenant, k *kernel.NativeCo
 	defer ticker.Stop()
 	idle := 0
 	tighten := time.Now().Add(drainLimits.idleAfter)
+	// 关掉的外层会话按分钟汇总进日志，退出时再记一次总数。
+	var closed, reported int
+	nextReport := time.Now().Add(time.Minute)
+	defer func() {
+		if closed > 0 {
+			slog.Info("上一代排空期间关掉的空闲外层会话", "条数", closed)
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():
@@ -475,6 +483,15 @@ func (c *channel) drainOld(ctx context.Context, ts []*tenant, k *kernel.NativeCo
 			if !tighten.IsZero() && !now.Before(tighten) {
 				tighten = time.Time{}
 				tightenRelayIdle()
+			}
+			// 客户端复用的外层会话空下来就关掉，让它重连到新一代（kernel 的 outer_idle.go）。
+			closed += k.CloseIdleOuter(drainLimits.outerIdle)
+			if !now.Before(nextReport) {
+				nextReport = now.Add(time.Minute)
+				if closed > reported {
+					slog.Info("上一代关掉空闲的外层会话", "最近一分钟", closed-reported, "累计", closed)
+					reported = closed
+				}
 			}
 			if k.UpgradeBusy() {
 				idle = 0

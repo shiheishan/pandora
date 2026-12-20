@@ -59,24 +59,26 @@ type vmessAdapter struct {
 	// 握手直接读它，不加锁、不复制、不再逐用户重做 KDF 与 aes.NewCipher。
 	authCandidates atomic.Pointer[[]vmessUserCandidate]
 	sessions       userSessions
-	online         onlineDevices
-	muxUDP         udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
-	listener       net.Listener
-	packet         net.PacketConn
-	httpServer     *http.Server
-	h3Server       interface{ Close() error }
-	xhttpConfig    xhttp.Config
-	tlsConfig      *tls.Config
-	plane          DataPlane
-	connErr        connErrorReporter
-	limiters       core.SpeedLimiters
-	ctx            context.Context
-	cancel         context.CancelFunc
-	closed         bool
-	lastErr        error
-	active         map[net.Conn]struct{}
-	replay         *replayFilter
-	replayOnce     sync.Once
+	// outer 是外层会话表，只在热升级后的上一代里用来关空着的复用连接（outer_idle.go）。
+	outer       outerSessions
+	online      onlineDevices
+	muxUDP      udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
+	listener    net.Listener
+	packet      net.PacketConn
+	httpServer  *http.Server
+	h3Server    interface{ Close() error }
+	xhttpConfig xhttp.Config
+	tlsConfig   *tls.Config
+	plane       DataPlane
+	connErr     connErrorReporter
+	limiters    core.SpeedLimiters
+	ctx         context.Context
+	cancel      context.CancelFunc
+	closed      bool
+	lastErr     error
+	active      map[net.Conn]struct{}
+	replay      *replayFilter
+	replayOnce  sync.Once
 	// headerTimeout 只给测试缩短读请求头的截止时间，零值为 10 秒。
 	headerTimeout time.Duration
 	xhttpBroker   *xhttp.PacketBroker
@@ -535,7 +537,7 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 			return err
 		}
 		stream := &core.SplitStream{R: body, W: bodyState.responseWriter(conn), C: conn}
-		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "vmess", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr, track: singMuxTrack(&a.mu, &a.closed, &a.wg)})
+		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "vmess", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr, track: singMuxTrack(&a.mu, &a.closed, &a.wg), outer: &a.outer})
 	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	var sourcePort uint16
@@ -689,6 +691,8 @@ func (a *vmessAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 func (a *vmessAdapter) usersBeforeStart() {}
 
 func (a *vmessAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *vmessAdapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *vmessAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {

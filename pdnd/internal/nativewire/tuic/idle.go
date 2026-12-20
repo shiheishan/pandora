@@ -97,3 +97,13 @@ func (c *udpPacketConn) SetTimeout(timeout time.Duration) bool {
 	c.idle.set(timeout, func() { c.closeWithError(errUDPIdleTimeout) })
 	return true
 }
+
+// LastActive 是这个 UDP 会话最后一次收发包的时刻（Pandora 改动）。内核在热升级后的
+// 上一代排空时据此判断外层连接上的 UDP 会话是否已空（kernel 的 outer_idle.go）。
+// 只在 SetTimeout 开了空闲计时后才逐包更新；没开时 ok 为 false，调用方按一直在用处理。
+func (c *udpPacketConn) LastActive() (time.Time, bool) {
+	if !c.idle.enabled.Load() {
+		return time.Time{}, false
+	}
+	return time.Unix(0, c.idle.last.Load()), true
+}

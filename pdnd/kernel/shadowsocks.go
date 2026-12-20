@@ -73,6 +73,8 @@ type shadowsocksAdapter struct {
 	hints      ssSourceHints
 	// sessions 是按用户的在途连接表与原子流量计数（user_sessions.go）。
 	sessions userSessions
+	// outer 是外层会话表，只在热升级后的上一代里用来关空着的复用连接（outer_idle.go）。
+	outer    outerSessions
 	online   onlineDevices
 	muxUDP   udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
 	plane    DataPlane
@@ -263,7 +265,7 @@ func (a *shadowsocksAdapter) serveConn(ctx context.Context, conn net.Conn) error
 	device := newStreamDevice(&a.online, user, ip)
 	defer device.release()
 	if isSingMuxDestination(destination.Host, destination.Port) {
-		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "shadowsocks", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr, track: singMuxTrack(&a.mu, &a.closed, &a.wg)})
+		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "shadowsocks", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr, track: singMuxTrack(&a.mu, &a.closed, &a.wg), outer: &a.outer})
 	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	if isUOTDestination(destination.Host) {
@@ -728,6 +730,8 @@ func (a *shadowsocksAdapter) stopAccepting() { closeListener(&a.mu, &a.listener)
 func (a *shadowsocksAdapter) usersBeforeStart() {}
 
 func (a *shadowsocksAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+func (a *shadowsocksAdapter) outerSessionTable() *outerSessions { return &a.outer }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
 func (a *shadowsocksAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {
