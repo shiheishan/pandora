@@ -11,6 +11,8 @@
 #   报错：error-groups.sh 的原行，前面加一列「无线程」「有线程 <线程 ID,…>」或「没查成」（查线程出错，改用 find_thread 查这个标签）
 # 退出码：0 这一次没有要处理的（照抄第一行、归档本次运行）；1 有要处理的（照 skill 那一节接着做）；
 #   3 环境变量还没进来（先 amp orb restart-processes，再重跑一次）；64 参数不对。
+# 跑到结论就给探测站打一次卡（PATROL_CHECKIN_URL，开发项目的 secret；没配不打）：探测站两个周期没等到就报「没打卡」，
+#   日程停了、宿主线程被归档、运行开不出来时才有人知道（tools/watch/runs.go）。退出码 3、64 不打。
 # 不打印主机地址：check.sh 的全文留在 $PATROL_OUT（缺省 /tmp/patrol-check.out），这里只打「结论」一节的条目。
 #
 # 标签的算法与 12-19 起的运行相同（文案去掉开头的 [异常]、括号里的内容与数字后取 sha1 前 12 位），24 小时内报过的照旧认得出来。
@@ -21,6 +23,9 @@ HERE="$(cd "$(dirname "$0")" && pwd -P)"
 ROOT="$(cd "$HERE/../../.." && pwd -P)"
 REPO="${PATROL_REPO:-shiheishan/pandora}"
 OUT="${PATROL_OUT:-/tmp/patrol-check.out}"
+# 两条日程各隔多少分钟跑一次，打卡时带给探测站。改日程的频率时改这里和 SKILL.md「定时巡检」
+EVERY_PATROL_MIN=30
+EVERY_ERRORS_MIN=60
 WATCH_STALE_MIN=90 # 探测站每 30 分钟触发一次 release-watch，失败后 5 分钟重试；连着三次没触发才算停了
 SELF="${AMP_THREAD_ID:-${AMP_CURRENT_THREAD_ID:-}}"
 now_bj() { TZ=Asia/Shanghai date '+%m-%d %H:%M'; }
@@ -158,8 +163,30 @@ errors() {
   return 1
 }
 
+# 打卡：地址里带令牌，经 curl 的标准输入配置传，不进命令行。打不上只在 stderr 留一句，不改结论与退出码
+checkin() { # <名字> <该每隔几分钟来一次>
+  local url="${PATROL_CHECKIN_URL:-}"
+  [ -n "$url" ] || return 0
+  if ! [[ "$url" =~ ^https://[A-Za-z0-9./_~%:-]+$ ]]; then
+    echo "没打卡：PATROL_CHECKIN_URL 不是 https 地址" >&2
+    return 0
+  fi
+  printf 'url = "%s"\n' "$url" | curl -sS -f -m 10 --retry 2 -o /dev/null -K - --data "job=$1" --data "every=$2" 2>/dev/null ||
+    echo "没打上卡（连着两个周期打不上，探测站会报这条日程没打卡）" >&2
+}
+
 case "${1:-}" in
-  '') patrol ;;
-  errors) errors ;;
+  '')
+    patrol
+    rc=$?
+    checkin patrol "$EVERY_PATROL_MIN"
+    exit "$rc"
+    ;;
+  errors)
+    errors
+    rc=$?
+    checkin errors "$EVERY_ERRORS_MIN"
+    exit "$rc"
+    ;;
   *) sed -n '2,4p' "$0" >&2; exit 64 ;;
 esac

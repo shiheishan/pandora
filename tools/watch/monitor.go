@@ -70,6 +70,9 @@ func newMonitor(cfg *Config) (*monitor, error) {
 	m.p = &prober{cfg: cfg, client: client, now: m.now}
 	// gate 是节点轮次的健康闸（12-19 撤掉），旧状态文件里留下的那一项一并删掉、不算恢复
 	m.st.retain(cfg.configuredKeys(), "http", "cert", "sub", "hook", "dispatch", "gate")
+	if cfg.RunToken == "" {
+		m.st.retain(nil, "run")
+	}
 	return m, nil
 }
 
@@ -230,6 +233,17 @@ func (m *monitor) tick(ctx context.Context) {
 		r := m.p.dispatchCheck(ctx)
 		rs = append(rs, r)
 		m.schedule("dispatch", cadDispatch, now, r.State != stateOK)
+	}
+	// 定时运行有没有按时打卡（见 runs.go）：变更进行中照查（日程停了与生产变更无关）
+	if m.cfg.RunToken != "" && m.isDue("run", now) {
+		got, keep := m.p.runsCheck(ctx)
+		rs = append(rs, got...)
+		if keep != nil {
+			m.mu.Lock()
+			m.st.retain(keep, "run")
+			m.mu.Unlock()
+		}
+		m.schedule("run", cadRuns, now, keep == nil)
 	}
 	if len(rs) > 0 {
 		m.record(ctx, rs)

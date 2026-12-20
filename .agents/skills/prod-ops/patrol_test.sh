@@ -6,7 +6,8 @@
 #   常驻线程名单取自根 AGENTS.md「常驻任务与自动化」，被归档、没钉住、查不到各报各的；
 #   探测站 90 分钟没触发 release-watch 报停，读不到运行记录也报；
 #   标签与 12-19 起的运行算出来的一样（12-20 生产上「节点在线」那条是 patrol-69907d9ec69e），24 小时内别的运行报过的不再算新；
-#   报错分组每类标出有线程、无线程、没查成，查线程出错不当「无线程」（否则重复开修复线程）。
+#   报错分组每类标出有线程、无线程、没查成，查线程出错不当「无线程」（否则重复开修复线程）；
+#   跑到结论就打卡（带名字与周期，地址不进命令行），打不上不改结论与退出码，环境没进来（退出 3）不打。
 # PATROL_SH=<别的版本> 拿它对照跑。
 set -uo pipefail
 export LC_ALL=C.UTF-8
@@ -67,12 +68,19 @@ cat >"$W/bin/gh" <<'EOF'
 [ -z "${FAKE_GH_NONE:-}" ] || { echo null; exit 0; }
 date -u -d "-${FAKE_GH_AGE_MIN:-10} minutes" +%FT%TZ
 EOF
+# 假 curl：命令行参数记进 curl.log，标准输入（带地址的配置）记进 curl.stdin
+cat >"$W/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_LOG/curl.log"
+cat >>"$FAKE_LOG/curl.stdin"
+exit "${FAKE_CURL_RC:-0}"
+EOF
 chmod +x "$W/bin"/*
 export PATH="$W/bin:$PATH" FAKE_LOG="$W" PATROL_OUT="$W/check.out"
 export AMP_THREAD_ID=T-00000000-0000-0000-0000-00000000self PROD_SSH_HOST=prod.invalid PROD_RO_SSH_KEY=fake
-unset AMP_CURRENT_THREAD_ID PROD_RO_SSH_KEY_FILE PANDORA_WINDOW_HOURS
+unset AMP_CURRENT_THREAD_ID PROD_RO_SSH_KEY_FILE PANDORA_WINDOW_HOURS PATROL_CHECKIN_URL
 
-run() { : >"$W/amp.log"; : >"$W/ssh.log"; OUT="$(bash "$SB/patrol.sh" "$@" 2>&1)"; RC=$?; }
+run() { : >"$W/amp.log"; : >"$W/ssh.log"; : >"$W/curl.log"; : >"$W/curl.stdin"; OUT="$(bash "$SB/patrol.sh" "$@" 2>&1)"; RC=$?; }
 expect() { # <用例> <退出码> <第一行里要有的字> [输出里要有的字…]
   local name="$1" rc="$2" head="$3" want
   shift 3
@@ -179,6 +187,31 @@ PANDORA_WINDOW_HOURS=6 run errors
 grep -qF 'PANDORA_WINDOW_HOURS=6 ' "$W/ssh.log" || { echo "FAIL k5：PANDORA_WINDOW_HOURS 没传到面板机"; FAILED=1; }
 PROD_SSH_HOST='' FAKE_CONNECT_RC=1 run errors
 expect k6.没有环境变量 3 "amp orb restart-processes"
+
+# m. 打卡：没配地址不打；配了就带名字与周期打一次，地址只走标准输入；有问题（退出 1）照打；打不上不改结论与退出码；退出 3 不打
+CHECKIN='https://hb.invalid/run/0123456789abcdef0123456789abcdef'
+run
+[ ! -s "$W/curl.log" ] || { echo "FAIL m0：没配 PATROL_CHECKIN_URL 也调了 curl"; FAILED=1; }
+PATROL_CHECKIN_URL="$CHECKIN" run
+expect m1.巡检打卡 0 "：生产正常"
+lines m1.巡检打卡 1
+grep -q -- '--data job=patrol --data every=30$' "$W/curl.log" || { echo "FAIL m1：打卡没带 job=patrol、every=30：$(cat "$W/curl.log")"; FAILED=1; }
+grep -qxF "url = \"$CHECKIN\"" "$W/curl.stdin" || { echo "FAIL m1：地址没经标准输入给 curl"; FAILED=1; }
+! grep -qF 'hb.invalid' "$W/curl.log" || { echo "FAIL m1：打卡地址进了命令行"; FAILED=1; }
+PATROL_CHECKIN_URL="$CHECKIN" FAKE_GH_AGE_MIN=91 run
+expect m2.有问题照打 1 "：1 个问题没报过"
+[ "$(grep -c . "$W/curl.log")" = 1 ] || { echo "FAIL m2：有问题时没打卡"; FAILED=1; }
+PATROL_CHECKIN_URL="$CHECKIN" run errors
+expect m3.报错分组打卡 0 "：没有新报错"
+grep -q -- '--data job=errors --data every=60$' "$W/curl.log" || { echo "FAIL m3：打卡没带 job=errors、every=60：$(cat "$W/curl.log")"; FAILED=1; }
+PATROL_CHECKIN_URL="$CHECKIN" FAKE_CURL_RC=22 run
+expect m4.打不上 0 "：生产正常" "没打上卡"
+PATROL_CHECKIN_URL="$CHECKIN" PROD_SSH_HOST='' FAKE_CONNECT_RC=1 run
+expect m5.环境没进来不打 3 "amp orb restart-processes"
+[ ! -s "$W/curl.log" ] || { echo "FAIL m5：退出 3 也打了卡"; FAILED=1; }
+PATROL_CHECKIN_URL='https://hb.invalid/run/x" -o "/tmp/y' run
+expect m6.地址带引号不发 0 "：生产正常" "不是 https 地址"
+[ ! -s "$W/curl.log" ] || { echo "FAIL m6：带引号的地址也发了"; FAILED=1; }
 
 # l. 参数不对：64
 run nosuch

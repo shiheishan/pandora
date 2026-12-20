@@ -24,7 +24,7 @@ import (
 //        别的字段一律不看、不存：还没升级的面板机另带的 freeze=（冻结 12-19 撤掉）与节点轮次的 gate、gate_server、gate_count、
 //        gate_recheck、gate_only、round、progress（轮次 12-19 由面板的节点收敛替换）照收下，不因它们拒收
 //   GET                                   回最后一次（监控应用每分钟读；从没收到过回 {"received_at":"0001-…"}）
-// 令牌不对、别的路径一律 404，不回任何提示。
+// 令牌不对、别的路径一律 404，不回任何提示。同一个应用另收定时运行的打卡（/run/<另一把令牌>，见 runs.go）。
 
 // 心跳里可选字段的形状：变更种类是短小写词（如 panel）
 var (
@@ -37,22 +37,30 @@ var (
 )
 
 type hbServer struct {
-	token string
-	path  string
-	now   func() time.Time
-	mu    sync.Mutex
-	last  beat
+	token    string
+	runToken string // 定时运行打卡的令牌；空的不收打卡
+	path     string
+	runPath  string
+	now      func() time.Time
+	mu       sync.Mutex // 守 last 与 runs
+	last     beat
+	runs     map[string]runBeat
 }
 
-func newHBServer(token, dir string) *hbServer {
-	s := &hbServer{token: token, path: filepath.Join(dir, "heartbeat.json"), now: time.Now}
+func newHBServer(token, runToken, dir string) *hbServer {
+	s := &hbServer{token: token, runToken: runToken, path: filepath.Join(dir, "heartbeat.json"), runPath: filepath.Join(dir, "runs.json"), now: time.Now}
 	if b, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(b, &s.last)
 	}
+	s.loadRuns()
 	return s
 }
 
 func (s *hbServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if got, ok := strings.CutPrefix(r.URL.Path, "/run/"); ok && s.runToken != "" && tokenOK(got, s.runToken) {
+		s.serveRuns(w, r)
+		return
+	}
 	// 带子路径的（节点轮次用过的 /watch、/nodes）比不上令牌，同样 404
 	got, ok := strings.CutPrefix(r.URL.Path, "/hb/")
 	if !ok || !tokenOK(got, s.token) {
@@ -101,6 +109,10 @@ func runHB() error {
 	if len(token) < 32 {
 		return errors.New("没有 WATCH_HEARTBEAT_TOKEN（至少 32 字节）")
 	}
+	runToken := env("WATCH_RUN_TOKEN")
+	if runToken != "" && (len(runToken) < 32 || runToken == token) {
+		return errors.New("WATCH_RUN_TOKEN 至少 32 字节，且不能和 WATCH_HEARTBEAT_TOKEN 是同一把")
+	}
 	dir := env("AMP_DEPLOYMENT_DATA_DIRECTORY")
 	if dir == "" {
 		dir = "data"
@@ -112,7 +124,7 @@ func runHB() error {
 	if port == "" {
 		port = "8081"
 	}
-	srv := &http.Server{Addr: "0.0.0.0:" + port, Handler: newHBServer(token, dir), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: "0.0.0.0:" + port, Handler: newHBServer(token, runToken, dir), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

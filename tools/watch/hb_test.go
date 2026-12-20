@@ -22,7 +22,7 @@ import (
 func TestLegacyRoundHeartbeatAcceptedAndIgnored(t *testing.T) {
 	token := strings.Repeat("g", 40)
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
-	hb := newHBServer(token, t.TempDir())
+	hb := newHBServer(token, "", t.TempDir())
 	hb.now = func() time.Time { return now }
 	hbs := httptest.NewServer(hb)
 	defer hbs.Close()

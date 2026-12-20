@@ -133,7 +133,7 @@ func TestSubURLFromProbeLinkAndScrub(t *testing.T) {
 func TestHeartbeatRelayAndCheck(t *testing.T) {
 	token := strings.Repeat("h", 40)
 	dir := t.TempDir()
-	hb := newHBServer(token, dir)
+	hb := newHBServer(token, "", dir)
 	t0 := time.Date(2026, 12, 8, 1, 0, 0, 0, time.UTC)
 	hb.now = func() time.Time { return t0 }
 	srv := httptest.NewServer(hb)
@@ -176,7 +176,7 @@ func TestHeartbeatRelayAndCheck(t *testing.T) {
 		t.Fatalf("26 min old heartbeat must be down: %+v", r)
 	}
 	// 重启后读回最后一次
-	if got := newHBServer(token, dir).last; got.Status != "ok" || !got.ReceivedAt.Equal(t0) {
+	if got := newHBServer(token, "", dir).last; got.Status != "ok" || !got.ReceivedAt.Equal(t0) {
 		t.Fatalf("heartbeat not persisted: %+v", got)
 	}
 	// 接收端读不到：连续 3 次才报
@@ -270,7 +270,7 @@ func TestWantNodeAndConfiguredKeys(t *testing.T) {
 // 变更进行中（心跳带 maint）：页面、心跳等变坏不记不推；形状不对的 maint 整条心跳拒收；心跳过期后不再信 maint。
 func TestMaintQuietsFlaps(t *testing.T) {
 	token := strings.Repeat("h", 40)
-	hb := newHBServer(token, t.TempDir())
+	hb := newHBServer(token, "", t.TempDir())
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	hb.now = func() time.Time { return t0 }
 	srv := httptest.NewServer(hb)
@@ -339,7 +339,7 @@ func TestNodeFlipsNotPushed(t *testing.T) {
 func TestHeartbeatErrorsWakeOnlyOnNewLabels(t *testing.T) {
 	token := strings.Repeat("e", 40)
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
-	hb := newHBServer(token, t.TempDir())
+	hb := newHBServer(token, "", t.TempDir())
 	hb.now = func() time.Time { return now }
 	hbs := httptest.NewServer(hb)
 	defer hbs.Close()
@@ -428,7 +428,7 @@ func TestHeartbeatErrorsWakeOnlyOnNewLabels(t *testing.T) {
 func TestHeartbeatRepushesWhenProblemsChange(t *testing.T) {
 	token := strings.Repeat("d", 40)
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
-	hb := newHBServer(token, t.TempDir())
+	hb := newHBServer(token, "", t.TempDir())
 	hb.now = func() time.Time { return now }
 	hbs := httptest.NewServer(hb)
 	defer hbs.Close()
@@ -504,7 +504,7 @@ func TestHeartbeatRepushesWhenProblemsChange(t *testing.T) {
 // （冻结 2026-12-19 撤掉）照收、不推
 func TestHeartbeatUpgradeWake(t *testing.T) {
 	token := strings.Repeat("u", 40)
-	hbs := httptest.NewServer(newHBServer(token, t.TempDir()))
+	hbs := httptest.NewServer(newHBServer(token, "", t.TempDir()))
 	defer hbs.Close()
 	post := func(upgrade, freeze string) int {
 		resp, err := http.PostForm(hbs.URL+"/hb/"+token, url.Values{"status": {"ok"}, "problems": {"0"}, "upgrade": {upgrade}, "freeze": {freeze}})

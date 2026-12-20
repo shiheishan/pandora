@@ -83,6 +83,7 @@ type Config struct {
 	ProbeSubURL    string // 探测账号的订阅链接
 	HeartbeatBase  string // 心跳接收应用的地址（公开应用），如 https://watch-hb--ns.onamp.dev
 	HeartbeatToken string
+	RunToken       string // 定时运行打卡的令牌（心跳接收应用的 /run/<令牌>）；空的不查打卡
 	ControlURL     string // 判断探测站自己能不能出网
 	WebhookURL     string // Amp 插件 webhook（值班线程）
 	WebhookSecret  string // 给 webhook 正文签 HMAC-SHA256（备用入口同一把）
@@ -105,6 +106,7 @@ func loadConfig() (*Config, error) {
 		ProbeSubURL:    env("WATCH_PROBE_SUB_URL"),
 		HeartbeatBase:  strings.TrimRight(env("WATCH_HB_BASE"), "/"),
 		HeartbeatToken: env("WATCH_HEARTBEAT_TOKEN"),
+		RunToken:       env("WATCH_RUN_TOKEN"),
 		ControlURL:     env("WATCH_CONTROL_URL"),
 		WebhookURL:     env("WATCH_AMP_WEBHOOK_URL"),
 		WebhookSecret:  env("WATCH_AMP_WEBHOOK_SECRET"),
@@ -199,6 +201,9 @@ func (c *Config) validate() error {
 	if c.HeartbeatBase != "" && len(c.HeartbeatToken) < 32 {
 		return errors.New("配了 WATCH_HB_BASE 却没有 WATCH_HEARTBEAT_TOKEN（至少 32 字节）")
 	}
+	if c.RunToken != "" && (c.HeartbeatBase == "" || len(c.RunToken) < 32 || c.RunToken == c.HeartbeatToken) {
+		return errors.New("WATCH_RUN_TOKEN 要和 WATCH_HB_BASE 一起配，至少 32 字节，且不能和 WATCH_HEARTBEAT_TOKEN 是同一把")
+	}
 	return nil
 }
 
@@ -209,7 +214,7 @@ func validURL(s string) bool {
 
 // secrets 是要从任何对外文字（告警、状态页）里抹掉的值：订阅链接、令牌。
 func (c *Config) secrets() []string {
-	out := []string{c.OpsToken, c.HeartbeatToken, c.WebhookURL, c.WebhookSecret, c.FallbackURL, c.ProbeSubURL, c.DispatchToken}
+	out := []string{c.OpsToken, c.HeartbeatToken, c.RunToken, c.WebhookURL, c.WebhookSecret, c.FallbackURL, c.ProbeSubURL, c.DispatchToken}
 	for _, s := range c.Subscriptions {
 		out = append(out, s.URL)
 		if u, err := url.Parse(s.URL); err == nil {
