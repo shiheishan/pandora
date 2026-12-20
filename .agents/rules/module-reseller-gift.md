@@ -20,7 +20,7 @@ globs:
 ## 表与属主
 
 - `reseller_gift_card_batches`、`reseller_gift_cards` 归 reseller；`subscriptions.gift_card`（CHECK 只能在分销订阅上为真）归 subscription；`resellers.tagline`（≤60）、`intro`（≤500）归 reseller。
-- 卡的形状由 `reseller_gift_cards_shape` 钉住（00234）：兑换前必有取出；本店管理码一定是兑换时扣款，兑换后有 `retry_hash`；兑换或作废后 `code_sealed` 清空，库里不留可还原的卡密。
+- 卡的形状由 `reseller_gift_cards_shape` 钉住（00234）：兑换前必有取出；本店管理码一定是兑换时扣款，兑换后有 `retry_hash`（12-20 起只为满足约束照写、不再核对，删列与约束要另写迁移）；兑换或作废后 `code_sealed` 清空，库里不留可还原的卡密。
 - 卡密只存 HMAC（`crypto.InfoHMACResellerGiftCard`，按用途加前缀做域分隔）与封存的明文。审计、日志、错误里都不出现卡密。
 
 ## 旧密码卡已下线（xiaobai 12-19 定）
@@ -49,12 +49,14 @@ globs:
 ## 客户一侧（`service/gift_redeem.go`，公共兑换页）
 
 - 页面 `GET /redeem`（`src/customer/redeem/`，`vite --mode redeem` 构建成自包含的 `redeem.html`，nonce CSP，无站点品牌，免注册）；接口 `POST /v1/redeem`、`/v1/redeem/preview`，按 IP 与网段严格限频（Redis 故障拒绝）。domainrole 把它们归订阅类；nginx 只在订阅域名上放行这两条（`deploy-scripts-nginx.md`）。
-- 兑换：卡密 + 页面生成的 64 位十六进制重试令牌，免密码。锁分销商与卡，按当时价格与折扣经 `OpenResellerBatch` 开一份普通分销订阅并扣款，原卡密失效，当场给链接（店铺域名上另给导入页短地址）。5 分钟内同一令牌重试原样给回同一条链接；换了令牌、超时或店铺换过链接回 `ErrGiftCodeUnusable`。
+- 兑换：卡密 + 页面生成的 64 位十六进制重试令牌（只校验格式），免密码。锁分销商与卡，按当时价格与折扣经 `OpenResellerBatch` 开一份普通分销订阅并扣款，当场给链接（店铺域名上另给导入页短地址）。
+- 凭码取回（xiaobai 12-20 定，客户兑换后退出、换设备就再也拿不到链接）：已兑换的卡再走 `POST /v1/redeem`（`redeemAgain`）不扣款、不另开，给回那份订阅**当前**的链接，不限时间、不看令牌；卖家换过链接给新的，销毁或已停用（`GiftCardView` 没有链接）回 `errGiftSubscriptionStopped`「已被卖家停用」。店铺域名上照旧只认本店。代价是卡密长期等于这份订阅：卖家换链接挡不住拿着卡密的人，要断只能销毁。兑换页预览到 `redeemed` 就直接取回。
+- 导入页短地址的封存 cookie 只有 10 分钟、只在兑换的那个浏览器里；过期或换了浏览器时 `shopImport` 303 回 `/redeem#expired`，兑换页提示再输一次兑换码（守卫 `shop_import_test.go`）。不是店铺域名的 `/import` 照旧伪装 404。
 - 卡密不存在、已作废、没取出过、旧密码卡一律回同一句 `ErrGiftCodeUnusable`，不让人借报错探卡密；店铺域名上只认本店的卡。
-- 卡密永不过期；那份订阅第一次 App 拉取才开始计时（与普通分销订阅同一条 `activateOnFirstUse`）。兑换后订阅归本店管理：分销商能查、换链接、销毁，客户链接丢了找卖家。
+- 卡密永不过期；那份订阅第一次 App 拉取才开始计时（与普通分销订阅同一条 `activateOnFirstUse`）。兑换后订阅归本店管理：分销商能查、换链接、销毁；客户链接丢了回兑换页再输一次卡密。
 
 ## 守卫
 
-- app 层真栈 `internal/app/reseller_gift_pg_test.go`：`TestResellerGiftCardPath`（开、取、作废、兑、重试、跨商户 404、遗留 `gift_card` 订阅走旧入口 404、暂停规则、审计不含卡密、账本平衡）、`TestResellerGiftCardRaces`（并发作废只成一次、同一张卡上兑换与作废互斥、两人抢兑只成一个）、`TestResellerGiftReleaseSwitch`（开关关着不能开卡、已开的照常）；`reseller_gift_settlement_pg_test.go` 管兑换扣款、余额不足重试、店铺管理与旧密码卡拒绝；`rollback_gift_pg_test.go` 只在回滚兼容检查里跑。
+- app 层真栈 `internal/app/reseller_gift_pg_test.go`：`TestResellerGiftCardPath`（开、取、作废、兑、重试、跨商户 404、遗留 `gift_card` 订阅走旧入口 404、暂停规则、审计不含卡密、账本平衡）、`TestResellerGiftCardRaces`（并发作废只成一次、同一张卡上兑换与作废互斥、两人抢兑只开一份扣一次、都拿到同一条链接）、`TestResellerGiftReleaseSwitch`（开关关着不能开卡、已开的照常）；`reseller_gift_settlement_pg_test.go` 管兑换扣款、余额不足重试、凭码取回（隔天、换链接后、销毁后）、店铺管理与旧密码卡拒绝；`rollback_gift_pg_test.go` 只在回滚兼容检查里跑。
 - 前端：`customer/redeem/logic.test.ts`、`customer/screens/reseller/gift-logic.test.ts`、假后端守卫 `tests/mock-customer-reseller-gift.test.ts`；界面守卫带着兑换页首屏（`tests/ui/pages.ts` 的 `openRedeem`，运行时检查与导入页同一条）；`web/app_test.go` 的 `checkSinglePage` 核 `redeem.html` 自包含。
 - 兑换页文案不写「导入」（用户端叫法），说「在 App 里添加订阅时粘贴进去」。

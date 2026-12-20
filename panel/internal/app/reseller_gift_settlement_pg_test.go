@@ -164,9 +164,10 @@ func TestResellerGiftConcurrentCharge(t *testing.T) {
 	if st, _ := e.s.do(e.s.pub, "GET", linkPath(t, first.Link), "", map[string]string{"Host": "rsub.example.test", "User-Agent": "clash-verge/v2.0.0"}); st != 200 || e.s.count(`SELECT count(*) FROM subscriptions WHERE user_id=? AND reseller AND NOT activation_pending`, e.resUID) != 1 {
 		t.Fatalf("首次拉取未激活 %d", st)
 	}
-	e.s.exec(`UPDATE reseller_gift_cards SET redeemed_at=redeemed_at-interval '6 minutes' WHERE id=?`, ids[0])
-	if st, _ := e.shopRedeem(code, token); st != 409 {
-		t.Fatalf("超时重试 %d", st)
+	// 兑换很久以后（原来 5 分钟窗口之外）换个页面再输一次，照样取回同一条链接
+	e.s.exec(`UPDATE reseller_gift_cards SET redeemed_at=redeemed_at-interval '30 days' WHERE id=?`, ids[0])
+	if st, b := e.shopRedeem(code, randHex(64)); st != 200 || decode[holding](t, b).Link != first.Link || e.balance(e.resUID) != before-800 {
+		t.Fatalf("隔天取回 %d", st)
 	}
 	e.s.assertLedgerBalanced()
 }
@@ -259,8 +260,9 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	if _, err := s.svc.reseller.RedeemGiftCard(foreign, code, token); !errors.Is(err, resellersvc.ErrGiftCodeUnusable) {
 		t.Fatalf("跨店重试: %v", err)
 	}
-	if st, _ := e.shopRedeem(code, randHex(64)); st != 409 {
-		t.Fatalf("异令牌重试 %d", st)
+	// 已兑换的码再输一次（新页面、新令牌）取回同一份订阅，不再扣款
+	if st, b := e.shopRedeem(code, randHex(64)); st != 200 || decode[holding](t, b).Link != link || e.balance(e.resUID) != before-800 {
+		t.Fatalf("凭码取回 %d", st)
 	}
 	if st, _ := s.api(s.pub, other, "POST", cards+"/lookup", body); st != 404 {
 		t.Fatalf("跨店查单 %d", st)
@@ -277,14 +279,24 @@ func TestResellerGiftShopManagement(t *testing.T) {
 	if st, _ := s.api(s.pub, e.resTok, "POST", root+"/rotate", `{}`); st != 200 {
 		t.Fatalf("店铺重置 %d", st)
 	}
-	if st, b := e.shopRedeem(code, token); st != 409 || strings.Contains(b, "rsub.example.test") {
-		t.Fatalf("重置后重试 %d", st)
+	// 店铺换过链接：取回给的是当前的新链接
+	st, b = e.shopRedeem(code, randHex(64))
+	if fresh := decode[holding](t, b).Link; st != 200 || fresh == link || !strings.HasPrefix(fresh, "https://rsub.example.test/") {
+		t.Fatalf("重置后取回 %d", st)
 	}
 	if st, _ := s.do(s.pub, "GET", linkPath(t, link), "", map[string]string{"Host": "rsub.example.test", "User-Agent": "clash-verge/v2.0.0"}); st == 200 {
 		t.Fatal("重置后旧链接仍可用")
 	}
 	if st, _ := s.api(s.pub, e.resTok, "POST", root+"/destroy", `{}`); st != 200 || e.balance(e.resUID) != before {
 		t.Fatalf("店铺销毁 %d 余额 %d → %d", st, before, e.balance(e.resUID))
+	}
+	// 销毁后取回：说清楚已停用，不给链接
+	if st, b := e.shopRedeem(code, randHex(64)); st != 409 || !strings.Contains(b, "已被卖家停用") || strings.Contains(b, "rsub.example.test") {
+		t.Fatalf("销毁后取回 %d %s", st, b)
+	}
+	// 兑换页先预览：销毁后的卡仍标已兑换，页面才会接着取回、显示「已被卖家停用」
+	if st, b := e.public("/v1/redeem/preview", body); st != 200 || !strings.Contains(b, `"redeemed":true`) {
+		t.Fatalf("销毁后预览 %d %s", st, b)
 	}
 	// 旧密码卡已下线：平台兑换页与本店都不能预览、兑换，分销商也不能再取卡密、作废
 	legacyID, legacy := e.legacyPasswordCard()

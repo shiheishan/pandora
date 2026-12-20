@@ -219,8 +219,11 @@ func (h *Handler) shopImport(c *gin.Context) {
 	}
 	u, err := url.Parse(shop.ImportLink(c))
 	if err != nil || u.Host == "" {
+		// 导入页的封存 cookie 只有 10 分钟、只在兑换的那个浏览器里：过期或换了浏览器就回兑换页，
+		// 再输一次兑换码就能取回链接（xiaobai 12-20 定）。店铺域名是公开的，这里不需要伪装。
 		c.Abort()
-		writeDecoy(c)
+		c.Header("Cache-Control", "no-store")
+		c.Redirect(http.StatusSeeOther, "/redeem#expired")
 		return
 	}
 	prefix, token, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")

@@ -116,7 +116,8 @@ describe('mock api · customer reseller gift cards', () => {
     expect(held.import_url).toBeTruthy()
     expect(held).not.toHaveProperty('holder_id')
     expect(await (await redeem()).json()).toEqual(held)
-    expect((await anon('/v1/redeem', { code, retry_token: crypto.randomUUID() })).status).toBe(409)
+    // 换个页面再输一次：凭码取回同一份订阅，不再扣款
+    expect(await (await anon('/v1/redeem', { code, retry_token: crypto.randomUUID() })).json()).toEqual(held)
     expect((await voidCards([a!.id], 'used')).status).toBe(409)
     expect(state.balance).toBe(5000 - 2030)
     expect(r.openedToday).toBe(1)
@@ -126,6 +127,10 @@ describe('mock api · customer reseller gift cards', () => {
     expect((await cards())[0]).toMatchObject({ subscription_id })
     const list = resellerListSchema.parse(await (await call('GET', `/v1/me/reseller/subscriptions?q=${subscription_id}`)).json())
     expect(list).toMatchObject({ total: 1, items: [{ id: subscription_id, link: held.link }] })
+    r.subs.find((x) => x.id === subscription_id)!.ended = true
+    const stopped = await anon('/v1/redeem', { code, retry_token: crypto.randomUUID() })
+    expect(stopped.status).toBe(409)
+    expect(JSON.stringify(await stopped.json())).toContain('已被卖家停用')
     expect((await anon('/v1/redeem', { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', retry_token: crypto.randomUUID() })).status).toBe(409)
   })
 })

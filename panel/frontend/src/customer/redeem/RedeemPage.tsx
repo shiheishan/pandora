@@ -2,12 +2,17 @@ import { useState, type FormEvent } from 'react'
 import { copyText } from '../../core/clipboard'
 import { Btn } from '../kit/Btn'
 import css from './RedeemPage.module.css'
-import { normalize, post, RedeemError, shopDestination, shopRequest, type Preview } from './logic'
+import { holdingStatus, normalize, post, RedeemError, shopDestination, shopRequest, type Holding, type Preview } from './logic'
 
-// 分销兑换页：输入兑换码，确认套餐后兑换，直接打开导入页。兑换后由卖家管理订阅，链接丢了找卖家。
+// 分销兑换页：输入兑换码，确认套餐后兑换，直接打开导入页。已兑换的码再输一次就取回那份订阅的链接（xiaobai 12-20 定）。
+
+type Done = ReturnType<typeof shopDestination> & { plan: string; status: string }
+type Found = { code: string; preview: Preview; recovered?: Done }
+
+const doneOf = (h: Holding): Done => ({ ...shopDestination(h), plan: h.plan_name, status: holdingStatus(h) })
 
 export function RedeemPage() {
-  const [shop, setShop] = useState<{ code: string; preview: Preview } | null>(null)
+  const [shop, setShop] = useState<Found | null>(null)
   return (
     <main className={css.page}>
       <h1 className={css.h1}>兑换订阅</h1>
@@ -35,18 +40,18 @@ function Err({ text }: { text: string | null }) {
   ) : null
 }
 
-function ShopCard({ code, preview, reset }: { code: string; preview: Preview; reset: () => void }) {
+function ShopCard({ code, preview, recovered, reset }: Found & { reset: () => void }) {
   const [request] = useState(() => shopRequest(code))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [done, setDone] = useState<ReturnType<typeof shopDestination> | null>(null)
+  const [done, setDone] = useState<Done | null>(recovered ?? null)
   const c = useCopy()
 
   async function confirm() {
     setBusy(true)
     setErr(null)
     try {
-      const result = shopDestination(await post('/v1/redeem', request))
+      const result = doneOf(await post<Holding>('/v1/redeem', request))
       setDone(result)
       location.assign(result.href)
     } catch (x) {
@@ -59,10 +64,15 @@ function ShopCard({ code, preview, reset }: { code: string; preview: Preview; re
   if (done)
     return (
       <section className={css.card}>
-        <h2 className={css.h2}>兑换成功</h2>
-        <p className={css.muted}>页面没打开？可以重新打开，或复制订阅链接到 App，无需再次兑换。</p>
+        <h2 className={css.h2}>{recovered ? '这个兑换码已经兑换过' : '兑换成功'}</h2>
+        <p className={css.muted}>{recovered ? '下面是你的订阅，没有重新扣费。' : '页面没打开？可以重新打开，或复制订阅链接到 App，无需再次兑换。'}</p>
+        <div className={css.ok}>
+          <b>{done.plan}</b>
+          <br />
+          {done.status}
+        </div>
         <Btn full href={done.href}>
-          重新打开
+          {recovered ? '打开添加页面' : '重新打开'}
         </Btn>
         <Btn full tone="soft" onClick={() => void c.copy(done.link, '订阅链接')}>
           复制订阅链接
@@ -72,27 +82,26 @@ function ShopCard({ code, preview, reset }: { code: string; preview: Preview; re
             {c.note}
           </p>
         )}
+        {recovered && (
+          <Btn tone="text" onClick={reset}>
+            换个兑换码
+          </Btn>
+        )}
       </section>
     )
   return (
     <section className={css.card}>
-      {preview.redeemed ? (
-        <p role="status">这个兑换码已使用。要找回订阅链接，请联系卖家。</p>
-      ) : (
-        <>
-          <h2 className={css.h2}>确认套餐</h2>
-          <div className={css.ok}>
-            <b>{preview.plan_name}</b>
-            <br />
-            {preview.permanent ? '长期有效' : 'App 第一次连上后才开始计时'}
-          </div>
-          <p>卖家可以查看和重置你的订阅链接，也可以停止服务。链接丢失后，请联系卖家找回。</p>
-          <Err text={err} />
-          <Btn full busy={busy} onClick={() => void confirm()}>
-            {err ? '重试' : '确认兑换'}
-          </Btn>
-        </>
-      )}
+      <h2 className={css.h2}>确认套餐</h2>
+      <div className={css.ok}>
+        <b>{preview.plan_name}</b>
+        <br />
+        {preview.permanent ? '长期有效' : 'App 第一次连上后才开始计时'}
+      </div>
+      <p>卖家可以查看和重置你的订阅链接，也可以停止服务。链接丢了，回这个页面再输一次兑换码就能找回。</p>
+      <Err text={err} />
+      <Btn full busy={busy} onClick={() => void confirm()}>
+        {err ? '重试' : '确认兑换'}
+      </Btn>
       <Btn tone="text" disabled={busy} onClick={reset}>
         换个兑换码
       </Btn>
@@ -100,7 +109,10 @@ function ShopCard({ code, preview, reset }: { code: string; preview: Preview; re
   )
 }
 
-function Redeem({ onShop }: { onShop: (card: { code: string; preview: Preview }) => void }) {
+// 导入页过期（10 分钟、只在兑换的那个浏览器里）时服务端跳回 /redeem#expired
+const expired = () => location.hash === '#expired'
+
+function Redeem({ onShop }: { onShop: (card: Found) => void }) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -111,7 +123,9 @@ function Redeem({ onShop }: { onShop: (card: { code: string; preview: Preview })
     setBusy(true)
     setErr(null)
     try {
-      onShop({ code, preview: await post<Preview>('/v1/redeem/preview', { code }) })
+      const preview = await post<Preview>('/v1/redeem/preview', { code })
+      // 已兑换的码：直接取回那份订阅的链接，不再扣款
+      onShop({ code, preview, recovered: preview.redeemed ? doneOf(await post<Holding>('/v1/redeem', shopRequest(code))) : undefined })
     } catch (x) {
       setErr((x as RedeemError).message)
     } finally {
@@ -121,6 +135,11 @@ function Redeem({ onShop }: { onShop: (card: { code: string; preview: Preview })
 
   return (
     <form className={css.card} onSubmit={next}>
+      {expired() && (
+        <p role="status" className={css.ok}>
+          刚才的页面已过期。你的订阅还在，再输一次兑换码就能重新拿到订阅链接。
+        </p>
+      )}
       <Field label="兑换码" disabled={busy} className={css.mono} autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} hint="空格、横线、大小写都没关系" />
       <Err text={err} />
       <Btn tone="hot" full busy={busy} type="submit">

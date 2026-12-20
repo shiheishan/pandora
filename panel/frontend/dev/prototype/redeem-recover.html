@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>兑换码取回链接 · 流程原型</title>
+<!-- 原型：已兑换的码再输一次就取回同一份订阅的链接；导入页过期不再显示 404。纯展示，没有脚本。 -->
+<style>
+  :root {
+    --bg: #f4f5f2; --ink: #141715; --text-2: #5f655f; --line: rgba(20, 40, 30, .1);
+    --brand: #2c5a3f; --surface-2: #eef2ee; --warn: #7a5000; --warn-bg: #fbf1dc;
+    --danger: #a3283a; --danger-bg: #f9e4e6; --ok-bg: #e3f2e7;
+    --sans: -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e7eae6; color: var(--ink); font: 15px/1.55 var(--sans); }
+  header { max-width: 1200px; margin: 0 auto; padding: 28px 20px 8px; }
+  header h1 { margin: 0 0 6px; font-size: 24px; }
+  header p { margin: 0; color: var(--text-2); }
+  .act { max-width: 1200px; margin: 0 auto; padding: 18px 20px 6px; }
+  .act h2 { margin: 0 0 4px; font-size: 18px; }
+  .act > p { margin: 0 0 14px; color: var(--text-2); font-size: 14px; }
+  .flow { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px 18px; align-items: flex-start; }
+  .step { flex: none; width: 236px; }
+  .cap { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; font-size: 13.5px; min-height: 42px; }
+  .n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .n.bad { background: var(--danger); }
+  .new { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #1d4ed8; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+  .phone { width: 236px; height: 500px; border-radius: 30px; background: var(--bg); box-shadow: 0 0 0 7px #1b1f1c, 0 18px 40px -18px rgba(0,0,0,.5); overflow: hidden; display: flex; flex-direction: column; }
+  .status { display: flex; justify-content: space-between; padding: 10px 20px 4px; font-size: 11px; font-weight: 600; }
+  .scr { flex: 1; padding: 14px 14px; overflow: hidden; font-size: 13px; }
+  .url { margin: 0 10px 10px; padding: 6px 10px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--line); font-size: 11px; color: var(--text-2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h1 { margin: 0; font-size: 19px; font-weight: 700; }
+  .sub { margin: 2px 0 12px; color: var(--text-2); font-size: 11.5px; }
+  .card { display: flex; flex-direction: column; gap: 9px; padding: 14px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 10px 24px -20px rgba(0,0,0,.4); }
+  .lbl { font-size: 11.5px; color: var(--text-2); }
+  .inp { padding: 9px 10px; border-radius: 9px; border: 1px solid #b4c8ba; font-family: var(--mono); font-size: 12px; letter-spacing: .04em; }
+  .hint { font-size: 11px; color: var(--text-2); margin-top: -4px; }
+  .btn { display: flex; align-items: center; justify-content: center; padding: 9px; border-radius: 10px; background: var(--brand); color: #fff; font-weight: 600; font-size: 13px; }
+  .btn.soft { background: #fff; color: var(--ink); box-shadow: 0 0 0 1px #b4c8ba; }
+  .btn.text { background: none; color: var(--brand); padding: 4px; }
+  .plan { padding: 9px 11px; border-radius: 9px; background: var(--surface-2); font-size: 12px; }
+  .h2 { margin: 0; font-size: 14px; font-weight: 700; }
+  .muted { margin: 0; color: var(--text-2); font-size: 12px; }
+  .box { padding: 9px 11px; border-radius: 9px; font-size: 12px; }
+  .box.ok { background: var(--ok-bg); color: #1f3d2b; }
+  .box.warn { background: var(--warn-bg); color: var(--warn); }
+  .box.bad { background: var(--danger-bg); color: var(--danger); }
+  .link { font-family: var(--mono); font-size: 10.5px; word-break: break-all; padding: 8px 9px; border-radius: 8px; background: var(--surface-2); }
+  .brand { font-size: 18px; font-weight: 800; margin: 0; }
+  .appbtn { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--line); font-size: 12.5px; font-weight: 600; }
+  .ico { width: 22px; height: 22px; border-radius: 6px; background: var(--surface-2); }
+  .old { opacity: .55; }
+  .now { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #777; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+  .old .phone { box-shadow: 0 0 0 7px #7d837f; }
+  .arrow { flex: none; align-self: center; color: #8d928d; font-size: 22px; margin-top: 40px; }
+  .notes { max-width: 1200px; margin: 8px auto 40px; padding: 0 20px; }
+  .notes ul { margin: 6px 0 0; padding-left: 20px; color: var(--text-2); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>兑换码取回链接：客户的整个过程</h1>
+  <p>改动只有两处：已兑换的码再输一次，直接给回同一份订阅的链接；导入页过期不再显示「404 Not Found」，改成提示回兑换页。不重复扣钱，不另开订阅。</p>
+</header>
+
+<section class="act">
+  <h2>第一段：第一次兑换（和现在一样）</h2>
+  <p>客户在卖家给的兑换页输入兑换码，确认套餐，兑换后自动跳到导入页。</p>
+  <div class="flow">
+    <div class="step">
+      <div class="cap"><span class="n">1</span><span>打开兑换页，输入兑换码</span></div>
+      <div class="phone"><div class="status"><span>14:20</span><span>●●● 72</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><span class="lbl">兑换码</span><div class="inp">PD-7K2M-Q9XA-4TNE-HC3B</div><span class="hint">空格、横线、大小写都没关系</span><div class="btn">下一步</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <div class="cap"><span class="n">2</span><span>确认套餐，点「确认兑换」。这一步扣分销商的钱、开订阅</span></div>
+      <div class="phone"><div class="status"><span>14:20</span><span>●●● 72</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><p class="h2">确认套餐</p><div class="plan"><b>标准月卡</b><br>App 第一次连上后才开始计时</div><p class="muted">卖家可以查看和重置你的订阅链接，也可以停止服务。</p><div class="btn">确认兑换</div><div class="btn text">换个兑换码</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <div class="cap"><span class="n">3</span><span>自动跳到导入页，点 App 名字就能添加</span></div>
+      <div class="phone"><div class="status"><span>14:21</span><span>●●● 72</span></div><div class="scr">
+        <p class="brand">小鹿加速</p><p class="muted" style="margin-bottom:12px">标准月卡 · 每月 100 GB</p>
+        <div class="card"><p class="h2">添加到 App</p><div class="appbtn"><span class="ico"></span>Clash Verge</div><div class="appbtn"><span class="ico"></span>Shadowrocket</div><div class="btn soft">复制订阅链接</div></div>
+      </div><div class="url">shop.example.test/import?t=…</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="act">
+  <h2>第二段：客户不小心退出了</h2>
+  <p>客户关了页面、过了 10 分钟再刷新，或者把地址栏里的网址拿到别的浏览器打开。</p>
+  <div class="flow">
+    <div class="step old">
+      <div class="cap"><span class="n bad">4</span><span>显示一个空白的 404，客户不知道怎么办<span class="now">现在</span></span></div>
+      <div class="phone"><div class="status"><span>14:35</span><span>●●● 70</span></div><div class="scr" style="background:#fff">
+        <p style="font-size:22px;font-weight:700;margin:0 0 6px;font-family:serif">Not Found</p><p class="muted" style="font-family:serif">404 Not Found</p>
+      </div><div class="url">shop.example.test/import?t=…</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <div class="cap"><span class="n">4</span><span>改后：告诉客户回兑换页重新输入兑换码<span class="new">新</span></span></div>
+      <div class="phone"><div class="status"><span>14:35</span><span>●●● 70</span></div><div class="scr">
+        <p class="h1">页面已过期</p><p class="sub">为了安全，这个页面只在兑换后 10 分钟内有效。</p>
+        <div class="card"><p class="muted" style="color:var(--ink)">你的订阅还在，不用重新买。回兑换页再输一次兑换码，就能重新拿到订阅链接。</p><div class="btn">回兑换页</div></div>
+      </div><div class="url">shop.example.test/import?t=…</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="act">
+  <h2>第三段：重新输入兑换码，取回链接</h2>
+  <p>同一个兑换码，在任何设备、任何时间输入都行。给的是这份订阅当前的链接，不再扣钱。</p>
+  <div class="flow">
+    <div class="step">
+      <div class="cap"><span class="n">5</span><span>在兑换页输入同一个兑换码</span></div>
+      <div class="phone"><div class="status"><span>14:36</span><span>●●● 70</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><span class="lbl">兑换码</span><div class="inp">PD-7K2M-Q9XA-4TNE-HC3B</div><span class="hint">空格、横线、大小写都没关系</span><div class="btn">下一步</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step old">
+      <div class="cap"><span class="n bad">6</span><span>只说「已使用，请联系卖家」<span class="now">现在</span></span></div>
+      <div class="phone"><div class="status"><span>14:36</span><span>●●● 70</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><p class="muted" style="color:var(--ink)">这个兑换码已使用。要找回订阅链接，请联系卖家。</p><div class="btn text">换个兑换码</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <div class="cap"><span class="n">6</span><span>改后：直接给回这份订阅的链接<span class="new">新</span></span></div>
+      <div class="phone"><div class="status"><span>14:36</span><span>●●● 70</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><p class="h2">这个兑换码已经兑换过</p><div class="box ok">下面是你的订阅，没有重新扣费。</div><div class="plan"><b>标准月卡</b><br>已用 3.2 GB / 100 GB · 2027-01-19 到期</div><div class="btn">打开添加页面</div><div class="btn soft">复制订阅链接</div><div class="btn text">换个兑换码</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <div class="cap"><span class="n">7</span><span>回到导入页，照常添加到 App</span></div>
+      <div class="phone"><div class="status"><span>14:37</span><span>●●● 70</span></div><div class="scr">
+        <p class="brand">小鹿加速</p><p class="muted" style="margin-bottom:12px">标准月卡 · 每月 100 GB</p>
+        <div class="card"><p class="h2">添加到 App</p><div class="appbtn"><span class="ico"></span>Clash Verge</div><div class="appbtn"><span class="ico"></span>Shadowrocket</div><div class="btn soft">复制订阅链接</div></div>
+      </div><div class="url">shop.example.test/import?t=…</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="act">
+  <h2>例外：卖家已经停掉这份订阅</h2>
+  <p>卖家换过链接，第 6 步给的就是新链接。卖家销毁了订阅、或者订阅已到期停用，就不给链接。</p>
+  <div class="flow">
+    <div class="step">
+      <div class="cap"><span class="n">6'</span><span>订阅已停用：说清楚，让客户找卖家<span class="new">新</span></span></div>
+      <div class="phone"><div class="status"><span>14:36</span><span>●●● 70</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><p class="h2">这个兑换码已经兑换过</p><div class="box bad">这份订阅已被卖家停用，不能再取回链接。请联系卖家。</div><div class="btn text">换个兑换码</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+    <div class="step">
+      <div class="cap"><span class="n">6''</span><span>输错、作废的码：照旧一句话，不说是哪种</span></div>
+      <div class="phone"><div class="status"><span>14:36</span><span>●●● 70</span></div><div class="scr">
+        <p class="h1">兑换订阅</p><p class="sub">不用注册。兑换后直接拿到订阅链接。</p>
+        <div class="card"><span class="lbl">兑换码</span><div class="inp">PD-7K2M-Q9XA-4TNE-HC3X</div><div class="box bad">这个兑换码用不了：可能输错了或已作废。请核对后再试，或联系卖家。</div><div class="btn">下一步</div></div>
+      </div><div class="url">shop.example.test/redeem</div></div>
+    </div>
+  </div>
+</section>
+
+<div class="notes">
+  <b>没变的地方</b>
+  <ul>
+    <li>同一个码只开一份订阅、只扣一次钱；重新输码只是取回链接。</li>
+    <li>店铺域名上只认本店的码；输错次数照旧按 IP 限频。</li>
+    <li>卖家在分销中心照常能查、换链接、停用这份订阅。</li>
+  </ul>
+</div>
+</body>
+</html>

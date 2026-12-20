@@ -284,12 +284,11 @@ func TestResellerGiftCardPath(t *testing.T) {
 	if st != http.StatusOK || !strings.HasPrefix(h.Link, "https://rsub.example.test/") || h.State != "pending" || strings.Contains(body, "holder") {
 		t.Fatalf("兑换 %d %s", st, body)
 	}
-	// 网络重试（同一卡密、同一令牌）原样给回；换个令牌就是卡密用不了
-	if st, again := e.shopRedeem(codes[a], token); st != http.StatusOK || decode[holding](t, again) != h {
-		t.Fatalf("重试 %d %s", st, again)
-	}
-	if st, other := e.shopRedeem(codes[a], randHex(64)); st != http.StatusConflict || strings.Contains(other, "rsub.example.test") {
-		t.Fatalf("别人拿旧卡密兑换 %d %s", st, other)
+	// 网络重试与换个页面再输一次，都给回同一份订阅（凭码取回，12-20 定）
+	for _, tok := range []string{token, randHex(64)} {
+		if st, again := e.shopRedeem(codes[a], tok); st != http.StatusOK || decode[holding](t, again) != h {
+			t.Fatalf("取回 %d %s", st, again)
+		}
 	}
 	if got, want := e.balance(e.resUID), before-unit; got != want {
 		t.Fatalf("兑换扣一份、重试不再扣：余额 %d，期望 %d", got, want)
@@ -406,9 +405,10 @@ func TestResellerGiftCardRaces(t *testing.T) {
 		t.Fatalf("兑换了 %d 张，余额 %d → %d", redeemed, before, e.balance(e.resUID))
 	}
 
-	// 3. 同一张取出的卡被两个人用不同令牌同时兑换（各自还重试一次）：只有一人得到，他的两次拿到同一份
-	one, _ := e.open(e.resTok, 1)
+	// 3. 同一张取出的卡被两个人用不同令牌同时兑换（各自还重试一次）：只开一份，四次都拿到同一份
+	one, oneUnit := e.open(e.resTok, 1)
 	_, cs := e.reveal(e.resTok, one[0])
+	paid := e.balance(e.resUID)
 	tokens := [2]string{randHex(64), randHex(64)}
 	type res struct {
 		st   int
@@ -419,21 +419,17 @@ func TestResellerGiftCardRaces(t *testing.T) {
 		wg.Go(func() { out[i].st, out[i].body = e.shopRedeem(cs[one[0]], tokens[i%2]) })
 	}
 	wg.Wait()
-	winners := map[int]string{}
-	for i, r := range out {
-		switch r.st {
-		case http.StatusOK:
-			if prev, seen := winners[i%2]; seen && prev != r.body {
-				t.Fatalf("同一人的两次兑换给了不同的结果：%s / %s", prev, r.body)
-			}
-			winners[i%2] = r.body
-		case http.StatusConflict:
-		default:
+	// 两个人抢兑同一张卡：只开一份、扣一次，后到的按凭码取回拿到同一条链接
+	var link string
+	for _, r := range out {
+		got := decode[holding](t, r.body).Link
+		if r.st != http.StatusOK || got == "" || (link != "" && got != link) {
 			t.Fatalf("并发兑换回 %d %s", r.st, r.body)
 		}
+		link = got
 	}
-	if len(winners) != 1 {
-		t.Fatalf("%d 个人兑换成功", len(winners))
+	if e.balance(e.resUID) != paid-oneUnit {
+		t.Fatalf("抢兑应只扣一次：%d → %d", paid, e.balance(e.resUID))
 	}
 	if n := s.count(`SELECT count(*) FROM reseller_gift_cards WHERE id = ? AND redeemed_at IS NOT NULL AND code_sealed IS NULL`, one[0]); n != 1 {
 		t.Fatal("兑换后卡没有记成已兑换或卡密没清")

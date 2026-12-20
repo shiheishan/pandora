@@ -2,16 +2,14 @@ package service
 
 // 分销礼品卡：客户这一侧（公共兑换页，免注册、不露站点品牌；xiaobai 12-13 定，12-19 下线旧密码卡）。
 //
-//   - 只认本店管理的卡：免密码，兑换成普通分销订阅，只在短时间内允许原客户端凭重试令牌重取原链接。
+//   - 只认本店管理的卡：免密码，兑换成普通分销订阅。已兑换的卡再输一次就取回那份订阅当前的链接（xiaobai 12-20 定），不扣款、不另开。
 //   - 旧密码卡（shop_managed 为假）不再能预览、兑换：与卡密不存在、已作废、没取出过回同一句话，不让人借报错探卡密。
 //   - 预览 PreviewGiftCard：兑换前先看是什么套餐；已兑换的卡也给套餐并标 redeemed。
 
 import (
 	"context"
-	"crypto/hmac"
 	"errors"
 	"regexp"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -127,7 +125,7 @@ func (s *Service) RedeemGiftCard(ctx context.Context, code, retryToken string) (
 		return subsvc.GiftCardView{}, errs.Newf(errs.ValidationFailed, "请刷新页面后重新兑换")
 	}
 	if card.RedeemedAt != nil {
-		return s.redeemAgain(ctx, card, retryToken)
+		return s.redeemAgain(ctx, card)
 	}
 	var again *model.GiftCard
 	var view subsvc.GiftCardView
@@ -150,7 +148,7 @@ func (s *Service) RedeemGiftCard(ctx context.Context, code, retryToken string) (
 			return ErrGiftCodeUnusable
 		}
 		if c.RedeemedAt != nil {
-			// 同一个客户的两次请求并发（网络重试）：后到的按重试处理
+			// 两次请求并发（网络重试）：后到的按取回处理
 			again = &c
 			return nil
 		}
@@ -179,7 +177,7 @@ func (s *Service) RedeemGiftCard(ctx context.Context, code, retryToken string) (
 		return subsvc.GiftCardView{}, err
 	}
 	if again != nil {
-		return s.redeemAgain(ctx, *again, retryToken)
+		return s.redeemAgain(ctx, *again)
 	}
 	return view, nil
 }
@@ -233,16 +231,16 @@ func (s *Service) settleGift(ctx context.Context, c *model.GiftCard, owner model
 	return nil
 }
 
-// 重试绑定卡、令牌和当时实际返回的链接，店铺重置后即使在窗口内也拿不到新链接。
+// retryHash 只为满足库约束（兑换后必有 retry_hash）照写；12-20 起取回不再核对它，清掉列与约束要另写迁移。
 func (s *Service) retryHash(card model.GiftCard, token, link string) []byte {
 	return s.giftHash("retry:", card.ID.String()+":"+token+":"+link)
 }
 
-// redeemAgain 是兑换后 5 分钟内原客户端凭同一个重试令牌重取原链接；店铺换过链接后对不上就拒绝。
-func (s *Service) redeemAgain(ctx context.Context, card model.GiftCard, retryToken string) (subsvc.GiftCardView, error) {
-	if !s.clock().Before(card.RedeemedAt.Add(5 * time.Minute)) {
-		return subsvc.GiftCardView{}, ErrGiftCodeUnusable
-	}
+var errGiftSubscriptionStopped = errs.Newf(errs.Conflict, "这份订阅已被卖家停用，不能再取回链接。请联系卖家。")
+
+// redeemAgain 是已兑换的卡再输一次：给回那份订阅当前的链接（卖家换过链接就是新的），已停用的说清楚找卖家。
+// 卡密本身就是凭证：店铺域名上照旧只认本店、经同一套按 IP 限频。
+func (s *Service) redeemAgain(ctx context.Context, card model.GiftCard) (subsvc.GiftCardView, error) {
 	var v subsvc.GiftCardView
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.lockGiftShop(ctx); err != nil {
@@ -252,11 +250,11 @@ func (s *Service) redeemAgain(ctx context.Context, card model.GiftCard, retryTok
 		v, err = s.subs.GiftCardView(ctx, card.SubscriptionID, card.ResellerID)
 		return err
 	})
+	if errors.Is(err, subsvc.ErrNotFound) || (err == nil && v.Link == "") {
+		return subsvc.GiftCardView{}, errGiftSubscriptionStopped
+	}
 	if err != nil {
 		return subsvc.GiftCardView{}, err
-	}
-	if !hmac.Equal(card.RetryHash, s.retryHash(card, retryToken, v.Link)) {
-		return subsvc.GiftCardView{}, ErrGiftCodeUnusable
 	}
 	return v, nil
 }

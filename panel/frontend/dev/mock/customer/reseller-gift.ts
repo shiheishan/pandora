@@ -31,7 +31,7 @@ type Status = 'stock' | 'revealed' | 'redeemed' | 'voided'
 
 interface Card {
   shopManaged?: boolean
-  redemption?: { subscriptionId: string; retryToken: string; link: string }
+  redemption?: { subscriptionId: string; link: string }
   // 兑换扣款的卡需要找到卖家与原价格档位；演示卡没有，兑换不扣款。
   settlement?: { userId: string; priceId: string }
   id: string
@@ -74,7 +74,7 @@ function demoCards() {
   byCode.set('AAAABBBBCCCCDDDD', mk('AAAABBBBCCCCDDDD', FOREVER))
   const used = mk('2222333344445555', STD)
   used.redeemedAt = at
-  used.redemption = { subscriptionId: randomUUID(), retryToken: '', link: linkOf() }
+  used.redemption = { subscriptionId: randomUUID(), link: linkOf() }
   byCode.set(used.body, used)
 }
 demoCards()
@@ -310,14 +310,17 @@ export const resellerGift: MockModule = {
       const retryToken = typeof body.retry_token === 'string' ? body.retry_token.trim() : ''
       if (!retryToken) return ctx.fail(422, 'validation_failed', '请刷新页面后重新兑换')
       if (c.redemption) {
-        if (c.redemption.retryToken !== retryToken) return ctx.fail(409, 'conflict', UNUSABLE)
-        return ctx.send(200, { link: c.redemption.link, import_url: c.redemption.link })
+        // 凭码取回（Go redeemAgain）：给那份订阅当前的链接，卖家销毁了就说已停用
+        const sub = c.settlement && rs(c.settlement.userId).subs.find((x) => x.id === c.redemption?.subscriptionId)
+        if (sub?.ended) return ctx.fail(409, 'conflict', '这份订阅已被卖家停用，不能再取回链接。请联系卖家。')
+        const link = sub ? linkUrl(sub.token) : c.redemption.link
+        return ctx.send(200, { ...holdingOf(c.planId), link, import_url: link })
       }
       const at = mockDate().toISOString()
       if (!c.settlement) {
-        c.redemption = { subscriptionId: randomUUID(), retryToken, link: linkOf() }
+        c.redemption = { subscriptionId: randomUUID(), link: linkOf() }
         c.redeemedAt = at
-        return ctx.send(200, { link: c.redemption.link, import_url: c.redemption.link })
+        return ctx.send(200, { ...holdingOf(c.planId), link: c.redemption.link, import_url: c.redemption.link })
       }
       const { userId, priceId } = c.settlement
       const r = rs(userId)
@@ -339,11 +342,17 @@ export const resellerGift: MockModule = {
         activationPending: true, ended: false, token, lastFetchedAt: null, trafficUsed: 0, createdAt: at, paid: unit, account: '', password: null, sessions: [],
       })
       linkAccounts(r, [id])
-      c.redemption = { subscriptionId: id, retryToken, link }
+      c.redemption = { subscriptionId: id, link }
       c.redeemedAt = at
-      ctx.send(200, { link, import_url: link })
+      ctx.send(200, { ...holdingOf(c.planId), link, import_url: link })
     },
   },
+}
+
+// 兑换回答里除链接外的几项（Go holdingResponse）：演示里兑换出的订阅都还没开始计时
+function holdingOf(planId: string) {
+  const plan = findPlan(planId)
+  return { plan_name: plan?.name ?? '', state: 'pending', period_end: null, permanent: planId === FOREVER, traffic_limit: plan?.trafficBytes ?? null, traffic_used: 0 }
 }
 
 // STD_MONTH 留给测试按价格开卡

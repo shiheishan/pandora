@@ -49,6 +49,16 @@ export function shopRequest(code: string) {
   return { code, retry_token }
 }
 
+/** 兑换与凭码取回的回答（Go holdingResponse 里页面用到的几项） */
+export interface Holding {
+  link: string
+  import_url?: string
+  plan_name: string
+  state: string
+  period_end: string | null
+  permanent: boolean
+}
+
 export function shopDestination({ link, import_url }: { link: string; import_url?: string }) {
   if (typeof link !== 'string' || !/^https:\/\//i.test(link) || !URL.canParse(link)) throw new RedeemError(0, NETWORK_LOST)
   const page = import_url && /^\/import\?t=[\w-]+$/.test(import_url) ? import_url : link
@@ -57,3 +67,11 @@ export function shopDestination({ link, import_url }: { link: string; import_url
 
 /** 卡密只看字母数字（空格、横线、大小写都没关系），同 Go normalizeGift 的前半 */
 export const normalize = (raw: string) => raw.toUpperCase().replace(/[^0-9A-Z]/g, '')
+
+/** 取回时套餐名下面那一行：待激活、到期、长期有效 */
+export function holdingStatus(h: Pick<Holding, 'state' | 'period_end' | 'permanent'>): string {
+  if (h.state === 'pending') return 'App 第一次连上后才开始计时'
+  if (h.state === 'expired') return '已到期，续费请联系卖家'
+  if (h.permanent || !h.period_end) return '长期有效'
+  return `${new Date(h.period_end).toLocaleDateString('zh-CN')} 到期`
+}

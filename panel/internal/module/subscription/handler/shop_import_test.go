@@ -61,19 +61,24 @@ func TestShopImportBoundToBrowserAndShop(t *testing.T) {
 		if out.Code != want {
 			t.Fatalf("got %d want %d", out.Code, want)
 		}
+		// 凭证不对（没 cookie、换了店铺绑定）不给链接，回兑换页重新输兑换码
+		if want == http.StatusSeeOther && (out.Header().Get("Location") != "/redeem#expired" || strings.Contains(out.Body.String(), "sub.example.test")) {
+			t.Fatal("过期的导入页应回兑换页")
+		}
 		if want == 200 && (!strings.Contains(out.Body.String(), "https://sub.example.test/") || svc.got.ShopOwner != shop.Owner || svc.got.Token != "demo-token" || svc.got.Prefix != "abcdef123456") {
 			t.Fatal("导入页没有使用本店的平台链接")
 		}
 	}
-	get(false, 404)
+	const expired = http.StatusSeeOther
+	get(false, expired)
 	get(true, 200)
 	shop.Host = "another.example.test"
-	get(true, 404)
+	get(true, expired)
 	shop.Host = "shop.example.test"
 	challenge := shop.Challenge
 	shop.Challenge = uuid.New()
-	get(true, 404)
+	get(true, expired)
 	shop.Challenge = challenge
 	shop.Owner = uuid.New()
-	get(true, 404)
+	get(true, expired)
 }

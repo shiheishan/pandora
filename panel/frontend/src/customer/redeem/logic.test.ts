@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NETWORK_LOST, normalize, post, RedeemError, shopDestination, shopRequest } from './logic'
+import { holdingStatus, NETWORK_LOST, normalize, post, RedeemError, shopDestination, shopRequest } from './logic'
 
 describe('redeem logic', () => {
   it('新卡只提交卡密和随机凭证，兑换允许服务端写同源 Cookie', async () => {
@@ -43,6 +43,14 @@ describe('redeem logic', () => {
     const r = post('/x', {}, async () => new Response(JSON.stringify({ error: { message: '请刷新页面后重新兑换', fields: { retry_token: '格式不对' } } }), { status: 422 }))
     await expect(r).rejects.toBeInstanceOf(RedeemError)
     await expect(r).rejects.toMatchObject({ status: 422, message: '请刷新页面后重新兑换', fields: { retry_token: '格式不对' } })
+  })
+
+  it('取回时的状态行：待激活不看到期、过期叫找卖家、永久不写日期', () => {
+    const end = '2027-01-19T04:00:00Z'
+    expect(holdingStatus({ state: 'pending', period_end: end, permanent: false })).toBe('App 第一次连上后才开始计时')
+    expect(holdingStatus({ state: 'expired', period_end: end, permanent: false })).toBe('已到期，续费请联系卖家')
+    expect(holdingStatus({ state: 'live', period_end: null, permanent: true })).toBe('长期有效')
+    expect(holdingStatus({ state: 'live', period_end: end, permanent: false })).toBe(`${new Date(end).toLocaleDateString('zh-CN')} 到期`)
   })
 
   it('规整卡密', () => {
