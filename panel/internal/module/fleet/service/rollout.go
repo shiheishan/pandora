@@ -30,7 +30,7 @@ const (
 	rolloutStartDelay = 2 * time.Minute
 	// rolloutInterval 是两拍的间隔
 	rolloutInterval = time.Minute
-	// rolloutMemBusyRatio：本进程 cgroup 的内存用到上限的这个比例以上，这一拍不发
+	// rolloutMemBusyRatio：本进程 cgroup 的内存（不算能回收的文件缓存）用到上限的这个比例以上，这一拍不发
 	rolloutMemBusyRatio = 0.6
 	// rolloutLogServersMax 是日志里列出的「要发的服务器」个数上限
 	rolloutLogServersMax = 20
@@ -453,7 +453,7 @@ func (s *Service) RunRollout(ctx context.Context) {
 	}
 }
 
-// rolloutMemBusy：面板进程的内存用到上限的 60% 以上；读不出或没有上限为假。
+// rolloutMemBusy：面板进程的内存（不算能回收的文件缓存）用到上限的 60% 以上；读不出或没有上限为假。
 func (s *Service) rolloutMemBusy() bool {
 	read := s.rollout.memUsage
 	if read == nil {
@@ -463,12 +463,12 @@ func (s *Service) rolloutMemBusy() bool {
 	return ok && limit > 0 && float64(current) >= rolloutMemBusyRatio*float64(limit)
 }
 
-// cgroupMemory 读本进程 cgroup v2 的内存用量与上限。
+// cgroupMemory 读本进程 cgroup v2 的内存用量（不算能回收的文件缓存）与上限。
 func cgroupMemory() (current, limit uint64, ok bool) {
 	return readCgroupMemory("/proc/self/cgroup", "/sys/fs/cgroup")
 }
 
-// readCgroupMemory 从 procCgroup 的 `0::<路径>` 行拼出 sysRoot 下的 cgroup 目录，读 memory.current 与 memory.max；
+// readCgroupMemory 从 procCgroup 的 `0::<路径>` 行拼出 sysRoot 下的 cgroup 目录，读 memory.current、memory.max 与 memory.stat；
 // 没有 v2 的行、文件读不出、上限是 max（没有上限）时 ok 为假。
 func readCgroupMemory(procCgroup, sysRoot string) (current, limit uint64, ok bool) {
 	raw, err := os.ReadFile(procCgroup) //nolint:gosec // 路径是常量，只有测试换成临时文件
@@ -500,5 +500,35 @@ func readCgroupMemory(procCgroup, sysRoot string) (current, limit uint64, ok boo
 	if limit, ok = read("memory.max"); !ok {
 		return 0, 0, false
 	}
+	// 能回收的文件缓存不算占用：memory.current 连页缓存一起算，而面板给节点发升级包时读的包文件、
+	// 自己写的日志都记在本 cgroup 的页缓存里，内存紧时由内核回收，不会让进程被 OOM 杀掉。
+	// 算进去的话，放量到一半会被自己读出来的缓存挡住，而且没有重启就不会降下来
+	// （12-20 生产：匿名内存是上限的 47%，连缓存 66%，放量停了一个多小时）。读不出 memory.stat 时不减。
+	if cache := cgroupFileCache(filepath.Join(dir, "memory.stat")); cache < current {
+		current -= cache
+	} else {
+		// 两个文件不是同一刻读的
+		current = 0
+	}
 	return current, limit, true
+}
+
+// cgroupFileCache 从 memory.stat 取能回收的文件缓存（inactive_file + active_file；shmem 在匿名页的
+// 两项里，不在这里）。读不出按 0。
+func cgroupFileCache(path string) uint64 {
+	raw, err := os.ReadFile(path) //nolint:gosec // 目录来自内核给的 cgroup 路径
+	if err != nil {
+		return 0
+	}
+	var cache uint64
+	for _, line := range strings.Split(string(raw), "\n") {
+		name, value, found := strings.Cut(line, " ")
+		if !found || (name != "inactive_file" && name != "active_file") {
+			continue
+		}
+		if n, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64); err == nil {
+			cache += n
+		}
+	}
+	return cache
 }

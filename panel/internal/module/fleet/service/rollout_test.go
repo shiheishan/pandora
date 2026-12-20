@@ -44,6 +44,22 @@ func TestReadCgroupMemory(t *testing.T) {
 	if !ok || current != 322122547 || limit != 536870912 {
 		t.Fatalf("读到 %d / %d ok=%v", current, limit, ok)
 	}
+	// 能回收的文件缓存不算占用。数字取自 12-20 生产的 serve：连缓存是上限的 66%，放量被 mem_busy 挡了
+	// 一个多小时；去掉 inactive_file 与 active_file 后是 49%。shmem 不在这两项里，不减。
+	write(filepath.Join(dir, "memory.current"), "353087488\n")
+	write(filepath.Join(dir, "memory.stat"), "anon 254001152\nfile 90415104\nshmem 4096\ninactive_file 46972928\nactive_file 43446272\n")
+	current, limit, ok = readCgroupMemory(proc, sys)
+	if !ok || current != 353087488-46972928-43446272 || limit != 536870912 {
+		t.Fatalf("去掉文件缓存后读到 %d / %d ok=%v", current, limit, ok)
+	}
+	if float64(current) >= rolloutMemBusyRatio*float64(limit) {
+		t.Fatalf("生产那一刻的用量 %d / %d 不该算忙", current, limit)
+	}
+	// 两个文件不是同一刻读的：缓存比用量大时按 0，不能减成一个极大的数
+	write(filepath.Join(dir, "memory.current"), "1000\n")
+	if current, _, ok = readCgroupMemory(proc, sys); !ok || current != 0 {
+		t.Fatalf("缓存比用量大时读到 %d ok=%v", current, ok)
+	}
 }
 
 func TestRolloutMemBusy(t *testing.T) {
