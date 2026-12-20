@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/aegispanel/aegis/internal/module/security/repo"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
@@ -123,9 +126,17 @@ func TestLoginSourcesFlushCapAndRules(t *testing.T) {
 	for i := 0; i < loginMaxPerUser+3; i++ {
 		e.svc.NoteAccountSource(at(fmt.Sprintf("198.51.100.%d", i+1)), b, false)
 	}
-	e.svc.flushLoginSources(e.ctx)
+	// 撞每账号上限是设计内的取舍（共享账号、换代理登录都会撞），只记 info；记 warn 会让报错分组每次登录都报一条
+	core, logs := observer.New(zap.InfoLevel)
+	e.svc.flushLoginSources(plog.With(e.ctx, zap.New(core)))
 	if n := len(e.svc.loginSourcesOf(e.ctx, b)); n != loginMaxPerUser {
 		t.Fatalf("每账号最多 %d 个来源，实际 %d", loginMaxPerUser, n)
+	}
+	if w := logs.FilterLevelExact(zap.WarnLevel).Len(); w != 0 {
+		t.Fatalf("撞每账号上限不该记 warn，记了 %d 条：%+v", w, logs.All())
+	}
+	if got := logs.FilterField(zap.Int("dropped", 3)).FilterField(zap.Int("users", 1)).Len(); got != 1 {
+		t.Fatalf("应记一条 info：丢 3 次、涉及 1 个账号，实际：%+v", logs.All())
 	}
 
 	// 规则：账号 a 境外注册 + 已付款 + 开通满 48 小时 + 没拉过

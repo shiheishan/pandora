@@ -90,12 +90,16 @@ func (s *Service) NoteAccountSource(ctx context.Context, userID uuid.UUID, regis
 	a.registered = a.registered || registration
 }
 
-// flushLoginSources 把缓冲里的来源落库；每个账号新来源超过上限的丢弃。
+// flushLoginSources 把缓冲里的来源落库；每个账号新来源超过上限的丢弃（同一个没记上的来源以后再登录照样丢）。
 func (s *Service) flushLoginSources(ctx context.Context) {
 	s.lmu.Lock()
-	pending, dropped := s.lsrc, s.ldropped
+	pending, overflow := s.lsrc, s.ldropped
 	s.lsrc, s.ldropped = map[loginKey]*loginAgg{}, 0
 	s.lmu.Unlock()
+	// 缓冲满是 10 秒里涌进了 loginBufferCap 个新键，不正常，记 warn
+	if overflow > 0 {
+		plog.From(ctx).Warn("账号登录来源缓冲已满，丢弃了一部分", zap.Int("dropped", overflow))
+	}
 	if len(pending) == 0 {
 		return
 	}
@@ -113,6 +117,7 @@ func (s *Service) flushLoginSources(ctx context.Context) {
 		return
 	}
 	rows := make([]repo.LoginSource, 0, len(pending))
+	dropped, capped := 0, map[uuid.UUID]struct{}{}
 	for k, a := range pending {
 		have := existing[k.user]
 		if have == nil {
@@ -123,6 +128,7 @@ func (s *Service) flushLoginSources(ctx context.Context) {
 		if _, ok := have[rk]; !ok {
 			if len(have) >= loginMaxPerUser {
 				dropped += a.hits
+				capped[k.user] = struct{}{}
 				continue
 			}
 			have[rk] = struct{}{}
@@ -132,8 +138,9 @@ func (s *Service) flushLoginSources(ctx context.Context) {
 	if err := s.repo.UpsertLoginSources(ctx, rows); err != nil {
 		plog.From(ctx).Warn("账号登录来源落库失败", zap.Int("n", len(rows)), zap.Error(err))
 	}
+	// 撞每账号上限是设计内的取舍：共享账号、换代理登录的账号每次从没记过的来源登录都会撞，不是故障，只记 info
 	if dropped > 0 {
-		plog.From(ctx).Warn("账号登录来源超过上限，丢弃了一部分", zap.Int("dropped", dropped))
+		plog.From(ctx).Info("账号登录来源超过每账号上限，没有记录", zap.Int("dropped", dropped), zap.Int("users", len(capped)))
 	}
 }
 
