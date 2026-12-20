@@ -122,6 +122,9 @@ type Service struct {
 
 	// transport 读节点通道的传输优先序（session_transport.go 的 UseTransportPolicy）
 	transport TransportPolicy
+
+	// exitsLogged 是每台机器已记过日志的上一次非正常退出（session_store.go 的 logProcessExit）
+	exitsLogged processExitLog
 }
 
 // New 构造 node service。rdb 用于下发纪元（epoch.go），为 nil 时只跳过通知。

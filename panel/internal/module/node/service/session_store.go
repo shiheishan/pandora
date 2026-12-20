@@ -9,6 +9,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -122,9 +123,18 @@ const processExitFresh = time.Hour
 // logProcessExit 在节点端刚起来的进程报了上一次非正常退出（panic、被杀、带错误退出）时记一行 error「节点端非正常退出」：
 // code 是原因，报错分组（panel/deploy/error-groups.sh）按它归类、开修复线程（xiaobai 12-12 定补代码监控）。
 // 机器在线而 pdnd 反复崩溃在面板上只是会话断了又连，不记这一行就和网络抖动分不出来。主机重启节点端自己不算。
-func logProcessExit(ctx context.Context, h Hello, at time.Time) {
+// 进程起来后每条新流的 Hello 都带着同一次退出：同一台机器的同一个 exit_at 只记第一次（12-20 一台机器 6 分钟里重连 16 次、
+// 报错分组看到 16 行，其实只退出过一次）。只在本进程内存里记，面板重启后会再记一次。
+func (s *Service) logProcessExit(ctx context.Context, serverID uuid.UUID, h Hello, at time.Time) {
 	p := h.Process
 	if p == nil || p.LastExitUnix == 0 || p.StartedUnix == 0 || at.Sub(time.Unix(p.StartedUnix, 0)) > processExitFresh {
+		return
+	}
+	machine := serverID
+	if id, ok := instanceFrom(ctx); ok {
+		machine = id
+	}
+	if !s.exitsLogged.first(machine, p.LastExitUnix) {
 		return
 	}
 	clean := func(v string, n int) string { // 节点自报，进日志前按列值同样规整
@@ -139,6 +149,26 @@ func logProcessExit(ctx context.Context, h Hello, at time.Time) {
 		zap.Uint32("exits_24h", p.UncleanExits24h),
 		zap.String("agent_version", h.AgentVersion),
 		zap.Time("exit_at", time.Unix(p.LastExitUnix, 0)))
+}
+
+// processExitLog 记每台机器最近一次记过日志的非正常退出时间（exit_at），零值可用；一台机器一项。
+type processExitLog struct {
+	mu   sync.Mutex
+	seen map[uuid.UUID]int64
+}
+
+// first 返回这台机器的这一次退出是不是头一回见到，并记下它。
+func (l *processExitLog) first(machine uuid.UUID, exitAt int64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen[machine] == exitAt {
+		return false
+	}
+	if l.seen == nil {
+		l.seen = map[uuid.UUID]int64{}
+	}
+	l.seen[machine] = exitAt
+	return true
 }
 
 // agentInfo 把 Hello 规整成 servers 的列值。
@@ -165,7 +195,7 @@ func agentInfo(h Hello) repo.ServerAgentInfo {
 // 节点拿到 Welcome 就删本机的结局文件，所以结局记不上时返回 ErrUpgradeOutcomeUnrecorded，建流随之失败、不发 Welcome，
 // 节点留着文件重连再报；其余写失败只是展示数据，建流照常。
 func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, at time.Time) error {
-	logProcessExit(ctx, h, at)
+	s.logProcessExit(ctx, serverID, h, at)
 	// 升级任务按机器建（fleet 的 RequestUpgrades），每台机器只对账自己的任务（实例 id 在 ctx 里）
 	if h.LastUpgrade != nil {
 		if err := s.RecordUpgradeReport(ctx, serverID, *h.LastUpgrade, at); err != nil {

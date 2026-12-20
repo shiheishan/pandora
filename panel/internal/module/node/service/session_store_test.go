@@ -332,13 +332,16 @@ func TestEnrollAndHelloNormalizeAlike(t *testing.T) {
 }
 
 // 刚起来的节点端进程报上一次非正常退出：记一行 error，code 是原因；进程已经跑了一阵、或没有退出记录的不记。
+// 同一台机器的同一次退出随每条新流的 Hello 重报，只记第一次。
 func TestLogProcessExit(t *testing.T) {
 	at := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
-	run := func(p *ProcessHealth) []observer.LoggedEntry {
+	server := uuid.New()
+	logAs := func(s *Service, ctx context.Context, p *ProcessHealth) []observer.LoggedEntry {
 		core, logs := observer.New(zap.InfoLevel)
-		logProcessExit(plog.With(context.Background(), zap.New(core)), Hello{AgentVersion: "v2026.12.2", Process: p}, at)
+		s.logProcessExit(plog.With(ctx, zap.New(core)), server, Hello{AgentVersion: "v2026.12.2", Process: p}, at)
 		return logs.FilterMessage("节点端非正常退出").All()
 	}
+	run := func(p *ProcessHealth) []observer.LoggedEntry { return logAs(&Service{}, context.Background(), p) }
 	fresh := &ProcessHealth{StartedUnix: at.Add(-2 * time.Minute).Unix(), UncleanExits24h: 3,
 		LastExitUnix: at.Add(-3 * time.Minute).Unix(), LastExitReason: "panic", LastExitDetail: "panic: boom\x00 @ kernel.apply"}
 	got := run(fresh)
@@ -355,5 +358,28 @@ func TestLogProcessExit(t *testing.T) {
 	}
 	if got := run(&ProcessHealth{StartedUnix: at.Unix()}); len(got) != 0 || len(run(nil)) != 0 {
 		t.Fatalf("没有退出记录不记：%+v", got)
+	}
+
+	// 12-20：一台机器上两个进程轮流顶掉对方的流，报着退出的那个 6 分钟里重连 16 次，面板记了 16 行
+	svc := &Service{}
+	machineA, machineB := withInstance(context.Background(), uuid.New()), withInstance(context.Background(), uuid.New())
+	if got := logAs(svc, machineA, fresh); len(got) != 1 {
+		t.Fatalf("头一回见到的退出要记：%+v", got)
+	}
+	for range 3 {
+		if got := logAs(svc, machineA, fresh); len(got) != 0 {
+			t.Fatalf("同一次退出重连再报，不再记：%+v", got)
+		}
+		if got := logAs(svc, machineA, &ProcessHealth{StartedUnix: fresh.StartedUnix}); len(got) != 0 {
+			t.Fatalf("另一个进程不带退出：%+v", got)
+		}
+	}
+	if got := logAs(svc, machineB, fresh); len(got) != 1 {
+		t.Fatalf("同一服务器的另一台机器同一时刻的退出照记：%+v", got)
+	}
+	next := *fresh
+	next.StartedUnix, next.LastExitUnix = at.Add(-time.Minute).Unix(), at.Add(-time.Minute).Unix()
+	if got := logAs(svc, machineA, &next); len(got) != 1 {
+		t.Fatalf("同一台机器的下一次退出照记：%+v", got)
 	}
 }
