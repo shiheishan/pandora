@@ -25,3 +25,12 @@
    - 通知：归开发的合成一条 notify_user（参数是 `title`、`body`，`body` 最多 300 字），每个问题一句现象，细节不进通知；常驻线程被归档或没钉住的附线程链接，请 xiaobai 恢复或钉住。不归开发的不通知（「职责划分」）。
    - 打标签：用 update_thread 给本次运行加上每个新问题的标签（`labels: {add: ['patrol-…']}`），不归开发的也加，24 小时内的运行才不会重判一遍。
    - 收尾：发了通知就停着不归档。新问题都不归开发时，写完回复再归档本次运行。
+
+update_thread 要经 code_exec 调，不用先搜它的签名。归档本次运行：
+
+```js
+import { update_thread } from "amp"
+text(await update_thread({ archived: true, keep_child_threads: true }))
+```
+
+打标签是 `await update_thread({ labels: { add: ['patrol-…'] } })`，要打标签又要归档时写在同一段里，标签在前。
