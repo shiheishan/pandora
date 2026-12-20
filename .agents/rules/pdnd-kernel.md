@@ -27,6 +27,7 @@ globs:
 ## 转发的空闲回收
 
 - `core.Relay` 两个方向都没有数据超过 `runtime.connection_idle_seconds`（默认 1800 即 30 分钟，用户 10-08 定；与 Xray connIdle 同义但 Xray 默认 300；0 不回收）即断开，整段无数据的长连接（iperf3 的控制连接、不发保活的 SSH）也在此列。
+- 这个值是进程级的，转发在每次计时到点时取当前值：热升级后排空满 24 小时的上一代会把它收紧到 5 分钟（`pdnd-node-panel-upgrade.md`「热升级与上一代」），不要在转发里把它存成每条连接的副本。守卫 `TestRelayIdleTightenedWhileRelaying`。
 
 ## 连接失败观测链
 

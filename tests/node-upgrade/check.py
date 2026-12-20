@@ -49,7 +49,7 @@ def post(path, body, token=None, public=False):
         raise RuntimeError(path, e.code, json.load(e).get('error')) from e
 
 
-def fixture(meters=None):
+def fixture(meters=None, **runtime):
     token = post('auth/login', {'email': os.environ['ADMIN_EMAIL'],
                                 'password': Path('/mnt/admin-pass').read_text().strip()})['access_token']
 
@@ -77,7 +77,7 @@ def fixture(meters=None):
         (home / 'units/pandora-native-upgrade.path').touch()
         (home / 'config.json').write_text(json.dumps({
             'cache_dir': str(home / 'cache'), 'panel': {'address': address, 'identity_dir': str(home / 'identity')},
-            'upgrade': {'allow_http': True}, 'runtime': {'allow_private_destinations': True},
+            'upgrade': {'allow_http': True}, 'runtime': {'allow_private_destinations': True, **runtime},
         }))
         notify = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         notify.bind(str(home / 'notify'))

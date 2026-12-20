@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aegispanel/nodeagent/core"
@@ -254,31 +255,56 @@ func (c *channel) activate(ctx context.Context, k *kernel.NativeCore) error {
 			c.Close()
 		}
 	})
-	go func() {
-		defer c.Close()
-		defer k.AttachDrain(nil)
-		defer c.detach()
-		for ctx.Err() == nil {
-			var frame drainFrame
-			if err := c.in.Decode(&frame); err != nil {
-				slog.Warn("旧代排空结果缺失", "reason", "read")
-				return
-			}
-			k.SetDrainOnline(frame.Online)
-			if frame.Done {
-				switch frame.Outcome {
-				case "drained":
-					slog.Info("旧代排空验收通过")
-				case "":
-					slog.Info("旧版未提供排空结果")
-				default:
-					slog.Warn("旧代排空验收异常", "reason", frame.Outcome)
-				}
-				return
-			}
-		}
-	}()
+	go c.watchOld(ctx, k)
 	return nil
+}
+
+// watchOld 在新一代里跟着上一代排空：并入它报来的在线设备，等它报排空结果。排空满 drainLimits.hard
+// 还没等到，就关掉控制通道：上一代（包括没有这段逻辑的旧版）读到通道断开，照停机流程收尾退出。
+func (c *channel) watchOld(ctx context.Context, k *kernel.NativeCore) {
+	defer c.Close()
+	defer k.AttachDrain(nil)
+	defer c.detach()
+	var capped atomic.Bool
+	hard := time.AfterFunc(drainLimits.hard, func() {
+		capped.Store(true)
+		slog.Warn("上一代排空超过上限，断开控制通道让它收尾退出", "limit", drainLimits.hard)
+		c.Close()
+	})
+	defer hard.Stop()
+	for ctx.Err() == nil {
+		var frame drainFrame
+		if err := c.in.Decode(&frame); err != nil {
+			if !capped.Load() {
+				slog.Warn("旧代排空结果缺失", "reason", "read")
+			}
+			return
+		}
+		k.SetDrainOnline(frame.Online)
+		if frame.Done {
+			switch frame.Outcome {
+			case "drained":
+				slog.Info("旧代排空验收通过")
+			case "":
+				slog.Info("旧版未提供排空结果")
+			default:
+				slog.Warn("旧代排空验收异常", "reason", frame.Outcome)
+			}
+			return
+		}
+	}
+}
+
+// tightenRelayIdle 在上一代排空满 drainLimits.idleAfter 时调用一次：这个进程只剩等连接断完这一件事，
+// 把转发的空闲回收收紧到 drainLimits.idle。已经在转发的连接在各自下一次计时到点时按新值判
+// （最晚再过原来的空闲时间）；配置里关掉空闲回收（0）的进程，已有连接没有计时，只对新开的流生效。
+func tightenRelayIdle() {
+	idle, halfClose := core.RelayTimeouts()
+	if idle != 0 && idle <= drainLimits.idle {
+		return
+	}
+	core.SetRelayTimeouts(drainLimits.idle, halfClose)
+	slog.Info("上一代排空超过时限，收紧空闲回收", "排空已过", drainLimits.idleAfter, "空闲回收", drainLimits.idle, "原值", idle)
 }
 func replaceProcess(ctx context.Context, ts []*tenant, k *kernel.NativeCore, disconnect func(), request net.Conn) error {
 	if k.Draining() {
@@ -438,13 +464,18 @@ func (c *channel) drainOld(ctx context.Context, ts []*tenant, k *kernel.NativeCo
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	idle := 0
+	tighten := time.Now().Add(drainLimits.idleAfter)
 	for {
 		select {
 		case <-ctx.Done():
 			return "cancelled"
 		case <-done:
 			return "control_read"
-		case <-ticker.C:
+		case now := <-ticker.C:
+			if !tighten.IsZero() && !now.Before(tighten) {
+				tighten = time.Time{}
+				tightenRelayIdle()
+			}
 			if k.UpgradeBusy() {
 				idle = 0
 			} else {

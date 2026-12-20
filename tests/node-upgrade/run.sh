@@ -13,7 +13,8 @@ fi
 docker info >/dev/null
 # 默认演练由面板收敛下发：等第一拍（serve 起来两分钟后）、撤回后再看一拍、停流后再跨两拍，给它更长的时限
 limit=300
-case ${UPGRADE_DRILL:-normal} in faults|rapid) ;; normal) limit=780 ;; *) exit 64 ;; esac
+# 排空演练要等缩短后的硬上限（两次各 90 秒）和停流后的计费对账
+case ${UPGRADE_DRILL:-normal} in faults|rapid) ;; normal) limit=780 ;; drain) limit=900 ;; *) exit 64 ;; esac
 umask 077
 mkdir -p "$root/.amp/in/orb-backup"
 work=$(mktemp -d "$root/.amp/in/orb-backup/upgrade.XXXXXXXX")

@@ -47,5 +47,10 @@ if [[ ${3:-normal} == faults ]]; then
   kill -0 "$worker"
   exit 0
 fi
+if [[ ${3:-normal} == drain ]]; then
+  python3 -Bu tests/node-upgrade/drain.py
+  kill -0 "$serve" "$worker"
+  exit 0
+fi
 UPGRADE_DRILL=${3:-normal} python3 -u tests/node-upgrade/check.py
 kill -0 "$serve" "$worker"

@@ -184,14 +184,13 @@ type relayState struct {
 	timer     *time.Timer
 	stopped   bool
 	torndown  bool
-	idle      time.Duration
 	halfClose time.Duration
 }
 
 func newRelayState(client, upstream RelayStream, opt RelayOptions) *relayState {
 	idle, halfClose := RelayTimeouts()
 	halfClose = max(halfClose, halfCloseFloor(client), halfCloseFloor(upstream))
-	r := &relayState{client: client, upstream: upstream, opt: opt, idle: idle, halfClose: halfClose}
+	r := &relayState{client: client, upstream: upstream, opt: opt, halfClose: halfClose}
 	if opt.Limiter != nil {
 		// 只有限速时才需要：令牌桶的等待要能被收尾打断，否则低速用户被踢、
 		// 进程关停时会卡在 WaitN 里几分钟。
@@ -206,19 +205,25 @@ func newRelayState(client, upstream RelayStream, opt RelayOptions) *relayState {
 
 func (r *relayState) touch() { r.last.Store(time.Now().UnixNano()) }
 
-// onTimer 检查空闲：超时即收尾，没到就按剩余时间重排。
+// onTimer 检查空闲：超时即收尾，没到就按剩余时间重排。空闲时间每次到点取进程当前的值：
+// 上一代排空满一天后会把它收紧（reload.go 的 tightenRelayIdle），已经在转发的连接也要跟着变。
 func (r *relayState) onTimer() {
 	r.mu.Lock()
 	if r.stopped || r.torndown {
 		r.mu.Unlock()
 		return
 	}
-	limit := r.idle
+	limit, _ := RelayTimeouts()
 	if r.halfClosed.Load() {
 		limit = r.halfClose
 	}
+	if limit <= 0 {
+		// 空闲回收中途被关掉：不再排计时，进入单向收尾时由 directionDone 重排。
+		r.mu.Unlock()
+		return
+	}
 	elapsed := time.Duration(time.Now().UnixNano() - r.last.Load())
-	if limit > 0 && elapsed < limit {
+	if elapsed < limit {
 		r.timer.Reset(limit - elapsed)
 		r.mu.Unlock()
 		return

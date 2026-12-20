@@ -85,6 +85,38 @@ func TestRelayHalfCloseTimeout(t *testing.T) {
 	}
 }
 
+// 进程级的空闲时间在转发中途收紧：已经在转发的连接下一次计时到点就按新值回收
+// （上一代排空满一天后靠它断开只剩心跳的长连接）。心跳比新值稀、比旧值密。
+func TestRelayIdleTightenedWhileRelaying(t *testing.T) {
+	SetRelayTimeouts(400*time.Millisecond, time.Second)
+	defer SetRelayTimeouts(DefaultRelayIdleTimeout, DefaultRelayHalfCloseTimeout)
+	client, upstream, done := relayFixture(t, RelayOptions{})
+	buf := make([]byte, 1)
+	beat := func() {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = client.Write([]byte{1})
+		_, _ = io.ReadFull(upstream, buf)
+	}
+	for range 6 { // 0.9 秒，超过两个旧周期
+		beat()
+	}
+	select {
+	case <-done:
+		t.Fatal("心跳比空闲时间密的连接被回收了")
+	default:
+	}
+	SetRelayTimeouts(100*time.Millisecond, time.Second)
+	for range 12 {
+		select {
+		case <-done:
+			return
+		default:
+			beat()
+		}
+	}
+	t.Fatal("空闲时间收紧后，已经在转发的连接没有按新值回收")
+}
+
 // 两个方向都开着但都不说话：空闲回收。有活动时不回收。
 func TestRelayIdleTimeout(t *testing.T) {
 	SetRelayTimeouts(300*time.Millisecond, time.Second)

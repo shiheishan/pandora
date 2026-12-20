@@ -1,19 +1,27 @@
 // 私钥只留在内存里。用 Go overlay 把测试公钥编进临时节点，不改仓库的签名根。
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const work = resolve(process.argv[2])
 const mode = process.env.UPGRADE_SOURCES ?? 'current'
 if (!['current', 'released', 'pre-heartbeat'].includes(mode)) throw new Error('UPGRADE_SOURCES 只支持 current、released 或 pre-heartbeat')
 // 固定已发布提交，不执行调用者指定的任意历史代码。
-const releases = {
+const drill = process.env.UPGRADE_DRILL ?? 'normal'
+// 排空演练用 12-19 卡住的那批生产机器上的一对：上一代、新一代都没有排空时限。
+const releases = drill === 'drain' ? {
+  A: ['v2026.12.1797303356', '2bab20e8b76d630b02e06094451f2645831c86ee'],
+  B: ['v2026.12.1797663193', 'a131dcdd65405b1897d62aceb530d704d5b46363'],
+} : {
   A: ['v2026.12.1797230807', '31850e5b6e80e9317bc5d05b185ddb12e57abb77'],
   B: mode === 'pre-heartbeat'
     ? ['v2026.12.1797248215', '79f5ea55ca38bec0c91f83c77ff8d4d544c05bfb']
     : ['v2026.12.1797303356', '2bab20e8b76d630b02e06094451f2645831c86ee'],
 }
+// 排空演练把时限从小时缩到秒（秒数也给 drain.py 读）；别的演练用生产的值，全程碰不到。
+const drainLimits = { idle_after: 20, idle: 4, hard: 90 }
+if (drill === 'drain') writeFileSync(`${work}/drain-limits.json`, JSON.stringify(drainLimits))
 
 function nodeSource(version) {
   if (mode === 'current' || !releases[version]) return resolve('pdnd')
@@ -41,12 +49,24 @@ function overlay(pdnd, version) {
   const patched = `${work}/session-${version}.go`
   const path = `${work}/overlay-${version}.json`
   writeFileSync(patched, source.replace(receive, `${receive}\nprintln("upgrade-received", u.GetJobId())`))
-  writeFileSync(path, JSON.stringify({ Replace: { [key]: `${work}/test.pub`, [session]: patched } }))
+  const replace = { [key]: `${work}/test.pub`, [session]: patched }
+  // 没有这个文件的是还没有排空时限的旧版，照原样构建。
+  const limits = `${pdnd}/drain_limits.go`
+  if (drill === 'drain' && existsSync(limits)) {
+    const values = '{idleAfter: 24 * time.Hour, idle: 5 * time.Minute, hard: 72 * time.Hour}'
+    const code = readFileSync(limits, 'utf8')
+    if (code.split(values).length !== 2) throw new Error(`请核对 ${version} 的排空时限`)
+    const short = `${work}/drain-limits-${version}.go`
+    const { idle_after: after, idle, hard } = drainLimits
+    writeFileSync(short, code.replace(values, `{idleAfter: ${after} * time.Second, idle: ${idle} * time.Second, hard: ${hard} * time.Second}`))
+    replace[limits] = short
+  }
+  writeFileSync(path, JSON.stringify({ Replace: replace }))
   return path
 }
 
 const arch = execFileSync('go', ['env', 'GOARCH'], { encoding: 'utf8' }).trim()
-const versions = process.env.UPGRADE_DRILL === 'rapid' ? 'ABCDE' : 'ABCD'
+const versions = drill === 'rapid' ? 'ABCDE' : 'ABCD'
 for (const [index, version] of [...versions].entries()) {
   const serial = 101 + index
   const dir = `${work}/${version}`
