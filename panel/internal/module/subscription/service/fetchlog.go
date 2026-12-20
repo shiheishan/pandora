@@ -150,6 +150,7 @@ func (s *Service) recordFetch(ctx context.Context, d *Delivery, e fetchEntry) er
 // recordUnauthenticated 记一次未认证失败（前缀或令牌不对、凭据失效、订阅已停用、主人停用）。
 // 这类请求几乎全是扫描器：按来源（IP 的 HMAC）采样落库，其余只计数；窗口切换时把上一窗口没落库的次数打一条汇总日志。
 // 采样状态放在进程内：部署是单实例，采样只为削减扫描带来的写入，不需要跨进程精确，也不给扫描流量再加一次 Redis 往返。
+// 汇总记 Info：被丢的是外部的正常拒绝（扫描、停用的令牌），不是程序出错；记 Warn 会让每小时报错分组随扫描反复报（12-20）。
 // via 是请求入口：拉取传空，私有 DoH 传 FetchViaDoH。
 func (s *Service) recordUnauthenticated(ctx context.Context, d *Delivery, family string, via render.Format) {
 	source := ""
@@ -158,7 +159,7 @@ func (s *Service) recordUnauthenticated(ctx context.Context, d *Delivery, family
 	}
 	admit, dropped := s.failures.admit(source)
 	if dropped > 0 {
-		plog.From(ctx).Warn("订阅未认证失败超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
+		plog.From(ctx).Info("订阅未认证失败超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
 	}
 	if admit {
 		s.logFetch(ctx, d, fetchEntry{result: FetchNotFound, family: family, format: via})
@@ -183,7 +184,7 @@ func (s *Service) recordSampled(ctx context.Context, d *Delivery, row repo.PullR
 	}
 	admit, dropped := s.revoked.admit(key)
 	if dropped > 0 {
-		plog.From(ctx).Warn("旧链接或导入已关的拉取超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
+		plog.From(ctx).Info("旧链接或导入已关的拉取超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
 	}
 	if admit {
 		s.logFetch(ctx, d, fetchEntry{credID: &row.CredentialID, subID: &row.SubscriptionID, result: result, family: family, format: via})

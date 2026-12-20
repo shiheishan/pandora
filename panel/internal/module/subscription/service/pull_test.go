@@ -1,10 +1,16 @@
 package service
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
 	"github.com/aegispanel/aegis/internal/module/subscription/repo"
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 func TestVerdictOf(t *testing.T) {
@@ -70,6 +76,32 @@ func TestFailureSampler(t *testing.T) {
 	}
 	if !admit {
 		t.Fatalf("新窗口第一次应落库")
+	}
+}
+
+// 采样汇总说的是外部的正常拒绝，记 Info：报错分组收 warn 及以上，记成 Warn 会随扫描每小时报一次（12-20）。
+func TestSampledDropSummaryIsInfo(t *testing.T) {
+	clock := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	failures := newFailureSampler(time.Minute, 0) // 额度 0：一律不落库，不碰库
+	revoked := newFailureSampler(time.Hour, 0)
+	failures.now = func() time.Time { return clock }
+	revoked.now = failures.now
+	s := &Service{failures: failures, revoked: revoked}
+	core, logs := observer.New(zap.DebugLevel)
+	ctx := plog.With(context.Background(), zap.New(core))
+	row := repo.PullRow{CredentialID: uuid.New(), SubscriptionID: uuid.New()}
+
+	s.recordUnauthenticated(ctx, &Delivery{}, "clash", "")
+	s.recordRevoked(ctx, &Delivery{}, row, "clash", "")
+	clock = clock.Add(time.Hour) // 两个窗口都切换，各打一条汇总
+	s.recordUnauthenticated(ctx, &Delivery{}, "clash", "")
+	s.recordRevoked(ctx, &Delivery{}, row, "clash", "")
+
+	if got := logs.FilterLevelExact(zap.InfoLevel).Len(); got != 2 {
+		t.Fatalf("Info 汇总 %d 条，要 2：%v", got, logs.All())
+	}
+	if got := logs.Filter(func(e observer.LoggedEntry) bool { return e.Level >= zap.WarnLevel }).Len(); got != 0 {
+		t.Fatalf("采样汇总不该记 warn 及以上，有 %d 条", got)
 	}
 }
 
