@@ -152,6 +152,9 @@ Windows 交叉构建只能证明 `CGO_ENABLED=0` 编译产物可生成，不能�
 `ExecReload` 和 `ExecStop`（检查已有命令，避免重复），再执行 `sudo systemctl daemon-reload`。
 用 `systemctl show pandora-native -p NotifyAccess,CanReload,ExecReload,ExecStop` 确认 `main`、`yes` 和实际命令。
 若 `/var/lib/pandora-native/reload.sock` 仍不存在，在维护窗口重启主服务后再发升级。
+主进程开着入口时一直持有旁边 `reload.sock.lock` 的 flock：入口有进程占着时，第二个进程不删它的文件，
+以标准状态目录启动的第二个进程直接退出。入口文件被人删掉后主进程不会自己重建，同样要重启主服务；
+重启前先看状态目录里有没有 root 属主的文件（`process/state.json`、`nodes/`），有就改回 `pandora`。
 
 ## systemd 冷启动
 

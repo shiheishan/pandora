@@ -211,6 +211,35 @@ var defenseConfigPath string
 // accessConfigPath 是访问留证本地配置，与 config.json 同目录；空串表示不留证（测试）。
 var accessConfigPath string
 
+// daemonFlags 是守护进程（不带子命令）的命令行。
+type daemonFlags struct {
+	config                                      string
+	version, capabilities, selfCheck, buildInfo bool
+}
+
+// parseDaemonFlags 解析不带子命令的命令行；出错时说明已写到 out，调用方只管退出码。
+func parseDaemonFlags(args []string, out io.Writer) (daemonFlags, error) {
+	var f daemonFlags
+	fs := flag.NewFlagSet("pandora-native", flag.ContinueOnError)
+	fs.SetOutput(out)
+	fs.StringVar(&f.config, "c", defaultConfigPath, "配置文件路径")
+	fs.BoolVar(&f.version, "version", false, "打印版本并退出")
+	fs.BoolVar(&f.capabilities, "capabilities", false, "打印 NativeCore 能力矩阵并退出")
+	fs.BoolVar(&f.selfCheck, "self-check", false, "check native capability registry")
+	fs.BoolVar(&f.buildInfo, "build-info", false, "打印版本、与可用的 DNS-01 托管商并退出")
+	if err := fs.Parse(args); err != nil {
+		return f, err
+	}
+	// 位置参数原来被忽略：`pandora-native version` 会照缺省配置起一个完整的节点进程，和正在跑的主进程
+	// 抢同一个身份、同一个状态目录（12-20 生产，起因是有人这样查版本）。
+	if fs.NArg() > 0 {
+		err := fmt.Errorf("不认识的子命令或多余的参数：%v", fs.Args())
+		fmt.Fprintf(out, "%v\n查版本用 -version；不带参数才是启动节点\n", err)
+		return f, err
+	}
+	return f, nil
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "reload" {
 		if err := requestReload(); err != nil {
@@ -269,29 +298,26 @@ func main() {
 		return
 	}
 
-	var path string
-	var showVersion bool
-	var showCapabilities bool
-	var showSelfCheck bool
-	var showBuildInfo bool
-	flag.StringVar(&path, "c", defaultConfigPath, "配置文件路径")
-	flag.BoolVar(&showVersion, "version", false, "打印版本并退出")
-	flag.BoolVar(&showCapabilities, "capabilities", false, "打印 NativeCore 能力矩阵并退出")
-	flag.BoolVar(&showSelfCheck, "self-check", false, "check native capability registry")
-	flag.BoolVar(&showBuildInfo, "build-info", false, "打印版本、与可用的 DNS-01 托管商并退出")
-	flag.Parse()
-	if showVersion {
+	f, err := parseDaemonFlags(os.Args[1:], os.Stderr)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		os.Exit(2)
+	}
+	path := f.config
+	if f.version {
 		fmt.Println(buildVersion)
 		return
 	}
-	if showBuildInfo {
+	if f.buildInfo {
 		if err := printBuildInfo(os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "打印构建信息失败:", err)
 			os.Exit(1)
 		}
 		return
 	}
-	if showCapabilities {
+	if f.capabilities {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(nativekernel.BuildNativeCapabilityReport()); err != nil {
@@ -301,7 +327,7 @@ func main() {
 		return
 	}
 
-	if showSelfCheck {
+	if f.selfCheck {
 		report := nativekernel.NativeSelfCheck()
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -325,6 +351,12 @@ func main() {
 	accessConfigPath = filepath.Join(filepath.Dir(path), "access.json")
 	cfg.Runtime.apply(log)
 	_, handoff := os.LookupEnv(inheritKey) // 在 run 的 inheritListeners 清掉它之前看
+	// 标准安装的状态目录上已经有主进程（它占着热升级入口）时不起第二个：两个进程共用一个身份会让
+	// 面板会话来回断，以 root 起的那个还会留下 pandora 用户读写不了的状态文件。交接出来的新进程不算。
+	if !handoff && filepath.Clean(cfg.stateDir()) == node.DefaultCacheDir && reloadClaimed(reloadPath) {
+		fmt.Fprintln(os.Stderr, "已有一个 pandora-native 主进程在用 "+node.DefaultCacheDir+"，不再起第二个；查版本用 -version")
+		os.Exit(1)
+	}
 	health := openProcessHealth(filepath.Join(cfg.stateDir(), processDirName), time.Now, hostBootTime(), handoff, log)
 	err = run(cfg, log, health)
 	if errors.Is(err, errRetired) {

@@ -255,6 +255,7 @@ bash .agents/skills/prod-ops/node-upgrade.sh rollback <服务器 id> [--to <摘�
 
 - **退出码 4（两步验证、人机验证、账号口令不对、被拦）**：停下，在线程里问 xiaobai 怎么给 AI 一个可用的登录方式（比如单开一个不开两步验证的管理员、换一个口令），不要绕过：不在面板机上改库、不关人机验证、不另造登录口子。口令不对时不连着重试（同一账号第 11 次失败起锁 15 分钟，会把人也锁在外面）。
 - **退出码 3**（没有 `NODE_SSH_PASSWORD`、SSH 连不上、没有 `.prev`、多机服务器的其余机器）：交给 xiaobai，经 Komari 或重跑接入命令（RUNBOOK 17.3），不在线程里临时拼命令。
+- **在节点机上只读排查时不执行节点程序、不碰它的状态目录**（12-20 事故）：有人经 Komari 以 root 跑 `pandora-native version` 查版本，12-20 之前的节点程序把它当成不带参数的启动，起了第二个完整的节点进程；随后的清理又删掉了主进程的 `reload.sock`，那台机器从此收不了热升级，只能重启主服务。版本读面板（`fleet-jobs.sh`、`pandora fleet rollout`）；确实要问二进制就用 `pandora-native -version`（带横线）。`/var/lib/pandora-native` 下的文件只看不删：`reload.sock` 是主进程的热升级入口，属主是 root 也不代表它是残留。
 
 
 ## 定时巡检

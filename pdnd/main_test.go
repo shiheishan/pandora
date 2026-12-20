@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -197,5 +198,29 @@ func TestValidateInstallConfigOnly(t *testing.T) {
 	err = validateInstallCommand([]string{"--config-only", "--config", path})
 	if err == nil || !strings.Contains(err.Error(), "b.json") {
 		t.Fatalf("panels.d 里坏了的抽屉应拒绝并报出文件名：%v", err)
+	}
+}
+
+// 12-20 生产：`pandora-native version` 里的 version 是位置参数，原来被忽略，结果照缺省配置起了第二个
+// 完整的节点进程。不认识的写法要报错退出，不能当成「没有参数」。
+func TestDaemonFlagsRejectStrayArguments(t *testing.T) {
+	for _, args := range [][]string{{"version"}, {"reload", "now"}, {"-c", "/tmp/x.json", "status"}, {"--", "version"}} {
+		var out strings.Builder
+		if _, err := parseDaemonFlags(args, &out); err == nil {
+			t.Errorf("%v 应当报错", args)
+		} else if !strings.Contains(out.String(), "-version") {
+			t.Errorf("%v 的说明里应当提示 -version：%q", args, out.String())
+		}
+	}
+	f, err := parseDaemonFlags([]string{"-version"}, io.Discard)
+	if err != nil || !f.version {
+		t.Fatalf("-version：%+v %v", f, err)
+	}
+	f, err = parseDaemonFlags([]string{"-c", "/etc/pandora-native/config.json"}, io.Discard)
+	if err != nil || f.config != "/etc/pandora-native/config.json" || f.version {
+		t.Fatalf("-c：%+v %v", f, err)
+	}
+	if f, err = parseDaemonFlags(nil, io.Discard); err != nil || f.config != defaultConfigPath {
+		t.Fatalf("不带参数：%+v %v", f, err)
 	}
 }

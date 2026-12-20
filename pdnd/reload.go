@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,15 +71,13 @@ func waitReload(ctx context.Context, env upgradeEnv, log *slog.Logger) net.Conn 
 		<-ctx.Done()
 		return nil
 	}
-	_ = os.Remove(reloadPath)
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: reloadPath, Net: "unix"})
+	l, release, err := claimReload(reloadPath)
 	if err != nil {
 		log.Error("热升级入口不可用", "err", err)
 		<-ctx.Done()
 		return nil
 	}
-	defer l.Close()
-	l.SetUnlinkOnClose(false)
+	defer release()
 	stop := context.AfterFunc(ctx, func() { l.Close() })
 	defer stop()
 	c, err := l.Accept()
@@ -87,6 +86,76 @@ func waitReload(ctx context.Context, env upgradeEnv, log *slog.Logger) net.Conn 
 		return nil
 	}
 	return c
+}
+
+// 热升级入口同一时刻只归一个进程：开着入口的进程一直持有 sock 旁边 .lock 文件的 flock，进程一死内核就放掉，
+// 不会留下过期的锁。12-20 生产上有第二个节点进程起来，删掉主进程的 reload.sock 换成自己的，它被杀后
+// 主进程的入口文件没了，那台机器再也收不了热升级。
+
+// lockReload 拿入口的锁。占着时返回 unix.EWOULDBLOCK。
+// 锁文件只由 sock 所在目录的属主建，0600：属主（标准安装是 pandora）和 root 都打得开，只读打开就能 flock；
+// 别的本机用户打不开，占不住这把锁（占住了主进程会起不来）。不是属主的进程（root 手工起的那个）不建它：
+// 它照自己的 umask 建出来的文件属主可能读不了，主进程从此拿不到锁。
+func lockReload(sock string, create bool) (*os.File, error) {
+	flag := os.O_RDONLY | unix.O_NOFOLLOW
+	var dir unix.Stat_t
+	if create && unix.Stat(filepath.Dir(sock), &dir) == nil && int(dir.Uid) == os.Geteuid() {
+		flag |= os.O_CREATE
+	}
+	f, err := os.OpenFile(sock+".lock", flag, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// reloadClaimed：sock 这个入口现在有没有进程占着。探的时候自己会拿到锁一瞬间，claimReload 为此多试几次。
+func reloadClaimed(sock string) bool {
+	f, err := lockReload(sock, false)
+	if err != nil {
+		return errors.Is(err, unix.EWOULDBLOCK)
+	}
+	f.Close()
+	return false
+}
+
+// claimReload 在 sock 上开热升级入口；release 关掉它（交接出去或退出时），文件留着。入口有别的进程占着时
+// 返回错误、不动它的文件。锁拿不到（自己不是目录属主又还没有锁文件、锁文件权限被改坏）时照旧开入口并记一条：
+// 没有锁只是少一层保护，没有入口就收不了升级。
+func claimReload(sock string) (*net.UnixListener, func(), error) {
+	var lock *os.File
+	for try := 0; ; try++ {
+		f, err := lockReload(sock, true)
+		if err == nil {
+			lock = f
+			break
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) {
+			slog.Warn("热升级入口的锁拿不到，入口照开，但挡不住第二个节点进程", "err", err)
+			break
+		}
+		if try == 4 {
+			return nil, nil, errors.New("另一个 pandora-native 进程占着 " + sock)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	unlock := func() {
+		if lock != nil {
+			lock.Close()
+		}
+	}
+	_ = os.Remove(sock)
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	l.SetUnlinkOnClose(false)
+	return l, func() { l.Close(); unlock() }, nil
 }
 
 // recordHandoverFailure 记下交接为什么没成，写不了不影响交接本身。新进程知道卡在哪一步，覆盖着写；
