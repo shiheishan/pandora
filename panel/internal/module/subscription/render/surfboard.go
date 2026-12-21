@@ -4,6 +4,7 @@ package render
 // 字段之间用 `, `（逗号加空格）。
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -68,11 +69,8 @@ func renderManagedProfile(rc renderCtx, tmpl string, format Format, nodeLine fun
 	if len(realNames) == 0 {
 		proxyGroups = "节点选择 = select, DIRECT"
 	} else {
-		auto := "自动选择 = url-test, " + strings.Join(realNames, ", ") + ", url=http://www.gstatic.com/generate_204, interval=600"
-		selectNames := append([]string{"自动选择"}, infoNames...)
-		selectNames = append(selectNames, realNames...)
-		manual := "节点选择 = select, " + strings.Join(selectNames, ", ")
-		proxyGroups = auto + "\n" + manual
+		// 节点选择只能手选，没有自动测速组（xiaobai 12-21 定）：真实节点在前，客户端默认选第一个；信息节点在后
+		proxyGroups = "节点选择 = select, " + strings.Join(append(slices.Clone(realNames), infoNames...), ", ")
 	}
 	proxyGroups += groups.lineGroups()
 	rules := groups.textRules(format)

@@ -22,11 +22,9 @@ func TestInfoNodes(t *testing.T) {
 		t.Fatalf("expected count %d, got %d", len(sampleNodes()), count)
 	}
 	text := string(body)
-	if !strings.Contains(text, `[自动选择, 故障转移, "剩余流量：1.00 GB"`) {
-		t.Fatalf("info line missing from 节点选择 group:\n%s", text)
-	}
-	if strings.Contains(text, `自动选择, type: url-test, url: 'http://www.gstatic.com/generate_204', interval: 300, proxies: ["剩余流量：1.00 GB"`) {
-		t.Fatalf("info line must not appear in 自动选择 group:\n%s", text)
+	// 信息节点排在真实节点之后：客户端默认选第一个，不能落到连不上的信息节点
+	if !strings.Contains(text, `"剩余流量：1.00 GB", DIRECT]}`) || strings.Contains(text, `proxies: ["剩余流量`) {
+		t.Fatalf("info line should follow real nodes in 节点选择 group:\n%s", text)
 	}
 
 	// Clash 节点全被跳过（只给一个 naive 节点，Clash Meta/Premium 都不支持 naive）
@@ -77,13 +75,8 @@ func TestInfoNodes(t *testing.T) {
 			if !found {
 				t.Fatalf("singbox 节点选择 missing info node: %v", outs)
 			}
-		}
-		if o["tag"] == "自动选择" {
-			outs := o["outbounds"].([]any)
-			for _, item := range outs {
-				if item == "剩余流量：1.00 GB" {
-					t.Fatalf("singbox 自动选择 must not contain info node: %v", outs)
-				}
+			if outs[0] == "剩余流量：1.00 GB" {
+				t.Fatalf("singbox 节点选择 must start with a real node: %v", outs)
 			}
 		}
 	}

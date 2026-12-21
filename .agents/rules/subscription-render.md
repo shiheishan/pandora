@@ -32,6 +32,11 @@ globs:
 - Clash Meta 模板 A（redir-host，缺省）的 dns 显式写 `nameserver`（`clashMetaDoH`：阿里、腾讯的公共 DoH，`#DIRECT`）：不写时部分安卓客户端自己补明文的境外 DNS，国内 App 解析出错或超时；仍不写 `nameserver-policy`（只有模板 B 用）。sniffer 的 `skip-domain` 带美团、大众点评、三快（被嗅探改写目标后连不上）；模板 B 的 `fake-ip-filter` 另带 STUN、B 站 MCDN、美团系与腾讯系（拿到假地址的长连接容易出错）。STUN 两条写成 `+.stun.*.*`、`+.stun.*.*.*`：`*` 只代一级，所以只覆盖名为 `stun` 的那一级在倒数第三或第四级的域名（如 stun.l.google.com、stun.qq.com 及其子域），stun1.l.google.com 这类名字不是正好 `stun` 的照样拿假地址，是已知范围。规则尾部的 `DOMAIN-SUFFIX,x,DIRECT` 同时是模板 B 的 `nameserver-policy`（`clashMetaDirectSuffixes`），加直连域名两处一起生效。直连列表只收国内 App 的公开域名（只靠 `GEOIP,CN` 时，境外 CDN 或经代理解析出的地址会让它们绕道节点），不收站点自己的域名；每条都要按规则顺序第一条就命中 DIRECT，不能被前面的 AI、流媒体、分流组规则（如 Antigravity 的 `DOMAIN-REGEX`）先抢走，守卫 `TestClashMetaDomesticAppsDirectByDomain`（`clashFirstDomainRule` 按渲染出的顺序逐条匹配）。直连列表只在 Clash Meta 里补全过，Premium 与文本格式的没跟。守卫 `clash_meta_template_test.go`、`clash_meta_fakeip_test.go`
 - Clash Meta 自定义 dns 段（xiaobai 12-19 接受外部 PR #283 的功能，自己重做）：settings 的 `subscription.clash_meta_dns` 非空时经 `Request.ClashMetaDNS` 整段替换 `{{dns_core}}`，A/B 开关对 Clash Meta 不再起作用；`enable`、`ipv6` 与 `proxy-server-nameserver-policy` 仍由模板和面板写，其余格式不受影响，ETag 摘要包含它。渲染只是逐行缩进两格（`indentClashMetaDNS`），所以 settings 保存时必须先解析、校验，再重新编码成顶层块式映射存下（`normalizeClashMetaDNS`），不存原文：顶格的流式映射 `{nameserver: [...]}` 是合法的独立 YAML，原样缩进后整份订阅解析失败。必填 `nameserver` 与 `proxy-server-nameserver`：面板给有伪装域名的用户写 `proxy-server-nameserver-policy`，mihomo 见到它而 `proxy-server-nameserver` 为空时拒收整份配置（v1.19.34 实测）。守卫 `settings/service/subscription_clash_dns_test.go` 的 `TestNormalizeClashMetaDNSEmbedsIntoTemplate`（每种能保存的写法拼进模板后仍解析得通、值不变）与 `render/clash_meta_custom_dns_test.go`（整份渲染结果按 YAML 解析）
 
+## 节点选择（xiaobai 12-21 定）
+- 所有格式都不写自动测速组：没有 url-test「自动选择」、fallback「故障转移」、sing-box urltest，「节点选择」只能手选。客户端默认选组里第一个，所以顺序是真实节点在前，信息节点在后；Clash Meta 里通用节点在前、专属协议节点在后，其后是「专属协议」组、信息节点与 DIRECT（`clash_meta.go` 的 `clashMetaGroups`）
+- 「自动选择」「故障转移」仍是保留名（`uniqueNodeNames`、`ReservedGroupNames`）：老客户端记着选中的是这两个组，同名的节点或分流组会被悄悄选上，而不是回到第一个真实节点
+- 守卫：`clash_meta_template_test.go` 的 `TestClashMetaGroups`、`pandora_test.go`、`info_nodes_test.go`、`surge_qx_test.go`、`loon_surfboard_test.go`，以及 golden
+
 ## 分流组（用户 11-30 定）
 - Claude、Antigravity 等是后台可开关、可编辑的分流组：`Request.RuleGroups`（`render/rule_groups.go`）只放开着的组，空就不写任何分流组与规则（关着的组在任何格式里都不出现）。组配置存在 settings 的 `subscription.rule_groups`，经拉取快照换成 `render.RuleGroup` 传进来，渲染包不读设置
 - 每组：组名、规则（「类型,值」，类型 DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / IP-CIDR / IP-CIDR6 / IP-ASN；IP 类带 `no-resolve`，IP-ASN 只写进 Clash Meta 与 Surge，sing-box 按字段分条、不写 ASN）、排除的落地国家（按 `Node.CountryCode`；信息节点永不进组）。一个候选都没有时不写组、规则改指 `REJECT`（sing-box `reject`）。只有 Clash 系、sing-box、Surge、Surfboard 写分流
@@ -43,7 +48,7 @@ globs:
 
 ## sing-box 附带模板（用户 10-07 定）
 - 只有 `FormatSingbox` 走 `singbox_template.go`：TUN、DNS 分流、`strategy: ipv4_only` + `default_domain_resolver` 的 `prefer_ipv4`、远程 rule-set
-- 规则集下载出口：`singboxDialectFor(ua)` — 认得出 sing-box ≥1.14 用 `http_clients` + `default_http_client`，否则 `download_detour`（`render/singbox_template.go`）
+- 规则集下载出口固定是第一个真实节点的出站，不跟「节点选择」、不另建 urltest（12-21 取消自动测速组后定，理由在 `singbox_template.go` 文件头）；写法按 `singboxDialectFor(ua)`：认得出 sing-box ≥1.14 用 `http_clients` + `default_http_client`，否则 `download_detour`。守卫 `template_test.go` 的 `singboxRuleSetExit`
 - 引用必须可解析；无节点时出站退回 `direct`（`template_test.go` 的 `assertSingboxReferencesResolve`）
 
 ## ShadowTLS / 协议写法

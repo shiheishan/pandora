@@ -72,7 +72,7 @@ type Node struct {
 	// （用户 UUID、组 ID、编号）派生，不再直接用用户 UUID；其余线路两项为零值
 	ChainGroup string
 	ChainCode  int
-	// info 为真是渲染时插入的订阅信息节点（剩余流量、到期等，见 request.go），不进自动选择类的组
+	// info 为真是渲染时插入的订阅信息节点（剩余流量、到期等，见 request.go），只进节点选择，排在真实节点之后
 	info bool
 }
 
@@ -295,6 +295,8 @@ func uniqueNodeNames(nodes []Node, extraReserved ...string) []Node {
 		counts[base]++
 	}
 	reserved := map[string]bool{
+		// 自动选择是 12-21 前订阅里的自动测速组名：客户端还记着「选中了自动选择」，节点叫这个名字会被悄悄选上，
+		// 不再回到第一个真实节点
 		"direct": true, "block": true, "自动选择": true, "节点选择": true,
 		// Clash 的内置策略名：节点叫这个会和组里的 DIRECT / REJECT 撞名
 		"DIRECT": true, "REJECT": true,

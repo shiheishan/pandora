@@ -92,7 +92,7 @@ Go 用 PATH 里的那个（run.sh 设 `GOTOOLCHAIN=local`），要与 go.mod 同
 - **有些协议没有 E2E 覆盖**：mieru、socks over TLS 在 mihomo E2E 里有真连（如果 Clash 订阅写出了它们），sing-box E2E 仍然没有；xhttp 若 mihomo 写出了也会真连；mKCP、juicity 两边都没有 E2E。
 - **sing-box 订阅带 TUN、远程规则集与 cache_file**：原样 Start 要 root 建 TUN、要联网下载规则集。
   - `sbcheck` 先对原样配置跑 `box.New`（TUN 与规则集的写法照样校验），`-start` 时 Start 的是离线副本：去掉 TUN 入站与 cache_file，远程规则集换成同 tag 的内联规则集，`download_detour` 另行核对必须指向存在的出站。
-  - 真客户端第一次启动时规则集下载失败（经「节点选择」下载，节点不通）整份配置起不来，下载成功一次后靠 cache_file 缓存。这一条这里测不到。
+  - 真客户端第一次启动时规则集下载失败（经第一个真实节点下载，它不通）整份配置起不来，下载成功一次后靠 cache_file 缓存。这一条矩阵测不到，要真下载时另起带 cache_file、去掉 TUN 的 sing-box 手跑。
   - E2E 只取订阅里的出站，自建入站，不受模板影响。
 - **pdnd 默认拒绝回环与内网目标**（`outbound.SetBlockPrivateDestinations`）：E2E 的目标站点在 127.0.0.1，run.sh 在被测仓库有这道闸时往工作副本的 e2e 里加一个 `init` 放开它；不放开时全部用例报 EOF / SOCKS general failure。
 - **E2E 环境注入了信任，通了不等于真环境能用**：

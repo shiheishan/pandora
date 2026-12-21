@@ -269,40 +269,32 @@ func clashMetaDNSPolicy(used map[string]struct{}, servers []string) string {
 	return b.String()
 }
 
-// gstatic 的连通性探测只认 204，拒绝把劫持或错误页当作节点可用。
-const probeGstatic = "url: 'https://www.gstatic.com/generate_204', expected-status: 204"
-
-// clashMetaGroups 生成 Meta 的策略组，沿用旧系统模板的行为：
-//   - 节点选择：手动，含自动选择、故障转移、信息节点和 DIRECT；
-//   - 自动选择（测速取最快）与故障转移（按顺序用第一个可用的），都不含信息节点；
+// clashMetaGroups 生成 Meta 的策略组：
+//   - 节点选择：只能手选，没有自动选择（url-test）与故障转移（fallback）这类自动测速组（xiaobai 12-21 定）。
+//     客户端默认选组里第一个，所以真实节点排最前：通用节点在前，还在验证的专属协议节点在后，
+//     其后是专属协议组、信息节点（连不上，不能当默认）和 DIRECT；
 //   - 流媒体：默认跟节点选择，可单独指定节点。
 //
 // 没有真实节点时节点选择只含 DIRECT，流媒体跟它走。没有 AI 服务组（2026-11-09 用户定，这一版去掉）。
 //
-// exclusiveNames 是专属协议（hy3、fless、fraw）节点：另有「专属协议」手动组，节点选择与流媒体里照常能手选，
-// 但不进自动选择与故障转移，免得测速把还在验证的新协议自动选成出口。只有专属协议节点、没有通用节点时，
-// 两个自动组（不能为空）仍放全部节点。
+// exclusiveNames 是专属协议（hy3、fless、fraw）节点：另有「专属协议」手动组，节点选择与流媒体里照常能手选。
 func clashMetaGroups(realNames, infoNames, exclusiveNames []string) string {
 	if len(realNames) == 0 {
 		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
 			"  - {name: 流媒体, type: select, proxies: [节点选择]}"
 	}
-	nodes := joinQuoted(realNames)
-	selectNames := nodes
-	if len(infoNames) > 0 {
-		selectNames = joinQuoted(infoNames) + ", " + nodes
-	}
-	autoNodes := nodes
+	selectNames := realNames
 	exclusiveRef, exclusiveGroup := "", ""
 	if len(exclusiveNames) > 0 {
-		if general := slices.DeleteFunc(slices.Clone(realNames), func(n string) bool { return slices.Contains(exclusiveNames, n) }); len(general) > 0 {
-			autoNodes = joinQuoted(general)
-		}
+		general := slices.DeleteFunc(slices.Clone(realNames), func(n string) bool { return slices.Contains(exclusiveNames, n) })
+		selectNames = append(general, exclusiveNames...)
 		exclusiveRef = "专属协议, "
 		exclusiveGroup = "\n  - {name: 专属协议, type: select, proxies: [" + joinQuoted(exclusiveNames) + "]}"
 	}
-	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + exclusiveRef + selectNames + ", DIRECT]}\n" +
-		"  - {name: 自动选择, type: url-test, " + probeGstatic + ", interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + autoNodes + "]}\n" +
-		"  - {name: 故障转移, type: fallback, " + probeGstatic + ", interval: 300, lazy: true, timeout: 5000, proxies: [" + autoNodes + "]}\n" +
-		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}" + exclusiveGroup
+	infoRef := ""
+	if len(infoNames) > 0 {
+		infoRef = joinQuoted(infoNames) + ", "
+	}
+	return "  - {name: 节点选择, type: select, proxies: [" + joinQuoted(selectNames) + ", " + exclusiveRef + infoRef + "DIRECT]}\n" +
+		"  - {name: 流媒体, type: select, proxies: [节点选择, " + joinQuoted(realNames) + "]}" + exclusiveGroup
 }

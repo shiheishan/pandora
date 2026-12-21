@@ -55,8 +55,7 @@ func TestRenderSurfboardDefaultTemplate(t *testing.T) {
 		"#!MANAGED-CONFIG https://sub.example.com/p/t interval=43200 strict=false",
 		"[Proxy]",
 		"ss-aes128 = ss, node.example.com, 8388",
-		"自动选择 = url-test, ",
-		"节点选择 = select, 自动选择, ",
+		"节点选择 = select, ss-aes128\n",
 	} {
 		if !strings.Contains(s, part) {
 			t.Fatalf("missing %q in:\n%s", part, s)
@@ -97,19 +96,11 @@ func TestRenderSurfboardInfoLinesInSelectOnly(t *testing.T) {
 		InfoLines: []string{"剩余流量：1.00 GB", "套餐到期：2026-12-31"},
 	})
 	s := string(body)
-	if !strings.Contains(s, "节点选择 = select, 自动选择, 剩余流量：1.00 GB, 套餐到期：2026-12-31, ss-aes128") {
+	if !strings.Contains(s, "节点选择 = select, ss-aes128, 剩余流量：1.00 GB, 套餐到期：2026-12-31\n") {
 		t.Fatalf("节点选择 line: %s", s)
 	}
-	autoIdx := strings.Index(s, "自动选择 = url-test")
-	if autoIdx < 0 {
-		t.Fatal("no auto line")
-	}
-	autoLine := s[autoIdx:]
-	if nl := strings.Index(autoLine, "\n"); nl >= 0 {
-		autoLine = autoLine[:nl]
-	}
-	if strings.Contains(autoLine, "剩余流量") || strings.Contains(autoLine, "套餐到期") {
-		t.Fatalf("info names in auto line: %s", autoLine)
+	if strings.Contains(s, "url-test") {
+		t.Fatalf("不该有自动测速组: %s", s)
 	}
 }
 

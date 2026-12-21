@@ -50,7 +50,6 @@ func computeBuiltinAssetsDigest() [32]byte {
 		claudeRuleData,
 		clashMetaAIRules,
 		clashMetaStreamRules,
-		probeGstatic,
 		coverLogLevelLine,
 		defaultSurgeTemplate,
 		defaultLoonTemplate,

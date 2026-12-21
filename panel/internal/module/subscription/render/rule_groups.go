@@ -52,7 +52,8 @@ const (
 )
 
 // ReservedGroupNames 是渲染器自己用的组名与客户端内置的策略名（uniqueNodeNames 与各格式的固定分组），分流组不能叫这些名字
-// （不分大小写）。settings 保存时按同一张表校验（subscription_rule_groups.go），两边由 subscription/service 的测试对照。
+// （不分大小写）。自动选择、故障转移是 12-21 前的自动测速组名，照样保留：客户端还记着选中了它们，同名的组会被悄悄选上。
+// settings 保存时按同一张表校验（subscription_rule_groups.go），两边由 subscription/service 的测试对照。
 var ReservedGroupNames = []string{
 	"direct", "block", "DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE", "GLOBAL",
 	"节点选择", "自动选择", "故障转移", "流媒体", "专属协议",

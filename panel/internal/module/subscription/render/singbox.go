@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -25,7 +26,7 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 	var helpers []map[string]any
 	var tags []string
 	groupSet := newRuleGroupSet(rc.ruleGroups) // 分流组（rule_groups.go）
-	used := map[string]bool{"direct": true, "节点选择": true, "自动选择": true}
+	used := map[string]bool{"direct": true, "节点选择": true}
 	for _, name := range groupSet.names() {
 		used[name] = true
 	}
@@ -86,19 +87,14 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 	all = append(all, helpers...)
 	finalOutbound, ruleSetVia := "direct", ""
 	if len(tags) > 0 {
-		selectorOutbounds := append([]string{"自动选择"}, infoTags...)
-		selectorOutbounds = append(selectorOutbounds, tags...)
+		// 节点选择只能手选，没有 urltest 自动测速组（xiaobai 12-21 定）：真实节点在前，客户端默认选第一个；信息节点在后
 		selector := map[string]any{
 			"type": "selector", "tag": "节点选择",
-			"outbounds": selectorOutbounds,
+			"outbounds": append(slices.Clone(tags), infoTags...),
 		}
-		urltest := map[string]any{
-			"type": "urltest", "tag": "自动选择",
-			"outbounds": tags, "url": "http://www.gstatic.com/generate_204", "interval": "5m",
-		}
-		groups := append([]map[string]any{selector, urltest}, groupSet.singboxGroups()...)
-		all = append(groups, all...)
-		finalOutbound, ruleSetVia = "节点选择", "自动选择"
+		all = append(append([]map[string]any{selector}, groupSet.singboxGroups()...), all...)
+		// 规则集固定经第一个真实节点下载，不跟用户手选的节点走（见 singbox_template.go 文件头）
+		finalOutbound, ruleSetVia = "节点选择", tags[0]
 	}
 	all = append(all, map[string]any{"type": "direct", "tag": "direct"})
 

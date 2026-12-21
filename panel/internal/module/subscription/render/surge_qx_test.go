@@ -21,8 +21,7 @@ func TestRenderSurgeDefaultTemplate(t *testing.T) {
 		"#!MANAGED-CONFIG https://sub.example.com/p/t interval=43200 strict=false",
 		"[General]", "[Proxy]", "[Proxy Group]", "[Rule]",
 		"ss-aes128 = ss, node.example.com, 8388",
-		"自动选择 = url-test, ss-aes128, url=http://www.gstatic.com/generate_204, interval=600",
-		"节点选择 = select, 自动选择, ss-aes128",
+		"节点选择 = select, ss-aes128\n",
 		"FINAL,节点选择",
 	} {
 		if !strings.Contains(s, part) {
@@ -62,13 +61,11 @@ func TestRenderSurgeInfoLinesInSelectOnly(t *testing.T) {
 		InfoLines: []string{"剩余流量：1.00 GB", "套餐到期：2026-12-31"},
 	})
 	s := string(body)
-	if !strings.Contains(s, "节点选择 = select, 自动选择, 剩余流量：1.00 GB, 套餐到期：2026-12-31, ss-aes128") {
+	if !strings.Contains(s, "节点选择 = select, ss-aes128, 剩余流量：1.00 GB, 套餐到期：2026-12-31\n") {
 		t.Fatalf("节点选择 行不对:\n%s", s)
 	}
-	for _, line := range strings.Split(s, "\n") {
-		if strings.HasPrefix(line, "自动选择 = url-test") && (strings.Contains(line, "剩余流量") || strings.Contains(line, "套餐到期")) {
-			t.Fatalf("信息节点不能进自动选择: %s", line)
-		}
+	if strings.Contains(s, "url-test") {
+		t.Fatalf("不该有自动测速组:\n%s", s)
 	}
 }
 
