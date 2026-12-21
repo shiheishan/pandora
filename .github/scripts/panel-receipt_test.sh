@@ -135,6 +135,42 @@ for next in v1.2.5 v1.2.6; do
 done
 echo 'PASS 无值班渠道：签名、原单元、推送失败重试、重复收件、暂停、后台回滚'
 
+# 拒绝（改任何东西之前停下，生产没变）也签得出回执（12-21 生产：签不出，收件每分钟失败，交接停到 stuck 兜底）：
+# 没人接手时记 prod-failed/、不唤醒发版；接手线程认领了下一号（之后生产可能已换了版本）就只确认收到，不记结果
+refused_case() { # <版本> <单元> <事件时间> <结果记录里的 from>
+  git -C repo commit -qm "$1" --allow-empty
+  sha=$(git -C repo rev-parse HEAD)
+  git -C repo tag "$1"
+  git -C repo -c gpg.format=ssh -c user.signingkey="$w/claim" tag -s "prod-claim/$1-1" \
+    -m "panel-pull-v1 shiheishan/pandora $from $1 $sha amd64 $sum 1790000000"
+  git -C repo push -q origin main --tags
+  printf '%s\t%s\t%s\trefused\t%s\n' "$1" "$from" "$2" "$3" >>events
+  printf 'unit=%s\naction=upgrade\nfrom=%s\nto=%s\nresult=refused\nreason=x\n' "$2" "$4" "$1" >"results/$2"
+  bash sign >receipt
+  grep -q "^panel-result-v1 shiheishan/pandora $from $1 $sha .* $2 refused refused$" receipt
+  cp receipt result
+  bash sign read | cmp - receipt
+}
+: >output
+echo "PANDORA_RELEASE_VERSION=$from" >release
+refused_case v1.3.0 pandora-upgrade-20261221T051406Z 1790900000 "$from"
+receive <receipt
+[[ $(git -C upstream rev-parse "prod-failed/v1.3.0^{commit}") == "$sha" ]] || { echo 'FAIL 拒绝没记成 prod-failed/'; exit 1; }
+receive <receipt | grep -q '已收件'
+[[ ! -s output ]] || { echo 'FAIL 拒绝不应唤醒发版'; exit 1; }
+# 预检就拒绝（结果记录没有起点），接手线程认领了 -2 并已升到这一版：回执照签、收件只确认
+refused_case v1.3.1 pandora-upgrade-20261221T052000Z 1790900100 ''
+git -C repo tag -a prod-claim/v1.3.1-2 -m '认领升级：T-00000000-0000-0000-0000-000000000001' v1.3.1
+git -C repo push -q origin prod-claim/v1.3.1-2
+echo PANDORA_RELEASE_VERSION=v1.3.1 >release
+bash sign | cmp - receipt
+receive <receipt | grep -q '已由接手处理'
+[[ -z $(git -C upstream tag -l 'prod-failed/v1.3.1' 'prod/v1.3.1') && ! -s output ]] || { echo 'FAIL 接手后的拒绝不应记结果'; exit 1; }
+# 别的单元的结果记录、目标不同的记录照样签不出
+sed -i 's/^to=.*/to=v1.3.0/' results/pandora-upgrade-20261221T052000Z
+reject bash sign
+echo 'PASS 拒绝：没人接手记 prod-failed/，接手后只确认收到'
+
 # 定时签名（manage publish）：升级进行中签不出不算失败，没有升级在跑时照样失败
 mkdir -p "$w/rh" "$w/bin" "$w/pull"
 sed -e "s|^home=.*|home=$w/rh|;s|^root=.*|root=$w/pull|;s|^\[\[ \$EUID == 0 \]\]$|true|" "$here/../../panel/deploy/panel-receipt-access.sh" >manage

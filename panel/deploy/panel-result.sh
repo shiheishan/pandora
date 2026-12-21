@@ -34,8 +34,9 @@ else
   field() { sed -n "s/^$1=//p" <<<"$record"; }
   record=$(cat "$results/$unit")
   [[ $(field unit) == "$unit" && $(field action) =~ ^(install|upgrade)$ ]]
-  [[ $(field from) == "$actual" && $(field to) == "$v" ]]
   status=$(field result)
+  # 预检就拒绝时 upgrade.sh 还没读出起点，from 是空的
+  [[ ( $(field from) == "$actual" || ( $status == refused && -z $(field from) ) ) && $(field to) == "$v" ]]
   if [[ -e $results/$unit-monitor ]]; then
     [[ $stage == ok && $status == ok ]]
     # upgrade 的 fault_settle 从故障版回退；install_rollback 沿用安装时的起点。
@@ -50,10 +51,13 @@ else
   case $stage:$status in
     ok:ok) [[ $current == "$v" ]]; expected=embedded ;;
     failed:rolled-back|monitor:rolled-back|failed:failed) [[ $current == "$actual" ]]; expected=$previous ;;
+    # 拒绝：改任何东西之前停下，生产没变，收件方记成失败（12-21 生产：签不出回执，收件每分钟失败，交接停到 stuck 兜底）。
+    # 结局是这个单元自己记的，不看现在装着什么：接手线程之后可能已经升了别的版本，回执照签，收件方见到接手的认领就不记
+    refused:refused) expected='' ;;
     *) echo '没有可自动确认的结局' >&2; exit 1 ;;
   esac
 fi
-if [[ $mode == web || -f $installer || $expected != embedded ]]; then
+if [[ -n $expected && ( $mode == web || -f $installer || $expected != embedded ) ]]; then
   live=$(bash "$installer" status)
   [[ $live == "$expected" ]]
 fi

@@ -29,7 +29,7 @@
 #                                 已有结果标签 3。接手线程带 --takeover 再认领一次；同一线程重复认领同一版幂等成功。
 #   release.sh diff <旧版本> <新版本>  只读。两个已发布版本之间的提交、新迁移、生产走 upgrade 还是 install，
 #                                 升级生产前的摘要（旧版本取 prod-ops 的 deploy.sh status），最后一行「迁移升级：」说带迁移的版本
-#                                 怎么升（见 migration_verdict）。
+#                                 怎么升、过不了礼品卡闸时先升哪一版（见 migration_verdict）。
 #   release.sh threads <旧版本> <新版本>  只读。两个版本之间的提交现在的跟进线程（登记的 track/ 标签，没有就是 Amp-Thread-ID
 #                                 尾注），去重后每行一个线程 ID（T-…），发版流水线升级成功或失败后按它通知（release skill 第 3 节）。
 #                                 带 pdnd 时只看改了节点端的提交。
@@ -143,21 +143,37 @@ summary() {
 #   按顺序先升 <版本>       生产跳过了版本（与目标之间还有别的已发布 Release）、而目标验证的不是生产版本或要走 install：先升紧挨着
 #                           生产的那一个（它的兼容检查验证的是生产版本），升完再对下一个出摘要；逐版升，每一步出事都尽量只换程序回滚
 #   直接升，回滚要退迁移    就绪后已可能接收写入，禁止自动退迁移。
+# 不带迁移的版本也要过礼品卡闸（upgrade.sh 的 gift_pair_safe，12-21 生产 1102 → 1333 被拒）：目标发布包记的恢复程序
+# （PANDORA_RECOVERY_SHA256）不是生产在跑的程序时，库里有分销礼品卡就拒绝直接升，这时也按顺序先升中间那一版。
+# <生产程序版本>（第 3 个参数，缺省同 <旧>）是面板机上 release.env 的版本：只换过前端时与 prod/ 的版本不同，
+# upgrade.sh 拿它比回滚基准与恢复摘要
 migration_verdict() {
-  local old="$1" new="$2" tmp f from="" next=""
-  [ -n "$MIGS" ] || return 0
+  local old="$1" new="$2" prog="${3:-$1}" f from="" next=""
+  if [ -z "$MIGS" ]; then
+    gift_ok "$prog" "$new" && return 0
+    next="$(qualifying_release "$old" "$new" "$prog")"
+    [ -z "$next" ] || echo "迁移升级：按顺序先升 ${next}（没有新迁移，但 ${new} 发布包记的恢复程序不是生产 ${prog} 的程序，库里有分销礼品卡时 upgrade.sh 拒绝直接升；逐版升）"
+    return 0
+  fi
   f="$(notx_migrations "refs/tags/${new}" | head -n 1)"
   if [ -n "$f" ]; then
     echo "迁移升级：不上线（${f} 不在一个事务里或读不到，也没有在 panel/db/NOTX-VERIFIED 登记专项验证，中途失败会留下一半、自动回滚退不干净；在开发项目补登记与验证用例再发，不改已发布的迁移）"; return 0
   fi
-  from="$(swap_from "$new")"
-  if [ -z "$INSTALL" ] && [ -n "$from" ] && [ "$from" = "$old" ]; then
-    echo "迁移升级：直接升，只换程序回滚（回滚兼容检查验证过 ${old} 的程序跑得了新表结构，出事不丢数据）"; return 0
+  from="$(artifact_value "$new" PANDORA_ROLLBACK_SWAP_FROM)"
+  local swap="" why="${new} 的回滚兼容检查验证的是 ${from:-（没有结论）}"
+  if [ -z "$INSTALL" ] && [ -n "$from" ] && [ "$from" = "$prog" ]; then
+    swap=1 why="${new} 发布包记的恢复程序不是生产 ${prog} 的程序，库里有分销礼品卡时 upgrade.sh 拒绝直接升"
+    if gift_ok "$prog" "$new"; then
+      echo "迁移升级：直接升，只换程序回滚（回滚兼容检查验证过 ${prog} 的程序跑得了新表结构，出事不丢数据）"; return 0
+    fi
   fi
-  next="$(qualifying_release "$old" "$new")"
+  next="$(qualifying_release "$old" "$new" "$prog")"
   if [ -n "$next" ]; then
-    echo "迁移升级：按顺序先升 ${next}（生产 ${old} 与 ${new} 之间还有别的 Release，${new} 的回滚兼容检查验证的是 ${from:-（没有结论）}；逐版升，每一步出事都尽量只换程序回滚）"
+    echo "迁移升级：按顺序先升 ${next}（生产 ${old} 与 ${new} 之间还有别的 Release，${why}；逐版升，每一步出事都尽量只换程序回滚）"
     return 0
+  fi
+  if [ -n "$swap" ]; then
+    echo "迁移升级：直接升，只换程序回滚（回滚兼容检查验证过 ${prog} 的程序跑得了新表结构；恢复程序不是生产的，库里有分销礼品卡时 upgrade.sh 会拒绝）"; return 0
   fi
   if [ -n "$INSTALL" ]; then
     echo "迁移升级：直接升，回滚要退迁移（走 install：就绪前失败可自动退迁移，就绪后需要退迁移则交运维）"; return 0
@@ -190,31 +206,50 @@ remote_versions() {
     END { for (t in peeled) print t; for (t in light) if (!(t in other) && !(t in peeled)) print t }' | sort
 }
 
-# <版本> 发布包里回滚兼容检查验证过的程序版本（PANDORA_ROLLBACK_SWAP_FROM）；读不到、包不完整都打印空
-swap_from() {
-  local tmp from=""
-  tmp="$(mktemp -d)"
-  if gh release download "$1" -R "$repo" -p "pandora-panel_${1}_linux_amd64.tar.gz" -D "$tmp" >/dev/null 2>&1; then
-    # 包读不完整（tar 失败）就当没有结论，不用失败前已经读出来的那一行
-    from="$(tar -xzOf "$tmp/pandora-panel_${1}_linux_amd64.tar.gz" --wildcards '*/deploy/release-artifact.env' 2>/dev/null \
-      | sed -n 's/^PANDORA_ROLLBACK_SWAP_FROM=//p')" || from=""
+# <版本> 的 amd64 发布包里 deploy/release-artifact.env 的 <键> 的值；读不到、包不完整都打印空。
+# 一次运行里每个版本只下载一次：缓存在 ARTIFACTS 目录（handoff、diff 先建好；命令替换里建的随子 shell 删掉）
+ARTIFACTS=""
+artifacts_dir() { [ -n "$ARTIFACTS" ] || { ARTIFACTS="$(mktemp -d)"; trap 'rm -rf -- "$ARTIFACTS"' EXIT; }; }
+artifact_value() {
+  local v="$1" f tmp
+  artifacts_dir
+  f="$ARTIFACTS/$v.env"
+  if [ ! -f "$f" ]; then
+    tmp="$(mktemp -d)"
+    # 包读不完整（tar 失败）就当没有结论，不用失败前已经读出来的那几行
+    if ! gh release download "$v" -R "$repo" -p "pandora-panel_${v}_linux_amd64.tar.gz" -D "$tmp" >/dev/null 2>&1 \
+      || ! tar -xzOf "$tmp/pandora-panel_${v}_linux_amd64.tar.gz" --wildcards '*/deploy/release-artifact.env' >"$tmp/env" 2>/dev/null; then
+      : >"$tmp/env"
+    fi
+    mv -f -- "$tmp/env" "$f"; rm -rf -- "$tmp"
   fi
-  rm -rf "$tmp"
-  printf '%s\n' "$from"
+  sed -n "s/^$2=//p" "$f" | tail -n 1
+}
+
+# 从生产程序 <程序版本> 升到 <版本> 过得了 upgrade.sh 的礼品卡闸（gift_pair_safe），不看库里有没有礼品卡：
+# <版本> 发布包记的恢复程序（PANDORA_RECOVERY_SHA256）就是生产程序，或两版程序相同
+gift_ok() {
+  local cur next rec
+  cur="$(artifact_value "$1" PANDORA_BINARY_SHA256)"
+  [[ $cur =~ ^[0-9a-f]{64}$ ]] || return 1
+  rec="$(artifact_value "$2" PANDORA_RECOVERY_SHA256)" next="$(artifact_value "$2" PANDORA_BINARY_SHA256)"
+  [ "$rec" = "$cur" ] || [ "$next" = "$cur" ]
 }
 
 # 生产 <旧> 与目标 <新> 之间先升哪一个（发版流水线合并第 2 步，2026-12-19）：从新到旧挑第一个已发布、没失败、
-# 且从生产升过去回滚只换程序的 Release：两者之间没有新迁移，或它的回滚兼容检查验证的正是 <旧>。
+# 且从生产升过去回滚只换程序、过得了礼品卡闸的 Release：恢复程序是生产程序 <程序版本>（缺省同 <旧>），且两者之间
+# 没有新迁移或它的回滚兼容检查验证的正是 <程序版本>。
 # 一个都不满足时退回紧挨着生产的那一个（next_release）。出包排队时中间最多一个 Release，结果与 next_release 相同
 qualifying_release() {
-  local old="$1" new="$2" c t
+  local old="$1" new="$2" prog="${3:-$1}" c t
   while read -r c; do
     for t in $(git tag --points-at "$c" -l 'v*'); do
       [ "$t" != "$new" ] || continue
       ! unfixed_failure "$t" "$(git rev-parse "refs/tags/${old}^{commit}")" || continue
       gh release view "$t" -R "$repo" --json isDraft --jq 'select(.isDraft | not) | 1' 2>/dev/null | grep -qx 1 || continue
+      gift_ok "$prog" "$t" || continue
       if [ -z "$(git diff --name-only --diff-filter=A "refs/tags/${old}" "refs/tags/${t}" -- ':(glob)panel/db/migrations/*.sql')" ] \
-        || [ "$(swap_from "$t")" = "$old" ]; then
+        || [ "$(artifact_value "$t" PANDORA_ROLLBACK_SWAP_FROM)" = "$prog" ]; then
         printf '%s\n' "$t"; return 0
       fi
     done
@@ -543,7 +578,7 @@ frontend_pending() {
 # 能交就打印摘要与最后一行 `handoff <版本> <提交>`，由 sign.sh 签认领（不推任何标签）
 handoff() {
   fetch
-  local tag sha start base target out verdict
+  local tag sha start base prog target out verdict
   tag="$(last_release)"
   [ -n "$tag" ] && [ "$tag" != null ] || die "取不到最新的 Release"
   sha="$(git rev-parse --verify "refs/tags/${tag}^{commit}")"
@@ -570,10 +605,13 @@ handoff() {
     git push --quiet origin "refs/tags/prod-failed/${tag}" || die "推 prod-failed/${tag} 失败"
     idle "${tag} 含升级失败、没修的版本，打了 prod-failed/${tag}，不交"
   fi
+  # 比回滚基准与恢复摘要用面板机上在跑的程序（只换过前端时不是 prod/ 的版本），与 upgrade.sh 同一判据
+  prog="$(production_binary_base)"
+  artifacts_dir
   out="$(mktemp)"
   { echo "== 升级生产：${base} → ${tag} =="
     summary "$(git rev-parse --verify "refs/tags/${base}^{commit}")" "$sha"
-    migration_verdict "$base" "$tag"; } >"$out"
+    migration_verdict "$base" "$tag" "$prog"; } >"$out"
   verdict="$(tail -n 1 "$out")"
   target="$tag"
   if [[ "$verdict" == 迁移升级：按顺序先升\ * ]]; then target="${verdict#迁移升级：按顺序先升 }"; target="${target%%（*}"; fi
@@ -789,6 +827,7 @@ case "${1:-}" in
   diff)
     [ $# -eq 3 ] || die "用法：release.sh diff <生产当前版本> <要升级到的版本>"
     fetch
+    artifacts_dir
     echo "== 升级生产：$2 → $3 =="
     summary "$(git rev-parse --verify "refs/tags/$2^{commit}")" "$(git rev-parse --verify "refs/tags/$3^{commit}")"
     migration_verdict "$2" "$3" ;;

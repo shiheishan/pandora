@@ -21,7 +21,7 @@ fi
 [[ $sha =~ ^[a-f0-9]{40}$ && $oid =~ ^[a-f0-9]{40}$ && $unit =~ ^pandora-upgrade-[0-9]{8}T[0-9]{6}Z$ ]]
 case $stage:$status in
   ok:ok) tag=prod/$v ;;
-  failed:rolled-back|monitor:rolled-back|failed:failed) tag=prod-failed/$v ;;
+  failed:rolled-back|monitor:rolled-back|failed:failed|refused:refused) tag=prod-failed/$v ;;
   *) exit 1 ;;
 esac
 claim=prod-claim/$v-1
@@ -51,6 +51,11 @@ git merge-base --is-ancestor "$sha" origin/main
 if git show-ref --verify --quiet "refs/receipt/$tag"; then
   [[ $(git rev-parse "refs/receipt/$tag^{commit}") == "$sha" ]]
   echo "$tag 已收件"; exit 0
+fi
+# 拒绝时生产没变：接手线程已认领下一号或已有结果的，结局归接手线程，只确认收到（收件不再每次失败）
+if [[ $stage == refused ]] && [[ -n $(git for-each-ref --format='%(refname)' "refs/receipt/prod-claim/$v-*" \
+    "refs/receipt/prod/$v" "refs/receipt/prod-guard/$v" "refs/receipt/prod-failed/$v" | grep -vx "$ref") ]]; then
+  echo "$v 的拒绝已由接手处理，不记结果"; exit 0
 fi
 [[ -z $(git for-each-ref "refs/receipt/prod-guard/$v" "refs/receipt/prod-failed/$v") ]]
 if git show-ref --verify --quiet "refs/receipt/prod/$v"; then

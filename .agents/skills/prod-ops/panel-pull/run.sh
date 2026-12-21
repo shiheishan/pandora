@@ -29,7 +29,7 @@ reconcile() {
   if ! grep -Fq "$unit"$'\t'"$stage"$'\t' "$root/events"; then
     epoch=$(date -d "$at" +%s)
     emit "$stage" "$epoch"
-    # upgrade.sh 触发的心跳可能早于事件落盘。拒绝只叫接手，不打失败标签。
+    # upgrade.sh 触发的心跳可能早于事件落盘，事件落了再叫一次接手；没人接手时收件方按签名回执记 prod-failed/。
     if [[ $stage == refused ]]; then systemctl start --no-block pandora-health.service || true; fi
   fi
   rm "$pending"

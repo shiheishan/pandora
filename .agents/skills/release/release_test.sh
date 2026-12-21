@@ -3,7 +3,7 @@
 # 生产跳过了版本时逐版升，每一步都能只换程序回滚）。在一次性的 git 仓库与假 gh 上跑，不连 GitHub：
 # 七个 Release，v(n) 的发布包写明回滚兼容检查验证过 v(n-1)（v7 没有结论）：
 #   v2、v3 各一条迁移；v4 一条迁移且改了安装器（走 install）；v5 两条迁移；v6 一条 NO TRANSACTION 迁移；v7 一条迁移
-# RELEASE_SH=<别的版本的 release.sh> 拿它对照跑（2026-12-08 之前的版本在 b、c、d、f 上红；2026-12-10 之前的在排队与守护期几条上红；2026-12-11 之前的在「别的标签还在出包」两条上红、2026-12-19 之前的在「照样发新提交」「照样推」上红；改成自动发版之前的在 night、quiet、handoff、夜里 plan、ship 同时到上红；2026-12-18 之前的在夜里 plan、handoff 上红）。
+# RELEASE_SH=<别的版本的 release.sh> 拿它对照跑（2026-12-08 之前的版本在 b、c、d、f 上红；2026-12-10 之前的在排队与守护期几条上红；2026-12-11 之前的在「别的标签还在出包」两条上红、2026-12-19 之前的在「照样发新提交」「照样推」上红；改成自动发版之前的在 night、quiet、handoff、夜里 plan、ship 同时到上红；2026-12-18 之前的在夜里 plan、handoff 上红；2026-12-21 之前的在 i、g1、handoff 礼品卡闸上红）。
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 RS="${RELEASE_SH:-$HERE/release.sh}"
@@ -38,10 +38,15 @@ git init -q -b dev "$W/repo"
 cd "$W/repo"
 git remote add origin "$W/origin.git"
 mig() { mkdir -p panel/db/migrations; printf -- '%s-- +goose Up\nSELECT 1;\n-- +goose Down\nSELECT 1;\n' "${2:-}" >"panel/db/migrations/$1.sql"; }
-release() { # <版本> <回滚兼容检查验证过的版本>
+# 程序摘要用版本号的 sha256 冒充；恢复程序（礼品卡闸要的 PANDORA_RECOVERY_SHA256）缺省是回滚兼容检查验证的那一版的程序，
+# 与 release.yml 一样两者同出于预测基准
+bin() { printf '%s' "$1" | sha256sum | cut -c1-64; }
+release() { # <版本> <回滚兼容检查验证过的版本> [<恢复程序的版本>]
+  local rec="${3-$2}"
   git add -A; git commit -q -m "$1"; git tag "$1"
   mkdir -p "$W/p/pandora-panel_$1_linux_amd64/deploy"
-  printf 'PANDORA_RELEASE_VERSION=%s\nPANDORA_ROLLBACK_SWAP_FROM=%s\n' "$1" "$2" >"$W/p/pandora-panel_$1_linux_amd64/deploy/release-artifact.env"
+  printf 'PANDORA_RECOVERY_SHA256=%s\nPANDORA_RELEASE_VERSION=%s\nPANDORA_BINARY_SHA256=%s\nPANDORA_ROLLBACK_SWAP_FROM=%s\n' \
+    "${rec:+$(bin "$rec")}" "$1" "$(bin "$1")" "$2" >"$W/p/pandora-panel_$1_linux_amd64/deploy/release-artifact.env"
   tar -czf "$W/pkg/$1.tar.gz" -C "$W/p" "pandora-panel_$1_linux_amd64"
 }
 mig 00001_base; release v1 ""
@@ -76,17 +81,36 @@ release v6c v5
 git checkout -q dev
 check e2 v5 v6b '迁移升级：直接升，只换程序回滚'
 check e3 v5 v6c '迁移升级：不上线（00007_f.sql'
-# 生产跳过了好几版时，先升「从生产过去回滚只换程序」的最新一版（发版流水线合并第 2 步，2026-12-19），不再总是紧挨着生产那一个：
-# vs1、vs2 没有迁移，vs3 带迁移、只验证过 vs2。生产 v1 → vs3 先升 vs2；vs2 失败了就退回 vs1
+# 生产跳过了好几版时，先升「从生产过去回滚只换程序」的最新一版（发版流水线合并第 2 步，2026-12-19），不再总是紧挨着生产那一个；
+# 还要过礼品卡闸：恢复程序是生产的程序（12-21）。vs1、vs2 没有迁移，vs3 带迁移、只验证过 vs2，vs2 的恢复程序是 vs1 的。
+# 生产 v1 → vs3 先升 vs1（vs2 直接升会被礼品卡闸拒绝），vs1 → vs3 先升 vs2
 git checkout -q -b skip v1
 echo 1 >s.txt; release vs1 v1
 echo 2 >s.txt; release vs2 vs1
 mig 00002_s; release vs3 vs2
 git checkout -q dev
-check i v1 vs3 '迁移升级：按顺序先升 vs2'
-git tag prod-failed/vs2 vs2
-check j v1 vs3 '迁移升级：按顺序先升 vs1'
-git tag -d prod-failed/vs2 vs1 vs2 vs3 >/dev/null; git branch -q -D skip; rm "$W/pkg"/vs*.tar.gz
+check i v1 vs3 '迁移升级：按顺序先升 vs1'
+check i2 vs1 vs3 '迁移升级：按顺序先升 vs2'
+git tag prod-failed/vs1 vs1
+check j v1 vs3 '迁移升级：直接升，回滚要退迁移'
+git tag -d prod-failed/vs1 vs1 vs2 vs3 >/dev/null; git branch -q -D skip; rm "$W/pkg"/vs*.tar.gz
+# 12-21 生产：1102 在跑，1243、1333 相继发布、中间没有新迁移，1333 的恢复程序与回滚基准都是 1243 的。直接交 1333
+# 被面板机的礼品卡闸拒绝（结局 refused），要先升 1243；1243 的恢复程序就是生产的，直接升
+git checkout -q -b gift v1
+echo 1 >g.txt; release vg1102 v1
+echo 2 >g.txt; release vg1243 vg1102
+echo 3 >g.txt; release vg1333 vg1243
+git checkout -q dev
+check g1 vg1102 vg1333 '迁移升级：按顺序先升 vg1243'
+check g2 vg1102 vg1243 '部署：'
+check g3 vg1243 vg1333 '部署：'
+# 交接同一判据：生产 vg1102、最新 vg1333 → 交 vg1243
+git tag prod/vg1102 vg1102; git push -q origin gift --tags; echo vg1333 >"$W/last-release"
+rc=0; HANDOFF_BY='auto-release test' bash "$RS" handoff >"$W/h.out" 2>&1 || rc=$?
+if [ "$rc" = 0 ] && grep -qx "handoff vg1243 $(git rev-parse vg1243)" "$W/h.out"; then echo "PASS handoff 礼品卡闸：先交 vg1243"
+else echo "FAIL handoff 礼品卡闸：期望交 vg1243，实际 $rc：$(tail -n 1 "$W/h.out")"; FAILED=1; fi
+for t in prod/vg1102 vg1102 vg1243 vg1333; do git push -q origin ":refs/tags/$t"; git tag -d "$t" >/dev/null; done
+git push -q origin :gift; git branch -q -D gift; rm "$W/pkg"/vg*.tar.gz "$W/last-release"
 # 带迁移、验证的正是生产那一版的中间版优先于更早的无迁移版本：vt1 无迁移，vt2 带迁移验证 v1，vt3 带迁移验证 vt2
 git checkout -q -b skip v1
 echo 1 >t.txt; release vt1 v1
