@@ -4,7 +4,7 @@
 // 版本对齐 pdnd/go.mod；go.sum 由 go mod tidy 生成。
 module github.com/aegispanel/nodeagent/perfgate
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/aegispanel/nodeapi v0.0.0-00010101000000-000000000000

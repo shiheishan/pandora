@@ -1,6 +1,6 @@
 module github.com/aegispanel/nodeapi
 
-go 1.26.11
+go 1.26.12
 
 require (
 	google.golang.org/grpc v1.84.0
