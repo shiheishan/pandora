@@ -136,10 +136,13 @@ as="$(date -d "@$a_start" +%FT%T)"; bs="$(date -d "@$b_start" +%FT%T)"
 agg="$( [ "${#log_files[@]}" = 0 ] || { for f in "${log_files[@]}"; do p=serve; case "${f##*/}" in worker*) p=worker ;; esac
     # 读不了的文件记一行 !（前面补换行：坏的压缩文件可能已经吐出不带换行的半行）
     zcat -f -- "$f" 2>/dev/null | sed "s/^/$p\t/" || printf '\n!\t%s\n' "$f"; done | timeout 120 awk -F '\t' -v as="$as" -v bs="$bs" -v routes="$ROUTES" -v tasks="$TASKS" '
-  function field(k, line,   r, v) {
-    r = "\"" k "\":\"([^\"\\\\]|\\\\.)*\""
-    if (!match(line, r)) return ""
-    v = substr(line, RSTART + length(k) + 4, RLENGTH - length(k) - 5)
+  # 按 index 找键、用常量正则取值：拼出来的动态正则每次调用都要重新编译，48 小时的日志（约 200 万行）会超过 120 秒（12-22 生产）
+  function field(k, line,   i, v) {
+    i = index(line, "\"" k "\":\"")
+    if (!i) return ""
+    v = substr(line, i + length(k) + 4)
+    if (!match(v, /^([^"\\]|\\.)*"/)) return ""
+    v = substr(v, 1, RLENGTH - 1)
     gsub(/\\"/, "\"", v); gsub(/\\\\/, "\\", v)
     return v
   }
@@ -154,9 +157,13 @@ agg="$( [ "${#log_files[@]}" = 0 ] || { for f in "${log_files[@]}"; do p=serve; 
   BEGIN {
     nt = split(tasks, tl, ","); for (i = 1; i <= nt; i++) want[tl[i]] = 1
     # 要看的接口预先放进去，一条请求都没有的也输出一行全 0（判无样本），不靠有流量才出现
-    nr = split(routes, rl, ","); for (i = 1; i <= nr; i++) if (rl[i] != "") { j = index(rl[i], ":"); rk[substr(rl[i], 1, j - 1) " " substr(rl[i], j + 1)] = 1 }
+    nr = split(routes, rl, ","); for (i = 1; i <= nr; i++) if (rl[i] != "") { j = index(rl[i], ":"); rk[substr(rl[i], 1, j - 1) " " substr(rl[i], j + 1)] = 1; rq[++nq] = "\"route\":\"" substr(rl[i], j + 1) "\"" }
   }
+  # 访问行里有没有要看的路由（只比字符串，方法留给下面逐字段判）
+  function hit(line,   i) { for (i = 1; i <= nq; i++) if (index(line, rq[i])) return 1; return 0 }
   $1 == "!" { rf++; next }
+  # 先用常量正则丢掉用不到的行（绝大多数是 info 的访问日志），再逐字段解析
+  $2 !~ /"level":"(warn|error|dpanic|panic|fatal)"/ && !(nq && $2 ~ /"msg":"access"/ && hit($2)) && !(nt && $2 ~ /"msg":"task (done|failed)"/) { next }
   {
     line = $2; t = substr(field("ts", line), 1, 19)
     if (t < bs) next
