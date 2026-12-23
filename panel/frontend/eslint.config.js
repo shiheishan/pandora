@@ -14,6 +14,10 @@ export default defineConfig(
     files: ['src/**/*.{ts,tsx,js}'],
     languageOptions: { globals: globals.browser },
     extends: [reactHooks.configs.flat['recommended-latest']],
+    rules: {
+      // 构建不带垫片：Chromium 92 及以前没有它，生产报过 TypeError（报错分组 err-a7eefa80c092）
+      'no-restricted-properties': ['error', { object: 'Object', property: 'hasOwn', message: '老内核没有 Object.hasOwn，用 Object.prototype.hasOwnProperty.call' }],
+    },
   },
   {
     files: ['vite.config.ts', 'eslint.config.js', 'tests/**/*.ts', 'dev/**/*.ts', '.storybook/*.ts'],

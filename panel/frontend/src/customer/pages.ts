@@ -40,7 +40,7 @@ export const HIDDEN_TITLE_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['me'])
 /** 空路径、未知页面（含已删的 #/overview）与登录后落到这里 */
 export const HOME_PAGE: PageKey = 'subs'
 
-const isPage = (value: string): value is PageKey => Object.hasOwn(PAGES, value)
+const isPage = (value: string): value is PageKey => Object.prototype.hasOwnProperty.call(PAGES, value)
 
 export const pagePath = (page: PageKey) => `/${page}`
 

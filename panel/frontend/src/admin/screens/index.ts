@@ -51,7 +51,7 @@ export const SCREENS = Object.fromEntries(KEYS.map((key) => [key, ENTRIES[key].C
 export function preloadScreen(hash: string): Promise<unknown> {
   // 只取地址的第一段（#/users/list?x → users）；不引 core/router，登录前的主包里没有它
   const [, head = ''] = hash.replace(/^#/, '').split('?')[0]!.split('/')
-  return load(Object.hasOwn(LOADERS, head) ? (head as ModuleKey) : 'dash')
+  return load(Object.prototype.hasOwnProperty.call(LOADERS, head) ? (head as ModuleKey) : 'dash')
 }
 
 /**

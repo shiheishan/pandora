@@ -44,7 +44,7 @@ export function itemTone(item: SetupItem): StatusTone {
 
 /** 去处的 hash 路径；后端给了不认识的模块（版本错位）时返回 null，页面就不画链接 */
 export function itemPath(item: SetupItem): string | null {
-  if (!Object.hasOwn(MODULES, item.module)) return null
+  if (!Object.prototype.hasOwnProperty.call(MODULES, item.module)) return null
   return modulePath(item.module as ModuleKey, item.tab === '' ? null : item.tab)
 }
 

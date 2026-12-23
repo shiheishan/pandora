@@ -310,7 +310,7 @@ export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null,
   ['system', 'hooks', 'Webhook 回调', 'webhook 回调 钩子 插件钩子 事件推送', 'hooks'],
 ]
 
-const isModule = (value: string): value is ModuleKey => Object.hasOwn(MODULES, value)
+const isModule = (value: string): value is ModuleKey => Object.prototype.hasOwnProperty.call(MODULES, value)
 
 interface AdminRoute {
   module: ModuleKey

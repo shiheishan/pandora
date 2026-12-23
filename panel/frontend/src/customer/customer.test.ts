@@ -32,6 +32,22 @@ describe('pages', () => {
     expect(resolvePage('/subs/abc/traffic')).toEqual({ page: 'subs', rest: ['abc', 'traffic'], canonical: '/subs/abc/traffic' })
   })
 
+  it('resolves pages on engines without Object.hasOwn (Chromium < 93)', () => {
+    // 生产报错 err-a7eefa80c092：安卓 Chromium 92 打开用户端，路由判断抛 TypeError 白屏
+    // vitest 的断言自己也用 Object.hasOwn，所以删掉期间只调被测函数，放回后再断言
+    const descriptor = Object.getOwnPropertyDescriptor(Object, 'hasOwn')!
+    Reflect.deleteProperty(Object, 'hasOwn')
+    let known, unknown
+    try {
+      known = resolvePage('/orders/x')
+      unknown = resolvePage('/constructor')
+    } finally {
+      Object.defineProperty(Object, 'hasOwn', descriptor)
+    }
+    expect(known).toEqual({ page: 'orders', rest: ['x'], canonical: '/orders/x' })
+    expect(unknown.canonical).toBe('/subs')
+  })
+
   it('hands the segments after the page to it as rest', () => {
     expect(resolvePage('/orders/ORD20260924-X1')).toEqual({ page: 'orders', rest: ['ORD20260924-X1'], canonical: '/orders/ORD20260924-X1' })
     expect(resolvePage('/tickets/abc/')).toEqual({ page: 'tickets', rest: ['abc'], canonical: '/tickets/abc' })
