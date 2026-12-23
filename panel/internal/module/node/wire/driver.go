@@ -15,6 +15,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
 )
@@ -111,6 +112,10 @@ func (d *Driver) Run(ctx context.Context, stream Stream, transport nodev1.Transp
 		case errors.Is(err, service.ErrAlignBusy):
 			log.Warn("建流对齐超时，请节点稍后重连")
 			return Errorf(CodeUnavailable, "面板繁忙，稍后重连")
+		case errs.IsCanceled(ctx, err):
+			// 节点在建流途中自己断开，不是面板故障
+			log.Debug("建流途中节点已断开", zap.Error(err))
+			return sessionError(err)
 		}
 		log.Error("建立节点会话失败", zap.Error(err))
 		return Errorf(CodeUnavailable, "面板暂不可用")

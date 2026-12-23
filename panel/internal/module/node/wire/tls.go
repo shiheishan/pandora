@@ -13,6 +13,7 @@ import (
 
 	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
@@ -121,7 +122,12 @@ func AuthorizeTLS(ctx context.Context, auth Authorizer, cs *tls.ConnectionState)
 		if errors.Is(err, service.ErrSessionRevoked) {
 			return ctx, Errorf(CodeReenroll, "接入身份已失效，需要在后台生成新令牌重新接入")
 		}
-		plog.From(ctx).Error("校验节点身份失败", zap.Error(err))
+		if errs.IsCanceled(ctx, err) {
+			// 节点在查库途中自己断开（线路抖动、换通道），不是面板故障
+			plog.From(ctx).Debug("校验节点身份时节点已断开", zap.Error(err))
+		} else {
+			plog.From(ctx).Error("校验节点身份失败", zap.Error(err))
+		}
 		return ctx, Errorf(CodeUnavailable, "暂时无法校验身份")
 	}
 	ctx = WithServerID(ctx, id)
