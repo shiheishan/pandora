@@ -195,7 +195,7 @@ function TemplateRowItem({
       }
       meta={`${TEMPLATE_TYPE_LABEL[t.type]} · 兑换后 ${face.after} · 已发 ${t.code_total.toLocaleString('zh-CN')} 张 · 已兑 ${t.code_used.toLocaleString('zh-CN')}`}
       actions={
-        <span className={local.templateActs}>
+        <>
           <Button size="sm" onClick={onGen}>
             生成卡码
           </Button>
@@ -206,7 +206,7 @@ function TemplateRowItem({
           >
             {isPaused ? '恢复兑换' : '暂停兑换'}
           </Button>
-        </span>
+        </>
       }
     />
   )

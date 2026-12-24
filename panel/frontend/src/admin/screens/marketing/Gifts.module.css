@@ -139,20 +139,3 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
-
-.templateActs {
-  display: inline-flex;
-  gap: var(--space-12);
-}
-
-/* 手机：两个按钮竖排、面额列收窄，把宽度让给名称和说明（横排时名称被挤成一字一行） */
-@media (max-width: 639px) {
-  .templateActs {
-    flex-direction: column;
-    gap: var(--space-8);
-  }
-
-  .face {
-    width: 72px;
-  }
-}
