@@ -5,6 +5,7 @@ import { isUuid, moveBalance, readStrict } from './billing.ts'
 import { findPlan, findPrice, GIB, PLANS } from './catalog.ts'
 import { customerState, gate, linkUrl, newToken, type CustomerState } from './fixtures.ts'
 import { mockNow, mockDate } from '../clock.ts'
+import { seedId } from '../ids.ts'
 import { customLinesCheck } from '../reseller-lines.ts'
 import { onScenarioChange } from './scenario.ts'
 
@@ -129,7 +130,8 @@ function seed(userId: string): ResellerState {
     permanent: false,
     activationPending: false,
     ended: false,
-    token: newToken(),
+    // 列表直接显示链接尾号，种子的令牌要每次起服务都一样（见 ids.ts）；运行时新开、重置的照旧随机
+    token: seedId(`reseller-token:${init.id}`).replaceAll('-', '').slice(0, 24),
     lastFetchedAt: null,
     trafficUsed: 0,
     createdAt: iso(now - 10 * DAY_MS),
