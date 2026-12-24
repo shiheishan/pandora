@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
-import { formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, HoldButton, Input, Modal, TextArea, useToast } from '../../../ui'
+import { Button, HoldButton, Input, Modal, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { useInvalidateUsers } from '../users/queries'
 import { cancelledSchema, markedPaidSchema, useInvalidateBilling, useOrder, type OrderDetail } from './queries'
 import css from './Orders.module.css'
-import { canCancel, canMarkPaid, cancelReasonProblem, markPaidConfirm, markPaidToast, reasonProblem, referenceProblem } from './logic'
+import { canCancel, canMarkPaid, cancelReasonProblem, markPaidEffect, markPaidToast, reasonProblem, referenceProblem } from './logic'
 
 export type OrderRowAction = 'cancel' | 'mark_paid'
 
@@ -26,7 +25,7 @@ export function OrderRowDialogs({ id, action, onClose }: { id: string; action: O
     onClose()
   }, [allowed, toast, onClose])
   if (!o || !allowed) return null
-  return action === 'cancel' ? <CancelDialog o={o} open onClose={onClose} /> : <MarkPaidDialogs o={o} open onClose={onClose} />
+  return action === 'cancel' ? <CancelDialog o={o} open onClose={onClose} /> : <MarkPaidDialog o={o} open onClose={onClose} />
 }
 
 /** 取消订单：原因选填（用户 2026-11-10 定），填了写入审计并原样显示给用户，没填显示「管理员取消」 */
@@ -108,8 +107,8 @@ export function CancelDialog({ o, open, onClose }: { o: OrderDetail; open: boole
   )
 }
 
-/** 标记已支付：先填凭证号与收款说明，「下一步」校验通过后再确认，确认后才提交 */
-export function MarkPaidDialogs({ o, open, onClose }: { o: OrderDetail; open: boolean; onClose: () => void }) {
+/** 标记已支付：凭证号与收款说明填在同一个框里，按住确认键才提交；没填好就标出来、不提交 */
+export function MarkPaidDialog({ o, open, onClose }: { o: OrderDetail; open: boolean; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -119,29 +118,28 @@ export function MarkPaidDialogs({ o, open, onClose }: { o: OrderDetail; open: bo
   const [reference, setReference] = useState('')
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [step, setStep] = useState<'form' | 'confirm'>('form')
+  const [busy, setBusy] = useState(false)
 
-  // 关闭时清空，下次打开从第一步开始（不在 effect 里 setState）
+  // 关闭时清空，下次打开从头填（不在 effect 里 setState）
   const close = () => {
-    setStep('form')
     setReference('')
     setReason('')
     setErrors({})
     onClose()
   }
 
-  const next = () => {
+  const submit = async () => {
     const local: Record<string, string> = {}
     const r = referenceProblem(reference)
     if (r) local.reference = r
     const why = reasonProblem(reason, '收款说明')
     if (why) local.reason = why
-    if (Object.keys(local).length) return setErrors(local)
-    setStep('confirm')
-  }
-
-  const submit = async () => {
+    if (Object.keys(local).length) {
+      setErrors(local)
+      throw new Error('没填好')
+    }
     const body = { reason: reason.trim(), reference: reference.trim() }
+    setBusy(true)
     try {
       await api.post(`v1/orders/${encodeURIComponent(o.id)}/mark-paid`, markedPaidSchema, {
         body,
@@ -151,68 +149,59 @@ export function MarkPaidDialogs({ o, open, onClose }: { o: OrderDetail; open: bo
       toast(markPaidToast(o.kind))
       close()
     } catch (e) {
-      setStep('form')
       fail(e, { fields: setErrors, intent })
+      // 抛出让长按键复原，可以改了再按
+      throw e
     } finally {
+      setBusy(false)
       void invalidate()
       void invalidateUsers()
     }
   }
 
   return (
-    <>
-      <Modal
-        open={open && step === 'form'}
-        onClose={close}
-        title="标记已支付"
-        actions={
-          <>
-            <Button size="dialog" onClick={close}>
-              取消
-            </Button>
-            <Button size="dialog" variant="primary" onClick={next}>
-              下一步
-            </Button>
-          </>
-        }
-      >
-        <div className={css.dialogBody}>
-          <p className={css.dialogText}>
-            已通过线下方式收到这笔钱时使用：填凭证号与收款说明，订单立即入账（{formatMoney(o.payable_amount)}）。同一张凭证不能用于别的订单。
-          </p>
-          <Input
-            mono
-            label="线下凭证号"
-            placeholder="银行流水号、收据编号等"
-            value={reference}
-            onChange={(e) => {
-              setReference(e.target.value)
-              setErrors((f) => ({ ...f, reference: '' }))
-            }}
-            error={errors.reference}
-            data-autofocus=""
-          />
-          <Input
-            label="收款说明（写入审计）"
-            placeholder="至少 5 个字"
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value)
-              setErrors((f) => ({ ...f, reason: '' }))
-            }}
-            error={errors.reason}
-          />
-        </div>
-      </Modal>
-      <ConfirmModal
-        open={open && step === 'confirm'}
-        title="标记为已支付？"
-        body={markPaidConfirm(o, reference)}
-        confirmLabel="标记已支付"
-        tone="danger"
-        onCancel={() => setStep('form')}
-        onConfirm={submit}
-      />
-    </>
+    <Modal
+      open={open}
+      onClose={close}
+      dismissible={!busy}
+      title="标记已支付"
+      actions={
+        <>
+          <Button size="dialog" onClick={close} disabled={busy}>
+            取消
+          </Button>
+          <HoldButton size="dialog" variant="primary" busy={busy} onConfirm={submit}>
+            按住标记已支付
+          </HoldButton>
+        </>
+      }
+    >
+      <div className={css.dialogBody}>
+        <p className={css.dialogText}>{markPaidEffect(o)}</p>
+        <Input
+          mono
+          label="线下凭证号"
+          placeholder="银行流水号、收据编号等"
+          hint="一张凭证只能用于一张订单"
+          value={reference}
+          onChange={(e) => {
+            setReference(e.target.value)
+            setErrors((f) => ({ ...f, reference: '' }))
+          }}
+          error={errors.reference}
+          data-autofocus=""
+        />
+        <Input
+          label="收款说明（写入审计）"
+          placeholder="至少 5 个字"
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value)
+            setErrors((f) => ({ ...f, reason: '' }))
+          }}
+          error={errors.reason}
+        />
+      </div>
+    </Modal>
   )
 }

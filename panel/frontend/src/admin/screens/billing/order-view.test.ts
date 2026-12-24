@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ORDER_STATUS_VIEW, orderWhat } from './order-view'
+import { ORDER_STATUS_VIEW, STALE_ORDER_SECONDS, orderStatusView, orderWhat } from './order-view'
 
 describe('订单内容', () => {
   it('订单「买了什么」', () => {
@@ -17,5 +17,15 @@ describe('订单状态叫法（报告 2.3-13）', () => {
     expect(ORDER_STATUS_VIEW.cancelled.label).toBe('已取消')
     expect(ORDER_STATUS_VIEW.expired.label).toBe('超时取消')
     expect(Object.values(ORDER_STATUS_VIEW).map((v) => v.label)).not.toContain('已过期')
+  })
+})
+
+describe('待支付分两种颜色', () => {
+  it('过了阈值才标成要人处理，已了结的单不看时间', () => {
+    const at = '2026-12-24T10:00:00Z'
+    const after = (s: number) => new Date(Date.parse(at) + s * 1000)
+    expect(orderStatusView({ status: 'pending_payment', created_at: at }, after(STALE_ORDER_SECONDS))).toEqual({ label: '待支付', tone: 'info' })
+    expect(orderStatusView({ status: 'pending_payment', created_at: at }, after(STALE_ORDER_SECONDS + 1))).toEqual({ label: '超时未支付', tone: 'warn' })
+    expect(orderStatusView({ status: 'fulfilled', created_at: at }, after(864_000)).tone).toBe('ok')
   })
 })

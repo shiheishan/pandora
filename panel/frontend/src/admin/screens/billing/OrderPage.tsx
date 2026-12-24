@@ -7,9 +7,9 @@ import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, QueryView, Skeleton, Tag, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { Callout, CopyButton, DetailPage, KvList, KvRow, Row, RowList, SectionTitle } from '../../kit'
+import { CopyButton, DetailPage, Row, RowList, SectionTitle, SideFact, SideFacts } from '../../kit'
 import { useInvalidateUsers } from '../users/queries'
-import { CancelDialog, MarkPaidDialogs } from './OrderActions'
+import { CancelDialog, MarkPaidDialog } from './OrderActions'
 import { orderQueriedSchema, useInvalidateBilling, useOrder, useOrderPayments, type OrderDetail } from './queries'
 import css from './Orders.module.css'
 import {
@@ -23,7 +23,7 @@ import {
   paymentLines,
   queriedView,
 } from './logic'
-import { ORDER_STATUS_VIEW } from './order-view'
+import { orderStatusView } from './order-view'
 
 /** 订单详情（样稿 .dpage[data-dfor="orders"]）：整页 /billing/orders/<id>；工单里点关联订单时放进抽屉，不给 back */
 export function OrderPage({
@@ -61,6 +61,7 @@ function OrderView({
   const [marking, setMarking] = useState(false)
   const cancellable = canCancel(o)
   const markable = canMarkPaid(o)
+  const status = orderStatusView(o, now)
 
   const actions =
     cancellable || markable
@@ -84,83 +85,87 @@ function OrderView({
     <>
       <DetailPage
         back={back}
-        title={<span className={css.mono}>{o.order_no}</span>}
+        stacked={!back}
+        title={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span className={css.mono}>{o.order_no}</span>
+            <CopyButton value={o.order_no} label="复制订单号" />
+          </span>
+        }
         meta={
           <>
-            <Tag tone={ORDER_STATUS_VIEW[o.status].tone}>{ORDER_STATUS_VIEW[o.status].label}</Tag>
+            <Tag tone={status.tone}>{status.label}</Tag>
             <span>{orderMeta(o, now)}</span>
           </>
         }
         actions={actions}
+        side={<OrderSide o={o} now={now} />}
       >
         <section>
-          <SectionTitle>基本信息</SectionTitle>
-          <KvList boxed>
-            <KvRow label="订单号">
-              <span className={css.inlineRow}>
-                <span className={css.mono}>{o.order_no}</span>
-                <CopyButton value={o.order_no} label="复制订单号" />
-              </span>
-            </KvRow>
-            {orderBasicFacts(o).map((f) => (
-              <KvRow key={f.k} label={f.k}>
-                {f.userLink ? <a href={href(`/users/list/${encodeURIComponent(o.user_id)}`)}>{f.v}</a> : f.v}
-              </KvRow>
-            ))}
-          </KvList>
+          <SectionTitle>金额</SectionTitle>
+          <AmountCard o={o} />
         </section>
-
-        <section>
-          <SectionTitle>金额信息</SectionTitle>
-          <KvList boxed>
-            {orderAmountFacts(o).map(([k, v]) => (
-              <KvRow key={k} label={k}>
-                <span className={k === '内容' ? undefined : k === '应付' ? `${css.num} ${css.strong}` : css.num}>{v}</span>
-              </KvRow>
-            ))}
-          </KvList>
-        </section>
-
-        {o.items.length > 1 && (
-          <section>
-            <SectionTitle>订单项</SectionTitle>
-            <KvList boxed>
-              {o.items.map((i) => (
-                <KvRow key={i.id} label={i.plan_name ?? i.product_name}>
-                  <span className={css.num}>
-                    {formatMoney(i.line_amount)}
-                    <span className={css.muted}> × {i.quantity}</span>
-                  </span>
-                </KvRow>
-              ))}
-            </KvList>
-          </section>
-        )}
-
-        <section>
-          <SectionTitle>时间信息</SectionTitle>
-          <KvList boxed>
-            {orderTimeFacts(o, now).map((f) => (
-              <KvRow key={f.k} label={f.k}>
-                {f.v}
-                {f.hint != null && <span className={css.muted}> · {f.hint}</span>}
-              </KvRow>
-            ))}
-          </KvList>
-        </section>
-
-        <PaymentsSection id={o.id} />
-
-        {canQueryChannel(o) && <QueryChannel o={o} />}
+        <PaymentsSection o={o} />
       </DetailPage>
       <CancelDialog o={o} open={cancelling && cancellable} onClose={() => setCancelling(false)} />
-      <MarkPaidDialogs o={o} open={marking && markable} onClose={() => setMarking(false)} />
+      <MarkPaidDialog o={o} open={marking && markable} onClose={() => setMarking(false)} />
     </>
   )
 }
 
-function PaymentsSection({ id }: { id: string }) {
-  const q = useOrderPayments(id)
+/** 金额照收据的样子排：买了什么打头，减掉的逐行写，应付压在最后 */
+function AmountCard({ o }: { o: OrderDetail }) {
+  const facts = orderAmountFacts(o)
+  const [head, ...rest] = facts
+  return (
+    <dl data-slot="order-amount" className="m-0 flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 text-body">
+      <AmountLine k={head![0]} v={head![1]} />
+      {/* 只有一项时上面那行已经写了它 */}
+      {o.items.length > 1 && o.items.map((i) => <AmountLine key={i.id} k={`${i.plan_name ?? i.product_name} × ${i.quantity}`} v={formatMoney(i.line_amount)} muted />)}
+      {rest.map(([k, v]) =>
+        k === '应付' ? (
+          <div key={k} className="mt-1 flex items-baseline justify-between gap-4 border-t border-border pt-3">
+            <dt className="font-semibold">{k}</dt>
+            <dd className="m-0 text-figure tabular-nums">{v}</dd>
+          </div>
+        ) : (
+          <AmountLine key={k} k={k} v={v} muted />
+        ),
+      )}
+    </dl>
+  )
+}
+
+function AmountLine({ k, v, muted = false }: { k: string; v: string; muted?: boolean }) {
+  return (
+    <div className={muted ? 'flex justify-between gap-4 text-muted-foreground' : 'flex justify-between gap-4'}>
+      <dt className="min-w-0 break-words">{k}</dt>
+      <dd className="m-0 shrink-0 tabular-nums">{v}</dd>
+    </div>
+  )
+}
+
+/** 右栏：是谁的单、从哪来、什么时候 */
+function OrderSide({ o, now }: { o: OrderDetail; now: Date }) {
+  return (
+    <SideFacts label="订单信息">
+      {orderBasicFacts(o).map((f) => (
+        <SideFact key={f.k} label={f.k}>
+          <span className="break-words">{f.userLink ? <a href={href(`/users/list/${encodeURIComponent(o.user_id)}`)}>{f.v}</a> : f.v}</span>
+        </SideFact>
+      ))}
+      {orderTimeFacts(o, now).map((f) => (
+        <SideFact key={f.k} label={f.k}>
+          <span className={css.num}>{f.v}</span>
+          {f.hint != null && <span className={css.muted}> · {f.hint}</span>}
+        </SideFact>
+      ))}
+    </SideFacts>
+  )
+}
+
+function PaymentsSection({ o }: { o: OrderDetail }) {
+  const q = useOrderPayments(o.id)
   // 读取失败有排障编号就带上（与 ui/QueryView 同口径，不分 4xx / 5xx）
   const ref = errorRef(q.error)
   return (
@@ -180,8 +185,9 @@ function PaymentsSection({ id }: { id: string }) {
               title={l.channel}
               meta={<span className={css.mono} title={l.ref}>{l.ref}</span>}
               extra={
-                <span className={css[`tone_${l.tone}`]}>
-                  {l.label} · {formatDateTime(l.at)}
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <Tag tone={l.tone}>{l.label}</Tag>
+                  <span className={css.small}>{formatDateTime(l.at)}</span>
                 </span>
               }
               value={
@@ -194,6 +200,7 @@ function PaymentsSection({ id }: { id: string }) {
           ))}
         </RowList>
       )}
+      {canQueryChannel(o) && <QueryChannel o={o} />}
     </section>
   )
 }
@@ -231,21 +238,18 @@ function QueryChannel({ o }: { o: OrderDetail }) {
   }
 
   return (
-    <section>
-      <Callout
-        action={
-          <Button size="sm" icon={RefreshIcon} busy={busy} onClick={() => void run()}>
-            向渠道查单
-          </Button>
-        }
-      >
-        用户说已经付了却没到账时，向 {o.provider_name ?? o.provider_code} 查一次：渠道确认已付款就按回调同一流程自动入账，金额不符会被拒绝。
-      </Callout>
+    <div className="mt-3 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" icon={RefreshIcon} busy={busy} onClick={() => void run()}>
+          向渠道查单
+        </Button>
+        <span className={css.small}>用户说付了却没到账时用；查到已付款会自动入账</span>
+      </div>
       {result != null && (
         <p role="status" className={css[`tone_${result.tone}`]}>
           {result.text}
         </p>
       )}
-    </section>
+    </div>
   )
 }

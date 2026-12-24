@@ -20,7 +20,7 @@ describe('1280 宽屏幕上列宽放得下', () => {
   })
 
   it('订单表：定宽列合计不超过内容区，用户、套餐两列各至少 120px', () => {
-    const cols = orderColumns(() => {}, '套餐')
+    const cols = orderColumns(() => {}, '套餐', new Date())
     const fixed = fixedWidthAt1280(cols, false)
     const flexible = cols.filter((c) => !c.hideBelow && !c.width).length
     expect(fixed).toBeLessThanOrEqual(CONTENT_1280)

@@ -1,8 +1,8 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { errorRef } from '../../../core/error-ref'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Select, useToast } from '../../../ui'
+import { Button, Input, Modal, Segmented, Select, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { usePlans } from '../plans/queries'
 import { useInvalidateUsers, useUser } from '../users/queries'
@@ -19,7 +19,6 @@ import {
   planChoiceGroups,
   SETTLEMENTS,
   type ManualForm,
-  type Settlement,
 } from './manual-order'
 import { choiceOf, previewFailure, priceNote, selectedKey, submitGate } from './placement'
 import { PlacementError, PlacementPicker } from './PlacementPicker'
@@ -55,7 +54,6 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
   const [form, setForm] = useState<ManualForm>(() => emptyManual())
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const radioId = useId()
 
   // 从用户抽屉进来：详情回来后选中这个人（只在还没选人时）
   const [prefilled, setPrefilled] = useState(false)
@@ -172,41 +170,22 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
         )}
         {chosen && form.settlement !== 'grant' && <span className={css.small}>{priceNote(chosen.amount, option)}</span>}
 
-        <fieldset className={`${css.stack} ${css.fieldset}`}>
-          <legend className={css.fieldLabel}>结算方式</legend>
-          <div className={css.placeList}>
-            {SETTLEMENTS.map((s) => {
-              const on = form.settlement === s.value
-              return (
-                <label key={s.value} className={on ? `${css.placeItem} ${css.placeItemOn}` : css.placeItem}>
-                  <input
-                    type="radio"
-                    name="manual-settlement"
-                    className={css.placeRadio}
-                    value={s.value}
-                    checked={on}
-                    aria-labelledby={`${radioId}-${s.value}-t`}
-                    aria-describedby={`${radioId}-${s.value}-h`}
-                    onChange={() => set('settlement', s.value as Settlement)}
-                  />
-                  <span className={css.placeText}>
-                    <span id={`${radioId}-${s.value}-t`} className={css.placeTitle}>
-                      {s.label}
-                    </span>
-                    <span id={`${radioId}-${s.value}-h`} className={css.placeResult}>
-                      {s.hint}
-                    </span>
-                  </span>
-                </label>
-              )
-            })}
-          </div>
+        <div data-slot="settlement" className="flex flex-col items-start gap-1.5">
+          <span className={css.fieldLabel} aria-hidden="true">
+            结算方式
+          </span>
+          <Segmented label="结算方式" options={SETTLEMENTS} value={form.settlement} onChange={(v) => set('settlement', v)} />
+          {/* 只写选中这一种的后果 */}
+          <span className={css.small}>{SETTLEMENTS.find((s) => s.value === form.settlement)!.hint}</span>
           {errors.settlement && (
             <span role="alert" className={`${css.small} ${css.tone_danger}`}>
               {errors.settlement}
             </span>
           )}
-        </fieldset>
+        </div>
+        {form.settlement === 'offline' && (
+          <Input label="线下凭证号" mono placeholder="银行流水号、收据编号等" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
+        )}
 
         {params !== null && failure.general !== null && <PlacementError message={failure.general} onRetry={() => void preview.refetch()} />}
         {preview.data && chosen && (
@@ -242,9 +221,6 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
               </Button>
             </span>
           </div>
-        )}
-        {form.settlement === 'offline' && (
-          <Input label="线下凭证号" mono placeholder="银行流水号、收据编号等" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
         )}
         <Input label="开单原因（写入审计）" placeholder="如：工单 #2041 补偿" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
       </div>

@@ -1,6 +1,6 @@
 import { agoText, formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { REASON_MIN, type Tone } from '../users/logic'
-import { ORDER_STATUS_VIEW, orderCycle, orderKindLabel, orderWhat } from './order-view'
+import { ORDER_STATUS_VIEW, STALE_ORDER_SECONDS, orderKindLabel, orderWhat } from './order-view'
 import type { ClientUARule, OrderQueried, OrderDetail, OrderRow, OrderSource, OrderStatus, PaymentHistory, Provider, PurchaseLimits } from './schemas'
 import { LATE_KIND_LABELS } from './arrears'
 
@@ -17,10 +17,7 @@ const REFERENCE_MAX = 128
 // ===========================================================================
 
 /** 状态分段 → 后端多值 status（R63） */
-// 侧栏「订单」徽标与仪表盘「超时未支付订单」数的是下单超过 STALE_ORDER_SECONDS 还没付的单（Go StaleOrderAfter）；
-// 「超时未支付」这一档就是它们点进来落到的筛选：待支付 + created_at 早于 now − 阈值，数目与徽标相等（问题清单第 13 条）。
-export const STALE_ORDER_SECONDS = 1800
-
+// 「超时未支付」是侧栏徽标与仪表盘点进来落到的筛选：待支付 + created_at 早于 now − 阈值，数目与徽标相等（问题清单第 13 条）
 export const ORDER_FILTERS = [
   ['all', '全部', ''],
   ['stale', '超时未支付', 'pending_payment'],
@@ -224,15 +221,12 @@ export function cancelReasonLabel(reason: string): string {
   return CANCEL_REASON_LABELS[reason] ?? reason
 }
 
-/** 详情主栏「金额」块：内容、金额、优惠（>0 才有）、余额抵扣（恒有）、应付（恒有）、实收（>0 才有） */
+/** 详情「金额」块：买了什么 + 金额打头，优惠、余额抵扣、实收大于 0 才有，应付恒有 */
 export function orderAmountFacts(o: OrderDetail): Array<[string, string]> {
   const money = (n: number) => formatMoney(n)
-  const facts: Array<[string, string]> = [
-    ['内容', orderWhat(o)],
-    ['金额', money(o.total_amount)],
-  ]
+  const facts: Array<[string, string]> = [[orderWhat(o) || '金额', money(o.total_amount)]]
   if (o.discount_amount > 0) facts.push(['优惠', `− ${money(o.discount_amount)}`])
-  facts.push(['余额抵扣', money(o.balance_applied)])
+  if (o.balance_applied > 0) facts.push(['余额抵扣', `− ${money(o.balance_applied)}`])
   facts.push(['应付', money(o.payable_amount)])
   if (o.paid_amount > 0) facts.push(['实收', money(o.paid_amount)])
   return facts
@@ -245,22 +239,20 @@ export interface SideFactView {
   userLink?: boolean
 }
 
-/** 详情「基本信息」块（照 Xboard 订单弹窗的三块：基本信息、金额信息、时间信息）：类型、周期、用户、渠道、来源、开单原因、取消原因 */
+/** 详情右栏：用户、类型、渠道、来源、开单原因、取消原因（周期写在金额块的「买了什么」里） */
 export function orderBasicFacts(o: OrderDetail): SideFactView[] {
-  const facts: SideFactView[] = [{ k: '类型', v: orderKindLabel(o.kind) || '—' }]
-  const cycle = orderCycle(o)
-  if (cycle) facts.push({ k: '周期', v: cycle })
-  facts.push(
+  const facts: SideFactView[] = [
     { k: '用户', v: o.user_email, userLink: true },
+    { k: '类型', v: orderKindLabel(o.kind) || '—' },
     { k: '渠道', v: channelLabel(o, o.manual_reason !== null) },
     { k: '来源', v: sourceLabel(o) },
-  )
+  ]
   if (o.manual_reason) facts.push({ k: '开单原因', v: o.manual_reason })
   if (o.cancel_reason) facts.push({ k: '取消原因', v: cancelReasonLabel(o.cancel_reason) })
   return facts
 }
 
-/** 详情「时间信息」块：下单、支付截止（待支付时带剩余时间）、支付、开通、取消、过期、最后更新 */
+/** 详情右栏的时间：下单、支付截止（待支付时带剩余时间）、支付、开通、取消、过期；最后更新与前面某个时间相同就不再写一遍 */
 export function orderTimeFacts(o: OrderDetail, now: Date): SideFactView[] {
   const facts: SideFactView[] = [{ k: '下单时间', v: formatDateTime(o.created_at) }]
   if (PENDING.includes(o.status) && o.expires_at) {
@@ -270,7 +262,8 @@ export function orderTimeFacts(o: OrderDetail, now: Date): SideFactView[] {
   if (o.fulfilled_at) facts.push({ k: '开通时间', v: formatDateTime(o.fulfilled_at) })
   if (o.cancelled_at) facts.push({ k: '取消时间', v: formatDateTime(o.cancelled_at) })
   if (o.expired_at) facts.push({ k: '过期时间', v: formatDateTime(o.expired_at) })
-  facts.push({ k: '最后更新', v: formatDateTime(o.updated_at) })
+  const updated = formatDateTime(o.updated_at)
+  if (!facts.some((f) => f.v === updated)) facts.push({ k: '最后更新', v: updated })
   return facts
 }
 
@@ -290,19 +283,19 @@ export function deadlineLeft(expiresAt: string, now: Date): string {
   return `还剩 ${h} 小时${m ? ` ${m} 分钟` : ''}`
 }
 
-/** 标记已支付第二步确认框的正文 */
-export function markPaidConfirm(o: Pick<OrderDetail, 'order_no' | 'payable_amount' | 'kind'>, reference: string): string {
-  const tail =
+/** 标记已支付弹窗的正文：收了多少、确认后会发生什么 */
+export function markPaidEffect(o: Pick<OrderDetail, 'payable_amount' | 'kind'>): string {
+  const effect =
     o.kind === 'topup'
-      ? '余额立即入账。'
+      ? '余额立即入账'
       : o.kind === 'node'
-        ? '节点将立即授权给买家。'
+        ? '节点立即授权给买家'
         : o.kind === 'traffic_reset'
-          ? '这一份的本期流量将立即清零。'
+          ? '这一份的本期流量立即清零'
           : o.kind === 'boost'
-            ? '这一份的本期流量将立即增加，本期结束作废。'
-            : '订阅将立即开通。'
-  return `${o.order_no} · ${formatMoney(o.payable_amount)}，凭证 ${reference.trim()}。${tail}同一张凭证不能用于别的订单。`
+            ? '这一份的本期流量立即增加，本期结束作废'
+            : '订阅立即开通'
+  return `确认已在线下收到 ${formatMoney(o.payable_amount)}。${effect}，不能撤回。`
 }
 
 /** 标记已支付成功的提示 */
@@ -330,14 +323,14 @@ interface PayLine {
 }
 
 const INTENT_VIEW: Record<string, { label: string; tone: Tone }> = {
-  requires_action: { label: '等待回调', tone: 'warn' },
-  succeeded: { label: '成功', tone: 'neutral' },
+  requires_action: { label: '等待回调', tone: 'info' },
+  succeeded: { label: '成功', tone: 'ok' },
   cancelled: { label: '已关闭', tone: 'neutral' },
   expired: { label: '已关闭', tone: 'neutral' },
 }
 
 const PAYMENT_VIEW: Record<string, { label: string; tone: Tone }> = {
-  succeeded: { label: '成功', tone: 'neutral' },
+  succeeded: { label: '成功', tone: 'ok' },
 }
 
 export function paymentLines(h: PaymentHistory): PayLine[] {
@@ -367,7 +360,7 @@ export function paymentLines(h: PaymentHistory): PayLine[] {
       channel: payChannel(p.provider_name, p.method),
       ref: p.provider_payment_id,
       amount: p.amount,
-      ...(offline ? { label: '人工确认', tone: 'neutral' as Tone } : PAYMENT_VIEW[p.status]!),
+      ...(offline ? { label: '人工确认', tone: 'ok' as Tone } : PAYMENT_VIEW[p.status]!),
       at: p.paid_at,
       surcharge: p.surcharge_amount > 0 ? p.surcharge_amount : undefined,
     })

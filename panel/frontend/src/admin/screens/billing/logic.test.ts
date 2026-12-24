@@ -23,11 +23,10 @@ import {
   channelLabel,
   filterStatuses,
   filterCreatedBefore,
-  STALE_ORDER_SECONDS,
   isOrderFilter,
   methodLabel,
   deadlineLeft,
-  markPaidConfirm,
+  markPaidEffect,
   markPaidToast,
   orderAmountFacts,
   orderMeta,
@@ -54,7 +53,7 @@ import {
   planChoiceGroups,
   priceChoices,
 } from './manual-order'
-import { orderCycle, orderKindLabel } from './order-view'
+import { orderCycle, orderKindLabel, STALE_ORDER_SECONDS } from './order-view'
 import {
   adjustmentSchema,
   cancelledSchema,
@@ -169,9 +168,12 @@ describe('orders', () => {
 
   it('builds amount and side facts with source and manual channel', () => {
     const amount = new Map(orderAmountFacts(detail()))
-    expect(amount.get('内容')).toBe('专业版 · 月付')
+    // 买了什么打头；没抵扣余额就不写这一行，应付恒写
+    expect(orderAmountFacts(detail())[0]).toEqual(['专业版 · 月付', '¥0.00'])
     expect(amount.get('优惠')).toBe('− ¥45.00')
-    expect(amount.get('余额抵扣')).toBe('¥0.00')
+    expect(amount.has('余额抵扣')).toBe(false)
+    expect(amount.get('应付')).toBe('¥0.00')
+    expect(new Map(orderAmountFacts(detail({ balance_applied: 500 }))).get('余额抵扣')).toBe('− ¥5.00')
     expect(amount.has('其中会员折扣')).toBe(false)
     expect(amount.has('币种')).toBe(false)
 
@@ -228,12 +230,9 @@ describe('orders', () => {
   })
 
   it('builds mark-paid confirm and toast copy', () => {
-    const base = { order_no: 'PD1', payable_amount: 1000 }
-    expect(markPaidConfirm({ ...base, kind: 'new' }, ' ICBC-1 ')).toBe(
-      'PD1 · ¥10.00，凭证 ICBC-1。订阅将立即开通。同一张凭证不能用于别的订单。',
-    )
-    expect(markPaidConfirm({ ...base, kind: 'topup' }, 'R1')).toContain('余额立即入账。')
-    expect(markPaidConfirm({ ...base, kind: 'traffic_reset' }, 'R1')).toContain('这一份的本期流量将立即清零。')
+    expect(markPaidEffect({ payable_amount: 1000, kind: 'new' })).toBe('确认已在线下收到 ¥10.00。订阅立即开通，不能撤回。')
+    expect(markPaidEffect({ payable_amount: 1000, kind: 'topup' })).toContain('余额立即入账')
+    expect(markPaidEffect({ payable_amount: 1000, kind: 'traffic_reset' })).toContain('本期流量立即清零')
     expect(markPaidToast('topup')).toBe('已标记为已支付，余额已入账')
     expect(markPaidToast('traffic_reset')).toBe('已标记为已支付，本期流量已清零')
     expect(markPaidToast('new')).toBe('已标记为已支付，订阅已开通')
@@ -548,7 +547,7 @@ describe('订单列表的类型筛选与排序', () => {
   })
 })
 
-describe('订单详情的三块（基本信息、金额信息、时间信息）', () => {
+describe('订单详情右栏', () => {
   const base = orderDetailSchema.parse({
     id: 'o1', order_no: 'PD2609230001', user_email: 'user@example.test', kind: 'renewal', status: 'fulfilled',
     total_amount: 4500, payable_amount: 4500, paid_amount: 4500, balance_applied: 0,
@@ -561,15 +560,16 @@ describe('订单详情的三块（基本信息、金额信息、时间信息）'
     updated_at: '2026-09-23T10:02:05Z', items: [],
   })
 
-  it('基本信息有类型与周期，用户带链接', () => {
+  it('用户打头并带链接，周期不重复写', () => {
     const facts = orderBasicFacts(base)
-    expect(facts.map((f) => f.k)).toEqual(['类型', '周期', '用户', '渠道', '来源'])
+    expect(facts.map((f) => f.k)).toEqual(['用户', '类型', '渠道', '来源'])
     expect(facts.find((f) => f.k === '用户')?.userLink).toBe(true)
   })
 
-  it('时间信息按先后列：下单、支付、开通、最后更新；没发生的不列', () => {
-    const keys = orderTimeFacts(base, new Date('2026-09-23T11:00:00Z')).map((f) => f.k)
-    expect(keys).toEqual(['下单时间', '支付时间', '开通时间', '最后更新'])
+  it('时间按先后列，没发生的不列；最后更新只在与前面都不同时才写', () => {
+    const keysOf = (o: OrderDetail) => orderTimeFacts(o, new Date('2026-09-23T11:00:00Z')).map((f) => f.k)
+    expect(keysOf(base)).toEqual(['下单时间', '支付时间', '开通时间'])
+    expect(keysOf({ ...base, updated_at: '2026-09-23T10:30:00Z' })).toEqual(['下单时间', '支付时间', '开通时间', '最后更新'])
   })
 })
 

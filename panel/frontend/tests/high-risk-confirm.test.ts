@@ -118,7 +118,7 @@ export const HIGH_RISK: Risk[] = [
   { op: '重置订阅流量', call: 'post v1/subscriptions/:x/traffic-reset', confirmIn: ['screens/users/SubEditDialogs.tsx'] },
   // 动钱
   { op: '调整余额', call: 'post v1/users/:x/balance', confirmIn: ['screens/users/dialogs.tsx'] },
-  { op: '标记订单已支付', call: 'post v1/orders/:x/mark-paid', confirmIn: ['screens/billing/OrderActions.tsx'], label: '标记已支付' },
+  { op: '标记订单已支付', call: 'post v1/orders/:x/mark-paid', confirmIn: ['screens/billing/OrderActions.tsx'], label: '按住标记已支付' },
   { op: '取消订单', call: 'post v1/orders/:x/cancel', confirmIn: ['screens/billing/OrderActions.tsx'] },
   { op: '审核提现（通过 / 驳回）', call: 'post v1/withdrawals/:x/review', confirmIn: ['screens/payment/Commission.tsx'], label: '通过' },
   { op: '提现标记已打款', call: 'post v1/withdrawals/:x/paid', confirmIn: ['screens/payment/Commission.tsx', 'screens/payment/WithdrawalDialogs.tsx'] },
@@ -181,8 +181,8 @@ function holdTags(src: string): string[] {
     const tag = src.slice(m.index!, i + 1)
     const hold = m[1] !== 'ConfirmModal' || /tone=(\{[^}]*'danger'[^}]*\}|"danger")/.test(tag)
     if (!hold) continue
-    // HoldButton 的文字在标签之后
-    out.push(m[1] === 'HoldButton' ? tag + src.slice(i + 1, src.indexOf('</HoldButton>', i)) : tag)
+    // HoldButton 的文字在标签之后；带上收尾的「<」，按文字登记的才匹配得到
+    out.push(m[1] === 'HoldButton' ? tag + src.slice(i + 1, src.indexOf('</HoldButton>', i) + 1) : tag)
   }
   return out
 }

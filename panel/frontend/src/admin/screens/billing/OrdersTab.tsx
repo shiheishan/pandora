@@ -35,7 +35,7 @@ import {
   type OrderSourceFilter,
   type OrderSort,
 } from './logic'
-import { ORDER_STATUS_VIEW, orderCycle, orderKindLabel, orderWhat } from './order-view'
+import { orderCycle, orderKindLabel, orderStatusView, orderWhat } from './order-view'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -151,9 +151,16 @@ function OrdersList({
     <div className={css.page}>
       {!nodesTab && (
         <PageActions>
-          <Button onClick={() => navigate(path('orders', null), { query: { src: 'legacy' } })}>迁移前订单</Button>
-          <Button onClick={() => setUaOpen(true)}>客户端识别</Button>
-          <Button onClick={() => setLimitsOpen(true)}>购买限制</Button>
+          <Menu
+            label="更多"
+            triggerClassName={css.moreTrigger}
+            trigger="更多"
+            entries={[
+              { key: 'limits', label: '购买限制', onSelect: () => setLimitsOpen(true) },
+              { key: 'ua', label: '客户端识别', onSelect: () => setUaOpen(true) },
+              { key: 'legacy', label: '迁移前订单', onSelect: () => navigate(path('orders', null), { query: { src: 'legacy' } }) },
+            ]}
+          />
           <Button
             variant="primary"
             icon={PlusSignIcon}
@@ -216,7 +223,7 @@ function OrdersList({
         {(d) => (
           <Table
             label={nodesTab ? '独立节点订单列表' : '订单列表'}
-            columns={orderColumns((id, action) => setRowAct({ id, action }), nodesTab ? '节点商品' : '套餐')}
+            columns={orderColumns((id, action) => setRowAct({ id, action }), nodesTab ? '节点商品' : '套餐', now)}
             sort={{ key: state.sort.key, dir: state.sort.dir }}
             onSortChange={(key) => change({ sort: nextOrderSort(state.sort, key as OrderSort['key']), offset: 0 })}
             rows={d.orders}
@@ -261,12 +268,12 @@ function OrdersList({
 }
 
 // 列宽按「一行一条、不折行」排（2026-11-09 后台 UI 第 1 批）：表用 fixedLayout，定宽列放得下最长的值，
-// 用户与套餐两列分剩下的宽度、超出写省略号悬停看全文；「人工」标签挪到类型格，订单号格只放号码与复制。
+// 用户与套餐两列分剩下的宽度、超出写省略号悬停看全文；「人工」写在类型格，订单号格只放号码与复制。
 // 12-06：原来定宽列合计 1058px，比 1280 宽屏幕的内容区（约 984px）还宽，用户、套餐两列被挤成一个字、右侧一列被裁掉。
 // 做减法收窄：周期并进套餐格，渠道并成一行、≤1339 宽时收起（详情里有），创建时间去掉年份（悬停看全），订单号省略（复制照样是全号）。
 // 「来源」列（12-19，外部 PR #279 重做）只写短名、≤1339 宽与渠道一起收起，悬停看域名或客户端名，详情「来源」一行写全。
 // 行末「⋯」（12-06 xiaobai：高风险操作不常驻在行上）：待支付单的「标记已支付」「取消订单」（红字）收进菜单，点了弹长按确认、不进详情
-export function orderColumns(onAct: (id: string, action: OrderRowAction) => void, planHeader: string): TableColumn<OrderRow>[] {
+export function orderColumns(onAct: (id: string, action: OrderRowAction) => void, planHeader: string, now: Date): TableColumn<OrderRow>[] {
   return [
     {
       key: 'no',
@@ -307,8 +314,8 @@ export function orderColumns(onAct: (id: string, action: OrderRowAction) => void
       hideOnMobile: true,
       render: (o) => (
         <span className={css.oneLine}>
-          <Tag tone="neutral">{orderKindLabel(o.kind) || o.kind}</Tag>
-          {o.manual && <Tag tone="neutral">人工</Tag>}
+          {orderKindLabel(o.kind) || o.kind}
+          {o.manual && <span className={css.muted}>· 人工</span>}
         </span>
       ),
     },
@@ -330,14 +337,15 @@ export function orderColumns(onAct: (id: string, action: OrderRowAction) => void
     {
       key: 'amount',
       header: '金额',
-      width: '96px',
+      // 手机上状态标签收在这一格，最长的「超时未支付」要放得下
+      width: '108px',
       align: 'right',
       sortable: true,
       render: (o) => (
         <>
           <span className={`${css.oneLine} num`}>{formatMoney(o.total_amount)}</span>
           <small className={`${css.mSub} m-only`}>
-            <Tag tone={ORDER_STATUS_VIEW[o.status].tone}>{ORDER_STATUS_VIEW[o.status].label}</Tag>
+            <Tag tone={orderStatusView(o, now).tone}>{orderStatusView(o, now).label}</Tag>
           </small>
         </>
       ),
@@ -373,10 +381,10 @@ export function orderColumns(onAct: (id: string, action: OrderRowAction) => void
     {
       key: 'status',
       header: '状态',
-      width: '84px',
+      width: '108px',
       hideOnMobile: true,
       render: (o) => {
-        const v = ORDER_STATUS_VIEW[o.status]
+        const v = orderStatusView(o, now)
         return (
           <span className={css.oneLine}>
             <Tag tone={v.tone}>{v.label}</Tag>

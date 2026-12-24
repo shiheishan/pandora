@@ -9,11 +9,21 @@ import type { OrderRow, OrderStatus } from './schemas'
  * （订单页「已取消」筛选同样含 cancelled 与 expired；表格状态列只有 80px、标签不换行，所以不写长的「已取消（超时未支付）」）
  */
 export const ORDER_STATUS_VIEW: Record<OrderStatus, { label: string; tone: StatusTagTone }> = {
-  pending_payment: { label: '待支付', tone: 'warn' },
-  paid: { label: '已支付', tone: 'neutral' },
-  fulfilled: { label: '已支付', tone: 'neutral' },
+  pending_payment: { label: '待支付', tone: 'info' },
+  paid: { label: '已支付', tone: 'ok' },
+  fulfilled: { label: '已支付', tone: 'ok' },
   cancelled: { label: '已取消', tone: 'neutral' },
   expired: { label: '超时取消', tone: 'neutral' },
+}
+
+// 侧栏「订单」徽标与仪表盘「超时未支付订单」数的是下单超过 STALE_ORDER_SECONDS 还没付的单（Go StaleOrderAfter），
+// 订单页的「超时未支付」筛选与橙色标签用同一个阈值，三处数目对得上
+export const STALE_ORDER_SECONDS = 1800
+
+/** 订单页用的状态：刚下的待支付单是在等用户（蓝），过了阈值还没付的才要人看（橙） */
+export function orderStatusView(o: Pick<OrderRow, 'status' | 'created_at'>, now: Date): { label: string; tone: StatusTagTone } {
+  if (o.status === 'pending_payment' && now.getTime() - Date.parse(o.created_at) > STALE_ORDER_SECONDS * 1000) return { label: '超时未支付', tone: 'warn' }
+  return ORDER_STATUS_VIEW[o.status]
 }
 
 const INTERVAL_LABELS: Record<string, string> = {
