@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { SaveScopeProvider, useSaveSection } from '../../../components/ui/save-scope'
 import type { SaveResult } from '../../../components/ui/save-scope-logic'
+import { useSaveConfirm } from '../../../components/ui/use-save-confirm'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { useApi } from '../../../shell/runtime'
 import { noContent } from '../../../core/api'
@@ -46,8 +47,8 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
   const [form, setForm] = useState<SettingsForm>(base)
   const [note, setNote] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  // 每次保存都先列出改了什么：保存条的「保存」等在这里，确认框关掉时回它一声
-  const [answer, setAnswer] = useState<((ok: boolean) => void) | null>(null)
+  // 每次保存都先列出改了什么
+  const confirm = useSaveConfirm()
   const set = <K extends keyof SettingsForm>(key: K, value: DefenseMode) => setForm((f) => ({ ...f, [key]: value }))
   const preset = presetOf(form)
   // 当前不是任何预设时默认把分级开关展开，免得“自定义”的内容藏起来
@@ -65,7 +66,7 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
     const built = buildSettingsBody(form, note)
     setErrors(built.ok ? {} : built.errors)
     if (!built.ok) return false
-    if (!(await new Promise<boolean>((resolve) => setAnswer(() => resolve)))) return false
+    if (!(await confirm.ask())) return false
     try {
       await api.put('v1/node-defense/settings', settingsResponse, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
       intent.reset()
@@ -86,10 +87,6 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
       setErrors({})
     },
   })
-  const settle = (ok: boolean) => {
-    answer?.(ok)
-    setAnswer(null)
-  }
 
   return (
     <>
@@ -138,7 +135,7 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
       </Fold>
 
       <ConfirmModal
-        open={answer !== null}
+        open={confirm.asking}
         tone={weaker ? 'danger' : 'primary'}
         title={weaker ? '调低防御档位？' : '保存防御开关？'}
         body={
@@ -151,8 +148,8 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
           </ul>
         }
         confirmLabel="保存并下发"
-        onCancel={() => settle(false)}
-        onConfirm={() => settle(true)}
+        onCancel={() => confirm.settle(false)}
+        onConfirm={() => confirm.settle(true)}
       />
     </>
   )

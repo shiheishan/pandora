@@ -72,7 +72,7 @@ export function ProfileDrawer({ start, onClose }: { start: ProfileTarget | null;
         )}
         {cur?.kind === 'account' && (
           <QueryView query={acc} rows={5} isEmpty={() => false} empty={null}>
-            {(p) => <AccountBody p={p} onOpen={open} />}
+            {(p) => <AccountBody key={p.user_id} p={p} onOpen={open} />}
           </QueryView>
         )}
         {cur?.kind === 'case' && <CasePanel id={cur.key} />}
@@ -217,14 +217,15 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: Step) => vo
       const body = { user_id: p.user_id, title: '', note: '' }
       return api.post('v1/guard/cases', caseSchema, { body, idempotencyKey: caseIntent.keyFor(body) })
     },
-    onSuccess: (created) => {
+    onSuccess: () => {
       caseIntent.reset()
       toast('已立案')
       void invalidate()
-      onOpen({ kind: 'case', key: created.id })
     },
     onError: (e) => fail(e, { intent: caseIntent }),
   })
+  // 跳进案件写在这次调用上而不是 mutation 上：结果回来前换了账号或关了抽屉，就不把人带进上一个账号的案件
+  const startCase = () => openCase.mutate(undefined, { onSuccess: (created) => onOpen({ kind: 'case', key: created.id }) })
   const v = p.verdict
   const hasV2 = Boolean(v && (v.v2_evidence || v.archive_only_note || v.disposition || v.leak_score > 0 || v.abuse_score > 0 || v.resell_score > 0))
   return (
@@ -241,7 +242,7 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: Step) => vo
               {v.open_case ? (
                 <Button size="sm" variant="primary" onClick={() => onOpen({ kind: 'case', key: v.open_case! })}>处理案件</Button>
               ) : (
-                <Button size="sm" variant="primary" busy={openCase.isPending} onClick={() => openCase.mutate()}>立案</Button>
+                <Button size="sm" variant="primary" busy={openCase.isPending} onClick={startCase}>立案</Button>
               )}
             </>
           ) : undefined

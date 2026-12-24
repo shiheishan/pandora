@@ -663,3 +663,57 @@ test('customer：开了人机验证时，换一步以后验证框还在', async 
   await expect(widget, '邮件链接登录发出后的「重新发送」页上没有验证框').toBeVisible()
   await context.close()
 })
+
+// 保存条的「保存」要等确认框的答复。等着的时候别人改了同一份设置，表单按新版本重建、确认框跟着没了；
+// 那次答复没人给的话，保存条一直停在「保存中」，这一页再也存不了（12-24 合入前审查发现）
+test('admin：确认框开着时设置被别人改了，这次按没保存算，之后还能保存', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/system/notify', width: 1280 })
+  let revision = 1
+  await page.route('**/v1/node-defense/settings', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...((await response.json()) as object), revision } })
+  })
+  await page.goto('/#/security/protect/node?view=settings')
+  const save = page.getByRole('button', { name: '保存并下发', exact: true })
+  const dialog = page.getByRole('dialog', { name: '保存防御开关？' })
+  await page.getByRole('radio', { name: /标准（推荐）/ }).click()
+  await save.click()
+  await expect(dialog).toBeVisible()
+  // 数据过期后窗口重新聚焦会重取：读到别人存的新版本（假后端冻结了页面时钟，往后拨 3 分钟）
+  revision = 2
+  await page.evaluate(() => {
+    const now = Date.now()
+    Date.now = () => now + 180_000
+    window.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByText('这份设置刚被改过')).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('radio', { name: /标准（推荐）/ }).click()
+  await save.click()
+  await expect(dialog, '保存条卡在「保存中」，点保存没有反应').toBeVisible()
+})
+
+// 立案成功后抽屉自动进案件。结果回来前已经换到别的账号时不能跳：不然停用、恢复点下去动的是上一个账号（12-24 合入前审查发现）
+test('admin：立案还没返回就换了账号，抽屉不跳进上一个账号的案件', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/security/todo/behavior', width: 1280 })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/v1/guard/cases', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    const at = '2026-12-04T06:00:00Z'
+    const { user_id } = route.request().postDataJSON() as { user_id: string }
+    await route.fulfill({ status: 201, json: { id: 'case-a', user_id, email: 'suspect.leak@example.test', status: 'open', title: '', note: '', opened_at: at, updated_at: at, closed_at: null, revision: 1, snapshots: 0 } })
+  })
+  const table = page.getByRole('table', { name: '行为判定' })
+  const drawer = page.getByRole('dialog')
+  await table.getByRole('button', { name: 'suspect.leak@example.test' }).click()
+  await drawer.getByRole('button', { name: '立案' }).click()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+  await table.getByRole('button', { name: 'reseller@example.test' }).click()
+  await expect(drawer.getByRole('button', { name: '立案' })).toBeVisible()
+  release()
+  await expect(page.getByText('已立案')).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'reseller@example.test' }), '抽屉跳进了上一个账号的案件').toBeVisible()
+})

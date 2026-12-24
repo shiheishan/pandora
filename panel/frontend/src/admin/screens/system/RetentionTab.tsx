@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { SaveScopeProvider, useSaveSection } from '../../../components/ui/save-scope'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import type { SaveResult } from '../../../components/ui/save-scope-logic'
+import { useSaveConfirm } from '../../../components/ui/use-save-confirm'
 import { formatBytes } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Card, ConfirmModal, Input, QueryView, Switch } from '../../../ui'
@@ -37,8 +38,8 @@ function RetentionCard({ saved }: { saved: Retention }) {
   const [form, setForm] = useState<RetentionForm>(() => retentionFormFrom(saved))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  // 调短要先确认：保存条的「保存」等在这里，确认框关掉时回它一声
-  const [answer, setAnswer] = useState<((ok: boolean) => void) | null>(null)
+  // 调短要先确认
+  const confirm = useSaveConfirm()
   const shortened = shortenedItems(form, saved.items)
   const largest = Math.max(1, ...saved.items.map((it) => itemBytes(it, sizes.data) ?? 0))
 
@@ -46,7 +47,7 @@ function RetentionCard({ saved }: { saved: Retention }) {
     const local = retentionErrors(form, saved.items)
     setErrors(local)
     if (Object.keys(local).length > 0) return false
-    if (shortened.length > 0 && !(await new Promise<boolean>((resolve) => setAnswer(() => resolve)))) return false
+    if (shortened.length > 0 && !(await confirm.ask())) return false
     setBusy(true)
     try {
       const r = await api.post('v1/settings/retention', retentionSchema, { body: retentionBody(form, saved.items) })
@@ -67,10 +68,6 @@ function RetentionCard({ saved }: { saved: Retention }) {
       setErrors({})
     },
   })
-  const settle = (ok: boolean) => {
-    answer?.(ok)
-    setAnswer(null)
-  }
 
   return (
     <div className={sys.stack} data-focus="retention">
@@ -119,7 +116,7 @@ function RetentionCard({ saved }: { saved: Retention }) {
         </SettingLines>
       </Card>
       <ConfirmModal
-        open={answer !== null}
+        open={confirm.asking}
         title="调短保留期"
         tone="danger"
         body={
@@ -135,8 +132,8 @@ function RetentionCard({ saved }: { saved: Retention }) {
           </>
         }
         confirmLabel="调短并保存"
-        onCancel={() => settle(false)}
-        onConfirm={() => settle(true)}
+        onCancel={() => confirm.settle(false)}
+        onConfirm={() => confirm.settle(true)}
       />
     </div>
   )

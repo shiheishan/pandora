@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { SaveScopeProvider, useSaveSection } from '../../../components/ui/save-scope'
 import type { SaveResult } from '../../../components/ui/save-scope-logic'
+import { useSaveConfirm } from '../../../components/ui/use-save-confirm'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
@@ -66,8 +67,8 @@ function Form({ saved }: { saved: GuardSettings }) {
   const [form, setForm] = useState<SettingsForm>(() => settingsToForm(saved))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
-  // 影响面大的改动要先确认：保存条的「保存」等在这里，确认框关掉时回它一声
-  const [answer, setAnswer] = useState<((ok: boolean) => void) | null>(null)
+  // 影响面大的改动要先确认
+  const confirm = useSaveConfirm()
   // 折叠的高级组：已配置过就默认展开；点开点合由用户定，校验没过时强制展开免得错误藏在里面
   const [advancedOpen, setAdvancedOpen] = useState(() => advancedConfigured(form))
   const set = (patch: Partial<SettingsForm>) => {
@@ -84,7 +85,7 @@ function Form({ saved }: { saved: GuardSettings }) {
     if (rp) problems.reason = rp
     setErrors(problems)
     if (Object.keys(problems).length > 0) return false
-    if (risks.length > 0 && !(await new Promise<boolean>((resolve) => setAnswer(() => resolve)))) return false
+    if (risks.length > 0 && !(await confirm.ask())) return false
     const body = settingsBody(form, reason)
     try {
       await api.put('v1/guard/settings', settingsSchema, { body, idempotencyKey: intent.keyFor(body) })
@@ -105,10 +106,6 @@ function Form({ saved }: { saved: GuardSettings }) {
       setErrors({})
     },
   })
-  const settle = (ok: boolean) => {
-    answer?.(ok)
-    setAnswer(null)
-  }
 
   return (
     <>
@@ -199,7 +196,7 @@ function Form({ saved }: { saved: GuardSettings }) {
       </Fold>
 
       <ConfirmModal
-        open={answer !== null}
+        open={confirm.asking}
         title={enforcing ? '开始拦截？' : '保存这些改动？'}
         body={
           <ul className={css.riskList}>
@@ -210,8 +207,8 @@ function Form({ saved }: { saved: GuardSettings }) {
         }
         confirmLabel={enforcing ? '开始拦截' : '保存'}
         tone="danger"
-        onConfirm={() => settle(true)}
-        onCancel={() => settle(false)}
+        onConfirm={() => confirm.settle(true)}
+        onCancel={() => confirm.settle(false)}
       />
     </>
   )

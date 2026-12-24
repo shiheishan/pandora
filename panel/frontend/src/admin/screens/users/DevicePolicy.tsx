@@ -25,7 +25,8 @@ export function DevicePolicyCard() {
   const devices = useDevices()
   return (
     <QueryView query={devices} rows={3} isEmpty={() => false} empty={null}>
-      {(d) => <PolicyForm mode={d.mode} grace={d.grace} window={d.window_minutes} />}
+      {/* 服务端的值变了就换一张新表单：旧草稿不会把别人刚改的策略盖回去。在线数每分钟重取，不影响正在改的 */}
+      {(d) => <PolicyForm key={`${d.mode}-${d.grace}-${d.window_minutes}`} mode={d.mode} grace={d.grace} window={d.window_minutes} />}
     </QueryView>
   )
 }
@@ -86,7 +87,7 @@ function PolicyForm({ mode: savedMode, grace: savedGrace, window: savedWindow }:
 
   return (
     <Card data-focus="device-policy" title="全局设备数策略" subtitle="单个订阅的上限在用户详情「订阅与设备」里改">
-      <RadioCards label="超出上限时" columns={2} options={MODE_OPTIONS} value={f.form.mode} onChange={(mode) => f.edit({ mode })} />
+      <RadioCards label="超出上限时" columns={2} options={MODE_OPTIONS.map((o) => ({ ...o, disabled: f.busy }))} value={f.form.mode} onChange={(mode) => f.edit({ mode })} />
       <SettingLines>
         {strict && (
           <SettingLine label="宽容值" htmlFor="device-grace" hint="超过上限加宽容值才停止下发，0 到 5">
