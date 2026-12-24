@@ -114,6 +114,14 @@ export function resetForm(p: PlanDetail): ResetForm {
   return { on: true, price: yuanText(p.reset.price), limit: strOrNull(p.reset.limit) }
 }
 
+/** 付费重置收起时的一行现状：「不卖」「¥3 / 次」「¥3 / 次，最多 5 次」；没填对的先不写数 */
+export function resetBrief(f: ResetForm): string {
+  if (!f.on) return '不卖'
+  const price = parseAmount(f.price)
+  const limit = parseOptionalInt(f.limit, 1000)
+  return `${price === null ? '价格没填' : `¥${yuanText(price)} / 次`}${typeof limit === 'number' ? `，最多 ${limit} 次` : ''}`
+}
+
 export function resetProblems(f: ResetForm): Fields {
   const out: Fields = {}
   if (!f.on) return out
@@ -135,6 +143,9 @@ export const MAX_BOOST_TIERS = 6
 export function boostRows(p: PlanDetail): BoostRowForm[] {
   return p.boosts.map((b) => ({ gb: String(b.traffic_bytes / GiB), price: yuanText(b.price) }))
 }
+
+/** 加油包收起时的一行现状：「不卖」「2 档」 */
+export const boostBrief = (rows: readonly BoostRowForm[]): string => (rows.length === 0 ? '不卖' : `${rows.length} 档`)
 
 /** 每档：流量 1–10240 GB 的整数、价格大于 0 且最多两位小数；档位不重复、至多 MAX_BOOST_TIERS 档。键与后端 fields 一致 */
 export function boostProblems(rows: readonly BoostRowForm[]): Fields {
@@ -290,6 +301,14 @@ export function savedToast(sent: { publish: boolean; update_existing: boolean },
   return '已保存，只影响之后的购买'
 }
 
+// --- 周期价先露哪几档 ---
+const COMMON_TIERS: readonly TierKey[] = ['month:1', 'month:3', 'year:1']
+
+/** 收在「添加周期」里的档：不是月、季、年，没有价，也没被点开过 */
+export function hiddenTiers(tiers: Record<TierKey, string>, opened: readonly TierKey[]) {
+  return TIERS.filter((t) => !COMMON_TIERS.includes(t.key) && tiers[t.key].trim() === '' && !opened.includes(t.key))
+}
+
 // --- 新建：POST v1/plans ---
 export interface CreateForm {
   kind: PlanKind
@@ -330,11 +349,20 @@ export function emptyCreate(kind: PlanKind = 'subscription'): CreateForm {
   }
 }
 
+/** 「更多设置」收起时的一行现状 */
+export function extrasBrief(f: CreateForm): string {
+  const conns = parseOptionalInt(f.conns, 2147483647)
+  return `连接数${typeof conns === 'number' ? `最多 ${conns}` : '不限'}，付费重置${resetBrief({ on: f.resetOn, price: f.resetPrice, limit: f.resetLimit })}`
+}
+
+/** 出错的字段收在「更多设置」里：要展开它 */
+export const hasExtraError = (errors: Fields): boolean => ['max_conns', 'reset.price', 'reset.limit'].some((k) => k in errors)
+
 export function createProblems(f: CreateForm): Fields {
   const out: Fields = {}
   const name = [...f.name.trim()].length
   if (name < 1 || name > 120) out.name = '请填写名称，最多 120 个字'
-  if (f.poolIds.length === 0) out.pool_ids = '请选一个服务器分组'
+  if (f.poolIds.length === 0) out.pool_ids = '请选一个权限组'
   if (f.kind === 'subscription') {
     let filled = 0
     for (const t of TIERS) {

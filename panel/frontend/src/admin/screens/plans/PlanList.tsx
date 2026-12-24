@@ -1,14 +1,14 @@
-import { useState } from 'react'
-import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
+import { useState, type DragEvent } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { DragDropVerticalIcon, PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
 import { useIntentKey } from '../../actions'
-import { planDeletedSchema, planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, type PlanDetail, type PlanKind, type PlanRow } from './queries'
-import { CreateModal } from './CreateModal'
+import { planDeletedSchema, planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, type PlanRow } from './queries'
 import { usePlanWrite } from './write'
 import { useCatalogFailure } from './failure'
-import { canMove, copyForm, flippedSalesBody, movedOrder, primaryFlag, priceSummary, rowFlags, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './list-actions'
+import { canMove, droppedOrder, flippedSalesBody, movedOrder, orderPlans, primaryFlag, priceSummary, rowFlags, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './list-actions'
 import {
   filterPlans,
   hiddenRetiredCount,
@@ -21,8 +21,6 @@ import {
   type KindFilter,
   type StatusFilter,
 } from './list-actions'
-import type { CreateForm } from './form'
-import type { DetailTab } from './logic'
 import { filterProducts, useProducts } from '../nodes/products'
 import { ProductsTab } from '../nodes/ProductsTab'
 import css from './Plans.module.css'
@@ -52,9 +50,11 @@ const KIND_TABS: ReadonlyArray<readonly [Exclude<KindFilter, 'all'>, string]> = 
 export function PlanList(props: {
   state: ListState
   onChange: (next: Partial<ListState>) => void
-  onOpen: (id: string, tab?: DetailTab) => void
+  onOpen: (id: string) => void
+  /** 去新建页；给 copy 就用那个套餐的内容预填 */
+  onCreate: (copy?: string) => void
 }) {
-  const { state, onChange, onOpen } = props
+  const { state, onChange, onOpen, onCreate } = props
   const api = useApi()
   const toast = useToast()
   const fail = useCatalogFailure()
@@ -64,18 +64,18 @@ export function PlanList(props: {
   const plans = usePlans()
   // 「独立节点」页签的计数在任何页签都显示，与 ProductsTab 共用同一份缓存
   const products = useProducts()
-  const [creating, setCreating] = useState<{ kind: PlanKind; initial: CreateForm | null } | null>(null)
-  // 正在写的行（开关、复制取详情）：同一行同时只做一件事
+  // 正在写的行（开关）：同一行同时只做一件事
   const [busyId, setBusyId] = useState<string | null>(null)
+  // 排序正在保存：先按新顺序画，刷新回来或失败再清掉
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null)
   // 待确认删除的套餐；没用过的物理删除、用过的转为已删除，由后端判
   const [deleting, setDeleting] = useState<PlanRow | null>(null)
   const nodes = state.kind === 'nodes'
   const counts = plans.data ? kindCounts(plans.data, state.status) : null
   const nodeCount = products.data ? filterProducts(products.data.products, { q: '', status: state.status }).length : undefined
-  const initialKind: PlanKind = state.kind === 'one_time' ? 'one_time' : 'subscription'
   // 表里看到的顺序与「上移 / 下移」找邻居用同一份，别各算各的
   const planKind: KindFilter = state.kind === 'nodes' ? 'all' : state.kind
-  const shown = (rows: readonly PlanRow[]) => sortPlans(filterPlans(rows, { ...state, kind: planKind }))
+  const shown = (rows: readonly PlanRow[]) => sortPlans(filterPlans(orderPlans(rows, pendingOrder), { ...state, kind: planKind }))
 
   // 筛选条在所有页签都是同一条，且总在第一个位置（12-06，用户：切到「独立节点」搜索框没了，页面跳）：
   // 搜索、类型页签、状态下拉位置不变，计数没回来时页签照样先画出来，只换下面的表
@@ -115,14 +115,11 @@ export function PlanList(props: {
     )
   }
 
-  const fetchDetail = (id: string): Promise<PlanDetail> =>
-    api.get(`v1/plans/${encodeURIComponent(id)}`, planResponseSchema).then((r) => r.plan)
-
   // 行内开关：取最新详情，翻转那一项，整体写回销售设置（接口是整体替换）
   const flip = async (row: PlanRow, key: SwitchKey) => {
     setBusyId(row.id)
     try {
-      const detail = await fetchDetail(row.id)
+      const { plan: detail } = await api.get(`v1/plans/${encodeURIComponent(row.id)}`, planResponseSchema)
       const res = await run('put', `v1/plans/${encodeURIComponent(row.id)}/sales`, flippedSalesBody(detail, key))
       if (res) toast(key === 'new' ? (res.allow_new_purchase ? `「${row.name}」已开放新购` : `「${row.name}」已停止新购`) : res.allow_renewal ? `「${row.name}」已开放续费` : `「${row.name}」已停止续费`)
     } catch (e) {
@@ -132,33 +129,19 @@ export function PlanList(props: {
     }
   }
 
-  // 上移 / 下移：按筛选后看到的邻居换位，整份顺序写回（接口要求恰好是现有全部套餐）
-  const move = async (row: PlanRow, dir: 'up' | 'down', visible: readonly PlanRow[]) => {
-    const next = movedOrder((plans.data ?? []).map((p) => p.id), visible.map((p) => p.id), row.id, dir)
-    if (!next) return
-    setBusyId(row.id)
+  // 排序整份写回（接口要求恰好是现有全部套餐）；提示条给「撤销」，换回原来的顺序
+  const allIds = (plans.data ?? []).map((p) => p.id)
+  const reorder = async (next: string[], message: string, undo?: string[]) => {
+    setPendingOrder(next)
     try {
       await api.put('v1/plans/order', planOrderSchema, { body: { ids: next }, idempotencyKey: intent.keyFor(['plans/order', next]) })
       intent.reset()
-      await invalidate()
-      toast(dir === 'up' ? `「${row.name}」已上移` : `「${row.name}」已下移`)
+      toast(message, 'ok', undo && { action: { label: '撤销', onClick: () => void reorder(undo, '已恢复原来的顺序') } })
     } catch (e) {
       fail(e, { intent })
-      void invalidate()
     } finally {
-      setBusyId(null)
-    }
-  }
-
-  const copy = async (row: PlanRow) => {
-    setBusyId(row.id)
-    try {
-      const detail = await fetchDetail(row.id)
-      setCreating({ kind: detail.kind, initial: copyForm(detail) })
-    } catch (e) {
-      fail(e)
-    } finally {
-      setBusyId(null)
+      await invalidate()
+      setPendingOrder(null)
     }
   }
 
@@ -180,7 +163,7 @@ export function PlanList(props: {
       case 'edit':
         return onOpen(row.id)
       case 'copy':
-        return void copy(row)
+        return onCreate(row.id)
       case 'delete':
         return setDeleting(row)
     }
@@ -191,7 +174,7 @@ export function PlanList(props: {
       {toolbar}
       {/* 「新建」进外框页头右侧的操作插槽 */}
       <PageActions>
-        <Button variant="primary" icon={PlusSignIcon} onClick={() => setCreating({ kind: initialKind, initial: null })}>
+        <Button variant="primary" icon={PlusSignIcon} onClick={() => onCreate()}>
           新建
         </Button>
       </PageActions>
@@ -212,7 +195,15 @@ export function PlanList(props: {
               onOpen={onOpen}
               onFlip={(row, key) => void flip(row, key)}
               onMenu={onMenu}
-              onMove={(row, dir) => void move(row, dir, shown(rows))}
+              ordering={pendingOrder !== null}
+              onMove={(row, dir) => {
+                const next = movedOrder(allIds, shown(rows).map((p) => p.id), row.id, dir)
+                if (next) void reorder(next, dir === 'up' ? `「${row.name}」已上移` : `「${row.name}」已下移`, allIds)
+              }}
+              onDrop={(id, target) => {
+                const next = droppedOrder(allIds, shown(rows), id, target)
+                if (next) void reorder(next, '顺序已更新，用户端同步', allIds)
+              }}
             />
             {hiddenRetiredCount(rows, state.status) > 0 && (
               <Button variant="text" className={css.hiddenHint} onClick={() => onChange({ status: 'all' })}>
@@ -235,19 +226,6 @@ export function PlanList(props: {
         onConfirm={() => (deleting ? remove(deleting) : undefined)}
         onCancel={() => setDeleting(null)}
       />
-
-      {creating && (
-        <CreateModal
-          open
-          initialKind={creating.kind}
-          initial={creating.initial}
-          onClose={() => setCreating(null)}
-          onCreated={(id) => {
-            setCreating(null)
-            onOpen(id)
-          }}
-        />
-      )}
     </div>
   )
 }
@@ -259,16 +237,34 @@ function PlanTable({
   onOpen,
   onFlip,
   onMenu,
+  ordering,
   onMove,
+  onDrop,
 }: {
   rows: readonly PlanRow[]
   hasAny: boolean
   busyId: string | null
-  onOpen: (id: string, tab?: DetailTab) => void
+  onOpen: (id: string) => void
   onFlip: (row: PlanRow, key: SwitchKey) => void
   onMenu: (row: PlanRow, key: RowMenuKey) => void
+  /** 排序正在保存：这时不能再拖、再移 */
+  ordering: boolean
   onMove: (row: PlanRow, dir: 'up' | 'down') => void
+  onDrop: (id: string, target: string) => void
 }) {
+  // 拖动排序：手柄在行首，落点按鼠标所在的行算；键盘用行末菜单的上移、下移
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const ids = rows.map((r) => r.id)
+  const rowUnder = (e: DragEvent): string | null => {
+    const tr = (e.target as Element).closest('tbody > tr')
+    return tr?.parentElement ? (ids[Array.from(tr.parentElement.children).indexOf(tr)] ?? null) : null
+  }
+  const endDrag = () => {
+    setDragId(null)
+    setOverId(null)
+  }
+
   const flipCell = (r: PlanRow, key: SwitchKey) => {
     const v = switchView(r, key)
     if (!v) return null
@@ -287,6 +283,32 @@ function PlanTable({
 
   // 12-06 减法：删「状态」「权限组」两列与名称、价格、额度的第二行；正常状态不写，例外标在名称格右端（rowFlags）
   const columns: TableColumn<PlanRow>[] = [
+    {
+      key: 'drag',
+      header: '',
+      width: '28px',
+      hideOnMobile: true,
+      render: (r) => (
+        <span
+          className={css.handle}
+          aria-hidden="true"
+          title="按住拖动排序"
+          draggable={!ordering}
+          onClick={(e) => e.stopPropagation()}
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            // Firefox 不带数据就不开始拖动
+            e.dataTransfer.setData('text/plain', r.id)
+            const tr = e.currentTarget.closest('tr')
+            if (tr) e.dataTransfer.setDragImage(tr, 16, tr.offsetHeight / 2)
+            setDragId(r.id)
+          }}
+          onDragEnd={endDrag}
+        >
+          <HugeiconsIcon icon={DragDropVerticalIcon} size={16} strokeWidth={1.6} />
+        </span>
+      ),
+    },
     {
       key: 'name',
       header: '名称',
@@ -317,7 +339,8 @@ function PlanTable({
       key: 'price',
       hideOnMobile: true,
       header: '价格',
-      width: '200px',
+      // 价格、额度按比例分，宽屏上名称不会独占大片空白；手机上这两列收起，名称吃满
+      width: '20%',
       render: (r) => {
         const p = priceSummary(r)
         return (
@@ -332,7 +355,7 @@ function PlanTable({
       key: 'quota',
       hideOnMobile: true,
       header: '额度',
-      width: '200px',
+      width: '20%',
       render: (r) => {
         const view = planListView(r)
         return (
@@ -378,8 +401,8 @@ function PlanTable({
                   { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
                 ]),
               { kind: 'separator' as const, key: 'sep-order' },
-              { kind: 'item' as const, key: 'up', label: '上移', disabled: !canMove(rows, r.id, 'up') || busyId !== null, onSelect: () => onMove(r, 'up') },
-              { kind: 'item' as const, key: 'down', label: '下移', disabled: !canMove(rows, r.id, 'down') || busyId !== null, onSelect: () => onMove(r, 'down') },
+              { kind: 'item' as const, key: 'up', label: '上移', disabled: !canMove(rows, r.id, 'up') || ordering, onSelect: () => onMove(r, 'up') },
+              { kind: 'item' as const, key: 'down', label: '下移', disabled: !canMove(rows, r.id, 'down') || ordering, onSelect: () => onMove(r, 'down') },
             ]}
           />
         </span>
@@ -390,16 +413,41 @@ function PlanTable({
   if (rows.length === 0) {
     return hasAny ? <Empty bare title="没有匹配的套餐" description="换个筛选条件，或点「新建」" /> : null
   }
+  const canDrop = (target: string | null) => dragId !== null && target !== null && droppedOrder(ids, rows, dragId, target) !== null
+  const hover = (e: DragEvent) => {
+    const target = rowUnder(e)
+    if (!canDrop(target)) return setOverId(null)
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    setOverId(target)
+  }
   return (
-    <Table
-      label="套餐列表"
-      columns={columns}
-      rows={rows}
-      rowKey={(r) => r.id}
-      onRowClick={(r) => onOpen(r.id)}
-      boxed
-      overflowVisible
-      fixedLayout
-    />
+    <div
+      onDragEnter={hover}
+      onDragOver={hover}
+      onDrop={(e) => {
+        const target = rowUnder(e)
+        if (!dragId || !target || !canDrop(target)) return
+        e.preventDefault()
+        onDrop(dragId, target)
+        endDrag()
+      }}
+    >
+      <Table
+        label="套餐列表"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        onRowClick={(r) => onOpen(r.id)}
+        rowClassName={(r) => {
+          if (r.id === dragId) return css.dragging
+          if (r.id !== overId || !dragId) return undefined
+          return ids.indexOf(r.id) < ids.indexOf(dragId) ? css.dropBefore : css.dropAfter
+        }}
+        boxed
+        overflowVisible
+        fixedLayout
+      />
+    </div>
   )
 }

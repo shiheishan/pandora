@@ -27,7 +27,7 @@ export function PlanDetailPage({
   if (!plan) {
     return (
       <DetailPage back={back} title="套餐">
-        <QueryView query={detail} rows={6} empty={null}>
+        <QueryView query={detail} shape="detail" empty={null}>
           {() => null}
         </QueryView>
       </DetailPage>
@@ -51,7 +51,7 @@ export function PlanDetailPage({
       tabs={{ label: '套餐详情', items: DETAIL_TABS.map((t) => ({ value: t.value, label: t.label })), value: tab, onChange: onTab }}
       side={
         <div className={css.stack}>
-          <SectionTitle>用户端预览</SectionTitle>
+          <SectionTitle>用户现在看到的</SectionTitle>
           <PlanPreview data={previewFromPlan(plan)} />
           <SideFacts label="基本资料">
             {basicFacts(plan).map((f) => (

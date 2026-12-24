@@ -39,6 +39,16 @@ export function usePlan(id: string | null) {
   })
 }
 
+/** 复制套餐的来源：每次打开都重新取，不用缓存里可能过时的价格 */
+export function usePlanToCopy(id: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...PK, 'copy', id],
+    queryFn: ({ signal }) => api.get(`v1/plans/${encodeURIComponent(id)}`, planResponseSchema, { signal }).then((r) => r.plan),
+    gcTime: 0,
+  })
+}
+
 /** 详情「权限组」页签的绑池选择器 */
 export function usePlanPools(id: string | null) {
   const api = useApi()
@@ -50,13 +60,12 @@ export function usePlanPools(id: string | null) {
   })
 }
 
-/** 新建弹窗的权限组候选（还没有套餐 id）：只列未停用的池 */
-export function usePoolOptions(enabled: boolean) {
+/** 新建页的权限组候选（还没有套餐 id）：只列未停用的池 */
+export function usePoolOptions() {
   const api = useApi()
   return useQuery({
     queryKey: [...PK, 'pool-options'],
     queryFn: ({ signal }) => api.get('v1/node-pools', poolOptionsSchema, { signal }).then((r) => r.pools.filter((p) => p.status !== 'disabled')),
-    enabled,
     staleTime: 60_000,
   })
 }

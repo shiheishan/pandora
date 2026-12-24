@@ -3,6 +3,7 @@ import type { PlanDetail, PlanRow, PriceRow } from './queries'
 import {
   canMove,
   copyForm,
+  droppedOrder,
   flippedSalesBody,
   movedOrder,
   primaryFlag,
@@ -217,6 +218,20 @@ describe('movedOrder', () => {
   })
   it('不在可见列表里返回 null', () => {
     expect(movedOrder(all, ['a', 'b'], 'e', 'up')).toBeNull()
+  })
+})
+
+describe('droppedOrder', () => {
+  const rows = [row({ id: 'a' }), row({ id: 'c' }), row({ id: 'e' }), row({ id: 'h', visibility: 'hidden' })]
+  const all = ['a', 'b', 'c', 'h', 'd', 'e']
+  it('往上拖排到落点前面，往下拖排到落点后面，没显示的留在原处', () => {
+    expect(droppedOrder(all, rows, 'e', 'a')).toEqual(['e', 'a', 'b', 'c', 'h', 'd'])
+    expect(droppedOrder(all, rows, 'a', 'c')).toEqual(['b', 'c', 'a', 'h', 'd', 'e'])
+  })
+  it('拖回自己、跨过隐藏组、落在表外都不动', () => {
+    expect(droppedOrder(all, rows, 'a', 'a')).toBeNull()
+    expect(droppedOrder(all, rows, 'e', 'h')).toBeNull()
+    expect(droppedOrder(all, rows, 'e', 'b')).toBeNull()
   })
 })
 

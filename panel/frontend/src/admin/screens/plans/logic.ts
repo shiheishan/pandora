@@ -9,7 +9,7 @@ export type Fields = Record<string, string>
 export { GiB }
 
 /** 套餐说明的写法（对照 Xboard 的套餐内容）：用户端与预览用 `ui/rich-text-parse.ts` 排版 */
-export const DESCRIPTION_HINT = '每行一条特性，行首写 “- ” 会显示成带对勾的列表；“## ”开头是小标题，**文字** 加粗；最多 2000 字'
+export const DESCRIPTION_HINT = '行首写「- 」显示成打勾列表，「## 」是小标题，**文字** 加粗'
 
 // ===========================================================================
 // 常量与文案
@@ -226,10 +226,10 @@ export function poolBindingWarning(pools: ReadonlyArray<{ id: string; deliverabl
   if (picked.length === 0) return '还没绑定权限组：此套餐的订阅里将是 0 个节点。'
   const total = pools.filter((p) => picked.includes(p.id)).reduce((sum, p) => sum + p.deliverable_nodes, 0)
   if (total > 0) return null
-  return '所选权限组里没有可下发的节点：此套餐的订阅里将是 0 个节点。检查池里的节点是否在役、上报过心跳、服务器已就绪、协议与地址已配好。'
+  return '这个组里没有可下发的节点，买了会是空订阅。检查节点是否在役、上报过心跳、协议与地址已配好。'
 }
 
-/** 套餐只绑一个服务器分组（照 Xboard）：选定即替换成它 */
+/** 套餐只绑一个权限组（照 Xboard）：选定即替换成它 */
 export function pickPool(id: string): string[] {
   return id === '' ? [] : [id]
 }

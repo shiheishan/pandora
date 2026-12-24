@@ -157,11 +157,35 @@ export function movedOrder(all: readonly string[], visible: readonly string[], i
   if (at < 0) return null
   const neighbor = visible[dir === 'up' ? at - 1 : at + 1]
   if (neighbor === undefined) return null
+  return placeBeside(all, id, neighbor, dir === 'up' ? 'before' : 'after')
+}
+
+/** 把 id 挪到 target 的前面或后面，其余套餐的先后不变；有一个不在顺序里就 null */
+function placeBeside(all: readonly string[], id: string, target: string, side: 'before' | 'after'): string[] | null {
   const out = all.filter((x) => x !== id)
-  const pos = out.indexOf(neighbor)
+  const pos = out.indexOf(target)
   if (pos < 0 || !all.includes(id)) return null
-  out.splice(dir === 'up' ? pos : pos + 1, 0, id)
+  out.splice(side === 'before' ? pos : pos + 1, 0, id)
   return out
+}
+
+/**
+ * 把一行拖到另一行上：往上拖排到它前面，往下拖排到它后面；同一行、跨过隐藏组交界返回 null（同 canMove）。
+ * rows 是表里看到的顺序，all 是完整顺序。
+ */
+export function droppedOrder(all: readonly string[], rows: readonly PlanRow[], id: string, target: string): string[] | null {
+  const from = rows.findIndex((r) => r.id === id)
+  const to = rows.findIndex((r) => r.id === target)
+  if (from < 0 || to < 0 || from === to) return null
+  if ((rows[from]!.visibility === 'hidden') !== (rows[to]!.visibility === 'hidden')) return null
+  return placeBeside(all, id, target, to < from ? 'before' : 'after')
+}
+
+/** 按给定的 id 顺序排（保存还没回来时先画新顺序）；顺序里没有的排在最后 */
+export function orderPlans(rows: readonly PlanRow[], ids: readonly string[] | null): readonly PlanRow[] {
+  if (!ids) return rows
+  const at = new Map(ids.map((id, i) => [id, i]))
+  return [...rows].sort((a, b) => (at.get(a.id) ?? ids.length) - (at.get(b.id) ?? ids.length))
 }
 
 /** 表里这一行还能不能上移 / 下移：头尾不行；隐藏组整体排在末尾，跨过组界移动看不出变化，也不行 */

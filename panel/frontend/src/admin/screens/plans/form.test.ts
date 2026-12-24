@@ -14,6 +14,7 @@ import {
   createFieldKey,
   createProblems,
   emptyCreate,
+  hiddenTiers,
   onceForm,
   onceProblems,
   resetForm,
@@ -285,9 +286,16 @@ describe('create', () => {
     expect(createBody(f)).toMatchObject({ max_conns: null })
   })
 
+  it('月、季、年一直露着；别的档有价或被点开过才露，清空后不消失', () => {
+    const tiers = { ...emptyCreate().tiers, 'year:2': '400' }
+    expect(hiddenTiers(tiers, []).map((t) => t.key)).toEqual(['month:6', 'year:3'])
+    expect(hiddenTiers({ ...tiers, 'year:2': '' }, ['year:2']).map((t) => t.key)).toEqual(['month:6', 'year:3'])
+    expect(hiddenTiers(emptyCreate().tiers, []).map((t) => t.key)).toEqual(['month:6', 'year:2', 'year:3'])
+  })
+
   it('requires a server group', () => {
     const f = { ...emptyCreate(), name: '标准', tiers: { ...emptyCreate().tiers, 'month:1': '25' } }
-    expect(createProblems(f)).toEqual({ pool_ids: '请选一个服务器分组' })
+    expect(createProblems(f)).toEqual({ pool_ids: '请选一个权限组' })
     expect(createProblems({ ...f, poolIds: ['pool-a'] })).toEqual({})
   })
 

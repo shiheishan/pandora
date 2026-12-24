@@ -4,9 +4,10 @@ import type { AdminScreenProps } from '../index'
 import { isDetailTab, type DetailTab } from './logic'
 import { isStatusFilter } from './list-actions'
 import { PlanDetailPage } from './PlanDetail'
+import { PlanCreatePage } from './PlanCreate'
 import { isListKind, PlanList, type ListState } from './PlanList'
 
-/** 地址：/plans、/plans/<id>、/plans/<id>/nodes（旧的 prices、pools、versions 落回表单）；查询串 kind（nodes = 独立节点商品）、status、q */
+/** 地址：/plans、/plans/new（复制时带 copy=<id>）、/plans/<id>、/plans/<id>/nodes（旧的 prices、pools、versions 落回表单）；查询串 kind（nodes = 独立节点商品）、status、q */
 export default function Plans({ rest }: AdminScreenProps) {
   const location = useHashLocation()
   const kind = location.query.get('kind')
@@ -37,6 +38,17 @@ export default function Plans({ rest }: AdminScreenProps) {
     [selected, tab, state.kind, state.status, state.q, query],
   )
 
+  if (selected === 'new') {
+    return (
+      <PlanCreatePage
+        kind={state.kind === 'one_time' ? 'one_time' : 'subscription'}
+        copyId={location.query.get('copy')}
+        back={{ href: href('/plans', query(state)), label: '套餐' }}
+        onCreated={(id) => navigate(path(id), { replace: true, query: query(state) })}
+      />
+    )
+  }
+
   // rest[0] 非空是详情整页（外框此时不画页头与页签栏），否则是列表
   if (selected) {
     return (
@@ -53,7 +65,8 @@ export default function Plans({ rest }: AdminScreenProps) {
     <PlanList
       state={state}
       onChange={onChange}
-      onOpen={(id, t) => navigate(path(id, t), { query: query(state) })}
+      onOpen={(id) => navigate(path(id), { query: query(state) })}
+      onCreate={(copy) => navigate('/plans/new', { query: { ...query(state), copy } })}
     />
   )
 }

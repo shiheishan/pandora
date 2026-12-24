@@ -1,6 +1,5 @@
 /* ===========================================================================
- * 套餐列表 + 新建弹窗（详情弹窗的样式另有人写）
- * 只引用全局令牌；后台直角、层次靠线，不写圆角与阴影
+ * 套餐列表。新建页与详情页的样式在 Detail.module.css
  * ========================================================================= */
 
 /* --- 列表 --- */
@@ -68,161 +67,35 @@
   white-space: nowrap;
 }
 
-/* --- 新建弹窗 --- */
-.formStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-/* 两列网格（窄屏一列） */
-.grid2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-16);
-}
-
-@media (max-width: 639px) {
-  .grid2 {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 小节：加粗标题 + 一条墨线 */
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
-.sectionTitle {
-  margin: 0;
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--text);
-  font-size: inherit;
-  font-weight: var(--fw-semibold);
-}
-
-.sectionNote {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-/* 额度小节顶部的「流量清零方式」：标签、分段单选、一句说明 */
-.resetKind {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-8);
-}
-
-.resetKindLabel {
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-}
-
-/* 类型卡：两张并排的单选卡 */
-.typeGroup {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-12);
-}
-
-@media (max-width: 639px) {
-  .typeGroup {
-    grid-template-columns: 1fr;
-  }
-}
-
-.typeCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-12) var(--space-16);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  white-space: normal;
-  cursor: pointer;
-}
-
-.typeCardActive {
-  border-color: var(--text);
-  background: var(--surface-2);
-}
-
-.typeCard:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
-}
-
-.typeCardHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  font-weight: var(--fw-semibold);
-}
-
-/* 单选圆点：方框 + 选中内芯（后台直角） */
-.radioDot {
+/* 行首的拖动手柄：平时淡，悬停到这一行才变深 */
+.handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--text);
+  width: 20px;
+  height: 28px;
+  margin: 0 calc(var(--space-12) * -1) 0 calc(var(--space-4) * -1);
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+  cursor: grab;
 }
 
-.radioDotInner {
-  width: 6px;
-  height: 6px;
-  background: var(--text);
+.handle:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
-.typeCardDesc {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
+.dragging td {
+  opacity: 0.45;
 }
 
-/* 开关行：开关 + 右侧小字 */
-.switchRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+/* 落点：一条线画在要插入的那一侧 */
+.dropBefore td {
+  box-shadow: inset 0 2px var(--brand);
 }
 
-.switchMeta {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-/* 线路开关行 */
-.poolRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding: var(--space-4) 0;
-}
-
-.poolMeta {
-  flex: none;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fs-body-sm);
-}
-
-/* 表单错误（线路下的 alert、正文最后的汇总） */
-.formError {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--fs-body-sm);
+.dropAfter td {
+  box-shadow: inset 0 -2px var(--brand);
 }
 
 /* 列表下方「另有 N 个停售且没人用的套餐」：文字按钮 */

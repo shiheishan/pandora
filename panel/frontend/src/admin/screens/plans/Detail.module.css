@@ -1,4 +1,4 @@
-/* 套餐详情整页与一张表单（PlanEditForm）用到的类 */
+/* 套餐新建页、详情页与两张表单用到的类 */
 
 .stack {
   display: flex;
@@ -7,11 +7,24 @@
   min-width: 0;
 }
 
-.stackTight {
+/* 整张表单：节与节之间的距离 */
+.form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-24);
   min-width: 0;
+}
+
+/* 第一节上面没有别的节，不画分节线 */
+.form > section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.warnNote {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  color: var(--warn);
 }
 
 .mono {
@@ -39,6 +52,22 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-16);
+}
+
+/* 分段单选加下面一句说明 */
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+/* 「添加周期」一排小按钮 */
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 /* 加油包一行：流量、价格、删除 */
@@ -85,13 +114,28 @@
   gap: var(--space-12);
   padding: var(--space-12) 0;
   border-top: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--panel-bg);
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+}
+
+.inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 .saveActions {
   display: flex;
   gap: var(--space-8);
-  justify-content: flex-end;
+  margin-left: auto;
 }
 
 @media (max-width: 639px) {

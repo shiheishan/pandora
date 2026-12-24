@@ -1,18 +1,23 @@
 import { useState } from 'react'
-import { Button, Checkbox, Input, QueryView, Select, Switch, TextArea, useToast } from '../../../ui'
-import { Callout, SectionTitle } from '../../kit'
+import { HelpTip } from '@/components/ui/help-tip'
+import { Button, Checkbox, focusFirstError, Input, QueryView, Select, Switch, TextArea, useToast } from '../../../ui'
+import { Callout, Fold } from '../../kit'
+import { formatCount } from '../../../core/format'
 import { useUserGroups } from '../users/queries'
 import { assignableGroups, groupOptionLabel } from '../users/groups'
 import { usePlanPools, VISIBILITIES, type PlanDetail, type Visibility } from './queries'
 import css from './Detail.module.css'
 import {
+  boostBrief,
   canSyncExisting,
   editBody,
   editDirty,
   editFieldKey,
   editForm,
   editProblems,
+  hasExtraError,
   MAX_BOOST_TIERS,
+  resetBrief,
   savedToast,
   type BoostRowForm,
   type EditForm,
@@ -22,12 +27,11 @@ import {
   pickPool,
   poolBindingWarning,
   resetLimitLabel,
-  TIERS,
-  tierHint,
   trafficFieldLabel,
   VISIBILITY_LABELS,
   type Fields,
 } from './logic'
+import { OnceSection, ResetFields, Section, TierSection } from './PlanFields'
 import { useSavePlan } from './write'
 
 const VISIBILITY_OPTIONS = VISIBILITIES.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))
@@ -52,6 +56,8 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
   const [form, setForm] = useState<EditForm>(() => editForm(plan))
   const [errors, setErrors] = useState<Fields>({})
   const [pending, setPending] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [boostOpen, setBoostOpen] = useState(false)
 
   const dirty = editDirty(form, base)
   const stale = !pending && plan.row_version !== base.row_version
@@ -65,6 +71,13 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
     setForm((f) => ({ ...f, ...patch }))
     setErrors({})
   }
+  // 收起的字段有错就展开并留着：改字段会清掉错误，只跟着 errors 展开的话会当场收起
+  const showErrors = (next: Fields) => {
+    setErrors(next)
+    if (hasExtraError(next)) setResetOpen(true)
+    if (Object.keys(next).some((k) => k.startsWith('boosts'))) setBoostOpen(true)
+    focusFirstError()
+  }
   const reload = () => {
     setBase(plan)
     setForm(editForm(plan))
@@ -74,13 +87,13 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
   const submit = async () => {
     const problems = editProblems(form, base.kind)
     if (Object.keys(problems).length > 0) {
-      setErrors(problems)
+      showErrors(problems)
       toast('有几处没填对，看标红的地方', 'danger')
       return
     }
     const body = editBody(form, base)
     setPending(true)
-    const res = await save(base.id, body, (f) => setErrors(Object.fromEntries(Object.entries(f).map(([k, v]) => [editFieldKey(k), v]))))
+    const res = await save(base.id, body, (f) => showErrors(Object.fromEntries(Object.entries(f).map(([k, v]) => [editFieldKey(k), v]))))
     if (res) {
       setBase(res.plan)
       setForm(editForm(res.plan))
@@ -95,7 +108,7 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
   const loose = Object.entries(errors).filter(([k]) => !shownKey(k))
 
   return (
-    <div className={css.stack}>
+    <div className={css.form}>
       {stale && dirty && (
         <Callout
           action={
@@ -108,69 +121,29 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
         </Callout>
       )}
 
-      <section className={css.stack}>
-        <SectionTitle>基本资料</SectionTitle>
+      <Section title="基本资料">
         <Input label="名称" value={form.name} onChange={(e) => set({ name: e.target.value })} error={errors.name} />
         <TextArea label="说明" hint={DESCRIPTION_HINT} rows={5} value={form.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
-      </section>
+      </Section>
 
-      <section className={css.stack}>
-        {sub ? (
-          <>
-            <SectionTitle hint="留空表示这个周期不卖">价格</SectionTitle>
-            <div className={css.grid3}>
-              {TIERS.map((t) => (
-                <Input
-                  key={t.key}
-                  inputMode="decimal"
-                  label={t.label} suffix="元"
-                  placeholder="不卖"
-                  value={form.tiers[t.key]}
-                  onChange={(e) => set({ tiers: { ...form.tiers, [t.key]: e.target.value } })}
-                  hint={tierHint(form.tiers[t.key], t.key, form.tiers['month:1']) || undefined}
-                  error={errors[`tier.${t.key}`]}
-                />
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <SectionTitle>价格与有效期</SectionTitle>
-            <div className={css.grid2}>
-              <Input inputMode="decimal" label="价格" suffix="元" value={form.once.amount} onChange={(e) => set({ once: { ...form.once, amount: e.target.value } })} error={errors.unit_amount} />
-              <Input inputMode="numeric" label="有效期" suffix="天" placeholder="留空为永久" value={form.once.days} onChange={(e) => set({ once: { ...form.once, days: e.target.value } })} error={errors.validity_days} />
-            </div>
-          </>
-        )}
-      </section>
+      {sub ? (
+        <TierSection tiers={form.tiers} errors={errors} onChange={(key, value) => set({ tiers: { ...form.tiers, [key]: value } })} />
+      ) : (
+        <OnceSection value={form.once} errors={errors} onChange={(once) => set({ once })} />
+      )}
 
-      <section className={css.stack}>
-        <SectionTitle hint={sub ? '老用户默认下个周期切换' : undefined}>用量</SectionTitle>
+      <Section title="用量" hint={sub ? '老用户默认下个周期切换' : undefined}>
         <div className={css.grid2}>
           <Input inputMode="numeric" label={trafficFieldLabel(base.kind, base.traffic_reset)} suffix="GB" placeholder="留空为不限" value={form.usage.gb} onChange={(e) => set({ usage: { ...form.usage, gb: e.target.value } })} error={errors.traffic_bytes} />
-          <Input inputMode="numeric" label="同时在线设备上限" placeholder="留空为不限" value={form.usage.devices} onChange={(e) => set({ usage: { ...form.usage, devices: e.target.value } })} error={errors.max_devices} />
+          <Input inputMode="numeric" label="同时在线设备" suffix="台" placeholder="留空为不限" value={form.usage.devices} onChange={(e) => set({ usage: { ...form.usage, devices: e.target.value } })} error={errors.max_devices} />
           <Input inputMode="numeric" label="同时连接数上限" placeholder="留空为不限" value={form.usage.conns} onChange={(e) => set({ usage: { ...form.usage, conns: e.target.value } })} error={errors.max_conns} />
           <Input inputMode="numeric" label="限速" suffix="Mbps" placeholder="留空为不限速" value={form.usage.mbps} onChange={(e) => set({ usage: { ...form.usage, mbps: e.target.value } })} error={errors.throttle_kbps} />
         </div>
-      </section>
+      </Section>
 
       <PoolField planId={base.id} picked={form.poolIds} onPick={(ids) => set({ poolIds: ids })} />
 
-      <section className={css.stack}>
-        <SectionTitle>流量重置</SectionTitle>
-        <Switch label="允许用户付费重置流量" checked={form.reset.on} onChange={(e) => set({ reset: { ...form.reset, on: e.target.checked } })} />
-        {form.reset.on && (
-          <div className={css.grid2}>
-            <Input inputMode="decimal" label="每次价格" suffix="元" value={form.reset.price} onChange={(e) => set({ reset: { ...form.reset, price: e.target.value } })} error={errors['reset.price']} />
-            <Input inputMode="numeric" label={resetLimitLabel(base.kind, base.traffic_reset)} placeholder="留空为不限" value={form.reset.limit} onChange={(e) => set({ reset: { ...form.reset, limit: e.target.value } })} error={errors['reset.limit']} />
-          </div>
-        )}
-      </section>
-
-      {sub && <BoostField rows={form.boosts} errors={errors} onChange={(rows) => set({ boosts: rows })} />}
-
-      <section className={css.stack}>
-        <SectionTitle>销售</SectionTitle>
+      <Section title="销售">
         <Select label="可见范围" options={VISIBILITY_OPTIONS} value={form.sales.visibility} onChange={(e) => set({ sales: { ...form.sales, visibility: e.target.value as Visibility } })} />
         {form.sales.visibility === 'group' && (
           <GroupPicker picked={form.sales.groupIds} onChange={(ids) => set({ sales: { ...form.sales, groupIds: ids } })} error={errors.visible_group_ids} />
@@ -181,7 +154,18 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
           <Switch label="允许从其他套餐变更过来" checked={form.sales.allowUpgrade} onChange={(e) => set({ sales: { ...form.sales, allowUpgrade: e.target.checked } })} />
           <Switch label="标为推荐" checked={form.sales.recommended} onChange={(e) => set({ sales: { ...form.sales, recommended: e.target.checked } })} />
         </div>
-      </section>
+      </Section>
+
+      <Section title="加购">
+        <Fold title="付费重置流量" hint={resetBrief(form.reset)} open={resetOpen} onToggle={setResetOpen}>
+          <ResetFields value={form.reset} limitLabel={resetLimitLabel(base.kind, base.traffic_reset)} errors={errors} onChange={(reset) => set({ reset })} />
+        </Fold>
+        {sub && (
+          <Fold title="流量加油包" hint={boostBrief(form.boosts)} open={boostOpen} onToggle={setBoostOpen}>
+            <BoostField rows={form.boosts} errors={errors} onChange={(rows) => set({ boosts: rows })} />
+          </Fold>
+        )}
+      </Section>
 
       <div className={css.saveBar}>
         {loose.length > 0 && (
@@ -189,22 +173,25 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
             {loose.map(([, v]) => v).join('；')}
           </p>
         )}
-        {canSyncExisting(base) && (
-          <div className={css.stackTight}>
-            <Checkbox label="同时更新老用户" checked={form.updateExisting} onChange={(e) => set({ updateExisting: e.target.checked })} />
-            <p className={css.mutedSmall}>
-              勾上：在用的订阅马上换成新的流量、设备数、连接数和限速，送的流量和已用流量都保留。不勾：老用户下个周期再换。
-            </p>
-          </div>
-        )}
-        {base.status === 'draft' && <Checkbox label="保存后上架（开始售卖）" checked={form.publish} onChange={(e) => set({ publish: e.target.checked })} />}
-        <div className={css.saveActions}>
+        <div className={css.saveRow}>
+          {canSyncExisting(base) && (
+            <span className={css.inline}>
+              <Checkbox label="同时更新老用户" checked={form.updateExisting} onChange={(e) => set({ updateExisting: e.target.checked })} />
+              <HelpTip title="同时更新老用户">
+                勾上：在用的订阅马上换成新的流量、设备数、连接数和限速，送的流量和已用流量都保留。不勾：老用户下个周期再换。
+              </HelpTip>
+              {form.updateExisting && <span className={css.mutedSmall}>保存后 {formatCount(base.active_subscriptions)} 份在用订阅马上换成新用量</span>}
+            </span>
+          )}
+          {base.status === 'draft' && <Checkbox label="保存后上架（开始售卖）" checked={form.publish} onChange={(e) => set({ publish: e.target.checked })} />}
+          <div className={css.saveActions}>
           <Button disabled={!dirty || busy} onClick={reload}>
             还原
           </Button>
           <Button variant="primary" busy={busy} disabled={!canSave} onClick={() => void submit()}>
             保存
           </Button>
+          </div>
         </div>
       </div>
     </div>
@@ -215,31 +202,30 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
 function PoolField({ planId, picked, onPick }: { planId: string; picked: string[]; onPick: (ids: string[]) => void }) {
   const poolsQuery = usePlanPools(planId)
   return (
-    <section className={css.stack}>
-      <SectionTitle hint="保存即生效，老用户的线路也跟着换">权限组</SectionTitle>
+    <Section title="权限组" hint="保存就生效，老用户的节点也跟着换">
       <QueryView query={poolsQuery} rows={2} empty={null} isEmpty={() => false}>
         {(pools) => {
           const warning = poolBindingWarning(pools, picked)
           return (
             <>
-              {warning && <Callout>{warning}</Callout>}
               {picked.length > 1 && <Callout>这个套餐现在绑了 {picked.length} 个权限组（旧数据）。在下面选一个，保存后就只绑它。</Callout>}
               {pools.length === 0 ? (
                 <p className={css.mutedSmall}>还没有可用的权限组，先到「节点 › 权限组」建一个。</p>
               ) : (
                 <Select
-                  label="权限组"
+                  aria-label="权限组"
                   placeholder="请选择"
                   options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
                   value={picked.length === 1 ? picked[0] : ''}
                   onChange={(e) => onPick(pickPool(e.target.value))}
                 />
               )}
+              {warning && <p className={css.warnNote}>{warning}</p>}
             </>
           )
         }}
       </QueryView>
-    </section>
+    </Section>
   )
 }
 
@@ -247,9 +233,8 @@ function PoolField({ planId, picked, onPick }: { planId: string; picked: string[
 function BoostField({ rows, errors, onChange }: { rows: BoostRowForm[]; errors: Fields; onChange: (rows: BoostRowForm[]) => void }) {
   const setRow = (i: number, patch: Partial<BoostRowForm>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
-    <section className={css.stack}>
-      <SectionTitle hint="买到的流量只在本周期有效">流量加油包</SectionTitle>
-      {rows.length === 0 && <p className={css.mutedSmall}>还没有档位，用户看不到加油包。</p>}
+    <>
+      <p className={css.mutedSmall}>买到的流量只在本周期有效。</p>
       {rows.map((r, i) => (
         <div key={i} className={css.boostRow}>
           <Input inputMode="numeric" label={`第 ${i + 1} 档流量`} suffix="GB" value={r.gb} onChange={(e) => setRow(i, { gb: e.target.value })} error={errors[`boosts.${i}.traffic_bytes`]} />
@@ -264,7 +249,7 @@ function BoostField({ rows, errors, onChange }: { rows: BoostRowForm[]; errors: 
           添加一档
         </Button>
       </div>
-    </section>
+    </>
   )
 }
 
