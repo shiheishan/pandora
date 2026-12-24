@@ -50,7 +50,6 @@ export interface ConfirmCopy {
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const isExpired = (sub: Subscription | undefined) => sub !== undefined && !isLive(sub)
 const tier = (row: QuoteRow) => periodLabel(row.interval, row.interval_count)
-const coupon = (row: QuoteRow) => (row.discount > 0 ? [{ k: `优惠码${row.coupon ? ` ${row.coupon.code}` : ''}`, v: `−${money(row.discount)}`, ok: true }] : [])
 
 /** 哨兵远期日期不显示，显示「永久」 */
 const showEnd = (iso: string | null | undefined, now: Date) => {
@@ -110,7 +109,7 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       title: verb,
       verb,
       item: { name: titleOf(sub), facts: `${sub.label ? `${sub.plan_name} · ` : ''}${trafficOf(plan, sub)} · ${devicesFact(sub.device_limit)}`, pill: expired ? '已到期' : expiryText(sub, now).main },
-      rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, ...coupon(row), { k: '到期日', v: expired ? `今天起，到 ${end}` : `${prev} → ${end}` }, SAME_LINK],
+      rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, { k: '到期日', v: expired ? `今天起，到 ${end}` : `${prev} → ${end}` }, SAME_LINK],
       notes:
         !expired && planLeft !== null && planLeft !== undefined
           ? [`剩下的 ${gb(planLeft)} 用到 ${reset}，不累加到下一期。`]
@@ -147,7 +146,6 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       rows: [
         ...(m ? [{ k: '叠加到', v: naming.dn(sub) }] : []),
         { k: `${plan.name} · 一次性`, v: money(row.subtotal) },
-        ...coupon(row),
         { k: '总流量', v: trafficV },
         { k: '有效期', v: validityV },
         SAME_LINK,
@@ -222,7 +220,6 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       rows: [
         ...(m ? [{ k: '换的是', v: naming.dn(sub) }] : []),
         { k: `${np} · ${tier(row)}`, v: money(row.subtotal) },
-        ...coupon(row),
         ...(row.credit > 0 ? [{ k: '原套餐没用完的部分', v: `−${money(row.credit)}`, ok: true, calc }] : []),
         ...(row.refund > 0 ? [{ k: '多出的退回余额', v: `+${money(row.refund)}`, ok: true }] : []),
         SAME_LINK,
@@ -240,7 +237,7 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       item: { name: plan.name, facts: `${once ? '一次性 · ' : ''}${planTraffic(plan)} · ${devicesFact(plan.max_devices)}` },
       title: held.length ? '再买一份' : `买${plan.name}`,
       verb: held.length ? '买一份新的' : `买${plan.name}`,
-      rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, ...coupon(row), endRow, ...(held.length ? [{ k: '链接', v: '另给一个新的' }] : [])],
+      rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, endRow, ...(held.length ? [{ k: '链接', v: '另给一个新的' }] : [])],
       notes: [],
     }
   }
@@ -256,7 +253,6 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       rows: [
         ...(m ? [{ k: '重置', v: naming.dn(sub) }] : []),
         { k: '重置流量', v: money(row.subtotal) },
-        ...coupon(row),
         ...(total !== null && left !== null ? [{ k: '重置后能用', v: `${gb(left)} → ${gb(total)}` }] : []),
       ],
       notes: sub.traffic_used === 0 ? ['这一期还没用流量，现在重置不会多出流量。'] : [],

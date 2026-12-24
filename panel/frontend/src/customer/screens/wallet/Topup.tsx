@@ -37,6 +37,9 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const methods = usePaymentMethods(!('error' in quotedAmount) ? quotedAmount.cents : undefined)
   const [view, setView] = useState<PickerView>(null)
   const ready = amountCents !== undefined && amountText === settledAmount
+  // 刚换了金额、手续费还没回来：点了不算；等久了才把按钮变灰
+  const waiting = amountCents !== undefined && (!ready || methods.isPending)
+  const slow = useDebounced(waiting, 600)
   const method = ready ? pickMethod(methods.data, methodChoice, amountCents) : null
   const picker = <PayMethodPicker methods={ready ? methods : { ...methods, data: undefined, isPending: true }} selected={method} onSelect={(m) => setMethodChoice(methodKey(m))} amount={amountCents} sheet={{ view, setView }} />
   const list = methods.data ?? []
@@ -62,6 +65,7 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
   async function recharge() {
     const p = parseTopupAmount(amountText)
     if ('error' in p) return setError(p.error)
+    if (waiting) return
     if (!method) return setError('暂无可用的支付方式')
     setError(null)
     const body = { amount: p.cents }
@@ -153,8 +157,8 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
                 {error}
               </p>
             )}
-            <Btn tone="hot" full busy={topup.isPending || reopening} disabled={!method} onClick={() => void recharge()}>
-              {belowMin ? `至少充 ${yuan(floor)}` : method ? <>充值 <Num>{formatMoney(method.total!)}</Num></> : '充值'}
+            <Btn tone="hot" full busy={topup.isPending || reopening} disabled={waiting ? slow : !method} onClick={() => void recharge()}>
+              {belowMin ? `至少充 ${yuan(floor)}` : method ? <>充值 <Num>{formatMoney(method.total!)}</Num></> : waiting ? <>充值 <Num>{formatMoney(amountCents)}</Num></> : '充值'}
             </Btn>
           </div>
         )}

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatMoney } from '../../../core/format'
-import { Tag } from '../../../ui'
+import { Reveal, Tag } from '../../../ui'
 import { Icon } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { LEGACY_BADGE, LEGACY_ICON, legacyLines, legacyTitle, useLegacyOrders, type LegacyOrder } from './legacy-data'
-import { CHEVRON, LIST, ListTitle, MoreButton, ORDER_ROW, RowContent } from './Parts'
+import { CHEVRON, LIST, ListTitle, MoreButton, ORDER_ROW, RowContent, useSteadyRow } from './Parts'
 import { ReceiptView } from './Receipt'
 
 /**
@@ -15,6 +15,7 @@ import { ReceiptView } from './Receipt'
 export function LegacyOrders() {
   const pages = useLegacyOrders()
   const [open, setOpen] = useState<string | null>(null)
+  const hold = useSteadyRow(open)
 
   if (pages.isError) {
     return (
@@ -33,7 +34,15 @@ export function LegacyOrders() {
       <ListTitle aside={`${total} 笔`}>迁移前的订单</ListTitle>
       <div className={LIST}>
         {rows.map((o) => (
-          <LegacyLine key={o.id} order={o} open={o.id === open} onToggle={() => setOpen(o.id === open ? null : o.id)} />
+          <LegacyLine
+            key={o.id}
+            order={o}
+            open={o.id === open}
+            onToggle={(row) => {
+              hold(row)
+              setOpen(o.id === open ? null : o.id)
+            }}
+          />
         ))}
       </div>
       {pages.hasNextPage && (
@@ -45,11 +54,11 @@ export function LegacyOrders() {
   )
 }
 
-function LegacyLine({ order, open, onToggle }: { order: LegacyOrder; open: boolean; onToggle: () => void }) {
+function LegacyLine({ order, open, onToggle }: { order: LegacyOrder; open: boolean; onToggle: (row: HTMLElement) => void }) {
   const badge = LEGACY_BADGE[order.status]
   return (
     <div>
-      <button type="button" className={ORDER_ROW} aria-expanded={open} onClick={onToggle}>
+      <button type="button" className={ORDER_ROW} aria-expanded={open} onClick={(e) => onToggle(e.currentTarget)}>
         <RowContent
           icon={LEGACY_ICON[order.kind]}
           iconClass="max-sm:hidden"
@@ -62,7 +71,9 @@ function LegacyLine({ order, open, onToggle }: { order: LegacyOrder; open: boole
         />
         <Icon name="chev" size={18} className={cn(CHEVRON, open && 'rotate-90')} />
       </button>
-      {open && <LegacyReceipt order={order} />}
+      <Reveal open={open}>
+        <LegacyReceipt order={order} />
+      </Reveal>
     </div>
   )
 }

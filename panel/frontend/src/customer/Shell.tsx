@@ -276,9 +276,11 @@ export function Shell() {
     })
   }, [location, canonical, page])
 
+  // 换页回到顶上。订单页的地址带着展开的是哪一张，在列表里点开、收起不算换页，不能把人甩回页首
+  const scrollKey = page === 'orders' ? page : location.path
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [location.path])
+  }, [scrollKey])
 
   const name = displayName(me.data)
   const balanceLabel = balance.data ? formatMoney(balance.data.balance) : null

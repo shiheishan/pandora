@@ -29,13 +29,15 @@ type Subscription struct {
 	SnapshotIntervalCount int             `gorm:"column:snapshot_interval_count"`
 	DeviceLimit           *int            `gorm:"column:device_limit"`
 	// 后台长期覆盖（00135）：流量主行每期上限（字节）或不限、限速（kbps，0 = 不限）；都空 = 跟随套餐版本
-	TrafficLimitOverride     *int64     `gorm:"column:traffic_limit_override"`
-	TrafficUnlimitedOverride bool       `gorm:"column:traffic_unlimited_override"`
-	ThrottleKbpsOverride     *int       `gorm:"column:throttle_kbps_override"`
-	Label                    *string    `gorm:"column:label"`
-	ProxyUUID                uuid.UUID  `gorm:"column:proxy_uuid;type:uuid;<-:false"`
-	NodeUID                  int64      `gorm:"column:node_uid;<-:false"`
-	SourceOrderID            *uuid.UUID `gorm:"column:source_order_id;type:uuid"`
+	TrafficLimitOverride     *int64  `gorm:"column:traffic_limit_override"`
+	TrafficUnlimitedOverride bool    `gorm:"column:traffic_unlimited_override"`
+	ThrottleKbpsOverride     *int    `gorm:"column:throttle_kbps_override"`
+	Label                    *string `gorm:"column:label"`
+	// SortPosition 是用户给自己几份排的先后（00249）：1 起，空 = 没排过；只影响用户端列表顺序
+	SortPosition  *int       `gorm:"column:sort_position"`
+	ProxyUUID     uuid.UUID  `gorm:"column:proxy_uuid;type:uuid;<-:false"`
+	NodeUID       int64      `gorm:"column:node_uid;<-:false"`
+	SourceOrderID *uuid.UUID `gorm:"column:source_order_id;type:uuid"`
 	// Reseller 为真是分销订阅（00148）：开在分销商名下转卖给他的客户，用户端「我的套餐」、零售下单、通知都不碰它
 	Reseller bool `gorm:"column:reseller"`
 	// ActivationPending 为真是待激活：客户第一次拉取才开始算周期，在此之前期末只是占位（CHECK 只许分销且 active）

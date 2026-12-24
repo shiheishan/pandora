@@ -6,6 +6,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/money"
+	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
 
@@ -221,6 +222,11 @@ func quotasFrom(qs []service.Quota) []quotaResponse {
 // renameRequest 是 PATCH /me/subscriptions/:id：label 为 null 或空白表示清除名字。
 type renameRequest struct {
 	Label *string `json:"label" binding:"omitempty,max=256"`
+}
+
+// orderRequest 是 PUT /me/subscriptions/order：自己几份的 id，按新顺序。
+type orderRequest struct {
+	IDs []uuid.UUID `json:"ids" binding:"required,min=1,max=1000"`
 }
 
 // renameResponse 是改名之后这份订阅的名字。

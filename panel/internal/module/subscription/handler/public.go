@@ -52,6 +52,20 @@ func (h *Handler) renameSubscription(c *gin.Context) {
 	httpx.OK(c, renameResponse{Label: res.Label, ClientName: res.ClientName})
 }
 
+// orderSubscriptions 保存用户给自己几份排的顺序。
+func (h *Handler) orderSubscriptions(c *gin.Context) {
+	var req orderRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.SetMyOrder(c.Request.Context(), req.IDs); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
 // linkCopied 记本人复制了一份订阅链接（审计）。
 func (h *Handler) linkCopied(c *gin.Context) {
 	id, ok := subID(c)

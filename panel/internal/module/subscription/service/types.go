@@ -171,8 +171,10 @@ type Subscription struct {
 	// DeviceLimit 是管理员覆盖：nil 沿用套餐版本，0 不限
 	DeviceLimit *int
 	// Overrides 是后台设的长期覆盖（流量主行每期上限、限速）；零值 = 都跟随套餐
-	Overrides     Overrides
-	Label         *string
+	Overrides Overrides
+	Label     *string
+	// SortPosition 是用户排的先后（1 起，nil = 没排过），只用在用户端列表
+	SortPosition  *int
 	ProxyUUID     uuid.UUID
 	NodeUID       int64
 	SourceOrderID *uuid.UUID

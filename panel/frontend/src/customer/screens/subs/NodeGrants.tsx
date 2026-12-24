@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { failureText } from '../../../core/error-ref'
 import { href } from '../../../core/router'
-import { Tag, useToast } from '../../../ui'
+import { Reveal, Tag, useToast } from '../../../ui'
 import { Bar, Btn, Icon, Rows, SectionTitle, Sheet } from '../../kit'
 import { ChoiceList } from '../common/Flow'
 import type { Holdings } from '../common/holdings'
@@ -75,7 +75,7 @@ export function NodeGrants({ h }: { h: Holdings }) {
         {ended.length > 0 && (
           <div className={css.ended}>
             <div className={css.endedHead}>
-              <button type="button" className={css.endedToggle} aria-expanded={showEnded} aria-controls="node-grants-ended" onClick={() => setShowEnded((v) => !v)}>
+              <button type="button" className={css.endedToggle} aria-expanded={showEnded} onClick={() => setShowEnded((v) => !v)}>
                 已到期 {ended.length} 个
                 <Icon name="chev" size={14} className={css.endedChev} />
               </button>
@@ -83,14 +83,16 @@ export function NodeGrants({ h }: { h: Holdings }) {
                 再买 ›
               </a>
             </div>
-            <ul id="node-grants-ended" className={css.endedList} hidden={!showEnded}>
-              {ended.map((g) => (
-                <li key={g.id}>
-                  <span>{g.node_name}</span>
-                  {g.expires_at && <small>{formatDate(g.expires_at, tz)}</small>}
-                </li>
-              ))}
-            </ul>
+            <Reveal open={showEnded}>
+              <ul className={css.endedList}>
+                {ended.map((g) => (
+                  <li key={g.id}>
+                    <span>{g.node_name}</span>
+                    {g.expires_at && <small>{formatDate(g.expires_at, tz)}</small>}
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
           </div>
         )}
       </Rows>

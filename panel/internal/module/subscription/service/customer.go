@@ -1,7 +1,9 @@
 package service
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,7 +18,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
 
-// MySubscriptions 是用户端「我的套餐」：本人的全部订阅（新建在前）。
+// MySubscriptions 是用户端「我的套餐」：本人的全部订阅，先按他自己排的顺序，没排过的在后、新建在前。
 func (s *Service) MySubscriptions(ctx context.Context) (MySubscriptions, error) {
 	p, err := principal(ctx)
 	if err != nil {
@@ -27,6 +29,7 @@ func (s *Service) MySubscriptions(ctx context.Context) (MySubscriptions, error) 
 		return MySubscriptions{}, err
 	}
 	us := all[p.UserID]
+	slices.SortStableFunc(us.Subscriptions, bySortPosition)
 	out := MySubscriptions{Subscriptions: make([]MySubscription, 0, len(us.Subscriptions))}
 	if len(us.Subscriptions) == 0 {
 		return out, nil
@@ -180,6 +183,56 @@ func (s *Service) SetMyLabel(ctx context.Context, subID uuid.UUID, label *string
 		return s.writeAudit(ctx, ActionLabelChanged, m.ID, map[string]any{"label": newLabel})
 	})
 	return out, err
+}
+
+// bySortPosition 让排过的在前（按位置），没排过的在后；两份都没排过时不分先后，由稳定排序保留创建时间倒序。
+func bySortPosition(a, b Summary) int {
+	switch {
+	case a.SortPosition != nil && b.SortPosition != nil:
+		return cmp.Compare(*a.SortPosition, *b.SortPosition)
+	case a.SortPosition != nil:
+		return -1
+	case b.SortPosition != nil:
+		return 1
+	}
+	return 0
+}
+
+// SetMyOrder 保存本人给自己几份订阅排的先后：ids 按新顺序给出，没给到的当作没排过（排在后面）。
+// 整份覆盖，重发同一份结果不变。空列表、重复 id 回 422；有一个不是本人自己用的就回 404，什么都不改。
+func (s *Service) SetMyOrder(ctx context.Context, ids []uuid.UUID) error {
+	p, err := principal(ctx)
+	if err != nil {
+		return err
+	}
+	seen := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		seen[id] = struct{}{}
+	}
+	if len(ids) == 0 || len(seen) != len(ids) {
+		return errs.Invalid(map[string]string{"ids": "顺序里要有至少一份，且不能重复"})
+	}
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		own, err := s.repo.LockOwnSubscriptionIDs(ctx, p.UserID)
+		if err != nil {
+			return subErr(err)
+		}
+		for _, id := range own {
+			delete(seen, id)
+		}
+		if len(seen) > 0 {
+			return ErrNotFound
+		}
+		n, err := s.repo.SetSortPositions(ctx, p.UserID, ids)
+		if err != nil {
+			return subErr(err)
+		}
+		if n > 0 {
+			// 同一账号开着的别的页面跟着重拉列表；整份列表一起变，挂在第一份上推一条就够
+			s.rtChanged(ctx, tableSubscriptions, realtime.OpUpdate, ids[0], p.UserID)
+		}
+		return nil
+	})
 }
 
 // labelTaken 是撞了同名的 409：查出占着这个名字的那一份，文案里点出它；查不到也照样 409。

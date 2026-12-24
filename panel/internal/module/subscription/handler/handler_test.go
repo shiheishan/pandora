@@ -26,6 +26,7 @@ type fakeSvc struct {
 	mine        service.MySubscriptions
 	renameID    uuid.UUID
 	copiedID    uuid.UUID
+	order       []uuid.UUID
 	renameLabel *string
 	extendDays  int
 	extendOut   service.AdminExtendResult
@@ -47,6 +48,11 @@ func (f *fakeSvc) MySubscriptions(context.Context) (service.MySubscriptions, err
 func (f *fakeSvc) SetMyLabel(_ context.Context, id uuid.UUID, label *string) (service.LabelResult, error) {
 	f.renameID, f.renameLabel = id, label
 	return service.LabelResult{Label: label, ClientName: "Pandora · 基础版"}, nil
+}
+
+func (f *fakeSvc) SetMyOrder(_ context.Context, ids []uuid.UUID) error {
+	f.order = ids
+	return nil
 }
 
 func (f *fakeSvc) NoteLinkCopied(_ context.Context, id uuid.UUID) error {
@@ -210,6 +216,21 @@ func TestRename(t *testing.T) {
 	}
 	if got := decMap(t, w); got["client_name"] != "Pandora · 基础版" {
 		t.Fatalf("body: %v", got)
+	}
+}
+
+func TestOrderSubscriptions(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, false)
+	for _, body := range []string{`{}`, `{"ids":[]}`, `{"ids":["not-a-uuid"]}`} {
+		if w := do(e, http.MethodPut, "/v1/me/subscriptions/order", body); w.Code < 400 || w.Code >= 500 || f.order != nil {
+			t.Fatalf("%s: %d %v", body, w.Code, f.order)
+		}
+	}
+	a, b := uuid.New(), uuid.New()
+	w := do(e, http.MethodPut, "/v1/me/subscriptions/order", `{"ids":["`+b.String()+`","`+a.String()+`"]}`)
+	if w.Code != http.StatusNoContent || len(f.order) != 2 || f.order[0] != b || f.order[1] != a {
+		t.Fatalf("排序: %d %v body=%s", w.Code, f.order, w.Body.String())
 	}
 }
 

@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { DUR } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { Icon, type IconName, Num } from '../../kit'
 
@@ -95,4 +96,33 @@ export function ListSkeleton({ rows, label, tag, iconClass }: { rows: number; la
       </Month>
     </SkeletonOf>
   )
+}
+
+/** 点开一张时，上面开着的那张正在收起：每一帧收多少就滚回多少，刚点的那行留在手指下；用户自己一滚就放手 */
+export function useSteadyRow(open: string | null | undefined) {
+  const tapped = useRef<{ row: HTMLElement; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const t = tapped.current
+    tapped.current = null
+    if (!t) return
+    const until = performance.now() + DUR.slow * 2000
+    let frame = 0
+    const keep = () => {
+      if (!t.row.isConnected) return
+      window.scrollBy(0, t.row.getBoundingClientRect().top - t.top)
+      if (performance.now() < until) frame = requestAnimationFrame(keep)
+    }
+    keep()
+    const stop = () => cancelAnimationFrame(frame)
+    window.addEventListener('wheel', stop, { once: true, passive: true })
+    window.addEventListener('touchmove', stop, { once: true, passive: true })
+    return () => {
+      stop()
+      window.removeEventListener('wheel', stop)
+      window.removeEventListener('touchmove', stop)
+    }
+  }, [open])
+  return (row: HTMLElement) => {
+    tapped.current = { row, top: row.getBoundingClientRect().top }
+  }
 }

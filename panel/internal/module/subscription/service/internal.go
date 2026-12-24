@@ -43,6 +43,7 @@ func toSubscription(m model.Subscription) Subscription {
 		DeviceLimit:       m.DeviceLimit,
 		Overrides:         overridesOf(m),
 		Label:             m.Label,
+		SortPosition:      m.SortPosition,
 		ProxyUUID:         m.ProxyUUID,
 		NodeUID:           m.NodeUID,
 		SourceOrderID:     m.SourceOrderID,

@@ -50,6 +50,19 @@ export const subs: MockModule = {
       ctx.send(204)
     },
 
+    // 自己几份的顺序（同 Go service.SetMyOrder）：整份覆盖，没给到的跟在后面；重复 422，不是自己的 404
+    'PUT /v1/me/subscriptions/order': async (ctx) => {
+      const body = await readStrict(ctx, ['ids'])
+      if (!body) return
+      const state = customerState(ctx.user.userId)
+      const ids = Array.isArray(body.ids) ? (body.ids as unknown[]) : []
+      if (ids.length === 0 || new Set(ids).size !== ids.length) return ctx.fail(422, 'validation_failed', '参数不合法', { ids: '顺序里要有至少一份，且不能重复' })
+      const listed = ids.map((id) => state.subs.find((s) => s.id === id))
+      if (listed.includes(undefined)) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      state.subs = [...listed.flatMap((s) => s ?? []), ...state.subs.filter((s) => !ids.includes(s.id))]
+      ctx.send(204)
+    },
+
     // 设计稿 2.8：改名不推进节点纪元；空串或 null 清除；同一用户下不区分大小写唯一，冲突 409
     'PATCH /v1/me/subscriptions/:id': async (ctx) => {
       const body = await readStrict(ctx, ['label'])

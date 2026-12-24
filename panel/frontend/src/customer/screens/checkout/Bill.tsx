@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { href } from '../../../core/router'
-import { Input, Switch, useToast } from '../../../ui'
+import { useDebounced } from '../../../core/useDebounced'
+import { Input, Reveal, Switch, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { methodKey, type PaymentMethod } from '../common/catalog'
+import { More } from '../common/Flow'
 import { PayMethodPicker, pickMethod } from '../common/PayMethodPicker'
 import { money } from '../common/purchase'
 import { useCancelOrder } from '../common/orders'
@@ -35,6 +37,8 @@ export interface BillProps {
   refusal: RefusalInfo | null
   onRefusalCleared: () => void
   updated: Updated
+  /** 金额正在重算（刚换了优惠码） */
+  requoting?: boolean
   busy: boolean
   blocked: string | null
   onSubmit: () => void
@@ -58,10 +62,9 @@ function Row({ row }: { row: ConfirmCopy['rows'][number] }) {
         <span className={cn('text-right tabular-nums', row.ok && 'font-semibold')}>{row.v}</span>
       </div>
       {row.calc && (
-        <details className="mt-1">
-          <summary className={cn(LINK, 'w-fit list-none [&::-webkit-details-marker]:hidden')}>怎么算的</summary>
+        <More className="mt-1" buttonClassName="py-0" label="怎么算的">
           <p className="mt-2 rounded-xl bg-sunken px-4 py-3 text-muted-foreground">{row.calc}</p>
-        </details>
+        </More>
       )}
     </div>
   )
@@ -97,12 +100,16 @@ export function Bill({
   refusal,
   onRefusalCleared,
   updated,
+  requoting = false,
   busy,
   blocked,
   onSubmit,
 }: BillProps) {
   const method = pickMethod(methods.data, methodChoice ?? '', amount)
   const total = pay.needsMethod ? method?.total : undefined
+  // 在等新的报价或付款方式：这时点了不算；多数一眨眼就回来，等久了才把按钮变灰，免得每换一次时长闪一下
+  const waiting = requoting || (pay.needsMethod && methods.isPending)
+  const slow = useDebounced(waiting, 300)
 
   return (
     <aside data-slot="bill" aria-label="账单" className={cn(CARD, 'pt-3 text-label min-[960px]:sticky min-[960px]:top-10 min-[960px]:p-6 min-[960px]:pt-4')}>
@@ -137,15 +144,16 @@ export function Bill({
       </div>
 
       <div className="max-[959px]:fixed max-[959px]:inset-x-0 max-[959px]:bottom-0 max-[959px]:z-20 max-[959px]:border-t max-[959px]:border-border max-[959px]:bg-card max-[959px]:px-4 max-[959px]:pt-3 max-[959px]:pb-[calc(12px+env(safe-area-inset-bottom))] min-[960px]:mt-4">
-        <div className="mx-auto max-w-[560px] space-y-3">
+        {/* 电脑上说明在按钮下面，冒出来时不把刚点的按钮顶走；手机上这一条贴着屏幕底，说明在上面 */}
+        <div className="mx-auto flex max-w-[560px] flex-col gap-3 *:animate-enter">
           {refusal && <Refusal refusal={refusal} onCleared={onRefusalCleared} />}
           {updated && (
             <p role="status" className="text-warn">
               {UPDATED_TEXT[updated]}
             </p>
           )}
-          <Btn tone="hot" full busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
-            {blocked ?? (total !== undefined ? `${copy.verb}，付 ${money(total)}` : pay.button)}
+          <Btn tone="hot" full busy={busy} disabled={waiting ? slow : blocked !== null} onClick={() => waiting || onSubmit()} id="btn-submit" className="min-[960px]:order-first">
+            {(waiting ? null : blocked) ?? (total !== undefined ? `${copy.verb}，付 ${money(total)}` : pay.button)}
           </Btn>
           {pay.tooSmall && (
             <a className={cn(LINK, 'block text-center')} href={href('/wallet')}>
@@ -169,6 +177,7 @@ export function CouponBox({
   onInput,
   applied,
   onApply,
+  pending,
   row,
   longer,
 }: {
@@ -178,52 +187,76 @@ export function CouponBox({
   onInput: (v: string) => void
   applied: string | null
   onApply: (code: string) => void
+  /** 正在按新的码重算 */
+  pending: boolean
   /** 当前选中的档位：优惠额与不适用原因都按它显示 */
   row: QuoteRow
   /** 这一档用不上券、更长的档能用时：那一档的时长、能省多少，点了改选它 */
   longer?: { label: string; discount: number; onPick: () => void } | null
 }) {
-  if (!open && !applied) {
-    return (
-      <button type="button" className={LINK} onClick={onOpen}>
-        有优惠码？
-      </button>
-    )
-  }
+  const shown = open || applied !== null
+  const typed = input.trim().toUpperCase()
+  const on = applied !== null && typed === applied
   return (
-    <div className="space-y-2">
-      <div className="flex gap-2">
-        <Input
-          mono
-          aria-label="优惠码"
-          placeholder="例如 AUTUMN26"
-          value={input}
-          onChange={(e) => onInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && onApply(input.trim().toUpperCase())}
-          fieldClassName="min-w-0 flex-1 [&_input]:uppercase"
-        />
-        {applied ? (
-          <Btn
-            tone="soft"
-            onClick={() => {
-              onInput('')
-              onApply('')
-            }}
-          >
-            不用了
-          </Btn>
-        ) : (
-          <Btn tone="soft" onClick={() => onApply(input.trim().toUpperCase())} disabled={!input.trim()}>
-            使用
-          </Btn>
-        )}
-      </div>
-      {applied && (row.coupon_error ? <p className="text-destructive">{row.coupon_error}</p> : row.discount > 0 ? <p className="text-success">已用优惠码 {applied}，省 {money(row.discount)}</p> : null)}
-      {applied && longer && (
-        <button type="button" className={LINK} onClick={longer.onPick}>
-          改选 {longer.label} 就能用，省 {money(longer.discount)} ›
+    <div className="min-h-[1lh]">
+      {!shown && (
+        <button type="button" className={LINK} onClick={onOpen}>
+          有优惠码？
         </button>
       )}
+      <Reveal open={shown}>
+        <div className="flex gap-2">
+          <Input
+            mono
+            // 刚点了「有优惠码？」：那个按钮没了，焦点接到框里
+            autoFocus={applied === null}
+            aria-label="优惠码"
+            placeholder="例如 AUTUMN26"
+            value={input}
+            onChange={(e) => onInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onApply(typed)}
+            fieldClassName="min-w-0 flex-1 [&_input]:uppercase"
+          />
+          {/* 改过框里的字就又是「使用」：码输错了改一个字母，不用先点「不用了」 */}
+          {on ? (
+            <Btn
+              tone="soft"
+              className="min-w-22"
+              busy={pending}
+              onClick={() => {
+                onInput('')
+                onApply('')
+              }}
+            >
+              不用了
+            </Btn>
+          ) : (
+            <Btn tone="soft" className="min-w-22" busy={pending} onClick={() => onApply(typed)} disabled={!typed}>
+              使用
+            </Btn>
+          )}
+        </div>
+        {/* 有码就一直占着这一行：重算时空着，算完写抵了多少或为什么用不了，不来回伸缩 */}
+        <Reveal open={applied !== null}>
+          <p role="status" className="min-h-[calc(1lh+0.5rem)] pt-2">
+            {pending ? null : row.coupon_error ? (
+              <span className="block animate-enter text-destructive">{row.coupon_error}</span>
+            ) : row.discount > 0 ? (
+              <span className="flex animate-enter justify-between gap-4 text-success tabular-nums">
+                <span>已用优惠码 {applied}</span>
+                <b className="font-semibold">−{money(row.discount)}</b>
+              </span>
+            ) : null}
+          </p>
+        </Reveal>
+        <Reveal open={applied !== null && !pending && !!longer}>
+          {longer && (
+            <button type="button" className={cn(LINK, 'mt-2')} onClick={longer.onPick}>
+              改选 {longer.label} 就能用，省 {money(longer.discount)} ›
+            </button>
+          )}
+        </Reveal>
+      </Reveal>
     </div>
   )
 }

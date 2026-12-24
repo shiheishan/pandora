@@ -6,7 +6,7 @@ import { Btn, LinkChip, Sheet } from '../../kit'
 import { copyText } from '../../../core/clipboard'
 import { appLink, CLIENTS, DEVICE_SAY, DEVICES, detectDevice, guessDeviceFromName, shareMessage, type ClientApp, type Device } from './clients'
 import { downloadFor, extraDownloads, useClientDownloads } from './downloads'
-import { Chips } from './Flow'
+import { Chips, More } from './Flow'
 import { LinkBox } from './LinkBox'
 import { SHEET_END } from './PayMethodPicker'
 import type { Naming } from './purchase'
@@ -27,7 +27,6 @@ const WHERE: readonly { value: Where; label: string }[] = [
 
 const MUTED = 'my-0 text-label text-muted-foreground'
 const LINK = 'cursor-pointer rounded-sm text-label font-medium text-brand outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
-const SUMMARY = cn(LINK, 'w-fit list-none py-2 [&::-webkit-details-marker]:hidden')
 
 export interface ImportTarget {
   sub: Subscription
@@ -83,8 +82,13 @@ function ImportPanel({ sub, url, naming, onAdded }: { sub: Subscription; url: st
   return (
     <div data-slot="add-to-app" className="space-y-4 text-foreground">
       <Segmented label="添加到哪台设备" options={WHERE} value={where} onChange={setWhere} className="flex w-full [&>button]:flex-1" />
-      <div key={where} className="animate-enter space-y-4">
-        {where === 'here' ? <Here sub={sub} url={url} tail={naming.tail(sub)} onAdded={onAdded} /> : <Other sub={sub} url={url} />}
+      {/* 两边叠在同一格里，一样高：手机弹层贴着屏幕底，一高一矮会让刚点的分段跳走 */}
+      <div className="grid *:[grid-area:1/1]">
+        {WHERE.map(({ value }) => (
+          <div key={value} inert={value !== where} className={cn('min-w-0 space-y-4', value === where ? 'animate-enter' : 'invisible')}>
+            {value === 'here' ? <Here sub={sub} url={url} tail={naming.tail(sub)} onAdded={onAdded} /> : <Other sub={sub} url={url} />}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -167,13 +171,12 @@ function Here({ sub, url, tail, onAdded }: { sub: Subscription; url: string; tai
           </p>
         )}
         <ul className="mt-1 divide-y divide-border">{apps.top.map((a, i) => row(a, i === 0))}</ul>
-        <details className="border-t border-border pt-1">
-          <summary className={SUMMARY}>其他 App（{apps.rest.length + extras.length} 个）</summary>
+        <More className="border-t border-border pt-1" label={`其他 App（${apps.rest.length + extras.length} 个）`}>
           <ul className="divide-y divide-border">
             {apps.rest.map((a) => row(a))}
             {extras.map((x) => row({ name: x.name, note: '装好后复制链接，手动粘贴' }, false, x.url))}
           </ul>
-        </details>
+        </More>
       </div>
       <div className="space-y-2">
         <LinkChip
@@ -230,13 +233,12 @@ function Other({ sub, url }: { sub: Subscription; url: string }) {
         {copied ? '再复制一次这段话' : '复制链接和说明，发给对方'}
       </Btn>
       <p className="rounded-xl bg-warn-soft px-4 py-3 text-label text-warn">这条链接谁拿到谁能用，只发给本人。发错了可以在我的套餐里「换新链接」。</p>
-      <details>
-        <summary className={SUMMARY}>对方就在你旁边？让他扫码</summary>
+      <More label="对方就在你旁边？让他扫码">
         <div className="flex flex-col items-center gap-3 pt-2 text-center">
           <QrCode value={url} label={`「${sub.client_name}」的链接二维码`} className="size-48 rounded-xl border border-border" />
           <p className={MUTED}>用对方设备的相机或 {app} 扫</p>
         </div>
-      </details>
+      </More>
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
@@ -187,6 +187,8 @@ export function useOrderPages(filter: OrderFilter) {
       const loaded = pages.reduce((n, p) => n + p.orders.length, 0)
       return loaded < last.total ? loaded : undefined
     },
+    // 换筛选时旧的先留着，新的回来再换，中间不空一下
+    placeholderData: keepPreviousData,
     meta: { topics: ['orders.changed'] },
   })
 }

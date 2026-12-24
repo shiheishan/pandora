@@ -82,6 +82,18 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
     return `给基础版起名「妈妈的」：「${toast}」；标准版也叫「妈妈的」时输入框下「${why}」；改叫「我的手机」成功`
   })
 
+  await step(page, 'C8d', async () => {
+    const tabs = page.getByRole('tablist', { name: '你的几份' }).getByRole('tab')
+    const names = async () => (await tabs.allInnerTexts()).map((t) => t.split('\n')[0]!.trim())
+    const before = await names()
+    const last = before.at(-1)!
+    await submit(page, (await openCard(page, last)).getByRole('button', { name: /^排到最前/ }))
+    await expect(page.getByText(`「${last}」排到第 1 个`)).toBeVisible()
+    await page.reload()
+    await expect(tabs.first()).toHaveText(new RegExp(`^${last}`))
+    return `「${before.join('、')}」里把「${last}」排到最前，刷新后是「${(await names()).join('、')}」`
+  })
+
   await step(page, 'C8b', async () => {
     const before = await tailOf(await openCard(page, '我的手机'))
     await card(page, '我的手机').getByRole('button', { name: /^换新链接/ }).click()

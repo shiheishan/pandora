@@ -57,7 +57,7 @@ export function ConfirmForm({ target, h, plans, requested }: { target: Target; h
   const [couponInput, setCouponInput] = useState(initial ?? '')
   const [coupon, setCouponState] = useState<string | null>(initial)
   const [couponOpen, setCouponOpen] = useState(initial !== null)
-  // 用户选的档位与付款方式放在这一层：应用、移除优惠码会重新报价、重挂载 Priced，选择不能跟着回到默认
+  // 用户选的档位与付款方式放在这一层：报价读失败再重试会重挂载 Priced，选择不能跟着回到默认
   const [pick, setPick] = useState<TierPick>({ priceId: undefined, method: null })
   const setCoupon = (code: string | null) => {
     setCouponState(code)
@@ -104,12 +104,12 @@ export function ConfirmForm({ target, h, plans, requested }: { target: Target; h
         )
       ) : (
         <Priced
-          key={coupon ?? ''}
           pick={pick}
           onPick={setPick}
           target={target}
           h={h}
           quote={quote.data}
+          requoting={quote.isPlaceholderData}
           sub={sub}
           plan={plan}
           oldPlan={sub ? plans.find((p) => p.id === sub.plan_id) : undefined}
@@ -159,6 +159,7 @@ function Priced({
   target,
   h,
   quote,
+  requoting,
   sub,
   plan,
   oldPlan,
@@ -178,6 +179,8 @@ function Priced({
   target: Target
   h: Holdings
   quote: Quote
+  /** 刚换了优惠码、新报价还没回来：显示的还是上一份，不能下单 */
+  requoting: boolean
   sub: Subscription | undefined
   plan: Plan | undefined
   oldPlan: Plan | undefined
@@ -238,7 +241,7 @@ function Priced({
   })
 
   async function submit() {
-    if (blocked || target.kind === 'choose') return
+    if (blocked || requoting || target.kind === 'choose') return
     setRefusal(null)
     const request = orderRequest({ target, quote, row, split, coupon, label: target.kind === 'new' ? name.trim() || fallbackName : undefined, newCopy: target.kind === 'new' && h.held.length > 0 })
     const intent = intentOf(request)
@@ -299,7 +302,13 @@ function Priced({
       input={couponInput}
       onInput={onCouponInput}
       applied={coupon}
-      onApply={onCouponApply}
+      onApply={(code) => {
+        // 上一次下单被拒、金额变了的提示说的是旧报价
+        setRefusal(null)
+        setUpdated(null)
+        onCouponApply(code)
+      }}
+      pending={requoting}
       row={row}
       longer={longer && { label: periodLabel(longer.interval, longer.interval_count), discount: longer.discount, onPick: () => setPriceId(keyOf(longer)) }}
     />
@@ -343,6 +352,7 @@ function Priced({
         refusal={refusal}
         onRefusalCleared={() => setRefusal(null)}
         updated={updated}
+        requoting={requoting}
         busy={busy}
         blocked={blocked}
         onSubmit={() => void submit()}

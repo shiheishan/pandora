@@ -26,6 +26,9 @@ export interface QuoteRequest {
 /** 报价只读、不幂等；as_of 只在 10 分钟内有效，5 分钟重报一次，订单或订阅变了也重报 */
 const QUOTE_REFRESH_MS = 5 * 60_000
 
+/** 两次报价问的是同一件事，只差优惠码（undefined 的键不会写进 JSON） */
+const sameButCoupon = (a: QuoteRequest, b: QuoteRequest | null) => b !== null && JSON.stringify({ ...a, coupon_code: undefined }) === JSON.stringify({ ...b, coupon_code: undefined })
+
 /**
  * paused：确认页正在建单或已经下了单。这时再报价只会撞上刚下的那张单（409 order_pending，换套餐后是同一个套餐），
  * 所以停住：键不变、已有的报价照旧显示，建单后的失效与实时事件只把它标成过期，退回确认页重新挂载时才重报。
@@ -39,6 +42,8 @@ export function useQuote(req: QuoteRequest | null, paused = false) {
     refetchInterval: QUOTE_REFRESH_MS,
     retry: false,
     meta: { topics: ['orders.changed', 'subscriptions.changed'] },
+    // 只是换了优惠码：新报价回来前先留着上一份，页面不退回加载占位；这段时间 isPlaceholderData 为真，不能拿它下单
+    placeholderData: (previous, query) => (req && query && sameButCoupon(req, query.queryKey[2] as QuoteRequest) ? previous : undefined),
   })
 }
 

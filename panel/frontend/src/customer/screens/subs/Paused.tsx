@@ -12,8 +12,11 @@ export function PausedNote({ sub }: { sub: Subscription }) {
   const note = pausedNote(sub)
   if (!note) return null
   return (
-    <div className={css.paused} role="status">
-      <p>{note.text}</p>
+    <div className={css.lowTip} role="status">
+      <span className={css.tipText}>
+        <b>{note.title}</b>
+        {note.text}
+      </span>
       {note.selfResume && (
         <Btn
           tone="primary"

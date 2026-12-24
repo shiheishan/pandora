@@ -127,6 +127,9 @@ export function PayMethodPicker({
   const { view, setView } = sheet ?? { view: localView, setView: setLocalView }
   // null = 用户还没动过：首次渲染不播展开动画、不抢焦点
   const [opened, setOpened] = useState<boolean | null>(null)
+  // 应付变了会重新取各方式的报价：等的时候照旧画着刚才那一行（不写实付），不闪占位
+  const [shown, setShown] = useState(selected)
+  if (selected && selected !== shown) setShown(selected)
   const box = useRef<HTMLDivElement>(null)
   const open = opened === true || selected === null
   const close = () => setView(null)
@@ -169,7 +172,13 @@ export function PayMethodPicker({
 
   return (
     <div data-slot="pay-method" ref={box} className="max-[959px]:scroll-mb-28">
-      {methods.isPending ? (
+      {methods.isPending && shown ? (
+        <div className={cn(ROW, 'cursor-default rounded-xl border border-border hover:bg-transparent')} aria-busy="true">
+          <MethodMark method={isChain(shown) ? 'usdt' : shown.method} />
+          <span className="min-w-0 flex-1 wrap-anywhere">{shown.label}</span>
+          <span className="flex-none text-label font-medium text-brand">更换</span>
+        </div>
+      ) : methods.isPending ? (
         <Skeleton height={56} radius="12px" />
       ) : methods.isError ? (
         <div className={css.error} role="alert">

@@ -48,6 +48,17 @@ describe('mock api · customer subscriptions (purchase model)', () => {
     expect(renameSchema.parse(await (await call('PATCH', `/v1/me/subscriptions/${mine!.id}`, { label: null })).json())).toEqual({ label: null, client_name: 'Pandora · 标准版' })
   })
 
+  it('排顺序：整份覆盖，没给到的跟在后面；空或重复 422，不是自己的 404 且顺序不变', async () => {
+    await scenario('crowded')
+    const ids = (await subs()).subscriptions.map((s) => s.id)
+    const put = async (body: unknown) => (await call('PUT', '/v1/me/subscriptions/order', body)).status
+    expect(await put({ ids: [ids[3], ids[1]] })).toBe(204)
+    const want = [ids[3], ids[1], ids[0], ids[2], ids[4]]
+    expect((await subs()).subscriptions.map((s) => s.id)).toEqual(want)
+    expect([await put({ ids: [] }), await put({ ids: [ids[0], ids[0]] }), await put({ ids: [ids[0], 'nope'] })]).toEqual([422, 422, 404])
+    expect((await subs()).subscriptions.map((s) => s.id)).toEqual(want)
+  })
+
   it('换新链接按份限频：换了 A 马上换 B 可以，10 分钟内再换 A 回 429 并写剩余分钟', async () => {
     await scenario('proto-s6')
     const [a, b] = (await subs()).subscriptions

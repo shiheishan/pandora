@@ -58,8 +58,12 @@ export function Copy(props: {
   hidden?: boolean
   /** 多份时由切换条控制：给了就加 role="tabpanel" aria-labelledby={tabId} */
   tabId?: string
+  /** 多份时才有：把这一份排到页签的最前面 */
+  onFront?: () => void
+  /** 已经排在最前 */
+  isFront?: boolean
 }) {
-  const { sub, naming, link, linkPending = false, site, actions, hidden, tabId, onCopied } = props
+  const { sub, naming, link, linkPending = false, site, actions, hidden, tabId, onCopied, onFront, isFront } = props
   const toast = useToast()
   const now = new Date()
   // 订阅导入限时开着：不能自助换新链接（换链接会让已导入的节点全部失效，与防泄露冲突），复制链接时开导入窗口
@@ -73,6 +77,8 @@ export function Copy(props: {
   const renewBtnText = renewText(sub, now)
   // 本期流量用完：主按钮换成马上能恢复的那个办法（12-23 走查第 2 条），「添加到 App」退成次要
   const fix = !expired && leftOf(sub).left === 0 ? quickFix(sub, now) : null
+  // 自己能恢复的暂停：主按钮是提示里的「恢复使用」，一张卡只留一个实心按钮
+  const resumeFirst = sub.paused_by === 'system'
   const gone = goneHelp(sub)
   // 已到期、不能续也不能叠加时，「换个套餐」就是恢复使用的主按钮
   const changeMain = !renewBtnText && !(sub.plan_kind === 'one_time' && sub.stackable)
@@ -93,7 +99,8 @@ export function Copy(props: {
 
   return (
     <article
-      className={css.copy}
+      // 切到这一份时（hidden 去掉）淡入一次
+      className={cx(css.copy, 'animate-enter')}
       id={`copy-${sub.id}`}
       data-sub={sub.id}
       hidden={hidden}
@@ -111,7 +118,6 @@ export function Copy(props: {
             <h2 className={css.title}>{titleOf(sub)}</h2>
             {sub.is_trial && <Chip className={css.trial}>试用</Chip>}
           </div>
-          {sub.paused_by && <PausedNote sub={sub} />}
           <TrafficMeter sub={sub} />
           <Meta size="sm" className={css.metaLine}>{metaLine(sub, now)}</Meta>
           {(() => {
@@ -122,6 +128,8 @@ export function Copy(props: {
             const note = noRenewNote(sub, now)
             return note ? <p className={css.note}>{note}</p> : null
           })()}
+          {/* 提示块都排在流量和到期下面：换一种状态，流量数字不挪位 */}
+          {sub.paused_by && <PausedNote sub={sub} />}
           {(() => {
             const tip = lowTip(sub, now)
             if (!tip) return null
@@ -178,7 +186,7 @@ export function Copy(props: {
                 换更大的，马上恢复
               </Btn>
             )}
-            <Btn tone={fix ? 'soft' : 'hot'} grow={!fix} disabled={!link?.url} onClick={() => actions.onImport(sub)}>
+            <Btn tone={fix || resumeFirst ? 'soft' : 'hot'} grow={!fix} disabled={!link?.url} onClick={() => actions.onImport(sub)}>
               添加到 App
             </Btn>
             {renewBtnText && (
@@ -324,6 +332,13 @@ export function Copy(props: {
           <Row icon="swap" title="换个套餐" href={href(`/subs/${sub.id}/change`)} />
         )}
         {!showNameNudge && <Row icon="edit" title="备注" onClick={() => actions.onRename(sub)} />}
+        {/* 不用拖也能换顺序；已经在最前时这一行留着，切页签不跳 */}
+        {onFront &&
+          (isFront ? (
+            <Row icon="updown" title="已排在最前" sub="按住上面的名字左右拖，可以换顺序" />
+          ) : (
+            <Row icon="updown" title="排到最前" sub="也可以按住上面的名字左右拖" onClick={onFront} />
+          ))}
       </Rows>
       {/* 会让所有设备断开的动作单独一块，不和日常操作挨着；后果在弹层里说 */}
       {!expired && link?.url && leak === null && !guard && (

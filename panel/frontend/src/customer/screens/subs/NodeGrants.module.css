@@ -143,10 +143,6 @@
   list-style: none;
 }
 
-.endedList[hidden] {
-  display: none;
-}
-
 .endedList li {
   display: flex;
   align-items: baseline;

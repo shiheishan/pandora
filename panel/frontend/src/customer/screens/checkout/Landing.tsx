@@ -3,7 +3,7 @@ import { SkeletonOf } from '@/components/ui/skeleton-of'
 import { cn } from '@/lib/utils'
 import { href, navigate } from '../../../core/router'
 import { isApiError } from '../../../core/api-error'
-import { Empty } from '../../../ui'
+import { Empty, Reveal } from '../../../ui'
 import { usePageHead } from '../../head'
 import { Btn, Icon } from '../../kit'
 import { LoadError } from '../common/Blocks'
@@ -80,7 +80,7 @@ function PurchaseChoices({ options, plan, h, to }: { options: Landing[]; plan: P
               <RowText label="替换现有套餐" desc="链接不变，原套餐没用完的部分抵钱" />
               <Icon name="chev" size={18} className={cn('flex-none text-muted-foreground transition-transform', expanded ? '-rotate-90' : 'rotate-90')} />
             </button>
-            {expanded && (
+            <Reveal open={expanded}>
               <ul role="list" aria-label="选择要替换的套餐" className="divide-y divide-border border-t border-border bg-sunken">
                 {subs.map((s) => (
                   <li key={s.id}>
@@ -91,7 +91,7 @@ function PurchaseChoices({ options, plan, h, to }: { options: Landing[]; plan: P
                   </li>
                 ))}
               </ul>
-            )}
+            </Reveal>
           </li>
         )}
       </ul>

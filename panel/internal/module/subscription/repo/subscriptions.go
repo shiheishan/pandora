@@ -136,6 +136,24 @@ func (r *Repo) SetLabel(ctx context.Context, id, userID uuid.UUID, label *string
 	return res.RowsAffected == 1, nil
 }
 
+// LockOwnSubscriptionIDs 按 id 升序锁住一个用户自己用的全部订阅（不含分销；FOR NO KEY UPDATE，与 LockUserSubscriptions 同序防死锁），
+// 返回它们的 id。只在事务里调用。
+func (r *Repo) LockOwnSubscriptionIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	err := r.d.Conn(ctx).Raw(`SELECT id FROM subscriptions WHERE user_id = ? AND NOT reseller ORDER BY id`+ForNoKeyUpdate.suffix(), userID).
+		Scan(&out).Error
+	return out, mapErr(err)
+}
+
+// SetSortPositions 把一个用户自己用的订阅按 ids 的先后编号（1 起），不在 ids 里的清空；没变的行不写。返回改了几行。
+// 只是展示偏好，不动 updated_at。调用前先 LockOwnSubscriptionIDs。
+func (r *Repo) SetSortPositions(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (int64, error) {
+	arr := uuidArray(ids)
+	res := r.d.Conn(ctx).Exec(`UPDATE subscriptions SET sort_position = array_position(?::uuid[], id)
+		 WHERE user_id = ? AND NOT reseller AND sort_position IS DISTINCT FROM array_position(?::uuid[], id)`, arr, userID, arr)
+	return res.RowsAffected, mapErr(res.Error)
+}
+
 // SubscriptionByLabel 找同一用户下备注名相同（不分大小写）的另一份订阅。
 func (r *Repo) SubscriptionByLabel(ctx context.Context, userID uuid.UUID, label string, excludeID uuid.UUID) (model.Subscription, bool, error) {
 	var s model.Subscription

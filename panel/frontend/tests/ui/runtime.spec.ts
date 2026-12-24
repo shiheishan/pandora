@@ -628,6 +628,55 @@ test('customer：手机上弹窗不比屏幕宽', async ({ browser }) => {
   await context.close()
 })
 
+// 点开一笔订单：地址带上了那一笔，外框当成换页把人甩回页首，刚点的那行跑出去几百像素（12-24）；
+// 上面开着的一张同时收起，也会把下面的行往上拽
+test('customer：订单页点开一笔，被点的那行不挪位（375 与 1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/orders', width: 375 })
+  for (const width of [375, 1280]) {
+    await visit(page, { path: '/orders', width })
+    const rows = page.locator('main button[aria-expanded]')
+    for (const i of [1, 3]) {
+      const row = rows.nth(i)
+      await row.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+      const before = (await row.boundingBox())!
+      await page.mouse.click(before.x + 40, before.y + before.height / 2)
+      await expect(row).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('button', { name: '复制订单号' })).toHaveCount(1)
+      const after = (await row.boundingBox())!
+      expect(Math.abs(after.y - before.y), `@${width} 第 ${i + 1} 行点开后的纵向位移`).toBeLessThan(1)
+    }
+  }
+})
+
+// 换优惠码时页面留着上一份报价（不退回占位、不清掉填过的东西），那份的金额已经不对了，这段时间不能拿它下单
+test('customer：换优惠码等新报价时，点按钮不下单，起的名字还在', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/checkout?new=6f1c2a10-0000-4000-8000-000000000003', width: 1280 })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/v1/me/checkout/quote', async (route) => {
+    if (route.request().postData()?.includes('AUTUMN26')) await held
+    await route.continue()
+  })
+  const placed: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/v1\/(orders|me\/subscriptions)/.test(r.url())) placed.push(r.postData() ?? '')
+  })
+  const name = page.getByRole('textbox', { name: /名字|备注/ })
+  await name.fill('爸爸的手机')
+  await page.getByRole('button', { name: '有优惠码？' }).click()
+  await page.getByRole('textbox', { name: '优惠码' }).fill('autumn26')
+  await page.getByRole('button', { name: '使用', exact: true }).click()
+  await page.locator('#btn-submit').click({ force: true })
+  await expect(page.locator('#btn-submit')).toBeDisabled()
+  expect(placed, '新报价没回来就下单了').toEqual([])
+  release()
+  await expect(page.getByText('已用优惠码 AUTUMN26')).toBeVisible()
+  await expect(name).toHaveValue('爸爸的手机')
+  await page.locator('#btn-submit').click()
+  await expect.poll(() => placed.length).toBe(1)
+  expect(placed[0]).toContain('AUTUMN26')
+})
+
 // 两步验证的密钥以后端最后写入的那把为准。关掉弹层再打开时上一次签发还没到，两个请求并行就可能先发的后到，
 // 盖掉页面上显示的这把，动态码怎么输都不对（12-24）。第一次没回来之前，第二次不能发出去。
 test('customer：两步验证关掉重开，签发排队不并行', async ({ browser }) => {

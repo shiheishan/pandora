@@ -3,7 +3,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/utils'
 import { formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { Empty, QueryView, Skeleton, Tag } from '../../../ui'
+import { Empty, QueryView, Reveal, Skeleton, Tag } from '../../../ui'
 import { Btn, Icon, type IconName } from '../../kit'
 import {
   groupByMonth,
@@ -20,7 +20,7 @@ import { PaymentModal, type PayState } from '../common/PayFlow'
 import type { CustomerScreenProps } from '../index'
 import { LegacyOrders } from './Legacy'
 import { useLegacyOrders } from './legacy-data'
-import { CHEVRON, LIST, ListSkeleton, Month, MoreButton, ORDER_ROW, RowContent } from './Parts'
+import { CHEVRON, LIST, ListSkeleton, Month, MoreButton, ORDER_ROW, RowContent, useSteadyRow } from './Parts'
 import { PendingOrders } from './Pending'
 import { Receipt } from './Receipt'
 
@@ -71,13 +71,17 @@ const KIND_ICON: Record<OrderRow['kind'], IconName> = {
 
 function OrderList({ filter, selected }: { filter: OrderFilter; selected: string | undefined }) {
   const pages = useOrderPages(filter)
+  // 现在画着的是哪个筛选的结果：新的没回来时还是上一个
+  const [shown, setShown] = useState(filter)
+  if (shown !== filter && !pages.isPlaceholderData) setShown(filter)
+  const hold = useSteadyRow(selected)
   // 待支付那块排在上面：等它也回来再一起显示，列表不被顶下去
   const waiting = useOpenOrders().isPending || pages.isPending
   // 只有迁移前的订单时，空状态说的是「本站还没有新订单」（同一查询键，下面那块共用缓存）
   const hasLegacy = (useLegacyOrders().data?.pages[0]?.total ?? 0) > 0
   const rows = pages.data?.pages.flatMap((p) => p.orders) ?? []
   const total = pages.data?.pages[0]?.total ?? 0
-  const nothing = filter === 'all' && pages.isSuccess && total === 0
+  const nothing = shown === 'all' && pages.isSuccess && total === 0
   const standalone = selected !== undefined && pages.isSuccess && !rows.some((r) => r.id === selected)
 
   if (nothing && !standalone) {
@@ -95,14 +99,20 @@ function OrderList({ filter, selected }: { filter: OrderFilter; selected: string
         <QueryView
           query={pages}
           isEmpty={() => rows.length === 0}
-          empty={<p className="m-0 py-6 text-center text-label text-muted-foreground">{FILTERS.find((f) => f.value === filter)!.empty}</p>}
+          empty={<p className="m-0 py-6 text-center text-label text-muted-foreground">{FILTERS.find((f) => f.value === shown)!.empty}</p>}
         >
           {() => (
-            <div key={filter} className="stagger-enter space-y-6">
+            <div key={shown} className="stagger-enter space-y-6">
               {groupByMonth(rows).map((g) => (
                 <Month key={g.key} label={g.label} {...(g.paid > 0 ? { aside: `已支付 ${formatMoney(g.paid)}` } : {})}>
                   {g.rows.map((o) => (
-                    <OrderLine key={o.id} order={o} open={o.id === selected} filter={filter} />
+                    <OrderLine
+                      key={o.id}
+                      order={o}
+                      open={o.id === selected}
+                      filter={filter}
+                      onTap={hold}
+                    />
                   ))}
                 </Month>
               ))}
@@ -119,11 +129,19 @@ function OrderList({ filter, selected }: { filter: OrderFilter; selected: string
   )
 }
 
-function OrderLine({ order, open, filter }: { order: OrderRow; open: boolean; filter: OrderFilter }) {
+function OrderLine({ order, open, filter, onTap }: { order: OrderRow; open: boolean; filter: OrderFilter; onTap?: (row: HTMLElement) => void }) {
   const badge = statusBadge(order.status)
   return (
     <div>
-      <button type="button" className={ORDER_ROW} aria-expanded={open} onClick={() => goto(open ? undefined : order.id, filter)}>
+      <button
+        type="button"
+        className={ORDER_ROW}
+        aria-expanded={open}
+        onClick={(e) => {
+          onTap?.(e.currentTarget)
+          goto(open ? undefined : order.id, filter)
+        }}
+      >
         <RowContent
           icon={KIND_ICON[order.kind]}
           iconClass="max-sm:hidden"
@@ -135,7 +153,9 @@ function OrderLine({ order, open, filter }: { order: OrderRow; open: boolean; fi
         />
         <Icon name="chev" size={18} className={cn(CHEVRON, open && 'rotate-90')} />
       </button>
-      {open && <Receipt id={order.id} />}
+      <Reveal open={open}>
+        <Receipt id={order.id} />
+      </Reveal>
     </div>
   )
 }

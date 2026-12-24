@@ -34,7 +34,7 @@ export function ReceiptView({
   const toast = useToast()
   const copy = () => void copyText(orderNo).then((done) => toast(done ? '订单号已复制' : '复制失败，请手动选择', done ? undefined : 'danger'))
   return (
-    <div className={cn(BOX, 'animate-enter')}>
+    <div className={BOX}>
       <div className={cn('text-label font-medium', ok ? 'text-success' : 'text-muted-foreground')}>{result}</div>
       <div className="mt-2 space-y-2 text-label text-muted-foreground">
         {lines.map((l) => (

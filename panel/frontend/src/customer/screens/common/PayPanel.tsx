@@ -17,6 +17,7 @@ import { usdtTransferNote } from './fee'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from './order-query'
 import { archivedRefundText, isPlanArchivedRefund, PAID_STATUSES, useCancelOrder, useOrder, type OrderDetail } from './orders'
 import { canLaunch, rememberMethod, takeLaunch } from './pay-launch'
+import { More } from './Flow'
 import { afterOrderCheck, payFailureAction, PAY_IN_PROGRESS_MAX_RETRIES } from './pay-retry'
 import { QrCode } from './qr'
 
@@ -427,13 +428,12 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
         (error ? (
           ways
         ) : (
-          <details>
-            <summary className={cn(LINK, 'mx-auto w-fit list-none py-2 [&::-webkit-details-marker]:hidden')}>付款遇到问题？</summary>
-            <div className="mt-2 space-y-3">
+          <More label="付款遇到问题？" buttonClassName="mx-auto">
+            <div className="space-y-3 pt-2">
               {ways}
               {extra}
             </div>
-          </details>
+          </More>
         ))}
     </div>
   )

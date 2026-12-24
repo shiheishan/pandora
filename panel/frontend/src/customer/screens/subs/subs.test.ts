@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../core/api-error'
 import { sub } from '../common/testing'
-import { deviceTipSub, pausedNote, renameError, rotateWaitText } from './logic'
+import { deviceTipSub, movedTo, orderBy, pausedNote, renameError, rotateWaitText } from './logic'
 
 describe('我的套餐 · 弹层', () => {
   it('换新链接超限：按份限频的剩余冷却写成「刚换过，N 分钟后才能再换」', () => {
@@ -39,5 +39,20 @@ describe('我的套餐 · 链接暂停（12-08）', () => {
     expect(pausedNote({ paused_by: 'system' })?.selfResume).toBe(true)
     expect(pausedNote({ paused_by: 'reseller' })).toMatchObject({ selfResume: false })
     expect(pausedNote({ paused_by: 'admin' })?.text).toContain('客服')
+  })
+})
+
+describe('我的套餐 · 页签顺序', () => {
+  it('按排好的顺序画；顺序里没有的（刚买的）按原来的先后跟在后面', () => {
+    const list = ['new2', 'a', 'new1', 'b'].map((id) => ({ id }))
+    expect(orderBy(list, ['b', 'gone', 'a']).map((s) => s.id)).toEqual(['b', 'a', 'new2', 'new1'])
+  })
+
+  it('挪到第几个，按挪完之后的位置算；挪不动为 null', () => {
+    expect(movedTo(['a', 'b', 'c', 'd'], 'a', 2)).toEqual(['b', 'c', 'a', 'd'])
+    expect(movedTo(['a', 'b', 'c', 'd'], 'd', 1)).toEqual(['a', 'd', 'b', 'c'])
+    expect(movedTo(['a', 'b'], 'a', 0)).toBeNull()
+    expect(movedTo(['a', 'b'], 'b', 2)).toBeNull()
+    expect(movedTo(['a', 'b'], 'x', 0)).toBeNull()
   })
 })

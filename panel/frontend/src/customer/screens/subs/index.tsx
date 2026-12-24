@@ -1,4 +1,4 @@
-import { href, useHashLocation } from '../../../core/router'
+import { href, navigate, useHashLocation } from '../../../core/router'
 import { Empty, Skeleton } from '../../../ui'
 import { Btn, Eyebrow, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
 import { usePageHead } from '../../head'
@@ -16,6 +16,7 @@ import { useSheets } from './sheets'
 import { Copy } from './Copy'
 import { Copies } from './Copies'
 import { SubsSkeleton } from './Loading'
+import { useOrder } from './order'
 import css from './Subs.module.css'
 import { useSubDomainProbe } from './probe'
 import { Traffic } from './Traffic'
@@ -48,6 +49,7 @@ function MySubs() {
   const reportCopied = useReportLinkCopied()
   const h = useHoldings()
   const { actions, sheets } = useSheets(h)
+  const order = useOrder(h.held, h.naming)
   const { query } = useHashLocation()
   const linked = useLinkedSubscription().data ?? null
 
@@ -82,6 +84,11 @@ function MySubs() {
   const matched = h.held.find((s) => s.id === queryC)
   const selected = matched ? matched.id : (h.held[0]?.id ?? '')
   const multi = h.held.length > 1
+  const pick = (id: string) => navigate('/subs', { query: { c: id }, replace: true })
+  // 没点过页签时显示的是第一份：换顺序前先把它钉在地址上，免得第一份换了人、下面的卡跟着变
+  const pin = () => {
+    if (!matched) pick(selected)
+  }
 
   return (
     <div className={css.page}>
@@ -104,7 +111,22 @@ function MySubs() {
         </Hero>
       ) : (
         <>
-          {multi && <Copies held={h.held} naming={h.naming} selected={selected} />}
+          {multi && (
+            <Copies
+              held={order.held}
+              naming={h.naming}
+              selected={selected}
+              onPick={pick}
+              onDrag={(ids) => {
+                pin()
+                order.drag(ids)
+              }}
+              onDrop={(ids, moved) => {
+                pin()
+                order.drop(ids, moved)
+              }}
+            />
+          )}
           {h.held.map((sub) => (
             <Copy
               key={sub.id}
@@ -116,6 +138,8 @@ function MySubs() {
               actions={actions}
               hidden={multi && sub.id !== selected}
               tabId={multi ? `tab-${sub.id}` : undefined}
+              onFront={multi ? () => order.toFront(sub.id) : undefined}
+              isFront={order.held[0]?.id === sub.id}
               onCopied={(s) => {
                 // 主卡片复制也上报，与 LinkBox、ImportSheet 一致
                 reportCopied(s.id)

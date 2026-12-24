@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+import { Reveal } from '../../../ui'
 import css from './Flow.module.css'
 
 // ---------------------------------------------------------------------------
@@ -11,6 +13,24 @@ export function Callout({ title = '会发生什么', children, id }: { title?: s
     <div className={css.callout} id={id}>
       <span className={css.calloutTitle}>{title}</span>
       <div>{children}</div>
+    </div>
+  )
+}
+
+/** 一行绿字，点开看下面收着的内容：平时用不上的路和说明 */
+export function More({ label, children, className, buttonClassName }: { label: ReactNode; children: ReactNode; className?: string; buttonClassName?: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-expanded={open}
+        className={cn('block cursor-pointer rounded-sm py-2 text-label font-medium text-brand outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50', buttonClassName)}
+        onClick={() => setOpen(!open)}
+      >
+        {label}
+      </button>
+      <Reveal open={open}>{children}</Reveal>
     </div>
   )
 }
