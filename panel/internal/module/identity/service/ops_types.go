@@ -31,7 +31,7 @@ type SubFilter struct {
 type TrafficFilter struct {
 	// UsedMin / UsedMax 是已用字节的闭区间
 	UsedMin, UsedMax *int64
-	// PctMin 是已用占上限的百分比下限；不限量的不满足
+	// PctMin 是已用占总量（上限加送的量）的百分比下限；不限量的不满足
 	PctMin *int
 }
 

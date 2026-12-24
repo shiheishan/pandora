@@ -42,7 +42,7 @@ type userFilterJSON struct {
 
 	TrafficUsedMin *int64 `json:"traffic_used_min"` // 当前订阅主流量已用下限，字节
 	TrafficUsedMax *int64 `json:"traffic_used_max"` // 当前订阅主流量已用上限，字节
-	TrafficPctMin  *int   `json:"traffic_pct_min"`  // 已用占上限的百分比下限
+	TrafficPctMin  *int   `json:"traffic_pct_min"`  // 已用占总量（上限加送的量）的百分比下限
 	PaidMin        *int64 `json:"paid_min"`         // 累计付款下限，整数分
 	PaidMax        *int64 `json:"paid_max"`         // 累计付款上限，整数分
 }

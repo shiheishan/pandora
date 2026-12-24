@@ -25,9 +25,13 @@ func TestOpsTrafficPG(t *testing.T) {
 		t.Helper()
 		e.exec(t, ctx, `UPDATE quota_balances SET consumed = ? WHERE subscription_id = ? AND metric = ? AND period = ?`, n, subID, MetricTraffic, period)
 	}
+	setBonus := func(subID uuid.UUID, n int64) {
+		t.Helper()
+		e.exec(t, ctx, `UPDATE quota_balances SET bonus_value = ? WHERE subscription_id = ? AND metric = ? AND period = ?`, n, subID, MetricTraffic, PeriodCycle)
+	}
 	live := func(subID uuid.UUID) { expireSetPeriod(t, e, ctx, subID, StatusActive, now.Add(48*time.Hour)) }
 
-	a, b, c, d, f, g, h := newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx)
+	a, b, c, d, f, g, h, j, k := newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx)
 
 	subA := provision(t, e, ctx, a, planLim, verLim, "A")
 	live(subA.ID)
@@ -54,9 +58,19 @@ func TestOpsTrafficPG(t *testing.T) {
 	subH := provision(t, e, ctx, h, planLim, verLim, "H-新")
 	live(subH.ID)
 	setUsed(subH.ID, PeriodCycle, 1)
+	// j：上限 1000、送了 1000、用了 1000，占上限 100%、占总量正好 50%
+	subJ := provision(t, e, ctx, j, planLim, verLim, "J")
+	live(subJ.ID)
+	setUsed(subJ.ID, PeriodCycle, 1000)
+	setBonus(subJ.ID, 1000)
+	// k：上限 0、送了 1000、用了 100，占总量 10%
+	subK := provision(t, e, ctx, k, planZero, verZero, "K")
+	live(subK.ID)
+	setUsed(subK.ID, PeriodCycle, 100)
+	setBonus(subK.ID, 1000)
 
-	names := map[uuid.UUID]string{a: "A", b: "B", c: "C", d: "D", f: "F", g: "G", h: "H"}
-	scope := []uuid.UUID{a, b, c, d, f, g, h}
+	names := map[uuid.UUID]string{a: "A", b: "B", c: "C", d: "D", f: "F", g: "G", h: "H", j: "J", k: "K"}
+	scope := []uuid.UUID{a, b, c, d, f, g, h, j, k}
 	hits := func(tf identitysvc.TrafficFilter) string {
 		t.Helper()
 		ids, err := e.svc.UserIDsByTraffic(ctx, tf)
@@ -79,13 +93,15 @@ func TestOpsTrafficPG(t *testing.T) {
 		tf   identitysvc.TrafficFilter
 		want string
 	}{
-		{"已用不少于 500（含边界；不限量的也算已用；f 取周期行 800）", identitysvc.TrafficFilter{UsedMin: i(500)}, "ABCF"},
-		{"已用不多于 500（含边界；g 用了 0；h 取当前订阅的 1）", identitysvc.TrafficFilter{UsedMax: i(500)}, "AGH"},
+		{"已用不少于 500（含边界；不限量的也算已用；f 取周期行 800）", identitysvc.TrafficFilter{UsedMin: i(500)}, "ABCFJ"},
+		{"已用不多于 500（含边界；g 用了 0；h 取当前订阅的 1）", identitysvc.TrafficFilter{UsedMax: i(500)}, "AGHK"},
 		{"已用 500 到 900", identitysvc.TrafficFilter{UsedMin: i(500), UsedMax: i(900)}, "AF"},
-		{"已用比例不少于 50%（含边界；不限量不满足；上限 0 算已用满）", identitysvc.TrafficFilter{PctMin: p(50)}, "ABFG"},
+		{"已用比例不少于 10%（k 上限 0 但送了量，按送的量算，含边界）", identitysvc.TrafficFilter{PctMin: p(10)}, "ABFGJK"},
+		{"已用比例不少于 50%（含边界；不限量不满足；上限 0 且没送的算已用满；j 按上限加送的量算正好 50%）", identitysvc.TrafficFilter{PctMin: p(50)}, "ABFGJ"},
+		{"已用比例不少于 51%（j 占上限 100%，占总量不够，不命中）", identitysvc.TrafficFilter{PctMin: p(51)}, "BFG"},
 		{"已用比例不少于 95%", identitysvc.TrafficFilter{PctMin: p(95)}, "BG"},
 		{"已用比例不少于 100%", identitysvc.TrafficFilter{PctMin: p(100)}, "G"},
-		{"比例加字节取交集", identitysvc.TrafficFilter{UsedMin: i(900), PctMin: p(50)}, "B"},
+		{"比例加字节取交集", identitysvc.TrafficFilter{UsedMin: i(900), PctMin: p(50)}, "BJ"},
 		{"没有人满足", identitysvc.TrafficFilter{UsedMin: i(2_000_000)}, ""},
 	} {
 		if got := hits(tc.tf); got != tc.want {
@@ -97,7 +113,7 @@ func TestOpsTrafficPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[uuid.UUID]int64{a: 500, b: 950, c: 1_000_000, f: 800, g: 0, h: 1}
+	want := map[uuid.UUID]int64{a: 500, b: 950, c: 1_000_000, f: 800, g: 0, h: 1, j: 1000, k: 100}
 	if _, ok := used[d]; ok || len(used) != len(want) {
 		t.Fatalf("没有订阅的 d 不该有值，得 %v", used)
 	}

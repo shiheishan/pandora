@@ -13,7 +13,7 @@ type OpsTrafficMatch struct {
 	// UsedMin / UsedMax 是已用字节的闭区间
 	UsedMin *int64
 	UsedMax *int64
-	// PctMin 是已用占上限的百分比下限：已用 ×100 ≥ 上限 × PctMin；不限量（上限为空）的不满足，上限为 0 的算已用满
+	// PctMin 是已用占总量（上限 + 送的量 bonus_value）的百分比下限：已用 ×100 ≥ 总量 × PctMin；不限量（上限为空）的不满足，总量为 0 的算已用满
 	PctMin *int
 }
 
@@ -37,7 +37,7 @@ func currentTrafficCTE(limitUsers bool) string {
 		    FROM subscriptions s` + where + `
 		   ORDER BY s.user_id, (` + liveCond + `) DESC, s.current_period_end DESC, s.created_at DESC, s.id DESC),
 		main AS (
-		  SELECT DISTINCT ON (q.subscription_id) q.subscription_id, q.consumed, q.limit_value
+		  SELECT DISTINCT ON (q.subscription_id) q.subscription_id, q.consumed, q.limit_value, q.bonus_value
 		    FROM quota_balances q
 		    JOIN cur ON cur.sub_id = q.subscription_id
 		   WHERE q.metric = 'traffic.bytes'
@@ -60,7 +60,7 @@ func (r *Repo) OpsTrafficUsers(ctx context.Context, m OpsTrafficMatch) ([]uuid.U
 		args = append(args, *m.UsedMax)
 	}
 	if m.PctMin != nil {
-		q += ` AND main.limit_value IS NOT NULL AND main.consumed::numeric * 100 >= main.limit_value::numeric * ?`
+		q += ` AND main.limit_value IS NOT NULL AND main.consumed::numeric * 100 >= (main.limit_value::numeric + main.bonus_value) * ?`
 		args = append(args, *m.PctMin)
 	}
 	q += ` ORDER BY cur.user_id`

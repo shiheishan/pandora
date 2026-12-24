@@ -26,7 +26,7 @@ export interface MockUserFilter {
   /** 余额区间，整数分 */
   balance_min?: number
   balance_max?: number
-  /** 当前订阅主流量配额行已用字节的闭区间；已用占上限的百分比下限 */
+  /** 当前订阅主流量配额行已用字节的闭区间；已用占总量（上限加送的量）的百分比下限 */
   traffic_used_min?: number
   traffic_used_max?: number
   traffic_pct_min?: number
@@ -190,13 +190,13 @@ export function matchesSubMoney(u: User, f: MockUserFilter, cur: { plan_id: stri
 }
 
 /** 流量与累计付款条件是否都满足（对应 Go 里经 subscription、order 端口圈人的几项）：cur 是用户的当前订阅，paid 是累计付款（整数分） */
-export function matchesTrafficPaid(f: MockUserFilter, cur: { traffic_used: number; traffic_limit: number | null } | undefined, paid: number): boolean {
+export function matchesTrafficPaid(f: MockUserFilter, cur: { traffic_used: number; traffic_limit: number | null; bonus_bytes?: number } | undefined, paid: number): boolean {
   if (f.traffic_used_min !== undefined || f.traffic_used_max !== undefined || f.traffic_pct_min !== undefined) {
     if (!cur) return false // 没有订阅的人不满足任何流量条件
     if (f.traffic_used_min !== undefined && cur.traffic_used < f.traffic_used_min) return false
     if (f.traffic_used_max !== undefined && cur.traffic_used > f.traffic_used_max) return false
-    // 不限量不满足比例条件；上限为 0 的算已用满
-    if (f.traffic_pct_min !== undefined && (cur.traffic_limit === null || cur.traffic_used * 100 < cur.traffic_limit * f.traffic_pct_min)) return false
+    // 不限量不满足比例条件；总量（上限加送的量）为 0 的算已用满
+    if (f.traffic_pct_min !== undefined && (cur.traffic_limit === null || cur.traffic_used * 100 < (cur.traffic_limit + (cur.bonus_bytes ?? 0)) * f.traffic_pct_min)) return false
   }
   if (f.paid_min !== undefined && paid < f.paid_min) return false
   if (f.paid_max !== undefined && paid > f.paid_max) return false

@@ -31,7 +31,7 @@ export interface UserFilterBody {
   /** 可用余额闭区间，整数分 */
   balance_min?: number
   balance_max?: number
-  /** 当前订阅主流量配额行已用字节的闭区间；已用占上限的百分比下限（1–1000） */
+  /** 当前订阅主流量配额行已用字节的闭区间；已用占总量（上限加送的量）的百分比下限（1–1000） */
   traffic_used_min?: number
   traffic_used_max?: number
   traffic_pct_min?: number
@@ -45,7 +45,7 @@ export interface UserFilterBody {
  * ev 邮箱已验证（1/0）、ed 邮箱域名、cf/ct 注册日期起止、lf/lt 最近登录日期起止、nl 从没登录过（1）、
  * hr 有无邀请人（1/0）、rf 邀请人邮箱或 ID、im 邀请人数不少于、hn 有无备注（1/0）、nt 备注包含；
  * pl 当前订阅的套餐 ID、ef/et 当前订阅到期日期起止、tr 是否领过注册试用（1/0）、bn/bx 余额下限与上限（元）；
- * un/ux 当前订阅已用流量下限与上限（GB）、up 已用占上限的百分比下限、pn/px 累计付款下限与上限（元）
+ * un/ux 当前订阅已用流量下限与上限（GB）、up 已用占总量（上限加送的量）的百分比下限、pn/px 累计付款下限与上限（元）
  */
 export const ADV_KEYS = ['ev', 'ed', 'cf', 'ct', 'lf', 'lt', 'nl', 'hr', 'rf', 'im', 'hn', 'nt', 'pl', 'ef', 'et', 'tr', 'bn', 'bx', 'un', 'ux', 'up', 'pn', 'px'] as const
 export type AdvKey = (typeof ADV_KEYS)[number]
@@ -64,7 +64,7 @@ const YUAN = /^(0|[1-9]\d{0,8})(\.\d{1,2})?$/
 const GB = /^(0|[1-9]\d{0,6})(\.\d{1,2})?$/
 export const TRAFFIC_GB_MAX = 1_048_576
 const GIB = 2 ** 30
-/** 已用占上限的百分比：1–1000 的整数（超额用掉的会超过 100） */
+/** 已用占总量（上限加送的量）的百分比：1–1000 的整数（超额用掉的会超过 100） */
 const PCT = /^[1-9]\d{0,3}$/
 export const TRAFFIC_PCT_MAX = 1000
 

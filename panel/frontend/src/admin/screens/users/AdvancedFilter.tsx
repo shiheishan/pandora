@@ -154,7 +154,7 @@ export function AdvancedFilterDrawer({
         <DraftInput label="套餐到期 · 到（含当天）" type="date" value={adv.et ?? ''} normalize={text('et')} onCommit={(v) => onPatch({ et: v })} />
         <DraftInput label="已用流量不少于（GB）" type="decimal" value={adv.un ?? ''} placeholder="如 10" normalize={text('un')} onCommit={(v) => onPatch({ un: v })} />
         <DraftInput label="已用流量不多于（GB）" type="decimal" value={adv.ux ?? ''} placeholder="如 500.5" normalize={text('ux')} onCommit={(v) => onPatch({ ux: v })} />
-        <DraftInput label="已用占上限不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
+        <DraftInput label="已用比例不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
       </FilterGroup>
       <FilterGroup title="余额与付款">
         <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
