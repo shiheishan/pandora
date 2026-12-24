@@ -236,8 +236,12 @@ export function HoldButton({
           </span>
         )}
         <span className={css.label}>
-          {phase === 'done' && <IconCheck size={15} />}
-          {phase === 'armed' ? confirmAgainLabel : phase === 'done' ? doneLabel : nudge ? nudgeLabel : children}
+          <span className={css.text}>
+            {phase === 'done' && <IconCheck size={15} />}
+            {phase === 'armed' ? confirmAgainLabel : phase === 'done' ? doneLabel : nudge ? nudgeLabel : children}
+          </span>
+          {/* 占位：单击后文字换成比原来长的提示，按钮事先按它留好宽度，旁边的按钮不被挤走。字写在 CSS 的 content 里，不进无障碍名称和文本 */}
+          <span className={css.sizer} data-text={nudgeLabel} aria-hidden="true" />
         </span>
       </Button>
       <span id={hintId} className={css.srOnly}>

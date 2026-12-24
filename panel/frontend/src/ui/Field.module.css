@@ -34,8 +34,12 @@
   padding-top: var(--space-8);
 }
 
+/* 能缩、能在任意处折行：一长串不换行的字（域名、链接）不把输入框和页面撑宽 */
 .hint,
 .error {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--fs-body-sm);
   color: var(--text-2);
 }

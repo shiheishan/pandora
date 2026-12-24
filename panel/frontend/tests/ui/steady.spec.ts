@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { baseURL } from './env.ts'
-import { openApp, visit } from './pages.ts'
+import { openApp, openState, openStates, visit } from './pages.ts'
 import { test } from './test.ts'
 
 // 操作之后不挪位（.agents/rules/design-spec.md 第 16 节）：量被点元素和旁边内容的位移，用真实鼠标点
@@ -261,4 +261,20 @@ test('admin：点开细节后按钮不挪位（仪表盘与安全页，1280 与 
       expect(Math.abs(after.x - before.x), `${path} ${name} @${width} 横向位移`).toBeLessThan(1)
     }
   }
+})
+
+// 长按按钮单击没按满时文字换成「按住 N 秒确认」，比原来的字长：按钮要事先按它留好宽度，旁边的「取消」不能被挤走。
+// 12-24 之前按钮跟着文字变宽，「取消」左移 39px，2 秒后又弹回去
+test('admin：长按按钮单击后旁边的「取消」不挪位（停用账号，1280）', async ({ browser }) => {
+  const state = openStates('admin').find((x) => x.name === 'users-disable')!
+  const page = await openApp(browser, 'admin', { path: state.path, width: 1280 })
+  const box = await openState(page, state, 1280)
+  const hold = box.getByRole('button', { name: /^按住/ }).first()
+  const cancel = box.getByRole('button', { name: '取消', exact: true })
+  const before = { cancel: (await cancel.boundingBox())!, hold: (await hold.boundingBox())! }
+  await hold.click()
+  await expect(hold).toHaveAccessibleName(/按住 [\d.]+ 秒确认/)
+  const after = { cancel: (await cancel.boundingBox())!, hold: (await hold.boundingBox())! }
+  expect(Math.abs(after.cancel.x - before.cancel.x), '「取消」的横向位移').toBeLessThan(1)
+  expect(Math.abs(after.hold.width - before.hold.width), '长按按钮的宽度变化').toBeLessThan(1)
 })

@@ -76,10 +76,30 @@
   border-right: 0;
 }
 
+/* 文字和占位叠在同一格：按钮的宽度取两者里宽的那个，文字换成提示时不变宽 */
 .label {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.label > * {
+  grid-area: 1 / 1;
+}
+
+.text {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+}
+
+.sizer {
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.sizer::after {
+  content: attr(data-text);
 }
 
 .srOnly {

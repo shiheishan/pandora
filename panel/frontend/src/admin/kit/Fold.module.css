@@ -12,7 +12,10 @@
   cursor: pointer;
 }
 
+/* 标题不收缩、不折行：说明一长，让位折行的是说明，不是标题（手机上「高 / 级」被挤成两行） */
 .title {
+  flex: none;
+  white-space: nowrap;
   font-size: var(--fs-body);
   font-weight: var(--fw-regular);
   color: var(--text);
