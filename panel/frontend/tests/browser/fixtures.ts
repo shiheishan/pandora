@@ -30,8 +30,9 @@ export const test = base.extend<{ closeContexts: void }, { world: World }>({
 const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 375, height: 812 }
 
-export async function newContext(browser: Browser, baseURL: string): Promise<BrowserContext> {
+export async function newContext(browser: Browser, baseURL: string, userAgent?: string): Promise<BrowserContext> {
   return browser.newContext({
+    userAgent,
     baseURL,
     viewport: WIDE,
     locale: 'zh-CN',
@@ -40,9 +41,9 @@ export async function newContext(browser: Browser, baseURL: string): Promise<Bro
   })
 }
 
-/** 用户端：打开登录页（`/` 在首页开着时是首页），填邮箱与口令，落到「我的套餐」 */
-export async function openCustomer(browser: Browser, u: User): Promise<Page> {
-  const page = await (await newContext(browser, PUB)).newPage()
+/** 用户端：打开登录页（`/` 在首页开着时是首页），填邮箱与口令，落到「我的套餐」；给 userAgent 就扮成那台手机 */
+export async function openCustomer(browser: Browser, u: User, userAgent?: string): Promise<Page> {
+  const page = await (await newContext(browser, PUB, userAgent)).newPage()
   await page.goto('/#/login')
   await page.getByLabel('邮箱').fill(u.email)
   await page.getByLabel('密码', { exact: true }).fill(u.password)
@@ -126,7 +127,7 @@ export async function text(l: Locator): Promise<string> {
 //  页面每 3 秒查一次订单，付完自己走到完成页——测试不替它跳
 // ----------------------------------------------------------------------------
 export async function payByCashier(scope: Page | Locator, world: World, amount: string): Promise<string> {
-  const link = scope.getByRole('link', { name: /在这台电脑上付款|付款页/ })
+  const link = scope.getByRole('link', { name: /在这台电脑上付款|^打开.+付款/ })
   await expect(link).toBeVisible({ timeout: 15_000 })
   const href = await link.getAttribute('href')
   if (!href) throw new Error('付款链接没有地址')

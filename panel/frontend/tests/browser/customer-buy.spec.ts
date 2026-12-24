@@ -183,3 +183,56 @@ test('A0b：那张待付款单已超过付款期限', async ({ browser, world })
     return `「${seen}」；只给「取消它」，没有「去付款」`
   })
 })
+
+// ----------------------------------------------------------------------------
+//  A5：手机上点「付款」直接去收银台（xiaobai 12-24 定），去不了的留在付款页
+// ----------------------------------------------------------------------------
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+const payPage = /#\/checkout\/pay\//
+
+test('A5：手机点付款直接去收银台', async ({ browser, world }) => {
+  const { std } = world.plans
+  const button = `买${std.name}，付 ¥30.00`
+  const u = await newUser('a5')
+  const page = await openCustomer(browser, u, IPHONE)
+  // 种子渠道的收银台地址没有服务在听，拦下来给一页空的
+  let visits = 0
+  await page.route(/\/submit\.php\?/, (r) => {
+    visits++
+    return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>收银台</h1>' })
+  })
+
+  await step(page, 'A5', async () => {
+    await go(page, `/checkout?new=${std.id}`)
+    await page.getByRole('button', { name: button }).click()
+    await expect(page.getByRole('heading', { name: '收银台' })).toBeVisible({ timeout: 20_000 })
+    const money = new URL(page.url()).searchParams.get('money')
+    expect(money, '跳到收银台的金额').toBe('30.00')
+    await page.goBack()
+    await expect(page).toHaveURL(payPage)
+    await expect(page.getByRole('link', { name: '打开支付宝付款' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('button', { name: '我已付款' })).toBeVisible()
+    // 刷新也不会再弹走
+    await page.reload()
+    await expect(page.getByRole('link', { name: '打开支付宝付款' })).toBeVisible({ timeout: 15_000 })
+    await page.waitForTimeout(1500)
+    expect(visits, '退回来、刷新后又自动去了收银台').toBe(1)
+    const paid = await payByCashier(page, world, '30.00')
+    await expect(page.getByRole('heading', { name: '新的一份买好了' })).toBeVisible({ timeout: 20_000 })
+    return `点「${button}」直接到收银台（¥${money}）；返回、刷新都停在付款页；${paid}；完成页「新的一份买好了」`
+  })
+
+  const wechat = await openCustomer(browser, await newUser('a5b'), `${IPHONE} MicroMessenger/8.0.50`)
+  await step(wechat, 'A5b', async () => {
+    await go(wechat, `/checkout?new=${std.id}`)
+    await submit(wechat, wechat.getByRole('button', { name: button }))
+    await expect(wechat).toHaveURL(payPage)
+    await expect(wechat.getByRole('link', { name: '打开支付宝付款' })).toBeVisible({ timeout: 15_000 })
+    await wechat.waitForTimeout(1500)
+    await expect(wechat).toHaveURL(payPage)
+    await wechat.getByText('付款遇到问题？').click()
+    await wechat.getByRole('button', { name: '用另一台手机扫码' }).click()
+    await expect(wechat.getByRole('img', { name: '用支付宝扫码付款' })).toBeVisible()
+    return '微信里停在付款页，打开按钮与二维码都在'
+  })
+})

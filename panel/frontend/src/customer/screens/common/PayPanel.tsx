@@ -16,6 +16,7 @@ import { detectDevice } from './clients'
 import { usdtTransferNote } from './fee'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from './order-query'
 import { archivedRefundText, isPlanArchivedRefund, PAID_STATUSES, useCancelOrder, useOrder, type OrderDetail } from './orders'
+import { canLaunch, rememberMethod, takeLaunch } from './pay-launch'
 import { afterOrderCheck, payFailureAction, PAY_IN_PROGRESS_MAX_RETRIES } from './pay-retry'
 import { QrCode } from './qr'
 
@@ -44,7 +45,7 @@ const intentSchema = z.object({
 
 // ---------------------------------------------------------------------------
 // 付款面板（原型 pay）：确认页的付款页与订单页、钱包的支付弹窗共用。
-//   一屏只有金额、倒计时和一件要做的事：手机是「打开支付宝付款」（顶层 GET 跳收银台），电脑是收银台地址的二维码；
+//   一屏只有金额、倒计时和一件要做的事：手机点了「付款」直接去收银台（pay-launch.ts），退回来是「打开支付宝付款」（顶层 GET 跳收银台），电脑是收银台地址的二维码；
 //   放不进二维码（易支付地址带签名、回跳与商品名，常常很长）时退回「打开付款页」，收银台页面上自己有码。
 //   其余的路（我已付款、换条线路、换个付款方式、改用余额……）收进「付款遇到问题？」；发起失败时直接摊开。
 //   付完回到这里会自动更新（每 3 秒查一次订单）；打开过收银台以后「我已付款」单独露出来，点了主动查单。
@@ -156,7 +157,10 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
   const [proposal, setProposal] = useState<Attempt | null>(null)
   const api = useApi()
   const started = useRef(false)
-  const [opened, setOpened] = useState(false)
+  // 这次发起是用户刚点出来的：拿到收银台地址就直接去（手机上的支付宝、微信）；用掉一次就没了
+  const launch = useRef(false)
+  const mounted = useRef(false)
+  const [openedHere, setOpened] = useState(false)
   const [scan, setScan] = useState(false)
   const [outcome, setOutcome] = useState<QueryOutcome | null>(null)
   const [attempts, setAttempts] = useState(0)
@@ -178,6 +182,14 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       })
       if (result.amount !== method.total) throw new Error('实付金额已变，请刷新后重新选择。')
       return result
+    },
+    onSuccess: (result, { method }) => {
+      rememberMethod(method)
+      const go = launch.current && mounted.current
+      launch.current = false
+      if (!go || result.http_method !== 'GET' || !canLaunch(navigator.userAgent, method, result.redirect_url)) return
+      setOpened(true)
+      window.location.assign(result.redirect_url)
     },
     onError: (e, attempt) => {
       if (isApiError(e, 'price_changed')) void methods.refetch()
@@ -208,7 +220,9 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
   })
 
   useEffect(() => {
+    mounted.current = true
     return () => {
+      mounted.current = false
       if (retryTimer.current) clearTimeout(retryTimer.current)
     }
   }, [])
@@ -216,13 +230,16 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
   useEffect(() => {
     if (started.current) return
     started.current = true
+    launch.current = takeLaunch(orderId)
     pay.mutate({ method: initial })
-  }, [pay, initial])
+  }, [pay, initial, orderId])
 
   useEffect(() => {
     if (paid) onPaid()
   }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 从收银台退回来时页面是重新打开的：这张单之前发起过，也算打开过收银台
+  const opened = openedHere || pay.data?.reused === true
   const method = pay.variables?.method ?? initial
   const replacing = !!pay.variables?.replaceId
   const next = alternate(methods.data ?? [], method, amount)
@@ -241,6 +258,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
     setAttempts(0)
     setSuperseded(false)
     setConflictRefreshFailed(false)
+    launch.current = true
     pay.mutate({ method })
   }
   const archived = order.data !== undefined && isPlanArchivedRefund(order.data)
@@ -285,7 +303,10 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       <p>原来那笔是 ¥{previous.current_total}，换线路后用{method.label}付 {formatMoney(finalAmount)}。换了以后请不要再使用原来的付款链接或二维码。</p>
       <Btn tone="soft" full onClick={check} busy={query.isPending}>我已付款，核实结果</Btn>
       {checked}
-      <Btn full disabled={query.isPending} onClick={() => pay.mutate({ method, replaceId: previous.replace_intent_id })}>我还没付，换线路付 {formatMoney(finalAmount)}</Btn>
+      <Btn full disabled={query.isPending} onClick={() => {
+        launch.current = true
+        pay.mutate({ method, replaceId: previous.replace_intent_id })
+      }}>我还没付，换线路付 {formatMoney(finalAmount)}</Btn>
     </div>
   )
   if (proposal && !closed && !paid) return (
@@ -297,6 +318,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
         setProposal(null)
         setOutcome(null)
         setOpened(false)
+        launch.current = true
         pay.mutate(proposal, { onSuccess: () => onReplaced?.(proposal.method) })
       }}>我还没付，换线路付 {formatMoney(proposal.method.total!)}</Btn>
       <Btn tone="soft" full onClick={() => setProposal(null)}>返回</Btn>

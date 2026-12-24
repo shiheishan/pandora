@@ -11,6 +11,7 @@ import { isChain, methodKey, methodRows, usePaymentMethods, belowMethodMinimum, 
 import { minLine } from './fee'
 import { ChoiceList } from './Flow'
 import css from './PayFlow.module.css'
+import { lastMethod, methodCode } from './pay-launch'
 import { orderTitle, rebuyQuery, useCancelOrder, useOrder, type OrderDetail } from './orders'
 import type { PayState } from './PayFlow'
 
@@ -18,10 +19,12 @@ import type { PayState } from './PayFlow'
 // 付款方式单选（样稿 .pays / .pay）
 // ---------------------------------------------------------------------------
 
-/** 仅首次默认选非链上方式；明确选过的渠道不可用时要求重选。 */
+/** 没明确选过时：上次用的方式还付得了就选它，否则取第一个非链上方式（xiaobai 12-24 定）；明确选过的渠道不可用时要求重选。 */
 export function pickMethod(list: readonly PaymentMethod[] | undefined, key: string, amount?: number): PaymentMethod | null {
-  const usable = usableMethods(list ?? [], amount)
-  return usable.find((m) => (!amount || m.total !== undefined) && (key ? methodKey(m) === key : !isChain(m))) ?? null
+  const usable = usableMethods(list ?? [], amount).filter((m) => !amount || m.total !== undefined)
+  if (key) return usable.find((m) => methodKey(m) === key) ?? null
+  const last = lastMethod()
+  return usable.find((m) => methodCode(m) === last) ?? usable.find((m) => !isChain(m)) ?? null
 }
 
 export type PickerView = '选择 USDT 网络' | '换条线路' | null

@@ -14,6 +14,7 @@ import { endsIntent, recallPayable, useIntentKey } from '../common/intent'
 import { useNodeShop, type NodeShopItem } from '../common/node-shop'
 import { orderCreatedSchema, useOrderPayable } from '../common/orders'
 import { money, periodLabel } from '../common/purchase'
+import { armLaunch } from '../common/pay-launch'
 import { pickMethod } from '../common/PayMethodPicker'
 import { balanceSplit, expectation, purchaseRefusal, refusalOf, sortTiers, useQuote, type Quote, type QuoteRow, type RefusalInfo } from '../common/quote'
 import type { Subscription } from '../common/subscriptions'
@@ -139,7 +140,10 @@ function NodePriced({
     const request = { path: 'v1/me/node-orders', body }
     const intent = intentOf(request)
     const ctx = doneQuery({ kind: 'node', subId: place?.id ?? null, was: row.previous_end, oldPlan: null, refund: 0, waived: 0, revive: false, stackBytes: 0, until: row.period_end })
-    const toPay = (orderId: string) => navigate(`/checkout/pay/${orderId}`, { query: { ...ctx, ...paymentQuery(method) } })
+    const toPay = (orderId: string) => {
+      armLaunch(orderId)
+      navigate(`/checkout/pay/${orderId}`, { query: { ...ctx, ...paymentQuery(method) } })
+    }
     setBusy(true)
     try {
       const again = await recallPayable(placedOrders, intent, (p) => payable(p.orderId))

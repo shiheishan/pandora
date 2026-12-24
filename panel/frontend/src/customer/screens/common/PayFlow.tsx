@@ -8,6 +8,7 @@ import { Btn, Icon, Sheet } from '../../kit'
 import type { PaymentMethod } from './catalog'
 import { isPlanArchivedRefund, PAID_STATUSES, useOrder, type OrderDetail } from './orders'
 import { formatDate } from './traffic'
+import { armLaunch } from './pay-launch'
 import { Choose, type PickerView } from './PayMethodPicker'
 import { PayPanel, archivedPaidText } from './PayPanel'
 
@@ -89,7 +90,18 @@ export function PaymentModal({
   const title = !state ? '' : (state.phase === 'confirm' && confirm.paid) || paidHere === stateOrder(state) ? '支付成功' : TITLES[state.phase]
   return (
     <Sheet open={state !== null} onClose={view ? () => setView(null) : close} title={view ?? title}>
-      {state?.phase === 'choose' && <Choose state={state} view={view} setView={setView} onPick={(method) => setPicked({ orderId: state.orderId, method })} onLater={close} />}
+      {state?.phase === 'choose' && (
+        <Choose
+          state={state}
+          view={view}
+          setView={setView}
+          onPick={(method) => {
+            armLaunch(state.orderId)
+            setPicked({ orderId: state.orderId, method })
+          }}
+          onLater={close}
+        />
+      )}
       {state?.phase === 'redirect' &&
         (paidHere === state.orderId ? (
           <Done orderId={state.orderId} onClose={close} />

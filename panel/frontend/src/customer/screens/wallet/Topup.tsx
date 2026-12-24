@@ -8,6 +8,7 @@ import { methodKey, usableMethods, usePaymentMethods } from '../common/catalog'
 import { endsIntent, recallPayable, useIntentKey, usePlacedOrder } from '../common/intent'
 import { useOrderPayable } from '../common/orders'
 import { PaymentModal, type PayState } from '../common/PayFlow'
+import { armLaunch } from '../common/pay-launch'
 import { PayMethodPicker, pickMethod, type PickerView } from '../common/PayMethodPicker'
 import { useTopup } from './queries'
 import { parseTopupAmount, TOPUP_PRESETS } from './logic'
@@ -50,7 +51,11 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
     const body = { amount: p.cents }
     setReopening(true)
     const again = await recallPayable(placed, body, (o) => payable(o.orderId)).finally(() => setReopening(false))
-    if (again) return setPay({ phase: 'redirect', ...again, method })
+    const toPay = (o: { orderId: string; orderNo: string; amount: number }) => {
+      armLaunch(o.orderId)
+      setPay({ phase: 'redirect', ...o, method })
+    }
+    if (again) return toPay(again)
     topup.mutate(
       { amount: p.cents, key: intentKey.keyFor(body) },
       {
@@ -58,7 +63,7 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
           intentKey.reset()
           const created = { orderId: order.order_id, orderNo: order.order_no, amount: order.amount }
           placed.remember(body, created)
-          setPay({ phase: 'redirect', ...created, method })
+          toPay(created)
         },
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
@@ -70,7 +75,7 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <>
-      <Sheet open={open && pay === null} onClose={view ? () => setView(null) : onClose} title={view ?? '充值'} dismissible={!topup.isPending}>
+      <Sheet open={open && pay === null} onClose={view ? () => setView(null) : onClose} title={view ?? '充值'} dismissible={!topup.isPending && !reopening}>
         {view ? picker : <div className={css.topup}>
           <div className={css.amtShow} aria-live="polite">
             <Num className={css.amtCur}>¥</Num>

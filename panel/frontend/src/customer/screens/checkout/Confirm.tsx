@@ -11,6 +11,7 @@ import type { Holdings } from '../common/holdings'
 import { endsIntent, recallPayable, useIntentKey } from '../common/intent'
 import { orderCreatedSchema, useOrderPayable } from '../common/orders'
 import { daysLeft, defaultCopyName, gb, money, nameIdeas, NEW_COPY_IDEAS, periodLabel, profileName } from '../common/purchase'
+import { armLaunch } from '../common/pay-launch'
 import { pickMethod } from '../common/PayMethodPicker'
 import { balanceSplit, isSubscriptionLimit, purchaseRefusal, refusalOf, sameLengthTier, useQuote, type Quote, type QuoteRow, type RefusalInfo } from '../common/quote'
 import { isLive, type Subscription } from '../common/subscriptions'
@@ -252,7 +253,10 @@ function Priced({
       stackBytes: target.kind === 'stack' ? (plan?.traffic_bytes ?? 0) : target.kind === 'boost' ? (row.boost_bytes ?? 0) : 0,
       until: null,
     })
-    const toPay = (orderId: string) => navigate(`/checkout/pay/${orderId}`, { query: { ...ctx, ...paymentQuery(method) } })
+    const toPay = (orderId: string) => {
+      armLaunch(orderId)
+      navigate(`/checkout/pay/${orderId}`, { query: { ...ctx, ...paymentQuery(method) } })
+    }
     setBusy(true)
     try {
       // 刚下过同样的单、还能付（付款页「换个付款方式」退回来）：重开它，不下第二张
