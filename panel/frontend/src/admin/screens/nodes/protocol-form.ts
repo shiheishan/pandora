@@ -99,6 +99,20 @@ export function protocolDefaults(fields: readonly ProtocolField[]): FormValues {
   return out
 }
 
+/** 新建时有没有非填不可的参数：可见、必填、又没有缺省值。有就直接展开协议参数，没有就收起 */
+export function needsParamInput(fields: readonly ProtocolField[]): boolean {
+  const defaults = protocolDefaults(fields)
+  return visibleFields(fields, defaults).some((f) => f.required && !defaults[f.path])
+}
+
+/** 协议参数收起时的一行现状：端口，加当前可见、有值的下拉项（传输、加密、证书来源这些），高级参数不写 */
+export function paramBrief(fields: readonly ProtocolField[], values: FormValues, port: string): string {
+  const picked = visibleFields(fields, values)
+    .filter((f) => f.kind === 'enum' && !f.advanced && values[f.path])
+    .map((f) => `${f.label} ${f.optionLabels[values[f.path]!] ?? values[f.path]}`)
+  return [port.trim() ? `端口 ${port.trim()}` : '端口未填', ...picked].join('，')
+}
+
 /** 枚举下拉的选项：非必填开头加「不选」项（option_labels['']，缺省「默认」）；其余按 option_labels 配文字 */
 export function enumOptions(f: ProtocolField): Array<{ value: string; label: string }> {
   const opts = f.options.map((o) => ({ value: o, label: f.optionLabels[o] ?? o }))

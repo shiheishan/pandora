@@ -27,14 +27,16 @@ interface QuickToggle {
 }
 
 /**
- * 界面上的服务器状态只有「在线 / 离线 / 未接入」（用户 2026-11-28 定照 Xboard），存量已退役的另标「已退役」。
- * 后端五态照旧，这里只按接入与心跳（serverLink）给人看；草稿、维护都不再出现在界面上。
+ * 界面上的服务器状态是「在线 / 离线 / 未接入 / 维护中」（xiaobai 12-24 交主线程定），存量已退役的另标「已退役」。
+ * 维护中（后端 draining 与 maintenance）名下节点是停的，不管有没有心跳都写「维护中」，与详情横幅同一个词、同一个橙色；
+ * 其余按接入与心跳（serverLink）给人看，草稿不出现在界面上。
  */
 export function serverStateView(
   s: Pick<Server, 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'>,
   now: Date = new Date(),
 ): { label: string; tone: Tone } {
   if (s.status === 'retired') return { label: '已退役', tone: 'neutral' }
+  if (s.status === 'draining' || s.status === 'maintenance') return { label: '维护中', tone: 'warn' }
   switch (serverLink(s, now)) {
     case 'unenrolled':
       return { label: '未接入', tone: 'neutral' }
@@ -59,7 +61,7 @@ export function quickToggle(status: ServerStatus): QuickToggle | null {
 // ---------------------------------------------------------------------------
 // 列表筛选与搜索（照 Xboard 服务器管理的搜索框 + 状态筛选）
 // ---------------------------------------------------------------------------
-export type ServerFilter = 'all' | 'online' | 'offline' | 'unenrolled' | 'retired'
+export type ServerFilter = 'all' | 'online' | 'offline' | 'maintenance' | 'unenrolled' | 'retired'
 
 export type ServerCoverageFilter = 'all' | 'upgrade' | 'upgrade_issue' | 'grpc_only' | 'backup_active'
 
@@ -105,7 +107,7 @@ export function serverTransportCoverage(s: Server): { label: string; hint: strin
 
 /**
  * 服务器列表一行的唯一标签（12-06：行里警告最多一个短标签，≤ 8 字；完整解释在悬停与详情）。
- * 按要紧程度取第一个：状态（离线、未接入、已退役）→ 最近一次升级没成功或进行中 → 不能在线升级 → 节点端从未上报
+ * 按要紧程度取第一个：状态（离线、未接入、维护中、已退役）→ 最近一次升级没成功或进行中 → 不能在线升级 → 节点端从未上报
  * → 只有 gRPC 一条控制通道 → 备用通道接管中 → 通道配置未上报。悬停文字是这台全部提示的原句（按同一顺序）。
  * 都没有返回 null（在线、正常的行不挂标签）。「可升级」不挂在行里（12-06：发版后几乎每行都是，等于没提示），
  * 由筛选里的「可升级 N」与页顶的一条提示管。
@@ -141,6 +143,7 @@ export const SERVER_FILTERS: ReadonlyArray<{ value: ServerFilter; label: string 
   { value: 'all', label: '全部' },
   { value: 'online', label: '在线' },
   { value: 'offline', label: '离线' },
+  { value: 'maintenance', label: '维护中' },
   { value: 'unenrolled', label: '未接入' },
   { value: 'retired', label: '已退役' },
 ]
@@ -149,7 +152,7 @@ export function parseServerFilter(raw: string | null): ServerFilter {
   return SERVER_FILTERS.find((f) => f.value === raw)?.value ?? 'all'
 }
 
-/** 在线 / 离线 / 未接入与界面状态同一口径（serverStateView），已退役单列 */
+/** 在线 / 离线 / 维护中 / 未接入与界面状态同一口径（serverStateView），已退役单列 */
 export function serverMatchesFilter(s: Pick<Server, 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'>, f: ServerFilter, now: Date = new Date()): boolean {
   switch (f) {
     case 'all':
@@ -158,6 +161,8 @@ export function serverMatchesFilter(s: Pick<Server, 'status' | 'enrolled' | 'hea
       return serverStateView(s, now).label === '在线'
     case 'offline':
       return serverStateView(s, now).label === '离线'
+    case 'maintenance':
+      return serverStateView(s, now).label === '维护中'
     case 'unenrolled':
       return serverStateView(s, now).label === '未接入'
     case 'retired':
@@ -167,10 +172,10 @@ export function serverMatchesFilter(s: Pick<Server, 'status' | 'enrolled' | 'hea
 
 /** 筛选页签上的计数（12-06 从顶部统计格挪进来）：「全部」不含已退役，与「全部」列表同口径 */
 export function serverFilterCounts(list: readonly Server[], now: Date = new Date()): Record<ServerFilter, number> {
-  const out: Record<ServerFilter, number> = { all: 0, online: 0, offline: 0, unenrolled: 0, retired: 0 }
+  const out: Record<ServerFilter, number> = { all: 0, online: 0, offline: 0, maintenance: 0, unenrolled: 0, retired: 0 }
   for (const s of list) {
     if (s.status !== 'retired') out.all++
-    for (const f of ['online', 'offline', 'unenrolled', 'retired'] as const) if (serverMatchesFilter(s, f, now)) out[f]++
+    for (const f of ['online', 'offline', 'maintenance', 'unenrolled', 'retired'] as const) if (serverMatchesFilter(s, f, now)) out[f]++
   }
   return out
 }

@@ -11,8 +11,11 @@ import {
   REALITY_KEYS,
   isSelectable,
   mapProtocolErrors,
+  needsParamInput,
+  paramBrief,
   protocolDefaults,
   protocolFields,
+  protocolNotices,
   realityEnabled,
   realityKeypairToast,
   toProtocolConfig,
@@ -61,6 +64,8 @@ export function NodeCreateWizard({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [countryCustom, setCountryCustom] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  // 协议参数展不展开：null 按协议定（有非填不可的才展开），点过「修改 / 收起」或提交出错后以这里为准
+  const [paramsToggle, setParamsToggle] = useState<boolean | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   const userTouched = useRef(false)
   const formRef = useRef<HTMLDivElement>(null)
@@ -70,6 +75,7 @@ export function NodeCreateWizard({
   const schema = stable.find((s) => s.node_type === basic.nodeType)
   const fields = useMemo(() => (schema ? protocolFields(schema) : []), [schema])
   const current = values
+  const paramsOpen = paramsToggle ?? needsParamInput(fields)
 
   // 每次打开由调用方换 key 重挂载，状态从头开始。协议定义到了、还没选协议时，
   // 在渲染期预选第一个并填上它的默认值（React 文档「根据前一次渲染调整状态」的写法，不在 effect 里 setState）
@@ -152,7 +158,11 @@ export function NodeCreateWizard({
     realityAutoDone.current = true
     mutateReality(undefined, {
       onSuccess: (k) => setValues((v) => withRealityKeypair(v, k).values),
-      onError: () => {},
+      // 收起时看不到私钥是空的：没生成出来就展开，标在私钥那一项
+      onError: () => {
+        setParamsToggle(true)
+        setErrors((e) => ({ ...e, [REALITY_KEYS.private_key]: '没能自动生成，点「生成密钥对」重试' }))
+      },
     })
   }, [open, basic.nodeType, values, mutateReality])
 
@@ -164,9 +174,18 @@ export function NodeCreateWizard({
     setValues(protocolDefaults(flds))
     setErrors({})
     setShowAdvanced(false)
+    setParamsToggle(null)
+    realityAutoDone.current = false
   }
 
   const regionSelectValue = countryCustom || (basic.country && !REGION_CODES.has(basic.country)) ? REGION_OTHER : basic.country
+
+  // 出错的参数收着或在高级里就先展开，focusFirstError 才找得到那一项
+  const revealParams = (paths: readonly string[]) => {
+    if (paths.length === 0) return
+    setParamsToggle(true)
+    if (fields.some((f) => f.advanced && paths.includes(f.path))) setShowAdvanced(true)
+  }
 
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post('v1/nodes', adminNodeSchema, { body, idempotencyKey: intent.keyFor(body) }),
@@ -182,6 +201,7 @@ export function NodeCreateWizard({
         const { byField, rest } = mapProtocolErrors(fields, error.fields)
         const all = { ...rest, ...byField }
         setErrors(all)
+        revealParams(Object.keys(byField))
         focusFirstError(formRef.current ?? undefined)
         if (Object.keys(rest).some((k) => !BASIC_STEP_KEYS.includes(k as (typeof BASIC_STEP_KEYS)[number]))) toast(error.message, 'danger')
         return
@@ -210,6 +230,7 @@ export function NodeCreateWizard({
     const all = { ...basicErrors, ...protoErrors }
     if (Object.keys(all).length) {
       setErrors(all)
+      revealParams(Object.keys(protoErrors))
       focusFirstError(formRef.current ?? undefined)
       return
     }
@@ -249,13 +270,26 @@ export function NodeCreateWizard({
           <Button size="dialog" onClick={requestClose} disabled={disabled}>
             取消
           </Button>
-          <Button size="dialog" variant="primary" busy={save.isPending} onClick={submitCreate} disabled={disabled || !basic.nodeType}>
+          <Button size="dialog" variant="primary" busy={save.isPending} onClick={submitCreate} disabled={disabled || !basic.nodeType || (reality.isPending && realityEnabled(basic.nodeType, current))}>
             保存
           </Button>
         </>
       }
     >
       <div className={css.stepContent} ref={formRef}>
+        {/* 服务器放最前：选了它，下面的地址和端口自动填好 */}
+        <div className={css.formSection}>
+          <Select
+            label="所在服务器"
+            hint={serverHint}
+            emptyOption="暂不绑定"
+            value={basic.serverId}
+            error={errors.server_id ?? errors.capacity_nodes}
+            disabled={disabled}
+            onChange={(e) => applyServerId(e.target.value)}
+            options={serverPickOptions(servers.data ?? [])}
+          />
+        </div>
         <div className={css.formSection}>
           <div className={css.stepHead}>
             <div className={css.stepTitle}>协议</div>
@@ -281,7 +315,6 @@ export function NodeCreateWizard({
         <div className={css.formSection}>
             <div className={css.stepHead}>
               <div className={css.stepTitle}>连接信息</div>
-              <div className={css.stepSub}>客户端看到的名称和连接地址。</div>
             </div>
             <div className={css.connectGrid}>
               <Input
@@ -359,18 +392,6 @@ export function NodeCreateWizard({
                 }}
               />
               <div className={css.span2}>
-                <Select
-                  label="所在服务器"
-                  hint={serverHint}
-                  emptyOption="暂不绑定"
-                  value={basic.serverId}
-                  error={errors.server_id ?? errors.capacity_nodes}
-                  disabled={disabled}
-                  onChange={(e) => applyServerId(e.target.value)}
-                  options={serverPickOptions(servers.data ?? [])}
-                />
-              </div>
-              <div className={css.span2}>
                 <PoolPicker
                   hint={poolHint}
                   value={basic.poolIds}
@@ -389,6 +410,7 @@ export function NodeCreateWizard({
         </div>
         {schema && (
           <div className={css.formSection}>
+          {paramsOpen ? (
           <ParamRows
             nodeType={basic.nodeType}
             schema={schema}
@@ -402,7 +424,22 @@ export function NodeCreateWizard({
             onChange={setValue}
             onGenerateReality={realityEnabled(basic.nodeType, current) ? generateReality : undefined}
             realityPending={reality.isPending}
+            onCollapse={() => setParamsToggle(false)}
           />
+          ) : (
+            <div>
+              <div className={css.paramBar}>
+                <h4 className={css.paramTitle}>{protocolLabel(basic.nodeType)} 参数</h4>
+                <Button size="xs" variant="text" onClick={() => setParamsToggle(true)}>
+                  修改
+                </Button>
+              </div>
+              <p className={css.paramBrief}>{paramsToggle === null ? '已按缺省值填好：' : '现在是：'}{paramBrief(fields, current, basic.port)}</p>
+              {protocolNotices(basic.nodeType, current).map((n) => (
+                <div key={n} className={css.notice}>{n}</div>
+              ))}
+            </div>
+          )}
           </div>
         )}
       </div>

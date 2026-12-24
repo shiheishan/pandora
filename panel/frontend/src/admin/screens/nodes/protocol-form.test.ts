@@ -5,6 +5,8 @@ import {
   editableProtocols,
   isSelectable,
   mapProtocolErrors,
+  needsParamInput,
+  paramBrief,
   protocolFields,
   protocolNotices,
   VLESS_PLAINTEXT_TCP_NOTICE,
@@ -386,5 +388,22 @@ describe('withRealityKeypair', () => {
     expect(blank.keptShortId).toBe(false)
     expect(blank.values['reality_settings.short_id']).toBe('ab12')
     expect(realityKeypairToast(false)).toBe('已生成 REALITY 密钥对，私钥保存后不再回显')
+  })
+})
+
+describe('新建节点的协议参数收起', () => {
+  it('只有必填又没缺省值的协议才直接展开', () => {
+    const open = SCHEMAS.filter(isSelectable).filter((s) => needsParamInput(protocolFields(s))).map((s) => s.node_type)
+    expect(open).toEqual(['shadowtls'])
+  })
+
+  it('收起的一行写端口与当前可见的下拉项，不写密钥', () => {
+    const fields = protocolFields(schemaOf('vless'))
+    const values = { ...protocolDefaults(fields), 'reality_settings.private_key': 'SECRET' }
+    const brief = paramBrief(fields, values, '8443')
+    expect(brief).toMatch(/^端口 8443，传输方式 tcp，/)
+    expect(brief).toContain('REALITY')
+    expect(brief).not.toContain('SECRET')
+    expect(paramBrief(fields, values, ' ')).toMatch(/^端口未填，/)
   })
 })

@@ -24,6 +24,7 @@ import {
   quickToggle,
   serverStateView,
   deleteServerNotice,
+  serverLink,
   serverMeters,
   serverNodeLines,
   serverPublicIp,
@@ -146,10 +147,11 @@ export function ServerFields({
   )
 }
 
-/** 状态点色：在线绿、离线红、未接入与已退役灰（serverStateView） */
+/** 状态点色：在线绿、离线红、维护中橙、未接入与已退役灰（serverStateView） */
 export function serverStatusTone(s: Server): StatusTone {
   const tone = serverStateView(s).tone
   if (tone === 'ok') return 'ok'
+  if (tone === 'warn') return 'warn'
   if (tone === 'danger') return 'danger'
   return 'off'
 }
@@ -401,7 +403,7 @@ function ServerDetailBody({
         <div className={x.sections}>
           {allMetersNull && !s.enrolled ? null : (
             <Section title="占用">
-              {allMetersNull ? <div className={css.faint}>{meterEmptyText(s)}</div> : <Meters meters={meters} stale={serverStateView(s).label === '离线'} />}
+              {allMetersNull ? <div className={css.faint}>{meterEmptyText(s)}</div> : <Meters meters={meters} stale={serverLink(s) === 'offline'} />}
             </Section>
           )}
           <Section title="节点" hint={`在役 ${s.serving_node_count} / 容量 ${s.capacity_nodes}`}>

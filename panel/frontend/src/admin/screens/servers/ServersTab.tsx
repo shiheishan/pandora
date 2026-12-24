@@ -22,7 +22,7 @@ import {
   serverFilterCounts,
   serverPublicIp,
   serverRowFlag,
-  serverStateView,
+  serverLink,
   type ServerFilter,
 } from './logic'
 import { createServerBody, emptyServerForm, validateServerForm } from './server-form'
@@ -150,8 +150,11 @@ export function ServersTab() {
             label="按状态筛选"
             value={filter}
             onChange={(f) => setParams({ f })}
-            // 与节点列表同一套：只给要处理的「离线」带数；「已退役」平时收在「筛选」里，选中了才列出来
-            items={SERVER_FILTERS.filter((f) => f.value !== 'retired' || filter === 'retired').map((f) => ({ ...f, ...(f.value === 'offline' && counts.offline > 0 ? { count: counts.offline } : {}) }))}
+            // 与节点列表同一套：只给要处理的「离线」「维护中」带数；没有维护中的就不列；「已退役」平时收在「筛选」里，选中了才列出来
+            items={SERVER_FILTERS.filter((f) => f.value === filter || (f.value === 'maintenance' ? counts.maintenance > 0 : f.value !== 'retired')).map((f) => ({
+              ...f,
+              ...((f.value === 'offline' || f.value === 'maintenance') && counts[f.value] > 0 ? { count: counts[f.value] } : {}),
+            }))}
           />
           <FilterMenu
             entries={[
@@ -346,7 +349,7 @@ function ServerRow({
         </div>
       </div>
 
-      <div className={serversCss.sload}>{allMetersNull ? <span className={css.faint} title={meterEmptyText(s)}>—</span> : <Meters meters={meters} stale={serverStateView(s, now).label === '离线'} />}</div>
+      <div className={serversCss.sload}>{allMetersNull ? <span className={css.faint} title={meterEmptyText(s)}>—</span> : <Meters meters={meters} stale={serverLink(s, now) === 'offline'} />}</div>
 
       <div className={serversCss.snodes} title={nodes.length > 0 ? nodes.join('\n') : undefined}>
         <span className={x.snodeCount} title="在役 / 容量：已上线在服务的节点数 / 这台最多能挂几个节点（草稿、已停用的也占）">

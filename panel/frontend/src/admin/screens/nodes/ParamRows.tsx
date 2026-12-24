@@ -41,6 +41,7 @@ export function ParamRows({
   realityPending,
   showAdvanced,
   onToggleAdvanced,
+  onCollapse,
 }: {
   nodeType: string
   schema: ProtocolSchema
@@ -57,6 +58,8 @@ export function ParamRows({
   realityPending?: boolean
   showAdvanced: boolean
   onToggleAdvanced: () => void
+  /** 新建表单里可以把整段收起 */
+  onCollapse?: () => void
 }) {
   const visible = visibleFields(fields, values)
   const advancedCount = visible.filter((f) => f.advanced).length
@@ -68,7 +71,14 @@ export function ParamRows({
   return (
     <div className={css.paramBlock}>
       <div className={css.paramHead}>
-        <h4 className={css.paramTitle}>{protocolLabel(nodeType)} 参数</h4>
+        <div className={css.paramBar}>
+          <h4 className={css.paramTitle}>{protocolLabel(nodeType)} 参数</h4>
+          {onCollapse && (
+            <Button size="xs" variant="text" onClick={onCollapse}>
+              收起
+            </Button>
+          )}
+        </div>
         {schema.note && <p className={css.paramNote}>{schema.note}</p>}
         {notices.map((n) => (
           <div key={n} className={css.notice}>{n}</div>

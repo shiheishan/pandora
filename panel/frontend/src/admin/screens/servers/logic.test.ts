@@ -101,11 +101,15 @@ describe('schemas', () => {
 })
 
 describe('server status', () => {
-  it('界面只说在线 / 离线 / 未接入，存量已退役另标', () => {
+  it('界面只说在线 / 离线 / 未接入 / 维护中，存量已退役另标', () => {
     expect(serverStateView(server())).toEqual({ label: '在线', tone: 'ok' })
     expect(serverStateView(server({ heartbeat_online: false }))).toEqual({ label: '离线', tone: 'danger' })
     expect(serverStateView(server({ enrolled: false }))).toMatchObject({ label: '未接入' })
-    expect(serverStateView(server({ status: 'draining', last_heartbeat_at: null }))).toMatchObject({ label: '离线' })
+    // 维护中名下节点是停的：有心跳、没心跳都不写在线或离线
+    for (const status of ['draining', 'maintenance'] as const) {
+      expect(serverStateView(server({ status }))).toEqual({ label: '维护中', tone: 'warn' })
+      expect(serverStateView(server({ status, last_heartbeat_at: null }))).toEqual({ label: '维护中', tone: 'warn' })
+    }
     expect(serverStateView(server({ status: 'retired' }))).toMatchObject({ label: '已退役' })
   })
 
@@ -269,10 +273,11 @@ describe('服务器筛选计数与行标签', () => {
         server({ status: 'ready', heartbeat_online: false }),
         server({ status: 'draft', enrolled: false, heartbeat_online: false }),
         server({ status: 'retired', heartbeat_online: false }),
+        server({ status: 'maintenance', heartbeat_online: false }),
       ],
       now,
     )
-    expect(counts).toEqual({ all: 3, online: 1, offline: 1, unenrolled: 1, retired: 1 })
+    expect(counts).toEqual({ all: 4, online: 1, offline: 1, maintenance: 1, unenrolled: 1, retired: 1 })
   })
   it('一行只挂一个短标签，原句都在悬停里', () => {
     const offline = serverRowFlag(server({ status: 'ready', heartbeat_online: false, last_heartbeat_at: '2026-12-06T11:40:00Z' }), now)!
@@ -315,9 +320,10 @@ describe('服务器列表筛选与搜索', () => {
     expect(parseServerFilter(null)).toBe('all')
   })
 
-  it('只分在线 / 离线 / 未接入：维护中的按心跳归在线或离线，已退役单列', () => {
+  it('在线 / 离线 / 维护中 / 未接入互不重叠，已退役单列', () => {
     expect(ids('online')).toEqual(['a'])
-    expect(ids('offline')).toEqual(['b', 'e'])
+    expect(ids('offline')).toEqual(['b'])
+    expect(ids('maintenance')).toEqual(['e'])
     expect(ids('unenrolled')).toEqual(['c'])
     expect(ids('retired')).toEqual(['d'])
     const now = new Date('2026-09-24T10:00:30Z')
