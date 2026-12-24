@@ -123,6 +123,9 @@ func TestPGPurgeUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// 注册来源（00246）：users 行保留、级联不触发，要由彻底删除显式删
+	mustExec(`INSERT INTO user_signup_sources (user_id, channel) VALUES (?, 'tg')`, target.ID)
+
 	// 预览：只读，条数对得上
 	info, err := e.svc.PurgePreview(actx, target.ID)
 	if err != nil {
@@ -160,7 +163,7 @@ func TestPGPurgeUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Counts["tickets"] != 1 || res.Counts["subscriptions_deleted"] != 1 {
+	if res.Counts["tickets"] != 1 || res.Counts["subscriptions_deleted"] != 1 || res.Counts["signup_sources"] != 1 {
 		t.Fatalf("结果条数 %+v", res.Counts)
 	}
 
@@ -168,6 +171,7 @@ func TestPGPurgeUser(t *testing.T) {
 	for _, q := range []string{
 		`SELECT count(*) FROM tickets WHERE user_id = ?`,
 		`SELECT count(*) FROM notification_inbox WHERE user_id = ?`,
+		`SELECT count(*) FROM user_signup_sources WHERE user_id = ?`,
 		`SELECT count(*) FROM guard_verdicts WHERE user_id = ?`,
 		`SELECT count(*) FROM guard_gateway_history WHERE user_id = ?`,
 		`SELECT count(*) FROM subscription_credentials WHERE user_id = ?`,

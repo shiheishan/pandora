@@ -75,6 +75,7 @@ function localStore(): LandingEnv['storage'] {
 const browserLandingEnv = (): LandingEnv => ({ location: window.location, referrer: document.referrer, storage: localStore() })
 
 const HOST_RE = /^[a-z0-9][a-z0-9.-]{0,252}$/
+const IPV4_RE = /^[0-9.]+$/
 const CHANNEL_RE = /^[a-z0-9][a-z0-9_.-]{0,31}$/
 const INVITE_RE = /^[A-Z0-9]{1,32}$/
 
@@ -84,7 +85,8 @@ function referrerHost(referrer: string, ownHost: string): string | undefined {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
     const host = url.hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '')
     if (host === ownHost.toLowerCase().replace(/^www\./, '')) return undefined
-    return HOST_RE.test(host) ? host : undefined
+    // 不记 IP：IPv4 的主机名丢掉；IPv6 带方括号与冒号，过不了 HOST_RE
+    return HOST_RE.test(host) && !IPV4_RE.test(host) ? host : undefined
   } catch {
     return undefined
   }

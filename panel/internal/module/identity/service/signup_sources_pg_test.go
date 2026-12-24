@@ -55,6 +55,12 @@ func TestPGSignupSource(t *testing.T) {
 		t.Fatalf("格式不对的应记为空 %+v", r)
 	}
 
+	// 不记 IP：IPv4 字面量的来路记为空，同一份来源里别的项照记
+	ipHost := register(SignupSource{ReferrerHost: "203.0.113.7", Channel: "tg"})
+	if r := read(ipHost); r.host.Valid || r.channel.String != "tg" {
+		t.Fatalf("IP 来路应记为空、渠道照记 %+v", r)
+	}
+
 	direct := register(SignupSource{})
 	if r := read(direct); r.host.Valid || r.channel.Valid || r.invite.Valid {
 		t.Fatalf("直接访问应是一行空来源 %+v", r)

@@ -68,6 +68,15 @@ func (r *Repo) PurgeDeviceProbes(ctx context.Context, before time.Time, batch in
 	return int(res.RowsAffected), nil
 }
 
+// DeleteUserSignupSource 删一个用户的注册来源（彻底删除用户时；users 行保留，外键的级联不会触发）。
+func (r *Repo) DeleteUserSignupSource(ctx context.Context, userID uuid.UUID) (int64, error) {
+	res := r.d.Conn(ctx).Exec(`DELETE FROM user_signup_sources WHERE user_id = ?`, userID)
+	if res.Error != nil {
+		return 0, mapErr(res.Error)
+	}
+	return res.RowsAffected, nil
+}
+
 // DeleteUserDeviceProbes 删一个用户的全部设备特征（彻底删除用户时）。
 func (r *Repo) DeleteUserDeviceProbes(ctx context.Context, userID uuid.UUID) (int64, error) {
 	res := r.d.Conn(ctx).Exec(`DELETE FROM user_device_probes WHERE user_id = ?`, userID)

@@ -14,7 +14,7 @@ SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE user_signup_sources (
   user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  referrer_host text CHECK (referrer_host ~ '^[a-z0-9][a-z0-9.-]{0,252}$'),
+  referrer_host text CHECK (referrer_host ~ '^[a-z0-9][a-z0-9.-]{0,252}$' AND referrer_host !~ '^[0-9.]+$'),
   channel text CHECK (channel ~ '^[a-z0-9][a-z0-9_.-]{0,31}$'),
   invite_code text CHECK (invite_code ~ '^[A-Z0-9]{1,32}$'),
   landed_at timestamptz,

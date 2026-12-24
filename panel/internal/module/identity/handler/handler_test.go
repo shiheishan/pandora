@@ -36,6 +36,12 @@ type fakeSvc struct {
 	rows        []service.UserListItem
 	changed     bool
 	groupStatus []string
+	lastSource  service.SignupSource
+}
+
+func (f *fakeSvc) CompleteRegistration(_ context.Context, _, _, _ string, src service.SignupSource) (service.User, error) {
+	f.lastSource = src
+	return service.User{ID: uuid.New(), Email: "a@b.co"}, nil
 }
 
 func (f *fakeSvc) SetGroupStatus(_ context.Context, id uuid.UUID, disabled bool) error {
@@ -243,6 +249,31 @@ func TestRegisterStartShape(t *testing.T) {
 	}
 	if got["message"] == "" {
 		t.Fatal("缺 message")
+	}
+}
+
+// 来源是客户端自报的参考：哪一项坏了都只记为空，注册照样成功（审查致命 1：之前超长渠道 422、坏时刻 400）
+func TestRegisterCompleteToleratesBadSource(t *testing.T) {
+	long := strings.Repeat("a", 40)
+	for name, tc := range map[string]struct {
+		source  string
+		host    string
+		channel string
+		landed  bool
+	}{
+		"超长渠道、坏时刻": {`{"referrer_host":"x.example","channel":"` + long + `","landed_at":"bad"}`, "x.example", long, false},
+		"好时刻":      {`{"channel":"tg","landed_at":"2026-12-01T08:00:00+08:00"}`, "", "tg", true},
+		"不是对象":     {`"oops"`, "", "", false},
+	} {
+		f := &fakeSvc{}
+		body := `{"registration_token":"tok","password":"x","source":` + tc.source + `}`
+		w := do(newEngine(f, false, nil), http.MethodPost, "/v1/auth/register/complete", body)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("%s: status %d %s", name, w.Code, w.Body)
+		}
+		if f.lastSource.ReferrerHost != tc.host || f.lastSource.Channel != tc.channel || (f.lastSource.LandedAt != nil) != tc.landed {
+			t.Fatalf("%s: 交给 service 的来源 %+v", name, f.lastSource)
+		}
 	}
 }
 

@@ -25,6 +25,7 @@ const signupLandedMaxAge = 60 * 24 * time.Hour
 
 var (
 	signupHostRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,252}$`)
+	signupIPv4Re    = regexp.MustCompile(`^[0-9.]+$`)
 	signupChannelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,31}$`)
 	signupInviteRe  = regexp.MustCompile(`^[A-Z0-9]{1,32}$`)
 )
@@ -35,7 +36,8 @@ func cleanSignupSource(userID uuid.UUID, in SignupSource, now time.Time) model.U
 	out := model.UserSignupSource{UserID: userID}
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(in.ReferrerHost)), ".")
 	host = strings.TrimPrefix(host, "www.")
-	if signupHostRe.MatchString(host) {
+	// 不记 IP：全是数字和点的主机名（IPv4 及其简写）丢掉；IPv6 带冒号、方括号，过不了 signupHostRe
+	if signupHostRe.MatchString(host) && !signupIPv4Re.MatchString(host) {
 		out.ReferrerHost = &host
 	}
 	if ch := strings.ToLower(strings.TrimSpace(in.Channel)); signupChannelRe.MatchString(ch) {

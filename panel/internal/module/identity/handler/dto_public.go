@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/identity/service"
@@ -26,23 +27,30 @@ type registerCompleteRequest struct {
 	RegistrationToken string `json:"registration_token" binding:"max=256"`
 	Code              string `json:"code" binding:"max=16"`
 	Password          string `json:"password" binding:"max=1024"`
-	// Source 是访客第一次落地时带来的来源（用户端存的），没有就不传；格式不对的一项服务端记为空、不挡注册
-	Source *signupSourceRequest `json:"source"`
+	// Source 是访客第一次落地时带来的来源（用户端存的），没有就不传。客户端自报、不可信：
+	// 整块解不开或某一项格式不对都只记为空、不挡注册，所以这里收原始 JSON、不加 binding 长度校验（请求体总上限照旧）
+	Source json.RawMessage `json:"source"`
 }
 
-// signupSourceRequest 是注册来源：来路网站的主机名、链接上的渠道标记与邀请码、落地时刻。
+// signupSourceRequest 是注册来源：来路网站的主机名、链接上的渠道标记与邀请码、落地时刻（RFC3339）。
 type signupSourceRequest struct {
-	ReferrerHost string     `json:"referrer_host" binding:"max=253"`
-	Channel      string     `json:"channel" binding:"max=32"`
-	InviteCode   string     `json:"invite_code" binding:"max=32"`
-	LandedAt     *time.Time `json:"landed_at"`
+	ReferrerHost string `json:"referrer_host"`
+	Channel      string `json:"channel"`
+	InviteCode   string `json:"invite_code"`
+	LandedAt     string `json:"landed_at"`
 }
 
-func (r *signupSourceRequest) toService() service.SignupSource {
-	if r == nil {
+// signupSource 宽松地解出注册来源：解不开的整块、解不开的时刻都当没有，各项格式由 service 再核。
+func signupSource(raw json.RawMessage) service.SignupSource {
+	var r signupSourceRequest
+	if len(raw) == 0 || json.Unmarshal(raw, &r) != nil {
 		return service.SignupSource{}
 	}
-	return service.SignupSource{ReferrerHost: r.ReferrerHost, Channel: r.Channel, InviteCode: r.InviteCode, LandedAt: r.LandedAt}
+	out := service.SignupSource{ReferrerHost: r.ReferrerHost, Channel: r.Channel, InviteCode: r.InviteCode}
+	if at, err := time.Parse(time.RFC3339Nano, r.LandedAt); err == nil {
+		out.LandedAt = &at
+	}
+	return out
 }
 
 type registerCompleteResponse struct {

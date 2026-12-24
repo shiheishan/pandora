@@ -141,6 +141,12 @@ func (s *Service) PurgeUser(ctx context.Context, userID uuid.UUID, reason string
 			return err
 		}
 		counts["device_probes"] = probes
+		// 注册来源（00246）同样是 identity 自己的表，同一事务里删
+		sources, err := s.repo.DeleteUserSignupSource(ctx, userID)
+		if err != nil {
+			return err
+		}
+		counts["signup_sources"] = sources
 		if !wasDeleted {
 			if err := s.repo.InsertPurgedIdentity(ctx, s.purgedEmailHMAC(origEmail), userID, r); err != nil {
 				return err

@@ -168,6 +168,12 @@ describe('landing source', () => {
     const e = env('?from=%E4%B8%AD%E6%96%87&invite=a-b', 'android-app://com.example.app/')
     recordLanding(e, t0)
     expect(readLanding(e, t0)).toBeNull()
+    // 不记 IP：IP 字面量的来路丢掉，同一次落地的渠道照记
+    for (const ref of ['http://203.0.113.7/x', 'http://[2001:db8::1]/']) {
+      const ip = env('?from=tg', ref)
+      recordLanding(ip, t0)
+      expect(readLanding(ip, t0)).toEqual({ channel: 'tg', landed_at: '2026-12-01T08:00:00.000Z' })
+    }
   })
 })
 
