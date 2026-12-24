@@ -16,11 +16,8 @@ import {
   REGISTER_PATH,
   takeInviteFromUrl,
   INVITE_STORAGE_KEY,
-  LANDING_STORAGE_KEY,
-  clearLanding,
-  readLanding,
-  recordLanding,
 } from './entry-links'
+import { LANDING_STORAGE_KEY, clearLanding, readLanding, recordLanding } from './landing'
 import { hasServerHome, homeOS, landingUrl, setHomeHidden, HOME_ATTR } from './home'
 import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner } from './pages'
 import { displayName } from './queries'

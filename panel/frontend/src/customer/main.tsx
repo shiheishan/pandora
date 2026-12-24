@@ -5,7 +5,7 @@ import { createAppRuntime } from '../shell/runtime'
 import '../styles/index.css'
 import './home.css'
 import { App } from './App'
-import { mailLoginTokenFromHash, quickLoginTokenFromHash, recordLanding, takeInviteFromUrl } from './entry-links'
+import { mailLoginTokenFromHash, quickLoginTokenFromHash, takeInviteFromUrl } from './entry-links'
 import { enhanceHome } from './home'
 import { preloadShell } from './ShellLoader'
 
@@ -16,8 +16,12 @@ installCrashReporter()
 const urlLogin =
   quickLoginTokenFromHash(window.location.hash) !== null || mailLoginTokenFromHash(window.location.hash) !== null
 const runtime = createAppRuntime('customer', { restoreSession: !urlLogin })
-// 先记落地来源（要读到还没抹掉的邀请码），再取邀请码
-recordLanding()
+// 落地来源：先同步抓下还没抹掉邀请码的查询串与来路，记录的代码按需加载（不进首屏包），再取邀请码
+const landingSeen = { location: { search: window.location.search, hostname: window.location.hostname }, referrer: document.referrer }
+const landingAt = Date.now()
+void import('./landing')
+  .then((m) => m.recordLanding({ ...landingSeen, storage: m.localStore() }, landingAt))
+  .catch(() => {})
 const invite = takeInviteFromUrl()
 enhanceHome()
 
