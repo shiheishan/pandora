@@ -6,12 +6,22 @@ import { leavesPage, SaveScope, type SaveResult, type SaveSection } from './save
 
 const ScopeContext = createContext<SaveScope | null>(null)
 
+/** 「保存」这个动作在一页上的叫法：verb 进「有 N 处没…」和离开前的提醒，button 是按钮上的字，done 是存成后的提示 */
+interface SaveWording {
+  verb: string
+  button: string
+  done: string
+}
+
+const SAVE_WORDING: SaveWording = { verb: '保存', button: '保存', done: '设置已保存' }
+
 /**
  * 设置页的保存条：包住整页，页面里各块表单用 useSaveForm / useSaveSection 登记自己的改动。
  * 一有改动，底部浮出一条「有 N 处没保存 · 放弃 · 保存」；带着改动换页、关页面会先问一句。
  * 列表里单独的启停（如 Webhook 的开关）不进来，仍然拨了就生效。
+ * 提交不叫「保存」的页面（如路由的「发布到全部节点」）传 wording，条上、提示和离开提醒一起换叫法。
  */
-export function SaveScopeProvider({ children }: { children: ReactNode }) {
+export function SaveScopeProvider({ children, wording = SAVE_WORDING }: { children: ReactNode; wording?: SaveWording }) {
   const [scope] = useState(() => new SaveScope())
   const { count, busy } = useSyncExternalStore(scope.subscribe, scope.getSnapshot)
   const toast = useToast()
@@ -21,7 +31,7 @@ export function SaveScopeProvider({ children }: { children: ReactNode }) {
     const result = await scope.save()
     if (!result) return
     if (result.notes.length > 0) toast(result.notes.join('；'))
-    else if (result.ok) toast('设置已保存')
+    else if (result.ok) toast(wording.done)
     // 没存成的错误可能在屏幕外：等标红画出来，跳到第一处
     if (!result.ok) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
   }
@@ -34,28 +44,28 @@ export function SaveScopeProvider({ children }: { children: ReactNode }) {
           <div
             data-slot="save-bar"
             role="region"
-            aria-label="没保存的改动"
+            aria-label={`没${wording.verb}的改动`}
             className="sticky bottom-4 z-10 mt-4 flex items-center gap-2 rounded-xl border border-border bg-popover py-2 pr-2 pl-4 text-body text-popover-foreground shadow-[var(--popover-shadow)]"
           >
             <span role="status" className="mr-auto">
-              有 <span className="tabular-nums">{count}</span> 处没保存
+              有 <span className="tabular-nums">{count}</span> 处没{wording.verb}
             </span>
             <Button size="sm" onClick={() => scope.reset()} disabled={busy}>
               放弃
             </Button>
             <Button size="sm" variant="primary" busy={busy} onClick={() => void save()}>
-              保存
+              {wording.button}
             </Button>
           </div>
         )}
       </div>
-      <LeaveGuard active={count > 0} onDiscard={() => scope.reset()} />
+      <LeaveGuard active={count > 0} verb={wording.verb} onDiscard={() => scope.reset()} />
     </ScopeContext.Provider>
   )
 }
 
 /** 带着没保存的改动离开：站内换地址先退回原地址、弹框问；关页面和刷新用浏览器自己的提示 */
-function LeaveGuard({ active, onDiscard }: { active: boolean; onDiscard: () => void }) {
+function LeaveGuard({ active, verb, onDiscard }: { active: boolean; verb: string; onDiscard: () => void }) {
   const [target, setTarget] = useState<string | null>(null)
   const passing = useRef(false)
 
@@ -81,8 +91,8 @@ function LeaveGuard({ active, onDiscard }: { active: boolean; onDiscard: () => v
   return (
     <ConfirmModal
       open={target !== null}
-      title="离开前要保存吗？"
-      body="这一页还有没保存的改动，离开后会丢掉。"
+      title={`离开前要${verb}吗？`}
+      body={`这一页还有没${verb}的改动，离开后会丢掉。`}
       cancelLabel="留在这一页"
       confirmLabel="放弃并离开"
       onCancel={() => setTarget(null)}

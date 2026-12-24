@@ -5,7 +5,7 @@ globs:
 
 # 后台 · 设置
 
-- **保存方式只有一种**（xiaobai 12-24 放行，见 `components/ui/save-scope.tsx`）：整页包 `SaveScopeProvider`，各块表单用 `useSaveForm`（要确认、整份提交的用 `useSaveSection`），改了就在底部浮出「有 N 处没保存 · 放弃 · 保存」，带着改动换页或关页面会先问。列表里单独的启停（Webhook 开关）仍拨了就生效；弹窗里的表单挂在 Provider 外面，自己带「取消 / 保存」。设置行用 `components/ui/setting-line.tsx`（开关给 `toggle`，靠右）。
+- **保存方式只有一种**（xiaobai 12-24 放行，见 `components/ui/save-scope.tsx`）：整页包 `SaveScopeProvider`，各块表单用 `useSaveForm`（要确认、整份提交的用 `useSaveSection`），改了就在底部浮出「有 N 处没保存 · 放弃 · 保存」，带着改动换页或关页面会先问；提交不叫「保存」的页面给 Provider 传 `wording`（动词、按钮字、成功提示），条上和离开提醒一起换叫法。列表里单独的启停（Webhook 开关）仍拨了就生效；弹窗里的表单挂在 Provider 外面，自己带「取消 / 保存」。设置行用 `components/ui/setting-line.tsx`（开关给 `toggle`，靠右）。
 - 邮件设置的 SMTP 六字段每次整体覆盖：「注册与验证」卡保存时必须带「已保存」的 SMTP 字段（不是 SMTP 卡里没保存的输入），密码不带。
 - Webhook 钩子行「⋯」里的「发送测试」（`hook-actions.ts` 的 `useTestHook`）：`POST v1/plugin-hooks/:code/test` 发一条 `panel.test` 事件，不进投递记录、写一条审计；停用的钩子也能测。结果用提示条说对方的 HTTP 状态与用时，失败交 `useFailure`（safehttp 的错误不带解析后的地址）。
 - Webhook 钩子按 code upsert、省略的字段写成零值：新建时生成避开现有 code 的 code（撞上会静默覆盖），编辑与启停都从现有行回填全字段（`logic.ts` 的请求体构建）。
