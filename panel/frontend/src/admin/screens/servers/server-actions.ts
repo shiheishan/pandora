@@ -20,6 +20,8 @@ import { okResponse } from '../nodes/schemas'
 export interface InstallSecret {
   serverId: string
   title: string
+  /** 加一台机器（不是接入或重新接入主机器） */
+  join: boolean
   command: string
   expiresAt: string
 }
@@ -36,7 +38,7 @@ export function useIssueServerToken(onIssued: (secret: InstallSecret) => void) {
     onSuccess: ({ r, s }) => {
       intent.reset()
       void invalidate()
-      onIssued({ serverId: s.id, title: s.join ? `在要加进 ${s.name} 的新机器上执行` : `在 ${s.name} 上执行`, command: r.install_command, expiresAt: r.expires_at })
+      onIssued({ serverId: s.id, title: s.join ? `给 ${s.name} 加一台机器` : `接入 ${s.name}`, join: s.join === true, command: r.install_command, expiresAt: r.expires_at })
     },
     onError: (error) => fail(error, { intent }),
   })

@@ -13,9 +13,6 @@ const base = {
   last_heartbeat_at: fresh,
   never_seen_node_count: 0,
   node_count: 3,
-  serving_node_count: 3,
-  capacity_nodes: 8,
-  agent_version: 'v2026.10.21',
 }
 
 describe('serverBanner', () => {
@@ -32,7 +29,7 @@ describe('serverBanner', () => {
   it('shouts when a ready server lost its heartbeat', () => {
     const b = serverBanner({ ...base, heartbeat_online: false, last_heartbeat_at: stale }, NOW)
     expect(b).toMatchObject({ tone: 'danger', title: '心跳超时' })
-    expect(b.body).toContain('1 小时前')
+    expect(b?.body).toContain('1 小时前')
   })
 
   it('suggests creating a node on a connected draft server', () => {
@@ -43,17 +40,20 @@ describe('serverBanner', () => {
   it('warns about nodes that will not be delivered', () => {
     const b = serverBanner({ ...base, never_seen_node_count: 2 }, NOW)
     expect(b).toMatchObject({ tone: 'warn', title: '有节点不会下发' })
-    expect(b.body).toContain('2 个')
+    expect(b?.body).toContain('2 个')
   })
 
   it('explains maintenance with the reason', () => {
     const b = serverBanner({ ...base, status: 'draining', status_reason: '换硬盘' }, NOW)
     expect(b).toMatchObject({ tone: 'warn', title: '维护中' })
-    expect(b.body).toContain('换硬盘')
+    expect(b?.body).toContain('换硬盘')
   })
 
-  it('says all good with the occupancy', () => {
-    expect(serverBanner(base, NOW)).toEqual({ tone: 'ok', title: '运行正常', body: '在役 3 / 容量 8 · agent v2026.10.21', action: null })
+  it('stays silent on a healthy server', () => {
+    expect(serverBanner(base, NOW)).toBeNull()
+  })
+
+  it('tells a retired server what is left to clean up', () => {
     expect(serverBanner({ ...base, status: 'retired' }, NOW)).toMatchObject({ tone: 'neutral', title: '已退役', body: expect.stringContaining('先处理名下节点') })
     expect(serverBanner({ ...base, status: 'retired', node_count: 0 }, NOW)).toMatchObject({ body: expect.stringContaining('可以删除空记录') })
   })

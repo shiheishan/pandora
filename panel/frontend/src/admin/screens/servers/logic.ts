@@ -233,17 +233,18 @@ export function missingCapabilities(i: Pick<ServerInstance, 'online' | 'capabili
 }
 
 /**
- * 卡片与详情副行（地区在它前面另用 ui 的 Region 画）：「IP · agent 版本 · 经通道」；没有 IP 省掉那一段；
- * 没有 agent 写「未连接」，有则「agent 1.8.2」
+ * 安装弹窗等的那台机器连上来没有。before 是签发令牌后的名单：
+ * 加一台机器 → 名单里多出来的一台；接入或重新接入 → 主机器换了证书（到期时间变了）。
+ * 都要身份有效且有心跳，只登记没连上的不算。
  */
-export function serverSubtitle(s: Pick<Server, 'public_ipv4' | 'public_ipv6' | 'agent_version' | 'transport'>): string {
-  const parts: string[] = []
-  const ip = serverPublicIp(s)
-  if (ip) parts.push(ip)
-  parts.push(s.agent_version?.trim() ? `agent ${s.agent_version.trim()}` : '未连接')
-  const via = transportLabel(s.transport)
-  if (via) parts.push(`经 ${via}`)
-  return parts.join(' · ')
+export function arrivedInstance<T extends Pick<ServerInstance, 'id' | 'main' | 'online' | 'identity_status' | 'identity_expires_at'>>(before: readonly T[], now: readonly T[], join: boolean): T | null {
+  return (
+    now.find((i) => {
+      if (!i.online || i.identity_status !== 'active') return false
+      const old = before.find((b) => b.id === i.id)
+      return join ? !old : i.main && old?.identity_expires_at !== i.identity_expires_at
+    }) ?? null
+  )
 }
 
 /**

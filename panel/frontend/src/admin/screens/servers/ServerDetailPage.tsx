@@ -1,13 +1,13 @@
 import { PencilEdit01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { isApiError } from '../../../core/api-error'
-import { formatDateTime } from '../../../core/format'
+import { formatDateTime, formatRegion } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Empty, Input, Modal, QueryView, Region, Tag, TextArea, useToast } from '../../../ui'
+import { Button, ConfirmModal, Empty, Flag, Input, Modal, QueryView, Region, Tag, TextArea, useToast } from '../../../ui'
 import {
-  Callout,
+  CopyButton,
   DangerRow,
   DetailPage,
   Row,
@@ -26,8 +26,9 @@ import {
   deleteServerNotice,
   serverMeters,
   serverNodeLines,
-  serverSubtitle,
+  serverPublicIp,
   serverTransportCoverage,
+  transportLabel,
   type Meter,
 } from './logic'
 import { capacityMinimum, patchServerBody, serverFormFrom, validateServerForm, type ServerForm } from './server-form'
@@ -39,7 +40,7 @@ import { ServerCutoverModal } from './ServerCutoverModal'
 import { ServerProxyRotateModal } from './ServerProxyRotateModal'
 import { ServerInstances } from './ServerInstances'
 import { ServerPeerLoss } from './ServerPeerLoss'
-import { addressLabel, heartbeatLabel, nodeState, protocolLabel, type Tone } from '../nodes/logic'
+import { addressLabel, heartbeatLabel, nodeState, protocolLabel, regionLead, type Tone } from '../nodes/logic'
 import css from '../nodes/nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from '../nodes/queries'
 import { serverSchema, type Server } from './schemas'
@@ -47,17 +48,17 @@ import type { NodeRow } from '../nodes/schemas'
 import { useDeleteServer, useIssueServerToken, useSetServerStatus, type InstallSecret } from './server-actions'
 
 // ---------------------------------------------------------------------------
-// 占用条：CPU、内存、磁盘（样稿 .meters / .meter 三行）
+// 占用条：CPU、内存、磁盘，列表与详情同一个样子
 // ---------------------------------------------------------------------------
 /**
- * compact：服务器列表用，三项横排、每项「标签 百分比」下面一条细条，整格两行高。
+ * 三项横排、每项「标签 百分比」下面一条细条，整格两行高。
  * stale：离线的机器，数是断线前最后一次上报的——退成灰色，不按高低上色，免得看着像还在跑
  */
-export function Meters({ meters, compact = false, stale = false }: { meters: readonly Meter[]; compact?: boolean; stale?: boolean }) {
+export function Meters({ meters, stale = false }: { meters: readonly Meter[]; stale?: boolean }) {
   return (
-    <div className={`${compact ? x.metersCompact : x.meters} ${stale ? x.metersStale : ''}`} title={stale ? '断线前最后一次上报' : undefined}>
+    <div className={`${x.meters} ${stale ? x.metersStale : ''}`} title={stale ? '断线前最后一次上报' : undefined}>
       {meters.map((m) => (
-        <div key={m.label} className={compact ? x.meterCompact : x.meter}>
+        <div key={m.label} className={x.meter}>
           <span>{m.label}</span>
           <span
             className={x.meterTrack}
@@ -252,6 +253,16 @@ export function ServerDetailPage({ id }: { id: string }) {
   return <ServerDetailBody server={server} nodes={nodes.data?.nodes ?? []} back={back} />
 }
 
+/** 详情主栏的一段：段内紧、段与段之间留开 */
+function Section({ title, hint, children }: { title: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      <SectionTitle hint={hint}>{title}</SectionTitle>
+      {children}
+    </section>
+  )
+}
+
 function ServerDetailBody({
   server: s,
   nodes,
@@ -281,6 +292,8 @@ function ServerDetailBody({
   const lastUp = lastUpgradeDetail(s)
   // 列表行只挂短标签（12-06），通道覆盖的原句在这里
   const coverage = serverTransportCoverage(s)
+  const ip = serverPublicIp(s)
+  const system = [s.os_name, s.architecture].filter(Boolean).join(' · ')
 
   return (
     <>
@@ -291,7 +304,12 @@ function ServerDetailBody({
           <>
             <Status tone={serverStatusTone(s)}>{serverStateView(s).label}</Status>
             <Region code={s.region_code} city={s.city} />
-            <span>{serverSubtitle(s)}</span>
+            {ip ? (
+              <span className={x.ip}>
+                <span className={css.mono}>{ip}</span>
+                <CopyButton value={ip} label="复制公网 IP" />
+              </span>
+            ) : null}
           </>
         }
         actions={
@@ -331,97 +349,96 @@ function ServerDetailBody({
         }
         side={
           <SideFacts label="服务器信息">
-            <SideFact label="状态">
-              <div>{serverStateView(s).label}</div>
-              {s.status_reason ? <div className={css.faint}>原因：{s.status_reason}</div> : null}
-            </SideFact>
-            <SideFact label="地区">
-              <Region code={s.region_code} city={s.city} />
-            </SideFact>
-            <SideFact label="公网 IPv4">
-              <span className={css.mono}>{s.public_ipv4 || '—'}</span>
-            </SideFact>
+            {/* 状态、地区、IP 在页头，维护原因在横幅，在役数在「节点」标题旁：这里只放别处没有的 */}
+            {banner === null && s.status_reason ? <SideFact label="状态说明">{s.status_reason}</SideFact> : null}
+            <SideFact label="最近心跳">{heartbeatLabel(s.last_heartbeat_at)}</SideFact>
+            {s.agent_version ? (
+              <SideFact label="节点端版本">
+                <div>{s.agent_version}</div>
+                {offer ? <div className={css.faint}>{offer}</div> : null}
+                {blockNote ? <div className={css.faint}>{blockNote}</div> : null}
+              </SideFact>
+            ) : null}
+            {lastUp ? (
+              <SideFact label="最近一次升级">
+                <div>
+                  <Tag tone={lastUp.tone}>{lastUp.label}</Tag>
+                </div>
+                <div className={css.faint}>{lastUp.text}</div>
+                <div className={css.faint}>{formatDateTime(s.last_upgrade!.updated_at)}</div>
+              </SideFact>
+            ) : null}
+            {coverage ? (
+              <SideFact label="控制通道">
+                <div>{[transportLabel(s.transport), coverage.label === '仅 gRPC' ? '没有备用通道' : coverage.label].filter(Boolean).join(' · ')}</div>
+                {coverage.label === '备用通道已配置' ? null : <div className={css.faint}>{coverage.hint}</div>}
+              </SideFact>
+            ) : null}
+            {system ? <SideFact label="系统">{system}</SideFact> : null}
             {s.ddns_host ? (
               <SideFact label="动态域名">
                 <span className={css.mono}>{s.ddns_host}</span>
               </SideFact>
             ) : null}
-            {s.public_ipv6 ? (
+            {s.public_ipv6 && s.public_ipv6 !== ip ? (
               <SideFact label="公网 IPv6">
                 <span className={css.mono}>{s.public_ipv6}</span>
               </SideFact>
             ) : null}
-            <SideFact label="Agent">
-              <div>{s.agent_version ?? '未连接'}</div>
-              {offer ? <div className={css.faint}>{offer}</div> : null}
-              {blockNote ? <div className={css.faint}>{blockNote}</div> : null}
-            </SideFact>
-            {coverage ? (
-              <SideFact label="控制通道">
-                <div>{coverage.label}</div>
-                <div className={css.faint}>{coverage.hint}</div>
-              </SideFact>
-            ) : null}
-            <SideFact label="最近一次升级">
-              {lastUp === null ? (
-                '还没有在线升级过'
-              ) : (
-                <>
-                  <div>
-                    <Tag tone={lastUp.tone}>{lastUp.label}</Tag>
-                  </div>
-                  <div className={css.faint}>{lastUp.text}</div>
-                  <div className={css.faint}>{formatDateTime(s.last_upgrade!.updated_at)}</div>
-                </>
-              )}
-            </SideFact>
-            <SideFact label="最近心跳">{heartbeatLabel(s.last_heartbeat_at)}</SideFact>
-            {s.os_name ? <SideFact label="系统">{s.os_name}</SideFact> : null}
-            {s.architecture ? <SideFact label="架构">{s.architecture}</SideFact> : null}
-            <SideFact label="在役 / 容量">
-              <span className={x.snodeCount}>{`${s.serving_node_count} / ${s.capacity_nodes}`}</span>
-            </SideFact>
-            <SideFact label="备注">{s.notes || '—'}</SideFact>
+            {s.notes ? <SideFact label="备注">{s.notes}</SideFact> : null}
           </SideFacts>
         }
       >
-        <StatusBanner
-          tone={banner.tone}
-          title={banner.title}
-          body={banner.body}
-          action={
-            banner.action?.kind === 'token'
-              ? { label: banner.action.label, onClick: () => token.mutate(s), disabled: actionBusy }
-              : banner.action?.kind === 'new-node'
-                ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
-                : null
-          }
-        />
-        <div className={css.stack}>
-          <SectionTitle>占用</SectionTitle>
-          {allMetersNull ? <Callout>{meterEmptyText(s)}</Callout> : <Meters meters={meters} stale={serverStateView(s).label === '离线'} />}
-          <SectionTitle hint={`在役 ${s.serving_node_count} / 容量 ${s.capacity_nodes}`}>节点</SectionTitle>
-          {lines.length === 0 ? (
-            <div className={css.faint}>没有在役节点</div>
-          ) : (
-            <RowList label="这台服务器上的节点">
-              {lines.map((n) => {
-                const state = nodeState(n)
-                return (
-                  <Row
-                    key={n.id}
-                    lead={<span className={x.cc}>{n.country_code ?? '—'}</span>}
-                    title={n.name}
-                    meta={`${protocolLabel(n.node_type)} · ${addressLabel(n)}`}
-                    value={<Status tone={nodeStatusTone(state.tone)}>{state.label}</Status>}
-                    onClick={() => navigate(`/nodes/nodes/${n.id}`)}
-                  />
-                )
-              })}
-            </RowList>
+        {banner ? (
+          <StatusBanner
+            tone={banner.tone}
+            title={banner.title}
+            body={banner.body}
+            action={
+              banner.action?.kind === 'token'
+                ? { label: banner.action.label, onClick: () => token.mutate(s), disabled: actionBusy }
+                : banner.action?.kind === 'new-node'
+                  ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
+                  : null
+            }
+          />
+        ) : null}
+        <div className={x.sections}>
+          {allMetersNull && !s.enrolled ? null : (
+            <Section title="占用">
+              {allMetersNull ? <div className={css.faint}>{meterEmptyText(s)}</div> : <Meters meters={meters} stale={serverStateView(s).label === '离线'} />}
+            </Section>
           )}
+          <Section title="节点" hint={`在役 ${s.serving_node_count} / 容量 ${s.capacity_nodes}`}>
+            {lines.length === 0 ? (
+              <div className={css.faint}>没有在役节点</div>
+            ) : (
+              <RowList label="这台服务器上的节点">
+                {lines.map((n) => {
+                  const state = nodeState(n)
+                  const region = [formatRegion(n.region_code), n.city?.trim()].filter(Boolean).join(' · ')
+                  return (
+                    <Row
+                      key={n.id}
+                      lead={
+                        regionLead(n.name) === 'flag' ? (
+                          <span title={region} role="img" aria-label={region}>
+                            <Flag code={n.region_code} />
+                          </span>
+                        ) : undefined
+                      }
+                      title={n.name}
+                      meta={`${protocolLabel(n.node_type)} · ${addressLabel(n)}`}
+                      value={<Status tone={nodeStatusTone(state.tone)}>{state.label}</Status>}
+                      onClick={() => navigate(`/nodes/nodes/${n.id}`)}
+                    />
+                  )
+                })}
+              </RowList>
+            )}
+          </Section>
           <ServerInstances server={s} />
-          <ServerPeerLoss serverId={s.id} />
+          {s.enrolled ? <ServerPeerLoss serverId={s.id} /> : null}
           <DangerRow
             title="删除服务器"
             description={deleteServerNotice(s)}

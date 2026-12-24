@@ -20,7 +20,7 @@ function summary(d: PeerLoss): string {
 export function ServerPeerLoss({ serverId }: { serverId: string }) {
   const q = useServerPeerLoss(serverId)
   return (
-    <>
+    <section>
       <SectionTitle>网络</SectionTitle>
       <QueryView query={q} empty={<div className={css.faint}>还没有重传数据（节点版本较旧或刚接入）</div>} isEmpty={(d) => d.peers.length === 0}>
         {(d) => (
@@ -42,6 +42,6 @@ export function ServerPeerLoss({ serverId }: { serverId: string }) {
           </>
         )}
       </QueryView>
-    </>
+    </section>
   )
 }

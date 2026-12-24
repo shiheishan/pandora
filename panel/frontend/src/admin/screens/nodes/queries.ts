@@ -131,13 +131,14 @@ export function useChainGroups() {
 }
 
 /** 服务器下的机器列表：跟着节点实时事件与心跳刷新 */
-export function useServerInstances(serverId: string) {
+/** refetchMs：安装弹窗等机器连上来时拉得勤一点，false 停下 */
+export function useServerInstances(serverId: string, refetchMs: number | false = 30_000) {
   const api = useApi()
   return useQuery({
     queryKey: [...NK, 'instances', serverId],
     queryFn: ({ signal }) => api.get(`v1/servers/${serverId}/instances`, serverInstancesResponse, { signal }).then((r) => r.instances),
     meta: { topics: ['nodes.changed'] },
-    refetchInterval: 30_000,
+    refetchInterval: refetchMs,
   })
 }
 

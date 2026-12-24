@@ -431,7 +431,7 @@ read -rsp '密码：' p && echo && printf '%s\n' "$p" | sudo systemd-run --pipe 
 1. **在哪点**：侧栏「服务器」→ 右上「添加服务器」。
 2. 填「名称」（例如 `node1`）和「容量（最多几个节点）」。地区、IP、系统在机器接入后自动回填。
 3. 点「添加并签发安装令牌」，按提示输入当前登录密码。
-4. 弹出「安装 agent · 接入面板」，第 1 步是一条安装命令，点「复制」。
+4. 弹出「接入 <服务器名>」，里面是一条安装命令，点「复制命令」。弹窗先别关：机器连上后，它会从「等机器连上来…」变成「已连上」。
 
 注意：
 
@@ -455,7 +455,7 @@ curl --proto '=https' -fsSL 'https://panel.example.com/pdnd/install.sh' | sudo b
 
 ### 7.4 新建节点
 
-1. **在哪点**：「节点 › 节点」→ 右上「新建节点」。也可以直接点安装弹窗里的「新建节点（预选这台）」。
+1. **在哪点**：「节点 › 节点」→ 右上「新建节点」。也可以直接点安装弹窗里的「新建节点」，会预选这台服务器。
 2. 向导分三步：
 
 **第一步：协议**。点一张协议卡片。
@@ -685,7 +685,7 @@ systemctl enable --now pandora-backup.timer
 2. 面板是自签证书时节点安装命令会失败：推断自 `panel/internal/module/node/service/bootstrap.go:146–151`（命令里的 `curl` 没有 `-k`），没有实测。
 3. 机器规格：「面板机建议 2 GB 起」是按内存上限推算的（`panel/deploy/systemd/pandora-serve.service:55`、`pandora-worker.service:53`、`panel/deploy/install-lib.sh:388`、`:647`），仓库没有官方规格；「节点机测试用 1 核 1 GB」是测试时用过的规格。
 4. CDN 代理与 9443：正文写「只解析、不开 CDN 代理，节点连面板的 9443 不能走 CDN」，是按「节点 gRPC 直连面板、不经 nginx」（README「端口」）推断的，仓库没写。
-5. 服务器卡片接入后的文字「已接入：新建节点或把节点绑到这台，节点上线时这台自动投入服务」（`panel/frontend/src/admin/screens/servers/logic.ts:284`）；安装弹窗里写的是「服务器卡片显示「已接入」后」（`InstallModal.tsx:61`）。
+5. 服务器卡片接入后的文字「已接入：新建节点或把节点绑到这台，节点上线时这台自动投入服务」（`panel/frontend/src/admin/screens/servers/logic.ts:284`）。
 6. 测试账号「钱包 › 充值 › 其他 1 元」能走通：充值最少 1 元，渠道最低付款额缺省 1.00。没有实测；易支付等渠道自己可能还有最低金额。
 7. 付款页手机主按钮「打开支付宝付款」（`panel/frontend/src/customer/screens/common/PayFlow.tsx:311` 注释）：其他渠道的文字没逐一核对。
 8. 时区下拉的选项文字「中国 · 上海（Asia/Shanghai） UTC+8」（`panel/frontend/src/admin/screens/content/logic.ts:373`、`:407`），正文只写了「中国 · 上海」。

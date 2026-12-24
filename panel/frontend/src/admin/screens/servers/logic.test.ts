@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  arrivedInstance,
   deleteServerNotice,
   meterLevel,
   nextServerStatuses,
@@ -12,7 +13,6 @@ import {
   serverLink,
   serverNextStep,
   serverPublicIp,
-  serverSubtitle,
   wizardServerHint,
   meterEmptyText,
   filterServers,
@@ -131,11 +131,22 @@ describe('server status', () => {
     expect(deleteServerNotice(server({ node_count: 0 }))).toContain('名下没有节点')
   })
 
-  it('serverSubtitle, serverNotes and serverNodeLines', () => {
-    expect(serverSubtitle({ public_ipv4: '192.0.2.8', public_ipv6: '2001:db8::8', agent_version: '1.8.2', transport: 'grpc' })).toBe('192.0.2.8 · agent 1.8.2 · 经 gRPC')
-    expect(serverSubtitle({ public_ipv4: '192.0.2.8', public_ipv6: null, agent_version: '1.8.2', transport: 'websocket' })).toBe('192.0.2.8 · agent 1.8.2 · 经 WebSocket')
-    expect(serverSubtitle({ public_ipv4: null, public_ipv6: '2001:db8::8', agent_version: null, transport: '' })).toBe('2001:db8::8 · 未连接')
-    expect(serverSubtitle({ public_ipv4: null, public_ipv6: null, agent_version: null, transport: '' })).toBe('未连接')
+  it('arrivedInstance recognises only the machine this command connected', () => {
+    const inst = (id: string, over: object = {}) => ({ id, main: false, online: true, identity_status: 'active', identity_expires_at: '2027-01-01T00:00:00Z', ...over })
+    const main = inst('m', { main: true })
+    // 加一台机器：已有的机器在线不算；新登记但没心跳的不算
+    expect(arrivedInstance([main], [main], true)).toBeNull()
+    expect(arrivedInstance([main], [main, inst('n', { online: false })], true)).toBeNull()
+    expect(arrivedInstance([main], [main, inst('n')], true)?.id).toBe('n')
+    // 重新接入：主机器换了证书才算，别的机器新加进来不算
+    expect(arrivedInstance([main], [main, inst('n')], false)).toBeNull()
+    expect(arrivedInstance([main], [{ ...main, identity_expires_at: '2027-03-01T00:00:00Z' }], false)?.id).toBe('m')
+    // 第一次接入：原来一台都没有；吊销的身份不算
+    expect(arrivedInstance([], [main], false)?.id).toBe('m')
+    expect(arrivedInstance([], [{ ...main, identity_status: 'revoked' }], false)).toBeNull()
+  })
+
+  it('serverNotes and serverNodeLines', () => {
     // 只有 IPv6 的机器（双栈接入时面板看到的是 v6）也要能预填节点地址
     expect(serverPublicIp({ public_ipv4: ' 192.0.2.8 ', public_ipv6: '2001:db8::8' })).toBe('192.0.2.8')
     expect(serverPublicIp({ public_ipv4: null, public_ipv6: '2001:db8::8' })).toBe('2001:db8::8')

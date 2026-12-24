@@ -299,9 +299,9 @@
     justify-content: flex-end;
   }
 
-  /* 手机上状态一句话最多占 7 个字宽、可以折行，名称不被长的问题文案挤掉 */
+  /* 手机上「证书 10 天内到期」这么长的一行放得下，再长才折行，名称不被挤掉 */
   .status {
-    max-width: 8.5em;
+    max-width: 10.5em;
     align-items: flex-start;
     white-space: normal;
   }

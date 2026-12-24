@@ -1,89 +1,60 @@
 /* ---- 安装弹窗 ---- */
-.installSteps {
+.install {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-}
-
-.installStep {
-  display: flex;
   gap: var(--space-12);
 }
 
-.installNo {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-}
-
-.installContent {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.installStepTitle {
-  font-weight: var(--fw-regular);
-}
-
-.installBox {
-  display: flex;
-  align-items: stretch;
-  border: 1px solid var(--border-strong);
-}
-
 .installCode {
-  flex: 1;
-  min-width: 0;
-  padding: var(--space-8) var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   background: var(--surface-2);
-  color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--fs-body-sm);
   white-space: pre-wrap;
   word-break: break-all;
 }
 
-.installCopyBtn {
-  flex: none;
-  min-width: 76px;
-  padding: 0 var(--space-12);
-  border: 0;
-  border-left: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--fs-body-sm);
-  cursor: pointer;
+.installTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
 }
 
-.installCopyBtn:hover {
-  background: var(--surface-2);
-}
-
-.installCopied {
-  color: var(--text);
+.installState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border);
 }
 
 .installHint {
   color: var(--text-2);
   font-size: var(--fs-body-sm);
+  overflow-wrap: anywhere;
 }
 
-.installAction {
-  margin-top: var(--space-8);
+/* ---- 服务器详情 ---- */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  min-width: 0;
 }
 
-.installFooterNotice {
-  color: var(--warn);
-  font-size: var(--fs-body-sm);
+.sections .meters {
+  gap: var(--space-24);
+}
+
+.ip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 /* ---- 服务器编辑弹窗 ---- */
@@ -123,34 +94,14 @@
   font-size: var(--fs-body-sm);
 }
 
-/* 占用条（样稿 .meters / .meter）：三行「标签｜进度条｜百分比」 */
+/* 占用条：三项横排，每项上一行「标签 百分比」、下一行细条 */
 .meters {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.meter {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 36px;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.meter > span:last-child {
-  text-align: right;
-}
-
-/* 服务器列表里的占用（2026-11-09 后台 UI 第 1 批）：三项横排，每项上一行「标签 百分比」、下一行细条，行高不再被三条撑高 */
-.metersCompact {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-8);
 }
 
-.meterCompact {
+.meter {
   display: grid;
   grid-template-columns: auto auto;
   justify-content: space-between;
@@ -162,7 +113,17 @@
   white-space: nowrap;
 }
 
-.meterCompact > .meterTrack {
+.meter > .meterTrack {
+  grid-column: 1 / -1;
+}
+
+/* 百分比与标签同一行（子元素顺序是 标签｜条｜百分比） */
+.meter > span:last-child {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.meterTrack {
   grid-column: 1 / -1;
 }
 
@@ -207,15 +168,6 @@
 /* 提示行（样稿 .note）：警告色小字 */
 .note {
   color: var(--warn);
-  font-size: var(--fs-body-sm);
-}
-
-/* 节点行首的国家代码（样稿 .nn .cc） */
-.cc {
-  flex: none;
-  width: 18px;
-  color: var(--text-2);
-  font-family: var(--font-mono);
   font-size: var(--fs-body-sm);
 }
 
