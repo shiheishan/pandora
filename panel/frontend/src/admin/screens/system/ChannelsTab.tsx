@@ -4,42 +4,30 @@ import { SaveScopeProvider, useSaveForm } from '../../../components/ui/save-scop
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Checkbox, Input, Modal, QueryView, Segmented, Select, Switch, Tag, useToast } from '../../../ui'
-import { Row, RowList, SectionTitle, useAutoSave } from '../../kit'
+import { Button, Card, Checkbox, Input, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
+import { Row, RowList, SectionTitle } from '../../kit'
 import { StatusChip } from './ChannelCard'
-import { adminAlertsFrom, formatSender, REGISTRATION_LABEL, registrationAutoBuild, registrationBody, smtpAutoBuild, smtpBody, smtpFormFrom, smtpStatus, type AdminAlert, type RegistrationForm, type SmtpForm, type Tone } from './logic'
+import { adminAlertsFrom, formatSender, smtpAutoBuild, smtpBody, smtpFormFrom, smtpStatus, type AdminAlert, type SmtpForm } from './logic'
 import { useSwitches } from '../security/queries'
 import { useFailure, useInvalidateSystem, useMailSettings, useTelegramExtras, useTelegramSettings } from './queries'
-import { ENCRYPTIONS, mailTested, okResponse, REGISTRATION_MODES, telegramExtrasSchema, type MailSettings, type RegistrationMode, type TelegramExtras } from './schemas'
+import { ENCRYPTIONS, mailTested, okResponse, telegramExtrasSchema, type MailSettings, type TelegramExtras } from './schemas'
 import css from './notify.module.css'
 import sys from './system.module.css'
 import { TelegramDialog } from './TelegramCard'
 
 /** 降级开关里与注册有关的两项；还没取到时为 null（摘要只按注册设置写） */
-interface SignupSwitches {
+export interface SignupSwitches {
   /** 「新用户注册」（auth.registration）关着：缺行也算关，与后端 RegistrationPolicy 一致 */
   registrationPaused: boolean
   /** 「邮件投递」（notify.email）关着：缺行算照常；要验证邮箱的注册第 1 步此时回 503 */
   mailPaused: boolean
 }
 
-function signupSwitches(rows: readonly { code: string; enabled: boolean }[] | undefined): SignupSwitches | null {
+export function signupSwitches(rows: readonly { code: string; enabled: boolean }[] | undefined): SignupSwitches | null {
   if (!rows) return null
   const reg = rows.find((r) => r.code === 'auth.registration')
   const mail = rows.find((r) => r.code === 'notify.email')
   return { registrationPaused: !reg || !reg.enabled, mailPaused: mail ? !mail.enabled : false }
-}
-
-function registrationSummary(mode: RegistrationMode, verify: boolean, sw: SignupSwitches | null): string {
-  const base = `${REGISTRATION_LABEL[mode]}注册 · ${verify ? '需验证邮箱' : '不验证邮箱'}`
-  if (sw?.registrationPaused) return `新用户注册已关闭（降级开关）· 设置为${base}`
-  if (sw?.mailPaused && verify && mode !== 'closed') return `${base} · 邮件投递关着，新用户暂时注册不了`
-  return base
-}
-
-function registrationTone(mode: RegistrationMode, verify: boolean, sw: SignupSwitches | null): Tone {
-  if (mode === 'closed' || sw?.registrationPaused) return 'muted'
-  return sw?.mailPaused && verify ? 'warn' : 'ok'
 }
 
 export function ChannelsTab() {
@@ -304,69 +292,5 @@ function MailForm({ saved, open, onClose }: DialogProps & { saved: MailSettings 
         />
       </div>
     </Modal>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// 注册与验证卡（原在「通知渠道」里的弹窗，12-06 按任务挪到「用户 › 注册与邀请」页；
-// 数据仍读写 v1/settings/mail，后端不动。users/index 的 signup 页直接渲染它）
-// ---------------------------------------------------------------------------
-export function RegistrationCard() {
-  const mail = useMailSettings()
-  const sw = signupSwitches(useSwitches().data)
-  return (
-    <QueryView query={mail} rows={2} empty={null}>
-      {(saved) => <RegistrationForm saved={saved} sw={sw} />}
-    </QueryView>
-  )
-}
-
-/** 注册模式、邮箱验证选中即存（卡片里没有保存按钮） */
-function RegistrationForm({ saved, sw }: { saved: MailSettings; sw: SignupSwitches | null }) {
-  const api = useApi()
-  const fail = useFailure()
-  const invalidate = useInvalidateSystem()
-  const base: RegistrationForm = { mode: saved.registration_mode, verify: saved.email_verification }
-  const auto = useAutoSave({
-    saved: () => base,
-    build: (f: RegistrationForm) => registrationAutoBuild(f, base, saved),
-    send: async (body: ReturnType<typeof registrationBody>) => {
-      await api.post('v1/settings/mail', okResponse, { body })
-      await invalidate('mail')
-    },
-    fail,
-  })
-  const value = auto.form
-  const status = { label: registrationSummary(saved.registration_mode, saved.email_verification, sw), tone: registrationTone(saved.registration_mode, saved.email_verification, sw) }
-  const modeStatus = auto.statusOf('mode')
-  const verifyStatus = auto.statusOf('verify')
-  return (
-    <Card data-focus="registration" title="注册与验证" extra={<StatusChip label={status.label} tone={status.tone} />}>
-      {(sw?.registrationPaused || sw?.mailPaused) && (
-        <p className={css.notePlain}>
-          注册正受 <a href={href('/system/switches')}>降级开关</a> 限制
-        </p>
-      )}
-      <div className={css.regRow}>
-        <span className={css.regLabel}>注册模式{modeStatus ? ` · ${modeStatus}` : ''}</span>
-        <Segmented
-          label="注册模式"
-          value={value.mode}
-          options={REGISTRATION_MODES.map((m) => ({ value: m, label: REGISTRATION_LABEL[m] }))}
-          onChange={(mode) => void auto.commit(['mode'], { mode })}
-        />
-      </div>
-      <div>
-        <Switch
-          label={verifyStatus ? `注册时验证邮箱（发送验证码） · ${verifyStatus}` : '注册时验证邮箱（发送验证码）'}
-          {...auto.toggle('verify')}
-        />
-        {auto.errors.email_verification && (
-          <div className={sys.error} role="alert">
-            {auto.errors.email_verification}
-          </div>
-        )}
-      </div>
-    </Card>
   )
 }

@@ -401,7 +401,7 @@ export interface RegistrationForm {
   verify: boolean
 }
 
-/** 注册与验证选中即存：没改给 null；开邮箱验证前必须已保存发信配置，否则给错误、不发请求 */
+/** 注册与验证保存前：没改给 null；开邮箱验证前必须已保存发信配置，否则给错误、不发请求 */
 export function registrationAutoBuild(
   form: RegistrationForm,
   base: RegistrationForm,

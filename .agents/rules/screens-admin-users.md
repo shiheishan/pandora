@@ -5,7 +5,7 @@ globs:
 
 # 后台 · 用户
 
-- 页签四个：用户列表、用户组、注册与邀请、批量运营。「注册与邀请」由 `index.tsx` 自上而下接 `RegistrationCard`（注册模式与注册时验证邮箱，组件与数据属 `system/ChannelsTab.tsx`，读写 `v1/settings/mail`）、`SignupGrowth`（注册方式、试用与邀请）与 `SignupSecurity`（注册防护）；设备策略 `DevicePolicy` 是本目录导出的组件，挂在「安全 › 待处理 › 风控」下方（`security/RiskTab.tsx`）。组件头注释写着用途与 props。没有会员折扣、流量重置统计页与重置历史、用户级「加时长」「加流量包」（10-16 设计稿删）。
+- 页签四个：用户列表、用户组、注册与邀请、批量运营。「注册与邀请」由 `index.tsx` 自上而下接 `RegistrationCard`（注册模式与注册时验证邮箱，`RegistrationCard.tsx`，读写 `v1/settings/mail`，数据与换算借 system 模块）、`SignupGrowth`（注册方式、试用与邀请）与 `SignupSecurity`（注册防护）；设备策略 `DevicePolicy` 是本目录导出的组件，挂在「安全 › 待处理 › 风控」下方（`security/RiskTab.tsx`）。组件头注释写着用途与 props。没有会员折扣、流量重置统计页与重置历史、用户级「加时长」「加流量包」（10-16 设计稿删）。
 - 保留规则 2 贯穿整个模块（用户 11-30 定）：后台只经「复制订阅地址」这一个入口取得订阅地址（`POST /v1/subscriptions/:id/reveal`），每复制一次写一条审计 `subscription.link_revealed_by_admin`（只记原因与用户，不记地址；守卫 subscription 的 `TestAdminRevealAuditsEveryCopyAndFollowsRotation`），地址只放进剪贴板、不进任何持久 state。列表、详情、画像照旧不含令牌，订阅页签也不写地址；换发订阅链接的响应仍不回令牌，schema 用 `.strict()` 守住（`logic.test.ts` 断言带令牌即判不符），换发后要拿新地址就再点「复制订阅地址」（同样记审计），对话框里写明这一点。换发会连节点密码一起换，对话框写明旧链接和已导入的节点立即失效、用户所有设备要重新更新订阅；后台换发不限频。换发从那一份订阅的「更多」菜单进（`RotateDialog` 的 `subscriptionId`），候选口径仍是 `rotatableSubscriptions`。
 - 明文注册 IP 只从风控画像接口取。
 - 产品取舍：重置密码是管理员直接设新密码，不要原因、不发邮件、不回显（D-B-2）；不给全局「默认同时在线设备」滑块；批量生成不带「开通套餐」（引导去人工开单）；设备只有在线台数与上限，不列逐台客户端与 IP（节点只上报 IP 哈希，D-B-8）；识别窗口只给 5 / 10 / 30 / 60 分钟（`DEVICE_WINDOWS`），下拉旁说明代价。
@@ -32,7 +32,7 @@ globs:
 - 批量导出没有 cookie，只能 fetch 带 Bearer 取回再存文件。
 - 用户相关的地址被别处引用：仪表盘排行、工单「查看用户」、订单抽屉、⌘K 都跳 `#/users/list/<用户 id>`，订单标签跳 `#/billing/orders?user_id=`；改地址格式要同步这些入口。
 - 批量运营是上下两张卡、各三步（批量操作用户：筛选 → 命中名单〔人数写大，预览表先露 3 位、可展开〕→ 三张操作卡选一个〔导出 CSV / 群发邮件 / 批量封禁〕再在下面填；批量生成用户：账号格式 → 归属与原因 → 提交）；生成记录是表格（最近 5 次，结果列 `jobs.ts` 的 `jobResultView`），进度条用中性色（`--text-2` 填充）。批量生成是后台任务：提交回 202 与任务，`useGenerationJob` 轮询到结束为止，进度条按 completed/total；结果 CSV 只能从服务端下（`requestRaw`，只有提交人、24 小时内）。任务与加流量的 schema 在 `ops-schemas.ts`，用户列表行、详情与重置回执的 schema 在 `schemas.ts`（都不依赖 React，node 侧的假后端测试只从这两个文件取 schema，不 import `queries.ts`）。
-- 注册与邀请四组同一种标题：注册与验证、注册试用、邀请与登录、防滥用（人机验证、邮箱后缀、Gmail 别名、IP 限额），行不带图标。注册设置（`SignupForm.tsx` 的 `SignupSettingsPanel`，`section` 为 growth / security；`signup-settings.ts`）：GET / POST `v1/settings/signup`，只发改了的字段（`signupBody`），所以两个组件互不覆盖；secret 只写不读（`captcha_secret` 发空串表示清除）；邮件链接登录在没配发信时禁用。
+- 注册与邀请四组同一种标题：注册与验证、注册试用、邀请与登录、防滥用（人机验证、邮箱后缀、Gmail 别名、IP 限额），行不带图标。注册设置（`SignupForm.tsx` 的 `SignupSettingsPanel`，`section` 为 growth / security；`signup-settings.ts`）：GET / POST `v1/settings/signup`，只发改了的字段（`signupBody`），所以两个组件互不覆盖；secret 只写不读（`captcha_secret` 发空串表示清除）；邮件链接登录在没配发信时禁用。三块表单共用一条保存条（规矩在 screens-admin-system 第一条）；关掉开关、换验证服务时，把随之收起的输入框恢复成已保存的值，不让看不见的错值拦住保存；「清除密钥」例外要留着，它只能和关闭验证一起保存。
 - 已注销（`status === 'deleted'`）：列表与详情标题一律 `userLabel`（「已注销 #<短 id>」，不显示占位邮箱）；详情顶部一句说明，没有别的写入口；只在余额大于 0 时「订单与余额」留「调整余额」，表单只能扣减（`BalanceForm` 的 `deductOnly`，后端 ledger 对注销账号只许扣减），用于线下退款后冲账与彻底删除前清零。注销对话框要填原因并输入该用户邮箱才能点，管理员不显示「注销账号」。
 - 写操作：改邮箱、改邀请人（按邮箱精确找人，留空清除）、注销。原因选填（用户 11-10 定「少问」），最多 500 字，fields 标到对应输入框。「改到期」「改上限」只对生效中的那一份（`SubEditDialogs.tsx`、`sub-edit.ts`，上限按 GiB 填、提交字节、留空为不限，最多 10 TiB）。
 - 批量封禁（`BulkBanForm.tsx`）沿用批量运营的筛选：至少一个条件、带预览人数 `expected_total`、二次确认（ConfirmModal `tone="danger"`，后台外框把它换成长按）、幂等键；人数变了后端 409，要重新预览。

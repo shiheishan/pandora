@@ -3,7 +3,7 @@ import {
   EMAIL_SUFFIX_MAX,
   isEmailSuffix,
   normalizeEmailSuffix,
-  signupAutoBuild,
+  signupSaveBody,
   signupBody,
   signupFormFrom,
   type SignupSettings,
@@ -97,20 +97,20 @@ describe('isEmailSuffix', () => {
   })
 })
 
-describe('signupAutoBuild', () => {
+describe('signupSaveBody', () => {
   it('没改动给 null', () => {
-    expect(signupAutoBuild(signupFormFrom(saved), saved)).toBeNull()
+    expect(signupSaveBody(signupFormFrom(saved), saved)).toBeNull()
   })
   it('开启验证但密钥没填齐时给错误、不发请求', () => {
     const form = { ...signupFormFrom(saved), captcha_provider: 'turnstile' as const }
-    expect(signupAutoBuild(form, saved)).toHaveProperty('errors.captcha_provider')
+    expect(signupSaveBody(form, saved)).toHaveProperty('errors.captcha_provider')
   })
   it('密钥填齐后验证与密钥一起提交', () => {
     const form = { ...signupFormFrom(saved), captcha_provider: 'turnstile' as const, captcha_site_key: 'site', captcha_secret: 'sec' }
-    expect(signupAutoBuild(form, saved)).toEqual({ body: expect.objectContaining({ captcha_provider: 'turnstile', captcha_site_key: 'site', captcha_secret: 'sec' }) })
+    expect(signupSaveBody(form, saved)).toEqual({ body: expect.objectContaining({ captcha_provider: 'turnstile', captcha_site_key: 'site', captcha_secret: 'sec' }) })
   })
   it('开着验证时不能清除密钥', () => {
     const on = { ...saved, captcha_provider: 'turnstile' as const, captcha_site_key: 'k', has_captcha_secret: true }
-    expect(signupAutoBuild({ ...signupFormFrom(on), clear_secret: true }, on)).toHaveProperty('errors.captcha_secret')
+    expect(signupSaveBody({ ...signupFormFrom(on), clear_secret: true }, on)).toHaveProperty('errors.captcha_secret')
   })
 })

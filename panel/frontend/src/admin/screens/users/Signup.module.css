@@ -11,24 +11,6 @@
   min-width: 0;
 }
 
-.inviteMax {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
-  padding: var(--space-12) var(--row-pad-inline);
-  border-bottom: 1px solid var(--border);
-}
-
-/* 报错文字比输入框宽：输入框仍靠右，不被它顶到左边 */
-.inviteMaxField {
-  align-items: flex-end;
-}
-
-.inviteMaxLabel {
-  font-size: var(--fs-body);
-}
-
 .fieldGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -50,7 +32,9 @@
   line-height: var(--lh-body);
 }
 
+/* 开关打开后露出的内容：和下一行的分隔线之间留白 */
 .revealStack {
+  padding-bottom: var(--space-16);
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -74,10 +58,6 @@
   line-height: var(--lh-body);
 }
 
-.sent + .hint {
-  margin-top: var(--space-8);
-}
-
 .inputMinutes {
   width: 64px;
 }
@@ -91,7 +71,7 @@
 }
 
 .alert {
-  margin: var(--space-4) 0 0;
+  margin: 0 0 var(--space-12);
   color: var(--danger);
   font-size: var(--fs-body-sm);
   line-height: var(--lh-body);

@@ -11,28 +11,3 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12);
 }
-
-.notePlain {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
-}
-
-.notePlain a {
-  color: inherit;
-}
-
-.regRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-12);
-}
-
-.regLabel {
-  flex: none;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  white-space: nowrap;
-}

@@ -195,14 +195,11 @@ export function signupBody(form: SignupForm, saved: SignupSettings): { body: Rec
   return { body }
 }
 
-/** 人机验证相关的表单键：一起提交，免得「开启」先于密钥落库 */
-export const CAPTCHA_KEYS = ['captcha_provider', 'captcha_site_key', 'captcha_secret', 'clear_secret', 'recaptcha_v3_threshold'] as const
-
 /**
- * 改完即存用：没有改动给 null；开启（或换）验证服务时站点密钥与服务端密钥必须齐（换服务要重填），
+ * 保存条要发的请求体：没有改动给 null；开启（或换）验证服务时站点密钥与服务端密钥必须齐（换服务要重填），
  * 开着验证时不能清除密钥，否则注册与登录会被锁在验证外
  */
-export function signupAutoBuild(form: SignupForm, saved: SignupSettings): { body: Record<string, unknown> } | { errors: Record<string, string> } | null {
+export function signupSaveBody(form: SignupForm, saved: SignupSettings): { body: Record<string, unknown> } | { errors: Record<string, string> } | null {
   const r = signupBody(form, saved)
   if ('errors' in r) return r
   if (Object.keys(r.body).length === 0) return null
@@ -213,7 +210,7 @@ export function signupAutoBuild(form: SignupForm, saved: SignupSettings): { body
       saved.captcha_provider === ''
         ? form.captcha_site_key.trim() !== '' && !form.clear_secret && (saved.has_captcha_secret || typedSecret)
         : form.captcha_site_key.trim() !== '' && form.captcha_site_key !== saved.captcha_site_key && typedSecret
-    if (!keysReady) return { errors: { captcha_provider: '先填好站点密钥和服务端密钥，离开输入框后会自动保存并开启' } }
+    if (!keysReady) return { errors: { captcha_provider: '先填好站点密钥和服务端密钥，再保存' } }
   }
   if (form.clear_secret && form.captcha_provider !== '') return { errors: { captcha_secret: '人机验证开着时不能清除密钥，请先关闭验证' } }
   return r
