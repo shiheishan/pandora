@@ -2,7 +2,7 @@
 
 import { formatMoney, trimPercent } from '../../../core/format'
 import type { Provider } from '../billing/schemas'
-import { chars, isOffline } from '../billing/logic'
+import { chars, isOffline, methodLabel } from '../billing/logic'
 import type { Fields } from '../billing/logic'
 
 // ===========================================================================
@@ -121,7 +121,7 @@ export function feeLabel(p: Pick<Provider, 'fee_fixed' | 'fee_percent'>): string
   const parts: string[] = []
   if (pctNum > 0) parts.push(`${pct}%`)
   if (fixed > 0) parts.push(formatMoney(fixed))
-  return parts.length ? `向用户加收 ${parts.join(' + ')}` : ''
+  return parts.length ? `加收 ${parts.join(' + ')}` : ''
 }
 
 /** merchant 为空串表示这类渠道没有商户号这一项（界面不画输入框）。 */
@@ -333,6 +333,23 @@ export function providerBody(f: ProviderForm, mode: 'create' | 'edit') {
     ...(f.adapter === 'btcpay' || f.adapter === 'coinbase' ? { webhook_secret: f.webhook_secret.trim() } : {}),
   }
   return mode === 'create' ? { code: f.code.trim(), adapter: f.adapter, ...crypto } : crypto
+}
+
+/** 「更多设置」里的字段：有默认值、多数渠道不用动。校验或后端报错落在这里面时要自动展开，不然看不到错在哪 */
+const MORE_FIELDS = ['methods', 'default_method', 'fee_fixed', 'fee_percent', 'min_amount', 'notify_domain', 'submit_path', 'api_path', 'allow_private_host']
+
+export const hasMoreError = (errors: Fields): boolean => MORE_FIELDS.some((k) => errors[k])
+
+/** 「更多设置」收起时的一行现状：不展开也知道会按什么收款 */
+export function moreSummary(f: ProviderForm): string {
+  const parts: string[] = []
+  if (f.adapter === 'epay') parts.push(f.methods.map(methodLabel).join('、') || '还没填支付类型')
+  const fixed = parseFeeFixed(f.fee_fixed)
+  const percent = parseFeePercent(f.fee_percent)
+  if (fixed !== null && percent !== null) parts.push(feeLabel({ fee_fixed: fixed, fee_percent: percent }) || '不加收手续费')
+  const min = parseMinAmount(f.min_amount)
+  if (min !== null) parts.push(`最低 ${formatMoney(min)}`)
+  return parts.join(' · ')
 }
 
 /** 最低付款额输入框下的说明：留空的含义随新建 / 编辑不同 */

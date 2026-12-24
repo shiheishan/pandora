@@ -41,7 +41,6 @@ export function todayLabel(today: number): string {
   return formatMoney(today)
 }
 
-/** 渠道列表上方的统计（不含系统内置的 offline） */
 export type ProviderRowKey = 'up' | 'down' | 'test' | 'copyUrl' | 'off'
 
 /**
@@ -75,19 +74,40 @@ const health = {
   healthy: { label: '正常', tone: 'ok' },
   degraded: { label: '已降级', tone: 'warn' },
   paused: { label: '已暂停', tone: 'danger' },
-  recovering: { label: '恢复中', tone: 'warn' },
+  recovering: { label: '恢复中', tone: 'progress' },
 } as const
 
 export function routeView(r: Route) {
   return {
     ...health[r.state],
-    method: methodLabel(r.method),
+    // BTCPay、Coinbase 这类渠道不分方式，后端给的方式名是空串
+    method: r.method ? methodLabel(r.method) : '全部方式',
     sample: r.samples ? `近期独立用户 ${r.successes}/${r.samples} 成功` : '近期暂无有效样本',
-    issue: [r.last_issue_at && `最近异常 ${formatDateTime(r.last_issue_at)}`, r.reason].filter(Boolean).join(' · '),
+    // 正常时后端的原因是「近期未发现异常」，状态已经说过
+    issue: [r.last_issue_at && `最近异常 ${formatDateTime(r.last_issue_at)}`, r.state !== 'healthy' && r.reason].filter(Boolean).join(' · '),
   }
 }
 
-/** 渠道名后的标签：收单状态 + 缺的配置；offline 没有标签 */
+const URGENCY = { paused: 0, degraded: 1, recovering: 2, healthy: 3 } as const
+
+/** 要处理的方式排前面：列表里只露前两种，出问题的不能被收起来；同一档保持后端给的顺序 */
+export function routesByUrgency(routes: readonly Route[]): Route[] {
+  return [...routes].sort((a, b) => URGENCY[a.state] - URGENCY[b.state])
+}
+
+/** 开着、但后端没给收款表现的方式：照样要列出来，不然看着像没开 */
+export function untrackedMethods(p: Provider): string[] {
+  if (p.adapter !== 'epay') return []
+  return effectiveMethods(p).filter((m) => !p.routes?.some((r) => r.method === m))
+}
+
+/** 回调地址要不要人去填：易支付与 CoinPayments 每次下单都带着它，BTCPay 与 Coinbase 要在对方后台登记 */
+export function callbackSetup(adapter: string): string {
+  if (adapter === 'btcpay') return '到 BTCPay「Settings › Webhooks」新建，填这个地址，勾选 Invoice settled、expired、invalid。不填收不到到账通知。'
+  if (adapter === 'coinbase') return '到 Coinbase Commerce「Settings › Webhook subscriptions」添加这个地址。不填收不到到账通知。'
+  return '下单时自动带上，一般不用去渠道后台填。'
+}
+
 /**
  * 渠道行的状态标签，最多一个（12-06 列表行每件事只说一次）：常态不标；「停止收新单」开关已经看得出，不再标。
  * 按要紧程度取第一个：完全停用 > 未配置凭据 > 未配置 Webhook 密钥。
@@ -129,16 +149,12 @@ export function providerTestText(r: ProviderTest): { text: string; tone: Tone } 
   return { text: `没连通：${r.reason || '原因未知'}（${r.latency_ms} ms）${said}`, tone: 'danger' }
 }
 
-/** 渠道行第二行：类型、支付方式、（与常见值不同的）最低付款、手续费、最近回调；线下收款只写类型 */
+/** 渠道行第二行：类型、（与常见值不同的）最低付款、手续费、最近回调；支付方式有自己的一列；线下收款只写类型 */
 export function providerNote(p: Provider, now: Date, commonMin: number | null = null): { text: string; tone: Tone } {
   if (isOffline(p)) return { text: providerKind(p), tone: 'neutral' }
   const mode = providerMode(p)
   const parts: string[] = [providerKind(p)]
   if (mode === 'off') parts.push('回调也不处理')
-  if (p.adapter === 'epay') {
-    const methods = effectiveMethods(p).filter((m) => !p.routes?.some((r) => r.method === m))
-    if (methods.length > 0) parts.push(methods.map(methodLabel).join(' / '))
-  }
   if (p.min_amount > 0 && p.min_amount !== commonMin) parts.push(`最低付款 ${formatMoney(p.min_amount)}`)
   const fee = feeLabel(p)
   if (fee) parts.push(fee)

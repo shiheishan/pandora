@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, Input, Modal, Select, useToast } from '../../../ui'
+import { Fold } from '../../kit'
 import { useFailure, useIntentKey } from '../../actions'
-import { providerWrittenSchema, useInvalidateBilling, useTestProvider, type Provider } from '../billing/queries'
+import { providerWrittenSchema, useInvalidateBilling, useProviders, useTestProvider, type Provider } from '../billing/queries'
 import css from '../billing/Billing.module.css'
 import {
   PROVIDER_ADAPTERS,
   adapterLabel,
   credentialLabels,
   emptyProviderForm,
+  hasMoreError,
   minAmountHint,
+  moreSummary,
   providerBody,
   providerFormFrom,
   providerProblems,
@@ -19,14 +22,30 @@ import {
 } from './provider-form'
 import { methodLabel } from '../billing/logic'
 import { providerTestText, secretLine } from './providers'
-import { BTCPayNote, CoinbaseNote, CoinPaymentsNote, FeeFields } from './ProviderFields'
+import { ProviderCreated } from './ProviderCreated'
+import { CredentialNote, FeeFields } from './ProviderFields'
 
-/** 新建（editing 为空）或编辑在线渠道。每次打开都是一张新表单，也是一次新的写意图 */
-export function ProviderDialog({ open, editing, onClose }: { open: boolean; editing: Provider | null; onClose: () => void }) {
-  return open ? <ProviderFormModal key={editing?.id ?? 'new'} editing={editing} onClose={onClose} /> : null
+/** 新建（editing 为空）或编辑在线渠道。每次打开都是一张新表单，也是一次新的写意图；新建成功后接着走收尾那一步 */
+export function ProviderDialog({ open, editing, onStart, onClose }: { open: boolean; editing: Provider | null; onStart: (p: Provider) => Promise<boolean>; onClose: () => void }) {
+  return open ? <ProviderFlow key={editing?.id ?? 'new'} editing={editing} onStart={onStart} onClose={onClose} /> : null
 }
 
-function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onClose: () => void }) {
+function ProviderFlow({ editing, onStart, onClose }: { editing: Provider | null; onStart: (p: Provider) => Promise<boolean>; onClose: () => void }) {
+  const providers = useProviders()
+  const toast = useToast()
+  const [created, setCreated] = useState<Provider | null>(null)
+  // 建渠道的接口只回编码，回调地址要重取列表才有；取不到就退回原来的提示，渠道已经建好，不能让人再点一次创建
+  const onCreated = async (code: string) => {
+    const made = (await providers.refetch()).data?.find((p) => p.code === code)
+    if (made) return setCreated(made)
+    toast(`渠道 ${code} 已创建，默认不收新单，核对无误后在列表里打开`)
+    onClose()
+  }
+  if (created) return <ProviderCreated provider={created} onStart={onStart} onClose={onClose} />
+  return <ProviderFormModal editing={editing} onCreated={onCreated} onClose={onClose} />
+}
+
+function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider | null; onCreated: (code: string) => Promise<void>; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -36,6 +55,7 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
   const [form, setForm] = useState<ProviderForm>(() => (editing ? providerFormFrom(editing) : emptyProviderForm()))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [more, setMore] = useState(false)
   const testProvider = useTestProvider()
   const [testing, setTesting] = useState(false)
   const [tested, setTested] = useState<ReturnType<typeof providerTestText> | null>(null)
@@ -74,13 +94,14 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           body,
           idempotencyKey: intent.keyFor([editing.code, body]),
         })
-        toast(r.credentials_changed ? `${form.display_name.trim()} 已保存，凭据已更新` : `${form.display_name.trim()} 已保存`)
+        toast(`${form.display_name.trim()} 已保存${r.credentials_changed ? '，凭据已更新' : ''}，结账页最多 5 分钟内生效`)
+        intent.reset()
+        onClose()
       } else {
         const r = await api.post('v1/payment-providers', providerWrittenSchema, { body, idempotencyKey: intent.keyFor(body) })
-        toast(`渠道 ${r.code} 已创建，默认不收新单，核对无误后在列表里打开`)
+        intent.reset()
+        await onCreated(r.code)
       }
-      intent.reset()
-      onClose()
     } catch (e) {
       fail(e, { fields: setErrors, intent })
     } finally {
@@ -102,13 +123,15 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
       onClose={onClose}
       dismissible={!busy}
       title={editing ? `编辑 ${editing.display_name}` : `新建${adapterLabel(form.adapter)}渠道`}
+      footerStart={
+        editing && (
+          <Button size="dialog" variant="text" busy={testing} disabled={busy} onClick={() => void test()}>
+            测试连通
+          </Button>
+        )
+      }
       actions={
         <>
-          {editing && (
-            <Button size="dialog" variant="text" busy={testing} disabled={busy} onClick={() => void test()}>
-              测试连通
-            </Button>
-          )}
           <Button size="dialog" onClick={onClose} disabled={busy}>
             取消
           </Button>
@@ -124,10 +147,14 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
             label="渠道类型"
             options={PROVIDER_ADAPTERS.map((a) => ({ value: a.value, label: a.label }))}
             value={form.adapter}
-            onChange={(e) => setForm((f) => switchAdapter(f, e.target.value as ProviderForm['adapter']))}
+            onChange={(e) => {
+              setForm((f) => switchAdapter(f, e.target.value as ProviderForm['adapter']))
+              setErrors({})
+            }}
           />
         )}
         <div className={css.grid2}>
+          <Input label="名称" hint="用户在结账页看到" value={form.display_name} onChange={(e) => set('display_name', e.target.value)} error={errors.display_name} />
           <Input
             label="渠道编码"
             mono
@@ -139,7 +166,6 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
             disabled={editing !== null}
             data-autofocus={editing ? undefined : ''}
           />
-          <Input label="名称" value={form.display_name} onChange={(e) => set('display_name', e.target.value)} error={errors.display_name} />
         </div>
         <Input
           label={baseLabel}
@@ -150,46 +176,7 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           onChange={(e) => set('base_url', e.target.value)}
           error={errors.base_url}
         />
-        <Input
-          label="通知域名"
-          mono
-          placeholder="https://pay-cb.example.com"
-          hint="留空沿用全局回调前缀"
-          value={form.notify_domain}
-          onChange={(e) => set('notify_domain', e.target.value)}
-          error={errors.notify_domain}
-        />
-        {form.adapter === 'epay' && (
-          <>
-            <div className={css.grid2}>
-              <Input label="下单路径" mono value={form.submit_path} onChange={(e) => set('submit_path', e.target.value)} error={errors.submit_path} />
-              <Input label="查询接口路径" mono value={form.api_path} onChange={(e) => set('api_path', e.target.value)} error={errors.api_path} />
-            </div>
-            <Input
-              label="支付类型"
-              mono
-              autoComplete="off"
-              placeholder="alipay, wxpay"
-              hint="逗号分隔，如 alipay, wxpay"
-              value={form.methods_text}
-              onChange={(e) => {
-                setForm((f) => setMethodsText(f, e.target.value))
-                setErrors({})
-              }}
-              error={errors.methods}
-            />
-            <Select
-              label="默认方式"
-              hint="用户没选方式时用它"
-              options={form.methods.map((m) => ({ value: m, label: methodLabel(m) }))}
-              value={form.default_method}
-              onChange={(e) => set('default_method', e.target.value)}
-              error={errors.default_method}
-              disabled={form.methods.length === 0}
-            />
-          </>
-        )}
-        <div className={css.grid2}>
+        <div className={cred.merchant === '' ? undefined : css.grid2}>
           {cred.merchant !== '' && (
             <Input
               label={cred.merchant}
@@ -225,35 +212,74 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
             error={errors.webhook_secret}
           />
         )}
-        {form.adapter === 'btcpay' && <BTCPayNote notifyUrl={editing?.notify_url ?? ''} />}
-        {form.adapter === 'coinbase' && <CoinbaseNote notifyUrl={editing?.notify_url ?? ''} />}
-        {form.adapter === 'coinpayments' && <CoinPaymentsNote />}
-        <FeeFields form={form} errors={errors} set={set} />
-        <Input
-          label="最低付款额"
-          suffix="元"
-          inputMode="decimal"
-          hint={minAmountHint(mode)}
-          value={form.min_amount}
-          onChange={(e) => set('min_amount', e.target.value)}
-          error={errors.min_amount}
-        />
-        <Checkbox
-          label="允许内网或 http 地址（仅开发环境，生产会被拒绝）"
-          checked={form.allow_private_host}
-          onChange={(e) => set('allow_private_host', e.target.checked)}
-        />
-        {errors.allow_private_host && <span className={`${css.small} ${css.tone_danger}`}>{errors.allow_private_host}</span>}
+        <CredentialNote adapter={form.adapter} />
+        <Fold title="更多设置" hint={moreSummary(form)} open={more || hasMoreError(errors)} onToggle={setMore}>
+          {form.adapter === 'epay' && (
+            <div className={css.grid2}>
+              <Input
+                label="支付类型"
+                mono
+                autoComplete="off"
+                placeholder="alipay, wxpay"
+                hint="逗号分隔"
+                value={form.methods_text}
+                onChange={(e) => {
+                  setForm((f) => setMethodsText(f, e.target.value))
+                  setErrors({})
+                  setTested(null)
+                }}
+                error={errors.methods}
+              />
+              <Select
+                label="默认方式"
+                hint="用户没选方式时用它"
+                options={form.methods.map((m) => ({ value: m, label: methodLabel(m) }))}
+                value={form.default_method}
+                onChange={(e) => set('default_method', e.target.value)}
+                error={errors.default_method}
+                disabled={form.methods.length === 0}
+              />
+            </div>
+          )}
+          <FeeFields form={form} errors={errors} set={set} />
+          <div className={css.grid2}>
+            <Input
+              label="最低付款额"
+              suffix="元"
+              inputMode="decimal"
+              hint={minAmountHint(mode)}
+              value={form.min_amount}
+              onChange={(e) => set('min_amount', e.target.value)}
+              error={errors.min_amount}
+            />
+            <Input
+              label="通知域名"
+              mono
+              placeholder="https://pay-cb.example.com"
+              hint="留空沿用全局回调前缀"
+              value={form.notify_domain}
+              onChange={(e) => set('notify_domain', e.target.value)}
+              error={errors.notify_domain}
+            />
+          </div>
+          {form.adapter === 'epay' && (
+            <div className={css.grid2}>
+              <Input label="下单路径" mono value={form.submit_path} onChange={(e) => set('submit_path', e.target.value)} error={errors.submit_path} />
+              <Input label="查询接口路径" mono value={form.api_path} onChange={(e) => set('api_path', e.target.value)} error={errors.api_path} />
+            </div>
+          )}
+          <Checkbox
+            label="允许内网或 http 地址（仅开发环境）"
+            checked={form.allow_private_host}
+            onChange={(e) => set('allow_private_host', e.target.checked)}
+          />
+          {errors.allow_private_host && <span className={`${css.small} ${css.tone_danger}`}>{errors.allow_private_host}</span>}
+        </Fold>
         {tested && (
           <p role="status" className={`${css.small} ${tested.tone === 'ok' ? css.tone_ok : css.tone_danger}`}>
             {tested.text}
           </p>
         )}
-        <p className={css.small}>
-          {editing ? '「测试连通」用表单里现在的值（含没保存的）向渠道发一个只读请求，不会保存。' : ''}
-          保存前会按渠道规则试连一次地址（须为 https 公网地址）。凭据加密保存、不回显。改动在用户端结账页最多 5 分钟后生效（各网关的渠道缓存）。
-          {editing ? '' : '新建的渠道先处于「暂停收新单」，核对无误后在卡片上打开。'}
-        </p>
       </div>
     </Modal>
   )

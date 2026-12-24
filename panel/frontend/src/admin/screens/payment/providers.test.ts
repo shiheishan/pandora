@@ -11,10 +11,12 @@ import {
   providerTag,
   commonMinAmount,
   rateLabel,
+  routesByUrgency,
   routeView,
   supportsRoutingRole,
   todayLabel,
   toggleBody,
+  untrackedMethods,
 } from './providers'
 import {
   adapterLabel,
@@ -22,9 +24,11 @@ import {
   credentialLabels,
   emptyProviderForm,
   feeLabel,
+  hasMoreError,
   isEditableProvider,
   minAmountHint,
   minAmountText,
+  moreSummary,
   parseFeeFixed,
   parseFeePercent,
   parseMinAmount,
@@ -68,17 +72,27 @@ describe('late payments, providers and adjustments', () => {
     ...over,
   })
 
-  it('只省略已展示健康的方式，零样本不写成失败，原因与时间可独立出现', () => {
+  it('没有表现数据的方式照样列出，零样本不写成失败，原因与时间可独立出现', () => {
     const route = { method: 'alipay', state: 'recovering', reason: '下单超时', samples: 0, successes: 0, weight: 10 } as const
     const now = new Date('2026-09-24T12:00:00Z')
-    const note = providerNote(provider({ routes: [route] }), now).text
-    expect(note).toContain('微信支付')
-    expect(note).not.toContain('支付宝')
+    expect(untrackedMethods(provider({ routes: [route] }))).toEqual(['wxpay'])
+    expect(untrackedMethods(provider({ methods: [], default_method: 'alipay' }))).toEqual(['alipay'])
+    expect(untrackedMethods(provider({ adapter: 'btcpay' }))).toEqual([])
     expect(routeView(route)).toMatchObject({ method: '支付宝', label: '恢复中', issue: '下单超时', sample: '近期暂无有效样本' })
     const at = now.toISOString()
     expect(routeView({ ...route, method: 'custom', reason: '', last_issue_at: at, samples: 3 })).toMatchObject({
       method: 'custom', issue: `最近异常 ${formatDateTime(at)}`, sample: '近期独立用户 0/3 成功',
     })
+  })
+
+  it('不分方式的渠道写「全部方式」，正常时不重复写原因', () => {
+    expect(routeView({ method: '', state: 'healthy', reason: '近期未发现异常', samples: 0, successes: 0, weight: 50 })).toMatchObject({ method: '全部方式', label: '正常', issue: '' })
+  })
+
+  it('要处理的方式排在前面，不会被「还有 N 种」收起来', () => {
+    const at = (method: string, state: 'healthy' | 'degraded' | 'paused' | 'recovering') => ({ method, state, reason: '', samples: 0, successes: 0, weight: 1 })
+    const routes = [at('alipay', 'healthy'), at('qqpay', 'recovering'), at('wxpay', 'healthy'), at('bank', 'paused'), at('usdt', 'degraded')]
+    expect(routesByUrgency(routes).map((r) => r.method)).toEqual(['bank', 'usdt', 'qqpay', 'alipay', 'wxpay'])
   })
 
   it('仅微信或支付宝可选角色，暂停收新单不隐藏角色', () => {
@@ -104,12 +118,11 @@ describe('late payments, providers and adjustments', () => {
     expect(rateLabel(0.9724)).toBe('97.2%')
     expect(rateLabel(null)).toBe('—')
     const kind = '易支付'
-    const methods = ' · 支付宝 / 微信支付'
-    expect(providerNote(provider({ accepting_new: false, has_credentials: false }), now)).toEqual({ text: `${kind}${methods} · 最低付款 ¥1.00 · 尚无回调`, tone: 'neutral' })
-    expect(providerNote(provider({ last_callback_at: '2026-09-24T11:50:00Z' }), now)).toEqual({ text: `${kind}${methods} · 最低付款 ¥1.00 · 最近回调 10 分钟前`, tone: 'neutral' })
+    expect(providerNote(provider({ accepting_new: false, has_credentials: false }), now)).toEqual({ text: `${kind} · 最低付款 ¥1.00 · 尚无回调`, tone: 'neutral' })
+    expect(providerNote(provider({ last_callback_at: '2026-09-24T11:50:00Z' }), now)).toEqual({ text: `${kind} · 最低付款 ¥1.00 · 最近回调 10 分钟前`, tone: 'neutral' })
     // 最低付款等于各渠道的常见值时不写
-    expect(providerNote(provider({ last_callback_at: '2026-09-24T11:50:00Z' }), now, 100).text).toBe(`${kind}${methods} · 最近回调 10 分钟前`)
-    expect(providerNote(provider({ min_amount: 0, last_callback_at: '2026-09-24T11:50:00Z' }), now).text).toBe(`${kind}${methods} · 最近回调 10 分钟前`)
+    expect(providerNote(provider({ last_callback_at: '2026-09-24T11:50:00Z' }), now, 100).text).toBe(`${kind} · 最近回调 10 分钟前`)
+    expect(providerNote(provider({ min_amount: 0, last_callback_at: '2026-09-24T11:50:00Z' }), now).text).toBe(`${kind} · 最近回调 10 分钟前`)
     expect(providerNote(provider({ enabled: false }), now).tone).toBe('danger')
     expect(providerNote(provider({ enabled: false }), now).text).toContain('回调也不处理')
     expect(providerNote(provider({ code: 'offline' }), now).text).toBe('内置')
@@ -199,6 +212,14 @@ describe('late payments, providers and adjustments', () => {
     expect(minAmountHint('create')).toContain('留空按默认 ¥1.00')
   })
 
+  it('「更多设置」收起时写出会按什么收款；里面有错时要展开', () => {
+    expect(moreSummary(emptyProviderForm())).toBe('支付宝、微信支付 · 不加收手续费 · 最低 ¥1.00')
+    expect(moreSummary({ ...emptyProviderForm('btcpay'), fee_percent: '2.5', fee_fixed: '0.30', min_amount: '10' })).toBe('加收 2.5% + ¥0.30 · 最低 ¥10.00')
+    const bad = providerProblems({ ...emptyProviderForm(), code: 'epay2', base_url: 'https://pay.example.com', merchant_id: '1', key: 'k', fee_percent: '101' }, 'create')
+    expect(hasMoreError(bad)).toBe(true)
+    expect(hasMoreError(providerProblems(emptyProviderForm(), 'create'))).toBe(false)
+  })
+
   it('parses fees and builds btcpay bodies', () => {
     expect(parseFeeFixed('')).toBe(0)
     expect(parseFeeFixed('0.30')).toBe(30)
@@ -210,7 +231,7 @@ describe('late payments, providers and adjustments', () => {
     expect(parseFeePercent('100')).toBe('100')
     expect(parseFeePercent('100.01')).toBeNull()
     expect(feeLabel({ fee_fixed: 0, fee_percent: '0.00' })).toBe('')
-    expect(feeLabel({ fee_fixed: 150, fee_percent: '2.50' })).toBe('向用户加收 2.5% + ¥1.50')
+    expect(feeLabel({ fee_fixed: 150, fee_percent: '2.50' })).toBe('加收 2.5% + ¥1.50')
     const btcpay = {
       ...emptyProviderForm('btcpay'),
       code: 'b1',

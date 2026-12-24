@@ -12,54 +12,32 @@ export function FeeFields({
   set: <K extends keyof ProviderForm>(key: K, value: ProviderForm[K]) => void
 }) {
   return (
-    <>
-      <div className={css.grid2}>
-        <Input
-          label="固定手续费" suffix="元"
-          inputMode="decimal"
-          value={form.fee_fixed}
-          onChange={(e) => set('fee_fixed', e.target.value)}
-          error={errors.fee_fixed}
-        />
-        <Input
-          label="比例手续费" suffix="%"
-          inputMode="decimal"
-          value={form.fee_percent}
-          onChange={(e) => set('fee_percent', e.target.value)}
-          error={errors.fee_percent}
-        />
-      </div>
-      <p className={css.small}>向用户加收，结账页按渠道显示手续费与合计；用余额付不收。两项都填 0 = 不收。</p>
-    </>
-  )
-}
-
-export function BTCPayNote({ notifyUrl }: { notifyUrl: string }) {
-  return (
-    <div className={css.stack}>
-      <p className={css.small}>
-        到 BTCPay「Settings › Webhooks」新建：地址填下面这个，勾选 Invoice settled / expired / invalid，密钥与这里相同。
-      </p>
-      {notifyUrl ? <span className={css.mono}>{notifyUrl}</span> : <span className={css.small}>建好后在列表「⋯」里复制回调地址</span>}
+    <div className={css.grid2}>
+      <Input
+        label="固定手续费"
+        suffix="元"
+        hint="向用户加收，用余额付不收"
+        inputMode="decimal"
+        value={form.fee_fixed}
+        onChange={(e) => set('fee_fixed', e.target.value)}
+        error={errors.fee_fixed}
+      />
+      <Input
+        label="比例手续费"
+        suffix="%"
+        inputMode="decimal"
+        value={form.fee_percent}
+        onChange={(e) => set('fee_percent', e.target.value)}
+        error={errors.fee_percent}
+      />
     </div>
   )
 }
 
-export function CoinbaseNote({ notifyUrl }: { notifyUrl: string }) {
-  return (
-    <div className={css.stack}>
-      <p className={css.small}>
-        到 Coinbase Commerce「Settings › Webhook subscriptions」添加下面的地址，Shared secret 填到 Webhook 密钥。
-      </p>
-      {notifyUrl ? <span className={css.mono}>{notifyUrl}</span> : <span className={css.small}>建好后在列表「⋯」里复制回调地址</span>}
-    </div>
-  )
-}
-
-export function CoinPaymentsNote() {
-  return (
-    <p className={css.small}>
-      在 CoinPayments 商户后台关闭「接受部分付款」，少付容差设为 0。
-    </p>
-  )
+/** 填凭据时才用得上的一句：密钥去哪拿、对方后台要关什么。回调地址在建好后的那一步给 */
+export function CredentialNote({ adapter }: { adapter: ProviderForm['adapter'] }) {
+  if (adapter === 'btcpay') return <p className={css.small}>Webhook 密钥和 BTCPay「Settings › Webhooks」里填的相同。</p>
+  if (adapter === 'coinbase') return <p className={css.small}>Webhook 密钥是 Coinbase Commerce「Webhook subscriptions」里的 Shared secret。</p>
+  if (adapter === 'coinpayments') return <p className={css.small}>在 CoinPayments 商户后台关闭「接受部分付款」，少付容差设为 0。</p>
+  return null
 }

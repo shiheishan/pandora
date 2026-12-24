@@ -2,10 +2,11 @@ import { copyText } from '../../../core/clipboard'
 import { noContent } from '../../../core/api'
 import { useMutation } from '@tanstack/react-query'
 import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, Menu, QueryView, Segmented, Switch, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { EmptyArt, PageActions, Status } from '../../kit'
+import { HelpTip } from '@/components/ui/help-tip'
+import { EmptyArt, PageActions } from '../../kit'
 import { useFailure } from '../../actions'
 import { toggledSchema, useInvalidateBilling, useProviders, useTestProvider, type Provider } from '../billing/queries'
 import css from '../billing/Billing.module.css'
@@ -17,7 +18,6 @@ import {
   providerTag,
   providerTestText,
   rateLabel,
-  routeView,
   supportsRoutingRole,
   todayLabel,
   moveCode,
@@ -27,8 +27,9 @@ import {
 } from './providers'
 import { isEditableProvider } from './provider-form'
 import { isOffline } from '../billing/logic'
-import { CallbackBaseCard } from './CallbackBaseCard'
+import { CallbackBaseDialog } from './CallbackBaseDialog'
 import { ProviderDialog } from './ProviderDialog'
+import { RouteStatus } from './RouteStatus'
 
 interface Pending {
   p: Provider
@@ -40,6 +41,8 @@ export function ProvidersTab({ now }: { now: Date }) {
   const move = useMoveProvider()
   const test = useTestRow()
   const copyUrl = useCopyUrl()
+  const toggle = useToggleProvider()
+  const [callbackOpen, setCallbackOpen] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   // null = 关；'new' = 新建；Provider = 编辑这一条
   const [form, setForm] = useState<Provider | 'new' | null>(null)
@@ -47,11 +50,12 @@ export function ProvidersTab({ now }: { now: Date }) {
   return (
     <div className={css.page}>
       <PageActions>
+        <Button onClick={() => setCallbackOpen(true)}>回调地址</Button>
         <Button variant="primary" icon={PlusSignIcon} onClick={() => setForm('new')}>
           新建渠道
         </Button>
       </PageActions>
-      <QueryView query={providers} isEmpty={(d) => d.length === 0} empty={<Empty icon={<EmptyArt module="payment" />} title="还没有支付渠道" description="点「新建渠道」接入易支付、BTCPay Server 或 CoinPayments。" />}>
+      <QueryView query={providers} shape="table" isEmpty={(d) => d.length === 0} empty={<Empty icon={<EmptyArt module="payment" />} title="还没有支付渠道" description="点「新建渠道」接入易支付、BTCPay Server 或 CoinPayments。" />}>
         {(rows) => (
           <ProviderTable
             rows={rows}
@@ -64,10 +68,9 @@ export function ProvidersTab({ now }: { now: Date }) {
           />
         )}
       </QueryView>
-      {/* 「回调地址」卡是唯一配置回调前缀的地方，设计稿没画但保留在表格下方 */}
-      <CallbackBaseCard />
+      <CallbackBaseDialog open={callbackOpen} onClose={() => setCallbackOpen(false)} />
       <ToggleDialog pending={pending} onClose={() => setPending(null)} />
-      <ProviderDialog open={form !== null} editing={form === 'new' ? null : form} onClose={() => setForm(null)} />
+      <ProviderDialog open={form !== null} editing={form === 'new' ? null : form} onStart={(p) => toggle(p, 'on')} onClose={() => setForm(null)} />
     </div>
   )
 }
@@ -113,88 +116,111 @@ function ProviderTable({
     else onToggle('off', p)
   }
   const commonMin = commonMinAmount(rows)
+  const roleControl = (p: Provider) => (
+    <Segmented
+      label={`${p.display_name} 收款角色`}
+      size="sm"
+      options={roles}
+      value={p.routing_role}
+      onChange={(routing_role) => {
+        if (!role.isPending && routing_role !== p.routing_role) role.mutate({ code: p.code, routing_role })
+      }}
+    />
+  )
   const columns: TableColumn<Provider>[] = [
     {
       key: 'name',
       header: '渠道',
-      // 方式健康跟在渠道说明下，和渠道本身的收新单开关分开。
       render: (p) => {
         const note = providerNote(p, now, commonMin)
         const tag = providerTag(p)
         return (
-          <span className={css.stack}>
-            {/* 标签固定在名称格右端，各行对齐 */}
-            <span className={`tag-end ${css.providerName}`}>
-              <b title={isOffline(p) ? '线下收款与「标记已支付」记在这里，结账页不显示' : undefined}>{p.display_name}</b>
-              <span>{tag && <Tag tone={tag.tone}>{tag.label}</Tag>}</span>
+          <div data-slot="provider" className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <b className="font-semibold" title={isOffline(p) ? '线下收款与「标记已支付」记在这里，结账页不显示' : undefined}>
+                {p.display_name}
+              </b>
+              {tag && <Tag tone={tag.tone}>{tag.label}</Tag>}
             </span>
-            <div className={css.providerLines}>
-              <span className={note.tone === 'danger' ? css.tone_danger : undefined}>{note.text}</span>
-              <span className="m-only">
-                今日成交 {todayLabel(p.today)} · 成功率 {rateLabel(p.success_rate_24h)}
-              </span>
-            </div>
-            {p.routes?.map((route) => {
-              const view = routeView(route)
-              return (
-                <span key={route.method} className={css.providerLines}>
-                  <span className={css.routeStats}>
-                    <span>{view.method} <Status tone={view.tone}>{view.label}</Status></span>
-                    <span title="每位用户只计一次，单纯未支付不计入样本">{view.sample}</span>
-                    <span>相对权重 {route.weight}</span>
-                  </span>
-                  {view.issue && <span>{view.issue}</span>}
+            <span className={note.tone === 'danger' ? 'text-label text-destructive' : 'text-label text-muted-foreground'}>{note.text}</span>
+            {/* 手机上只剩这一格和开关：方式、成交、角色都收到名称下面 */}
+            <div className="m-only">
+              <div className="flex flex-col items-start gap-2 pt-1">
+                <span className="text-label text-muted-foreground tabular-nums">
+                  今日 {todayLabel(p.today)} · 成功率 {rateLabel(p.success_rate_24h)}
                 </span>
-              )
-            })}
-          </span>
+                <InRow>
+                  <RouteStatus provider={p} />
+                </InRow>
+                {supportsRoutingRole(p) && (
+                  <InRow busy={role.isPending} className="flex items-center gap-1">
+                    {roleControl(p)}
+                    <RoleHelp />
+                  </InRow>
+                )}
+              </div>
+            </div>
+          </div>
         )
       },
     },
-    { key: 'today', header: '今日成交', width: '110px', align: 'right', hideOnMobile: true, render: (p) => <span className="num">{todayLabel(p.today)}</span> },
+    {
+      key: 'routes',
+      header: '收款方式',
+      width: '160px',
+      hideOnMobile: true,
+      render: (p) => (
+        <InRow>
+          <RouteStatus provider={p} />
+        </InRow>
+      ),
+    },
+    { key: 'today', header: '今日成交', width: '100px', align: 'right', hideOnMobile: true, render: (p) => <span className="num">{todayLabel(p.today)}</span> },
     {
       key: 'rate',
-      header: (
-        <span title="近 24 小时进入终态的支付尝试里成功的比例">成功率</span>
-      ),
-      width: '90px',
+      header: <span title="近 24 小时进入终态的支付尝试里成功的比例">成功率</span>,
+      width: '80px',
       align: 'right',
       hideOnMobile: true,
       render: (p) => <span className="num">{rateLabel(p.success_rate_24h)}</span>,
     },
     {
       key: 'routing_role',
-      header: '收款角色',
-      width: '190px',
-      render: (p) => supportsRoutingRole(p) && (
-        <div aria-busy={role.isPending} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <Segmented
-            label={`${p.display_name} 收款角色`}
-            size="sm"
-            options={roles}
-            value={p.routing_role}
-            onChange={(routing_role) => {
-              if (!role.isPending && routing_role !== p.routing_role) role.mutate({ code: p.code, routing_role })
-            }}
-          />
-        </div>
+      header: (
+        <span className="inline-flex items-center gap-1">
+          收款角色
+          <RoleHelp />
+        </span>
       ),
+      width: '180px',
+      hideOnMobile: true,
+      render: (p) => supportsRoutingRole(p) && <InRow busy={role.isPending}>{roleControl(p)}</InRow>,
+    },
+    {
+      key: 'accepting',
+      header: '收新单',
+      width: '76px',
+      render: (p) =>
+        !isOffline(p) && (
+          <InRow className="flex items-center">
+            <Switch aria-label={`${p.display_name} 收新单`} checked={providerMode(p) === 'on'} onChange={(e) => onToggle(e.target.checked ? 'on' : 'paused', p)} />
+          </InRow>
+        ),
     },
     {
       key: 'act',
-      header: '收新单',
-      width: '180px',
+      header: <span className="sr-only">操作</span>,
+      width: '96px',
       align: 'right',
-      render: (p) => {
-        if (isOffline(p)) return null
-        return (
-          // 行内控件不触发整行的「打开编辑」
-          <span className={css.rowActions} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-            <Switch aria-label={`${p.display_name} 收新单`} checked={providerMode(p) === 'on'} onChange={(e) => onToggle(e.target.checked ? 'on' : 'paused', p)} />
+      render: (p) =>
+        !isOffline(p) && (
+          <InRow className="flex items-center justify-end gap-1">
             {isEditableProvider(p) && (
-              <Button variant="text" size="xs" onClick={() => onEdit(p)}>
-                编辑
-              </Button>
+              <span className="max-sm:hidden">
+                <Button variant="text" size="xs" onClick={() => onEdit(p)}>
+                  编辑
+                </Button>
+              </span>
             )}
             <Menu
               label={`${p.display_name} 的操作`}
@@ -204,15 +230,37 @@ function ProviderTable({
               align="end"
               entries={providerRowEntries(p, rows).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, danger: e.danger, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => run(p, e.key) }))}
             />
-          </span>
-        )
-      },
+          </InRow>
+        ),
     },
   ]
+  return <Table label="支付渠道列表" columns={columns} rows={rows} rowKey={(p) => p.id} onRowClick={(p) => isEditableProvider(p) && onEdit(p)} />
+}
+
+function RoleHelp() {
   return (
-    <div>
-      {rows.some(supportsRoutingRole) && <p className={css.routingHelp}>仅适用于微信支付和支付宝。最多可选一个优先渠道，不指定时由系统自动分配。其他渠道都不可用时才启用备用渠道。</p>}
-      <Table label="支付渠道列表" columns={columns} rows={rows} rowKey={(p) => p.id} onRowClick={(p) => isEditableProvider(p) && onEdit(p)} />
+    <HelpTip title="收款角色">
+      <p>决定微信支付和支付宝的单子先走哪个渠道。</p>
+      <ul className="flex flex-col gap-1">
+        <li>
+          <b className="font-semibold">优先</b>：先走它，全站至多一个
+        </li>
+        <li>
+          <b className="font-semibold">自动</b>：由系统按收款表现分配
+        </li>
+        <li>
+          <b className="font-semibold">备用</b>：别的渠道都不可用时才用
+        </li>
+      </ul>
+    </HelpTip>
+  )
+}
+
+/** 行内控件：点它、按它都不触发整行的「打开编辑」（浮层里的事件也照组件树冒泡到这里） */
+function InRow({ busy, className, children }: { busy?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <div className={className} aria-busy={busy || undefined} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      {children}
     </div>
   )
 }
@@ -270,24 +318,31 @@ const COPY: Record<ProviderMode, { title: (n: string) => string; body: string; c
   },
 }
 
-/** POST v1/payment-providers/{code}/toggle：两个布尔都要传（漏传按 false） */
-function ToggleDialog({ pending, onClose }: { pending: Pending | null; onClose: () => void }) {
+/** POST v1/payment-providers/{code}/toggle：两个布尔都要传（漏传按 false）。成功返回 true，失败已提示过 */
+function useToggleProvider() {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateBilling()
-  const copy = pending ? COPY[pending.target] : COPY.on
-  const confirm = async () => {
-    if (!pending) return
+  return async (p: Provider, target: ProviderMode): Promise<boolean> => {
     try {
-      await api.post(`v1/payment-providers/${encodeURIComponent(pending.p.code)}/toggle`, toggledSchema, { body: toggleBody(pending.target) })
-      toast(pending.target === 'on' ? `${pending.p.display_name} 已启用` : pending.target === 'paused' ? `${pending.p.display_name} 已停止收新单` : `${pending.p.display_name} 已完全停用`)
-      onClose()
+      await api.post(`v1/payment-providers/${encodeURIComponent(p.code)}/toggle`, toggledSchema, { body: toggleBody(target) })
+      toast(target === 'on' ? `${p.display_name} 已启用，结账页最多 5 分钟内出现` : target === 'paused' ? `${p.display_name} 已停止收新单` : `${p.display_name} 已完全停用`)
+      return true
     } catch (e) {
       fail(e)
+      return false
     } finally {
       void invalidate()
     }
+  }
+}
+
+function ToggleDialog({ pending, onClose }: { pending: Pending | null; onClose: () => void }) {
+  const toggle = useToggleProvider()
+  const copy = pending ? COPY[pending.target] : COPY.on
+  const confirm = async () => {
+    if (pending && (await toggle(pending.p, pending.target))) onClose()
   }
   const noCreds = pending?.target === 'on' && !pending.p.has_credentials
   return (
