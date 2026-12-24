@@ -94,17 +94,16 @@ export function AnnounceTab({ rest }: { rest: string[] }) {
           const current: Announcement | 'new' | null = selected === 'new' ? 'new' : (list.find((a) => a.id === selected) ?? null)
           return (
             <div className={css.page}>
-              {picked.size > 0 ? (
+              {picked.size > 0 && (
                 <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
                   <BulkAction busy={busy} disabled={announcementWithdrawPlan(list.filter((a) => picked.has(a.id))).todo.length === 0} onClick={() => setWithdrawing(announcementWithdrawPlan(list.filter((a) => picked.has(a.id))).todo)}>
                     批量撤回
                   </BulkAction>
                 </BulkBar>
-              ) : (
-                <Toolbar>
-                  <FilterTabs label="按状态筛选" items={annFilterItems(list)} value={filter} onChange={(f) => { setPicked(new Set()); setFilter(f) }} />
-                </Toolbar>
               )}
+              <Toolbar>
+                <FilterTabs label="按状态筛选" items={annFilterItems(list)} value={filter} onChange={(f) => { setPicked(new Set()); setFilter(f) }} />
+              </Toolbar>
               <Table
                 boxed
                 label="公告列表"

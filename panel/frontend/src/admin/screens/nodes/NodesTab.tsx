@@ -104,7 +104,8 @@ export function NodesTab() {
       const nextF = patch.f ?? filter
       const nextQ = patch.q ?? query
       const nextTag = patch.tag ?? tag
-      if (patch.f !== undefined || patch.tag !== undefined) setPicked(new Set())
+      // 换了条件（含搜索），隐藏起来的勾选不能还留着被批量操作
+      setPicked(new Set())
       setOffset(0)
       navigate('/nodes/nodes', { replace: true, query: listQueryParams(nextF, nextQ, nextTag) })
     },
@@ -217,7 +218,11 @@ export function NodesTab() {
   })
 
   const toggleSort = () => {
-    if (!sorting) return setSorting(loaded ? loaded.filter((n) => n.serving_status !== 'retired') : null)
+    if (!sorting) {
+      // 进排序不带着勾选：排序时没有勾选列，出来后不该冒出一批之前勾的
+      setPicked(new Set())
+      return setSorting(loaded ? loaded.filter((n) => n.serving_status !== 'retired') : null)
+    }
     const items = orderItems(sorting)
     if (!items.length) return setSorting(null)
     if (items.length > 200) return toast('一次最多调整 200 个节点的顺序，请分批', 'danger')
@@ -288,7 +293,7 @@ export function NodesTab() {
         </Button>
       </PageActions>
 
-      {picked.size > 0 && !sorting ? (
+      {picked.size > 0 && !sorting && (
         <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
           <BulkAction busy={batch.isPending && batch.variables === 'active'} onClick={() => setBatchConfirm('active')}>
             显示
@@ -298,65 +303,65 @@ export function NodesTab() {
           </BulkAction>
           <BulkAction primary onClick={openBatchEdit}>批量修改</BulkAction>
         </BulkBar>
-      ) : (
-        <div className={s.filters}>
-          <SearchField
-            aria-label="搜索节点"
-            placeholder="名称、地区、服务器或地址"
-            value={query}
-            disabled={!!sorting}
-            width={240}
-            onChange={(q) => {
-              setQuery(q)
-              setOffset(0)
-            }}
-          />
-          <FilterTabs<NodeFilter>
-            label="按状态筛选"
-            // 「证书异常」不是页签里的一项（从仪表盘链过来），页签停在「全部」、旁边多一个可清除的条件
-            value={filter === 'cert' ? 'all' : filter}
-            onChange={(v) => setParams({ f: v })}
-            // 只给要处理的「离线」带数（设计规范第 6 节：不放总数）；超过一页走服务端时本地只取到一部分，不显示计数，免得数不对
-            items={FILTERS.map((f) => ({ value: f.value, label: f.label, ...(f.value === 'offline' && !serverMode && counts.offline > 0 ? { count: counts.offline } : {}) }))}
-            className={sorting ? s.dimmed : undefined}
-          />
-          {!sorting && (
-            <FilterMenu
-              entries={[
-                ...(landingIds.size > 0
-                  ? [{ kind: 'toggle' as const, key: 'landing', label: `平铺链式落地节点（${landingIds.size}）`, checked: showLanding, onChange: setShowLanding }]
-                  : []),
-                ...(landingIds.size > 0 && allTags.length > 0 ? [{ kind: 'separator' as const, key: 'sep' }] : []),
-                ...allTags.map((t) => ({ key: `tag:${t}`, label: `标签 · ${t}`, current: t === tag, onSelect: () => setParams({ tag: t }) })),
-              ]}
-              active={[
-                ...(filter === 'cert' ? [{ key: 'cert', label: '证书异常', onClear: () => setParams({ f: 'all' }) }] : []),
-                ...(tag ? [{ key: 'tag', label: tag, onClear: () => setParams({ tag: '' }) }] : []),
-              ]}
-            />
-          )}
-          <span className={s.spacer} />
-          {sorting && <span className={s.sortHint}>用户订阅里按这个顺序排</span>}
-          <span className={s.sortActions}>
-            {filter !== 'retired' && (
-              <Button
-                icon={sorting ? undefined : ArrowUpDownIcon}
-                title={sorting ? undefined : '调整用户订阅里节点的先后顺序'}
-                onClick={toggleSort}
-                busy={saveOrder.isPending}
-                variant={sorting ? 'primary' : 'secondary'}
-              >
-                {sorting ? '完成排序' : '调整排序'}
-              </Button>
-            )}
-            {sorting && (
-              <Button variant="text" onClick={() => setSorting(null)} disabled={saveOrder.isPending}>
-                取消
-              </Button>
-            )}
-          </span>
-        </div>
       )}
+      <div className={s.filters}>
+        <SearchField
+          aria-label="搜索节点"
+          placeholder="名称、地区、服务器或地址"
+          value={query}
+          disabled={!!sorting}
+          width={240}
+          onChange={(q) => {
+            setQuery(q)
+            setOffset(0)
+            setPicked(new Set())
+          }}
+        />
+        <FilterTabs<NodeFilter>
+          label="按状态筛选"
+          // 「证书异常」不是页签里的一项（从仪表盘链过来），页签停在「全部」、旁边多一个可清除的条件
+          value={filter === 'cert' ? 'all' : filter}
+          onChange={(v) => setParams({ f: v })}
+          // 只给要处理的「离线」带数（设计规范第 6 节：不放总数）；超过一页走服务端时本地只取到一部分，不显示计数，免得数不对
+          items={FILTERS.map((f) => ({ value: f.value, label: f.label, ...(f.value === 'offline' && !serverMode && counts.offline > 0 ? { count: counts.offline } : {}) }))}
+          className={sorting ? s.dimmed : undefined}
+        />
+        {!sorting && (
+          <FilterMenu
+            entries={[
+              ...(landingIds.size > 0
+                ? [{ kind: 'toggle' as const, key: 'landing', label: `平铺链式落地节点（${landingIds.size}）`, checked: showLanding, onChange: (on: boolean) => { setPicked(new Set()); setShowLanding(on) } }]
+                : []),
+              ...(landingIds.size > 0 && allTags.length > 0 ? [{ kind: 'separator' as const, key: 'sep' }] : []),
+              ...allTags.map((t) => ({ key: `tag:${t}`, label: `标签 · ${t}`, current: t === tag, onSelect: () => setParams({ tag: t }) })),
+            ]}
+            active={[
+              ...(filter === 'cert' ? [{ key: 'cert', label: '证书异常', onClear: () => setParams({ f: 'all' }) }] : []),
+              ...(tag ? [{ key: 'tag', label: tag, onClear: () => setParams({ tag: '' }) }] : []),
+            ]}
+          />
+        )}
+        <span className={s.spacer} />
+        {sorting && <span className={s.sortHint}>用户订阅里按这个顺序排</span>}
+        <span className={s.sortActions}>
+          {filter !== 'retired' && (
+            <Button
+              icon={sorting ? undefined : ArrowUpDownIcon}
+              title={sorting ? undefined : '调整用户订阅里节点的先后顺序'}
+              onClick={toggleSort}
+              busy={saveOrder.isPending}
+              variant={sorting ? 'primary' : 'secondary'}
+            >
+              {sorting ? '完成排序' : '调整排序'}
+            </Button>
+          )}
+          {sorting && (
+            <Button variant="text" onClick={() => setSorting(null)} disabled={saveOrder.isPending}>
+              取消
+            </Button>
+          )}
+        </span>
+      </div>
 
       <div className={s.box}>
         <QueryView

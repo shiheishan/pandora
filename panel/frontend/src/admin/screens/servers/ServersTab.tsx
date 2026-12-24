@@ -127,8 +127,9 @@ export function ServersTab() {
           添加服务器
         </Button>
       </PageActions>
-      {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」）；没有能升级的就不出现 */}
-      {target && upgradable.length > 0 && live.size === 0 && (
+      {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」）；没有能升级的就不出现。
+          勾选后它也留着（12-24 之前一勾选就收起，整张表上跳 75px）：这里升全部，底部批量条升勾选的 */}
+      {target && upgradable.length > 0 && (
         <StatusBanner
           tone="neutral"
           title={`${upgradable.length} 台可升级到 ${target}`}
@@ -136,42 +137,46 @@ export function ServersTab() {
           action={{ label: '一键升级', disabled: upgrade.isPending, onClick: () => setConfirmUpgrade('all') }}
         />
       )}
-      {target && live.size > 0 ? (
+      {target && live.size > 0 && (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
           <BulkAction primary busy={upgrade.isPending} onClick={() => setConfirmUpgrade('picked')}>
             升级到 {target}（{live.size} 台）
           </BulkAction>
           {live.size >= UPGRADE_BATCH_MAX && <span>一次最多 {UPGRADE_BATCH_MAX} 台</span>}
         </BulkBar>
-      ) : (
-        <div className={serversCss.sfilters}>
-          <SearchField aria-label="搜索服务器" placeholder="名称、地区、IP 或备注" value={query} width={240} onChange={setQuery} />
-          <FilterTabs<ServerFilter>
-            label="按状态筛选"
-            value={filter}
-            onChange={(f) => setParams({ f })}
-            // 与节点列表同一套：只给要处理的「离线」「维护中」带数；没有维护中的就不列；「已退役」平时收在「筛选」里，选中了才列出来
-            items={SERVER_FILTERS.filter((f) => f.value === filter || (f.value === 'maintenance' ? counts.maintenance > 0 : f.value !== 'retired')).map((f) => ({
-              ...f,
-              ...((f.value === 'offline' || f.value === 'maintenance') && counts[f.value] > 0 ? { count: counts[f.value] } : {}),
-            }))}
-          />
-          <FilterMenu
-            entries={[
-              // 升级与通道只列有的项
-              ...SERVER_COVERAGE_FILTERS.filter((f): f is { value: Exclude<ServerCoverageFilter, 'all'>; label: string } => f.value !== 'all' && coverageCounts[f.value] > 0).map((f) => ({
-                key: f.value,
-                label: f.label,
-                hint: coverageCounts[f.value],
-                current: coverage === f.value,
-                onSelect: () => setParams({ coverage: f.value }),
-              })),
-              ...(counts.retired > 0 ? [{ key: 'retired', label: '已退役', hint: counts.retired, current: filter === 'retired', onSelect: () => setParams({ f: 'retired' }) }] : []),
-            ]}
-            active={coverage === 'all' ? [] : [{ key: coverage, label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]}
-          />
-        </div>
       )}
+      <div className={serversCss.sfilters}>
+        <SearchField aria-label="搜索服务器" placeholder="名称、地区、IP 或备注" value={query} width={240} onChange={(q) => {
+            // 搜索是本地即时筛的，隐藏起来的勾选不能还留着被批量升级
+            setPicked(new Set())
+            setQuery(q)
+          }}
+        />
+        <FilterTabs<ServerFilter>
+          label="按状态筛选"
+          value={filter}
+          onChange={(f) => setParams({ f })}
+          // 与节点列表同一套：只给要处理的「离线」「维护中」带数；没有维护中的就不列；「已退役」平时收在「筛选」里，选中了才列出来
+          items={SERVER_FILTERS.filter((f) => f.value === filter || (f.value === 'maintenance' ? counts.maintenance > 0 : f.value !== 'retired')).map((f) => ({
+            ...f,
+            ...((f.value === 'offline' || f.value === 'maintenance') && counts[f.value] > 0 ? { count: counts[f.value] } : {}),
+          }))}
+        />
+        <FilterMenu
+          entries={[
+            // 升级与通道只列有的项
+            ...SERVER_COVERAGE_FILTERS.filter((f): f is { value: Exclude<ServerCoverageFilter, 'all'>; label: string } => f.value !== 'all' && coverageCounts[f.value] > 0).map((f) => ({
+              key: f.value,
+              label: f.label,
+              hint: coverageCounts[f.value],
+              current: coverage === f.value,
+              onSelect: () => setParams({ coverage: f.value }),
+            })),
+            ...(counts.retired > 0 ? [{ key: 'retired', label: '已退役', hint: counts.retired, current: filter === 'retired', onSelect: () => setParams({ f: 'retired' }) }] : []),
+          ]}
+          active={coverage === 'all' ? [] : [{ key: coverage, label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]}
+        />
+      </div>
 
       <QueryView
         query={servers}

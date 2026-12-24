@@ -18,7 +18,7 @@ globs:
 - 后端恒回的字段在 schema 里必填、不写降级分支：`gift-cards/stats` 的 `balance_issued`，模板的 `price_archived`，`commission/overview` 的 `total_earned` / `invited_users` / `scope`（后端缺设置时已兜底 `every_order`）。
 - 前端校验的错误键与后端 422 `fields` 同名（各 model 文件的表单构建），改字段名两边一起改。
 - 佣金与提现是「支付」模块的三个页签（xiaobai 12-24 同意拆开），页里不再有第二排切换；旧地址 `/payment/commission/…`、`/billing/commission/…`、`/marketing/commission/…` 由 `modules.ts` 的 `LEGACY_TABS` 改写到原来那一块：
-  - 「提现」`/payment/withdraw?status=done|all`（`Withdrawals.tsx`）：表格，默认只列待处理的，状态筛选是右侧下拉；收款账号单独一列带复制（`payoutParts` 去掉重复的方式名）。只有「待处理」能勾选，表头全选就是全部待处理的，勾选后批量条顶替筛选条。一批共用一个流水号，USDT 不和别的方式、别的链混着批（`sharedReferenceMethod`），混了主操作不可点并说明。
+  - 「提现」`/payment/withdraw?status=done|all`（`Withdrawals.tsx`）：表格，默认只列待处理的，状态筛选是右侧下拉；收款账号单独一列带复制（`payoutParts` 去掉重复的方式名）。只有「待处理」能勾选，表头全选就是全部待处理的，勾选后批量条浮在面板底部，筛选条不动。一批共用一个流水号，USDT 不和别的方式、别的链混着批（`sharedReferenceMethod`），混了主操作不可点并说明。
   - 「佣金复核」`/payment/review`（`ReviewEntries.tsx`）：表格，复核原因单独一列；邮箱下第二行写订单号、时间与冻结日期（`freezeShort`），各类的处理办法（`freezeLabel`）只在「通过」确认框里说；「通过」「作废」同一种次按钮，作废的后果在它的确认框里说。
   - 「佣金规则」`/payment/rules`（`CommissionRules.tsx`）：四个统计 + 一张 Card 三段（返佣规则 / 三级分销 / 开放提现）+ 底栏保存 + 单独佣金设置。两个开关选中即存（只发改了的那个，和「保存设置」不同时存）、旁边显示「已保存」，关着时不画下面的输入；开关存完不重挂表单，别处没保存的输入留着。
 - 提现筛选「待处理 / 已处理 / 全部」：待处理 = `requested,approved`，已处理 = `paid,rejected`，全部不带 status（`queries.ts` 的 `WITHDRAWAL_FILTER_STATUS`，后端 status 收逗号分隔多状态）。提现只有这四态（`withdrawalState`，待审核、待打款橙，已打款绿，已驳回灰）。

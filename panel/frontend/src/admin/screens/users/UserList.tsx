@@ -140,7 +140,7 @@ export function UserList({
   return (
     <>
       <PageCount value={users.data?.total ?? null} />
-      {picked.size > 0 ? (
+      {picked.size > 0 && (
         <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
           {(['disable', 'enable', 'group', 'delete'] as const).map((k) => (
             <BulkAction key={k} primary={k === 'group'} onClick={() => setBulk(k)} disabled={bulkPlan(pickedRows, k).todo.length === 0}>
@@ -148,7 +148,7 @@ export function UserList({
             </BulkAction>
           ))}
         </BulkBar>
-      ) : (
+      )}
       <Toolbar
         end={
           <Select
@@ -190,7 +190,6 @@ export function UserList({
           <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
         </Button>
       </Toolbar>
-      )}
       <div className={listCss.picked}>
         <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
       </div>

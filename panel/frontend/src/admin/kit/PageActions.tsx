@@ -15,6 +15,8 @@ export interface PageActionsSlots {
   actions: HTMLElement | null
   /** 标题后的计数格 */
   count: HTMLElement | null
+  /** 内容面板底部的批量条格（见 Rows 的 BulkBar）；没有外框时（Storybook、单测）是空的，批量条就地画 */
+  bulk?: HTMLElement | null
 }
 
 const SlotsContext = createContext<PageActionsSlots>({ actions: null, count: null })
@@ -37,4 +39,9 @@ export function PageCount({ value }: { value: number | string | null | undefined
   if (!count || value == null) return null
   const text = typeof value === 'number' ? value.toLocaleString('zh-CN') : value
   return createPortal(<span className={css.count}>{text}</span>, count)
+}
+
+/** BulkBar 用：外框给的批量条格 */
+export function useBulkSlot(): HTMLElement | null {
+  return useContext(SlotsContext).bulk ?? null
 }

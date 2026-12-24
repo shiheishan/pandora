@@ -64,22 +64,21 @@ export function Withdrawals() {
 
   return (
     <div>
-      {rows.length > 0 ? (
+      {rows.length > 0 && (
         <BulkBar count={rows.length} onClear={() => setPicked(new Set())}>
           {refMethod === null && <span className={css.bulkNote}>USDT 要和其他方式分开勾选</span>}
           <BulkAction primary disabled={refMethod === null} onClick={() => setBatch(refMethod)}>
             批量记录打款
           </BulkAction>
         </BulkBar>
-      ) : (
-        <Toolbar className={css.toolbar} end={<Select aria-label="提现状态" options={FILTERS} value={filter} onChange={(e) => onFilter(e.target.value as WithdrawalFilter)} />}>
-          {filter === 'open' && list.data && list.data.length > 0 && (
-            <span className={css.summary}>
-              {list.data.length} 笔待处理，合计 {formatMoney(sumMinor(list.data.map((w) => w.amount)))}
-            </span>
-          )}
-        </Toolbar>
       )}
+      <Toolbar className={css.toolbar} end={<Select aria-label="提现状态" options={FILTERS} value={filter} onChange={(e) => onFilter(e.target.value as WithdrawalFilter)} />}>
+        {filter === 'open' && list.data && list.data.length > 0 && (
+          <span className={css.summary}>
+            {list.data.length} 笔待处理，合计 {formatMoney(sumMinor(list.data.map((w) => w.amount)))}
+          </span>
+        )}
+      </Toolbar>
 
       <QueryView query={list} rows={6} empty={<Empty bare title={EMPTY_TITLE[filter]} />}>
         {(data) => (

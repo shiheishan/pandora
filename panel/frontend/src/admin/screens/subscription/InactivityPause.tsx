@@ -185,23 +185,24 @@ function PausedTable() {
   return (
     <Card title="已暂停的订阅" flush>
       <div className={css.pausedBar}>
-        {picked.size > 0 ? (
+        {picked.size > 0 && (
           <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
             <BulkAction primary busy={resume.isPending} onClick={() => setConfirming(true)}>
               恢复更新
             </BulkAction>
           </BulkBar>
-        ) : (
-          <FilterTabs
-            label="暂停来源"
-            items={FILTERS.map(([value, label]) => ({ value, label }))}
-            value={by}
-            onChange={(v) => {
-              setBy(v as Filter)
-              setOffset(0)
-            }}
-          />
         )}
+        <FilterTabs
+          label="暂停来源"
+          items={FILTERS.map(([value, label]) => ({ value, label }))}
+          value={by}
+          onChange={(v) => {
+            // 换了来源，上一个来源里勾的不能还留着被恢复
+            setPicked(new Set())
+            setBy(v as Filter)
+            setOffset(0)
+          }}
+        />
       </div>
       <QueryView query={list} rows={3} empty={null}>
         {(d) => (

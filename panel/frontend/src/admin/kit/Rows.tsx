@@ -1,8 +1,10 @@
 import { Cancel01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '../../ui'
 import { cx } from '../../ui/cx'
+import { useBulkSlot } from './PageActions'
 import css from './Rows.module.css'
 
 // ---------------------------------------------------------------------------
@@ -78,7 +80,11 @@ export function Row({ lead, title, meta, extra, value, actions, onClick, align, 
 }
 
 // ---------------------------------------------------------------------------
-// 批量条：列表勾选后顶替筛选条出现，浅底描边；count 为 0 不渲染。
+// 批量条：列表勾选后浮在内容面板底部正中，不占版面；count 为 0 不渲染。
+// 12-24 之前它顶替筛选条画在列表上方：两条高度不一样（筛选条 32，手机上折成两三行；批量条 44 加留白），
+// 一勾选整张表上下跳 12 到 131px，再点就点到别的行。现在经外框的批量条格（createPortal）贴在面板底部，
+// 筛选条原地不动。页面照旧把它写在列表上方，位置由外框定。
+// 用它的页面要自己保证：换筛选、搜索、翻页时清掉勾选（筛选条现在一直点得到），看不见的行不能被批量操作碰到。
 // ---------------------------------------------------------------------------
 
 export interface BulkBarProps {
@@ -92,17 +98,20 @@ export interface BulkBarProps {
 
 /** 批量条 */
 export function BulkBar({ count, children, onClear }: BulkBarProps) {
+  const slot = useBulkSlot()
   if (count <= 0) return null
-  return (
+  const bar = (
     <div role="toolbar" aria-label="批量操作" className={css.bulk}>
-      <b>已选 {count}</b>
+      <b aria-live="polite">已选 {count}</b>
       <span className={css.spacer} />
-      {children}
+      <div className={css.bulkActions}>{children}</div>
       <button type="button" className={css.clear} aria-label="取消选择" onClick={onClear}>
         <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
       </button>
     </div>
   )
+  // 没有外框（Storybook、单测的服务端渲染）时就地画
+  return slot ? createPortal(bar, slot) : bar
 }
 
 export interface BulkActionProps {

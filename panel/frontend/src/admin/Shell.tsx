@@ -103,10 +103,12 @@ function ShellFrame() {
   const [headActions, setHeadActions] = useState<HTMLElement | null>(null)
   const [topActions, setTopActions] = useState<HTMLElement | null>(null)
   const [countSlot, setCountSlot] = useState<HTMLElement | null>(null)
+  // 批量条格（见 kit/Rows 的 BulkBar）：内容面板里排在页面之后、贴底
+  const [bulkSlot, setBulkSlot] = useState<HTMLElement | null>(null)
 
   const slots = useMemo(
-    () => ({ actions: phone ? topActions : headActions, count: countSlot }),
-    [phone, topActions, headActions, countSlot],
+    () => ({ actions: phone ? topActions : headActions, count: countSlot, bulk: bulkSlot }),
+    [phone, topActions, headActions, countSlot, bulkSlot],
   )
 
   const runtime = useRuntime()
@@ -283,6 +285,7 @@ function ShellFrame() {
               </div>
             </div>
           </main>
+          <div ref={setBulkSlot} className={css.bulkSlot} />
         </div>
         <CommandPalette
           open={palette}

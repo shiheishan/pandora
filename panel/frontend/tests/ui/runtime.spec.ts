@@ -286,6 +286,33 @@ test('admin：手机上列表行的主文不被右侧按钮挤窄（主题、Web
   }
 })
 
+// 勾选后批量条浮在面板底部、筛选条留在原处：被勾的那一行不能挪位，否则下一次点击就点到别的行。
+// 12-24 之前批量条顶替筛选条，两条不一样高，表格上下跳 12 到 131px；服务器页的「N 台可升级」勾选时收起，上跳 75px
+test('admin：勾选一行后列表不挪位（用户、节点、服务器、优惠券，1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/users/list', width: 1280 })
+  for (const width of [1280, 375]) {
+    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons']) {
+      await visit(page, { path, width })
+      // 第一行的勾选框（跳过表头的全选）；量它外面那层的位置，输入框本身是藏起来的
+      const top = () =>
+        page.evaluate(() => {
+          const box = [...document.querySelectorAll<HTMLInputElement>('main input[type="checkbox"]:not([role="switch"]):not(:disabled)')].find((el) => !/全选|全部/.test(el.getAttribute('aria-label') ?? ''))
+          const r = box?.parentElement?.getBoundingClientRect()
+          return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+        })
+      const before = await top()
+      expect(before, `${path} 有可勾选的行`).not.toBeNull()
+      // 用真实的鼠标点：locator.click 会先把元素滚进视野，量出来的位移里混着它的滚动
+      await page.mouse.click(before!.x, before!.y)
+      await expect(page.getByRole('toolbar', { name: '批量操作' })).toBeVisible()
+      const after = await top()
+      expect(Math.abs(after!.y - before!.y), `${path} @${width} 勾选后这一行的纵向位移`).toBeLessThan(1)
+      await page.getByRole('button', { name: '取消选择' }).click()
+      await expect(page.getByRole('toolbar', { name: '批量操作' })).toHaveCount(0)
+    }
+  }
+})
+
 // 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
 test('admin：打款弹窗里按回车不提交，长按才提交', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/payment/withdraw', width: 1280 })

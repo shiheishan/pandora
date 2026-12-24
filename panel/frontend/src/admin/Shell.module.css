@@ -48,6 +48,29 @@
   padding: var(--space-24) var(--space-24) var(--space-32) var(--space-32);
 }
 
+/* 面板里排在页面上下的几条（手机顶栏、实时连接提示、批量条格）不参与压缩：内容一超过一屏，
+ * 弹性布局会先去压它们（手机顶栏 52 被压到 49），页面从「不用滚」变成「要滚」的那一下整页上跳 3px */
+.main > :not(main) {
+  flex: none;
+}
+
+/* 批量条格（kit/Rows 的 BulkBar 经 createPortal 画进来）：排在页面之后、贴着面板底边浮着。
+ * 空的时候没有高度；有批量条时只在滚动内容的最末尾多出一条的高度，上面的内容不挪位，
+ * 滚到底时批量条落在分页器下面、不盖住它。格子本身不拦点击，批量条自己接 */
+.bulkSlot {
+  position: sticky;
+  bottom: var(--space-16);
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-16);
+  pointer-events: none;
+}
+
+.bulkSlot > * {
+  pointer-events: auto;
+}
+
 .col {
   max-width: var(--col-max);
   margin: 0 auto;

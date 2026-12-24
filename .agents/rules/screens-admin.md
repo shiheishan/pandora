@@ -47,7 +47,7 @@ globs:
   - `SettingRow({ icon?, title, description?, checked, onChange, disabled?, tone?, children? })`：（图标 +）说明 + 开关的设置行，不传 `icon` 就不画图标列；`children` 是打开后展开的子设置
   - `RadioCards<T>({ label, options: {value, title, description?, disabled?}[], value, onChange, columns?: 2|3 })`：单选卡片（radiogroup，方向键跳过禁用项）
   - `RowList({ label?, children })` + `Row({ lead?, title, meta?, extra?, value?, actions?, onClick?, align? })`：表格之外的逐行列表；给 `onClick` 整行可点（键盘 Enter / 空格），行里就不要再放按钮
-  - `BulkBar({ count, onClear, children })` + `BulkAction({ onClick, disabled?, busy?, primary?, children })`：勾选后顶替筛选条出现的批量条，浅底描边，`count` 为 0 不渲染；按钮缺省描边，一条里最常用的那个操作给 `primary`（实心，最多一个）
+  - `BulkBar({ count, onClear, children })` + `BulkAction({ onClick, disabled?, busy?, primary?, children })`：勾选后浮在内容面板底部正中的批量条（经外框的批量条格 `createPortal`，不占版面，筛选条原地不动；手机上占满一行、操作在第二排平分），浅底描边加阴影，`count` 为 0 不渲染；页面照旧把它写在列表上方，并自己保证换筛选、搜索、翻页时清掉勾选；按钮缺省描边，一条里最常用的那个操作给 `primary`（实心，最多一个）
   - `SaveBar({ dirty, onSave, onReset, busy?, message?, hint?, saveLabel?, resetLabel? })`：有未保存改动时吸底的保存条（现在只有防御中心的设置页在用）
   - `useAutoSave({ saved, build, send, fail })`：简单设置「改完即存」（逻辑在 `kit/autosave.ts`，有单测）：文本框失焦或 Enter 存、Esc 还原，开关与下拉选中即存；返回 `form`、`errors`、`dirty`、`isBusy(key)` 与给控件铺属性的 `text` / `toggle` / `row` / `pick` / `commit`。每次只提交改过的键，请求串行；422 带 fields 的标到字段下、保留输入，其余失败回滚并经 `fail` 提示。现在用在佣金、设备策略这两张设置卡上。「设置」各页签已换成底部保存条（`components/ui/save-scope.tsx`，规矩在 screens-admin-system 第一条），新的设置表单用保存条，不再加「改完即存」
   - `Fold({ title, hint?, open, onToggle, children })`：「高级」折叠组，受控；折起时内容仍挂载（草稿不丢），有已配置内容或校验错误时页面自己展开。不画框，算分组不算框（设计规范 §10）
