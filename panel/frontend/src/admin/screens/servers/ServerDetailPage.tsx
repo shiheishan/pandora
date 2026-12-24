@@ -98,8 +98,8 @@ const FIELD_META: Readonly<Record<FieldKey, { label: string; err: string; mono?:
   privateIpv4: { label: '内网 IPv4', err: 'private_ipv4', mono: true },
   architecture: { label: '架构', err: 'architecture', mono: true, placeholder: 'amd64 / arm64' },
   osName: { label: '系统', err: 'os_name' },
-  capacity: { label: '容量（最多几个节点）', err: 'capacity_nodes', mono: true, hint: '这台机器最多放几个节点；草稿、在役、停用的节点都占容量' },
-  notes: { label: '备注', err: 'notes', hint: '最多 2000 个字符' },
+  capacity: { label: '容量（最多几个节点）', err: 'capacity_nodes', mono: true, hint: '草稿和停用的节点也占' },
+  notes: { label: '备注（选填）', err: 'notes' },
 }
 
 export function ServerFields({
@@ -123,7 +123,8 @@ export function ServerFields({
           <TextArea
             key={k}
             label={m.label}
-            rows={3}
+            rows={2}
+            maxLength={2000}
             value={form[k]}
             disabled={disabled}
             error={errors[m.err]}

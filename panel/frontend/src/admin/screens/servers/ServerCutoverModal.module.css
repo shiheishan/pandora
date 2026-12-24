@@ -1,37 +1,17 @@
-/* 服务器切换弹窗（从 nodes/nodes.module.css 拆出） */
-/* 换机向导：逐节点核对旧新地址，手机上地址改为单列 */
+/* 换机弹窗：一个节点一行，旧地址与新地址并排核对；手机上叠成三行 */
 .cutoverForm {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
 }
 
-.cutoverTargetFacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-.cutoverNodes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
-.cutoverNode {
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-}
-
-.cutoverHosts {
+.cutoverRow {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
   gap: var(--space-12);
-  margin-top: var(--space-8);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .cutoverWarning {
@@ -43,7 +23,12 @@
 }
 
 @media (max-width: 639px) {
-  .cutoverHosts {
+  .cutoverRow {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .cutoverRow[aria-hidden='true'] {
+    display: none;
   }
 }

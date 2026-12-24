@@ -407,7 +407,7 @@ function AddServer({ open, onClose, onCreated }: { open: boolean; onClose: () =>
     onSuccess: (s) => {
       setForm(emptyServerForm())
       setErrors({})
-      toast(`服务器 ${s.name} 已添加为草稿，正在签发安装令牌`)
+      toast(`服务器 ${s.name} 已添加，正在签发安装令牌`)
       void invalidate()
       onCreated(s)
     },
@@ -424,7 +424,7 @@ function AddServer({ open, onClose, onCreated }: { open: boolean; onClose: () =>
       onClose={onClose}
       size="md"
       title="添加服务器"
-      eyebrow="建成草稿，接着签发安装令牌"
+      subtitle="IP、地区和系统在机器接入后自动填上"
       actions={
         <>
           <Button size="dialog" variant="text" onClick={onClose}>
@@ -436,10 +436,7 @@ function AddServer({ open, onClose, onCreated }: { open: boolean; onClose: () =>
         </>
       }
     >
-      <div className={css.stack}>
-        <div className={css.faint}>不用填 IP：机器接入后，地区、IP、系统与规格会自动回填。</div>
-        <ServerFields form={form} errors={errors} fields={['name', 'capacity', 'notes']} disabled={create.isPending} onChange={setForm} />
-      </div>
+      <ServerFields form={form} errors={errors} fields={['name', 'capacity', 'notes']} disabled={create.isPending} onChange={setForm} />
     </Modal>
   )
 }
