@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../core/api-error'
 import { preferenceSchema, quickLoginSchema, sessionSchema, telegramSchema } from './queries'
-import { BIND_CODE_TTL_MS, PREF_ROWS, bindDeadline, deviceKind, deviceName, formatCountdown, lastSeenLabel, loginAtLabel, passwordErrors, secondsLeft, groupDevices, shortUserId, telegramDeepLink, twoFactorLead, twoFactorSub } from './logic'
+import { BIND_CODE_TTL_MS, PREF_ROWS, bindDeadline, deviceKind, deviceName, formatCountdown, lastSeenLabel, loginAtLabel, passwordErrors, secondsLeft, groupDevices, shortUserId, telegramDeepLink, twoFactorLead, twoFactorState } from './logic'
 
 const UA = {
   chromeMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
@@ -130,10 +130,10 @@ describe('notification preference rows', () => {
   })
 
   it('两步验证：没开、够用、快用完（< 3）、用完各一句', () => {
-    expect(twoFactorSub({ enabled: false, recovery_codes: 0 })).toMatch(/^没开启/)
-    expect(twoFactorSub({ enabled: true, recovery_codes: 3 })).toBe('已开启 · 还剩 3 个恢复码')
-    expect(twoFactorSub({ enabled: true, recovery_codes: 2 })).toBe('已开启 · 还剩 2 个恢复码，建议重新生成')
-    expect(twoFactorSub({ enabled: true, recovery_codes: 0 })).toBe('已开启 · 恢复码已用完，建议重新生成')
+    expect(twoFactorState({ enabled: false, recovery_codes: 0 })).toEqual({ tone: 'off', text: '未开启' })
+    expect(twoFactorState({ enabled: true, recovery_codes: 3 })).toEqual({ tone: 'ok', text: '已开启' })
+    expect(twoFactorState({ enabled: true, recovery_codes: 2 })).toEqual({ tone: 'warn', text: '已开启，只剩 2 个恢复码' })
+    expect(twoFactorState({ enabled: true, recovery_codes: 0 })).toEqual({ tone: 'warn', text: '已开启，恢复码用完了' })
     expect(twoFactorLead({ enabled_at: null, recovery_codes: 10 })).not.toMatch(/建议重新生成/)
     expect(twoFactorLead({ enabled_at: null, recovery_codes: 1 })).toMatch(/快用完了/)
   })

@@ -12,6 +12,7 @@ export function CodeField({
   onComplete,
   error,
   hint,
+  autoFocus = true,
   ref,
 }: {
   label: string
@@ -21,6 +22,8 @@ export function CodeField({
   onComplete?: (code: string) => void
   error?: string | null
   hint?: string
+  /** 出现时光标落在第一格；上面还有东西要先看（扫码）时给 false，手机上不弹键盘挡住 */
+  autoFocus?: boolean
   /** 第一格 */
   ref?: Ref<HTMLInputElement>
 }) {
@@ -36,7 +39,7 @@ export function CodeField({
           <OTPField.Input
             key={i}
             ref={i === 0 ? ref : undefined}
-            autoFocus={i === 0}
+            autoFocus={autoFocus && i === 0}
             aria-label={i === 0 ? undefined : `第 ${i + 1} 位`}
             aria-invalid={error ? true : undefined}
             className="h-13 w-0 min-w-0 flex-1 rounded-lg border border-(--control-border-color) bg-transparent text-center text-heading tabular-nums transition-colors outline-none focus:border-ring focus:ring-3 focus:ring-ring/25 aria-invalid:border-destructive"

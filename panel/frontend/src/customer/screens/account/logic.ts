@@ -116,7 +116,7 @@ export const PREF_ROWS: ReadonlyArray<{
 }> = [
   { category: 'transactional', label: '交易通知', hint: '支付成功等，不能关', channels: ['email', 'telegram'] },
   { category: 'service', label: '服务提醒', hint: '到期、流量、工单回复', channels: ['email', 'telegram'] },
-  { category: 'marketing', label: '活动与群发', hint: '优惠活动、站点群发，只发邮件', channels: ['email'] },
+  { category: 'marketing', label: '活动与群发', hint: '优惠活动、站点群发', channels: ['email'] },
 ]
 
 // ---------------------------------------------------------------------------
@@ -151,17 +151,17 @@ export const telegramDeepLink = (bot: string, code: string) => `https://t.me/${e
 /** 恢复码剩这么多以下时提醒重新生成（同后台两步验证弹窗） */
 export const RECOVERY_LOW = 3
 
-/** 账号安全「两步验证」行的副行 */
-export function twoFactorSub(s: { enabled: boolean; recovery_codes: number }): string {
-  // 375 宽一行放得下（设计规范第 6 节）；动态码从哪来、恢复码怎么用写在开启弹层里
-  if (!s.enabled) return '没开启 · 登录多输动态码'
-  if (s.recovery_codes === 0) return '已开启 · 恢复码已用完，建议重新生成'
-  return `已开启 · 还剩 ${s.recovery_codes} 个恢复码${s.recovery_codes < RECOVERY_LOW ? '，建议重新生成' : ''}`
+/** 账号安全「两步验证」行的状态：只说开没开；恢复码快用完时提醒，平时剩几个在管理弹层里 */
+export function twoFactorState(s: { enabled: boolean; recovery_codes: number }): { tone: 'ok' | 'warn' | 'off'; text: string } {
+  if (!s.enabled) return { tone: 'off', text: '未开启' }
+  if (s.recovery_codes === 0) return { tone: 'warn', text: '已开启，恢复码用完了' }
+  if (s.recovery_codes < RECOVERY_LOW) return { tone: 'warn', text: `已开启，只剩 ${s.recovery_codes} 个恢复码` }
+  return { tone: 'ok', text: '已开启' }
 }
 
 /** 管理弹层的状态说明 */
 export function twoFactorLead(s: { enabled_at: string | null; recovery_codes: number }): string {
-  const since = s.enabled_at ? `${loginAtLabel(s.enabled_at)} 开启。` : '已开启。'
+  const since = s.enabled_at ? `${loginAtLabel(s.enabled_at)} 开启，` : ''
   const low = s.recovery_codes < RECOVERY_LOW ? '，快用完了，建议重新生成' : ''
-  return `${since}登录时除了密码，还要输入验证器 App 上的动态码。还剩 ${s.recovery_codes} 个恢复码${low}。`
+  return `${since}还剩 ${s.recovery_codes} 个恢复码${low}。`
 }

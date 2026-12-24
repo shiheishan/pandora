@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { PasswordInput, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
+import { PasswordRules } from '../../PasswordRules'
 import { useCustomerMe } from '../../queries'
 import css from './Account.module.css'
 import { useChangePassword } from './queries'
@@ -60,7 +61,7 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
         </>
       }
     >
-      <p className={css.sheetLead}>改好后，除了这台设备，其他设备都会下线，需要重新登录。</p>
+      <p className={css.sheetLead}>改好后其他设备都会下线，这台不受影响。</p>
       <form id="pw-form" className={css.form} onSubmit={submit} noValidate>
         {/* 给密码管理器认账号用，不显示 */}
         <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
@@ -74,7 +75,7 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
         <PasswordInput
           label="新密码"
           autoComplete="new-password"
-          placeholder="至少 8 位，含字母和数字"
+          hint={<PasswordRules password={newPw} />}
           value={newPw}
           onChange={(e) => setNewPw(e.target.value)}
           error={errors.next}

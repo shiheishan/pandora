@@ -3,38 +3,39 @@ import { isApiError } from '../../../core/api-error'
 import { saveFile } from '../../../core/download'
 import { failureText } from '../../../core/error-ref'
 import { codeProblem, normalizeCode } from '../../../core/second-factor'
-import { groupSecret, recoveryCodesFilename, recoveryCodesText, type TwoFactorSetup } from '../../../core/two-factor'
-import { HoldButton, Input, PasswordInput, useToast } from '../../../ui'
+import { groupSecret, recoveryCodesFilename, recoveryCodesText } from '../../../core/two-factor'
+import { HoldButton, Input, PasswordInput, Skeleton, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
 import { useSiteName } from '../../appearance'
+import { CodeField } from '../../CodeField'
 import { useCustomerMe } from '../../queries'
 import { copyText } from '../../../core/clipboard'
 import css from './Account.module.css'
-import { useBeginTwoFactor, useDisableTwoFactor, useEnableTwoFactor, useRegenerateRecoveryCodes, useTwoFactor } from './queries'
+import { type useBeginTwoFactor, useDisableTwoFactor, useEnableTwoFactor, useRegenerateRecoveryCodes, useTwoFactor } from './queries'
 import { twoFactorLead } from './logic'
 
 type Step =
-  | { kind: 'intro' }
-  | { kind: 'setup'; setup: TwoFactorSetup }
+  | { kind: 'setup' }
   | { kind: 'manage' }
   | { kind: 'confirm'; action: 'disable' | 'regenerate' }
   | { kind: 'codes'; codes: string[]; regenerated: boolean }
 
+type Begin = ReturnType<typeof useBeginTwoFactor>
+
 /**
- * 账号安全「两步验证」：没开时直接进设置（扫码 → 输码 → 存恢复码），开着时先看状态，再选重新生成恢复码或关闭。
+ * 账号安全「两步验证」：没开时一屏做完扫码与输码，再存恢复码；开着时先看状态，再选重新生成恢复码或关闭。
  * 每次打开重新挂载（`open` 为假时不渲染），步骤与输入不跨次保留。
+ * 密钥由打开弹层的那次点击签发（`begin` 在页面上）：再签发一次旧密钥就作废，不能放进 effect。
  */
-export function TwoFactorSheet({ open, enabled, onClose }: { open: boolean; enabled: boolean; onClose: () => void }) {
-  return open ? <TwoFactorFlow enabled={enabled} onClose={onClose} /> : null
+export function TwoFactorSheet({ open, enabled, begin, onClose }: { open: boolean; enabled: boolean; begin: Begin; onClose: () => void }) {
+  return open ? <TwoFactorFlow enabled={enabled} begin={begin} onClose={onClose} /> : null
 }
 
-function TwoFactorFlow({ enabled, onClose }: { enabled: boolean; onClose: () => void }) {
-  const [step, setStep] = useState<Step>(enabled ? { kind: 'manage' } : { kind: 'intro' })
+function TwoFactorFlow({ enabled, begin, onClose }: { enabled: boolean; begin: Begin; onClose: () => void }) {
+  const [step, setStep] = useState<Step>({ kind: enabled ? 'manage' : 'setup' })
   switch (step.kind) {
-    case 'intro':
-      return <IntroStep onClose={onClose} onStarted={(setup) => setStep({ kind: 'setup', setup })} />
     case 'setup':
-      return <SetupStep setup={step.setup} onClose={onClose} onEnabled={(codes) => setStep({ kind: 'codes', codes, regenerated: false })} />
+      return <SetupStep begin={begin} onClose={onClose} onEnabled={(codes) => setStep({ kind: 'codes', codes, regenerated: false })} />
     case 'codes':
       return <CodesStep codes={step.codes} regenerated={step.regenerated} onClose={onClose} />
     case 'confirm':
@@ -51,49 +52,21 @@ function TwoFactorFlow({ enabled, onClose }: { enabled: boolean; onClose: () => 
   }
 }
 
-/** 没开时先说明；点「开始设置」才生成密钥（签发类请求只在点击回调里发，同账号再生成时旧密钥作废） */
-function IntroStep({ onClose, onStarted }: { onClose: () => void; onStarted: (setup: TwoFactorSetup) => void }) {
-  const begin = useBeginTwoFactor()
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="开启两步验证"
-      actions={
-        <>
-          <Btn tone="soft" onClick={onClose}>
-            取消
-          </Btn>
-          <Btn tone="hot" busy={begin.isPending} onClick={() => begin.mutate(undefined, { onSuccess: onStarted })}>
-            开始设置
-          </Btn>
-        </>
-      }
-    >
-      <p className={css.sheetLead}>开启后，登录时除了密码，还要输入手机验证器 App 上的 6 位动态码。密码泄露了，别人也登不进来。</p>
-      <p className={css.sheetLead}>先在手机上装一个验证器 App，如 Google Authenticator、微软 Authenticator 或 1Password。开启后其他设备会下线，需要重新登录。</p>
-      {begin.isError && (
-        <p className={css.formError} role="alert">
-          {failureText(begin.error, '生成失败，请稍后重试')}
-        </p>
-      )}
-    </Sheet>
-  )
-}
-
-function SetupStep({ setup, onClose, onEnabled }: { setup: TwoFactorSetup; onClose: () => void; onEnabled: (codes: string[]) => void }) {
+/** 扫码与输码在同一屏（Retool、Basecamp、YNAB 的做法），扫不了的用下面的密钥 */
+function SetupStep({ begin, onClose, onEnabled }: { begin: Begin; onClose: () => void; onEnabled: (codes: string[]) => void }) {
   const toast = useToast()
   const enable = useEnableTwoFactor()
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const setup = begin.data
 
-  async function copySecret() {
-    const ok = await copyText(setup.secret)
+  async function copySecret(secret: string) {
+    const ok = await copyText(secret)
     toast(ok ? '密钥已复制' : '复制失败，请手动选择', ok ? undefined : 'danger')
   }
 
-  function submit(event?: FormEvent) {
-    event?.preventDefault()
+  function submit(event: FormEvent) {
+    event.preventDefault()
     const problem = codeProblem(code, false)
     if (problem) return setError(problem)
     setError(null)
@@ -115,39 +88,53 @@ function SetupStep({ setup, onClose, onEnabled }: { setup: TwoFactorSetup; onClo
           <Btn tone="soft" onClick={onClose} disabled={enable.isPending}>
             取消
           </Btn>
-          <Btn tone="hot" type="submit" form="tf-setup" busy={enable.isPending}>
+          <Btn tone="hot" type="submit" form="tf-setup" busy={enable.isPending} disabled={!setup}>
             确认开启
           </Btn>
         </>
       }
     >
-      <ol className={css.tfSteps}>
-        <li>在手机上打开验证器 App，扫描下面的二维码。</li>
-        <li>输入 App 上显示的 6 位动态码，确认能对上。</li>
-      </ol>
-      <div className={css.tfQrRow}>
-        <img className={css.tfQr} src={setup.qr} width={148} height={148} alt="两步验证二维码，用验证器 App 扫描" />
-        <div className={css.tfManual}>
-          <small>扫不了就手动输入密钥</small>
-          <code>{groupSecret(setup.secret)}</code>
-          <button type="button" className={css.capLink} onClick={() => void copySecret()}>
-            复制密钥
-          </button>
-        </div>
-      </div>
-      <form id="tf-setup" onSubmit={submit} noValidate>
-        <Input
+      <form id="tf-setup" data-slot="two-factor-setup" onSubmit={submit} noValidate className="flex flex-col gap-5 pt-2">
+        <p className="text-label text-muted-foreground">用验证器 App 扫码，再输入它显示的 6 位数字。还没装的话，Google Authenticator、微软 Authenticator 都可以。</p>
+
+        {setup ? (
+          <div className="flex animate-enter flex-col items-center gap-4">
+            {/* 二维码固定白底：深色模式下验证器才扫得出 */}
+            <img className="size-40 rounded-2xl border border-border bg-white p-2 [image-rendering:pixelated]" src={setup.qr} width={160} height={160} alt="两步验证二维码，用验证器 App 扫描" />
+            <div className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-label text-muted-foreground">扫不了，就在 App 里输入密钥</span>
+                <code className="mt-1 block font-mono text-label wrap-anywhere">{groupSecret(setup.secret)}</code>
+              </span>
+              <Btn tone="text" onClick={() => void copySecret(setup.secret)}>
+                复制密钥
+              </Btn>
+            </div>
+          </div>
+        ) : begin.isError ? (
+          <div role="alert" className="flex h-40 flex-col items-center justify-center gap-3 rounded-2xl bg-muted px-4 text-center text-label text-destructive">
+            {failureText(begin.error, '二维码没取到，请稍后重试')}
+            <Btn size="sm" tone="soft" onClick={() => begin.mutate()}>
+              重试
+            </Btn>
+          </div>
+        ) : (
+          <div role="status" aria-busy="true" aria-label="正在生成二维码" className="flex flex-col items-center gap-4">
+            <Skeleton width={160} height={160} radius={16} />
+            <Skeleton height={74} radius={12} />
+          </div>
+        )}
+
+        <CodeField
           label="动态码"
-          autoComplete="one-time-code"
-          inputMode="numeric"
-          maxLength={8}
-          placeholder="6 位数字"
+          autoFocus={false}
           value={code}
-          onChange={(e) => {
-            setCode(e.target.value)
+          onChange={(v) => {
+            setCode(v)
             setError(null)
           }}
-          error={error ?? undefined}
+          error={error}
+          hint="开启后其他设备会下线，要重新登录"
         />
       </form>
     </Sheet>
@@ -184,7 +171,7 @@ function CodesStep({ codes, regenerated, onClose }: { codes: string[]; regenerat
     >
       <p className={css.sheetLead}>
         {regenerated ? '旧的恢复码已全部作废。' : '其他设备已下线，重新登录时要输入动态码。'}
-        手机不在身边时，登录可以用一个恢复码代替动态码，每个只能用一次。这些码只显示这一次，请下载或抄下来放好。
+        手机不在身边时，用一个恢复码代替动态码，每个只能用一次。只显示这一次，请下载或抄下来。
       </p>
       <ul className={css.tfCodes} aria-label="恢复码">
         {codes.map((c) => (
@@ -207,11 +194,11 @@ function ManageStep({ onClose, onPick }: { onClose: () => void; onPick: (action:
       title="两步验证"
       actions={
         <>
-          <Btn tone="danger" onClick={() => onPick('disable')}>
-            关闭两步验证
-          </Btn>
           <Btn tone="soft" onClick={() => onPick('regenerate')}>
             重新生成恢复码
+          </Btn>
+          <Btn tone="danger" onClick={() => onPick('disable')}>
+            关闭两步验证
           </Btn>
         </>
       }

@@ -88,7 +88,7 @@ export function QuickLoginSheet({
         </Btn>
       }
     >
-      <p className={css.sheetLead}>用新设备的相机扫这个码，或者把链接发到新设备上打开，就能直接登录。</p>
+      <p className={css.sheetLead}>用新设备扫码，或在新设备上打开链接，不用输密码。</p>
 
       <div className={css.qrBox}>
         {link && <QrCode value={link.url} label="登录二维码" className={css.qr} />}
@@ -132,7 +132,7 @@ export function QuickLoginSheet({
         />
       )}
 
-      <p className={css.qlWarn}>只发给自己的设备：拿到这个链接的人能直接登录你的账号。</p>
+      <p className={css.qlWarn}>别发给别人：拿到链接就能登录你的账号。</p>
     </Sheet>
   )
 }

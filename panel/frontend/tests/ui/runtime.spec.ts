@@ -508,6 +508,32 @@ test('customer：手机上弹窗不比屏幕宽', async ({ browser }) => {
   await context.close()
 })
 
+// 两步验证的密钥以后端最后写入的那把为准。关掉弹层再打开时上一次签发还没到，两个请求并行就可能先发的后到，
+// 盖掉页面上显示的这把，动态码怎么输都不对（12-24）。第一次没回来之前，第二次不能发出去。
+test('customer：两步验证关掉重开，签发排队不并行', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/account', width: 375 })
+  let sent = 0
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/v1/me/two-factor/setup', async (route) => {
+    sent += 1
+    if (sent === 1) await held
+    await route.continue()
+  })
+  const row = page.getByRole('button', { name: /^两步验证/ })
+  const dialog = page.getByRole('dialog', { name: '开启两步验证' })
+  await row.click()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toBeHidden()
+  await row.click()
+  await expect(dialog).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(sent, '第一次签发还没回来，第二次就发出去了').toBe(1)
+  release()
+  await expect(dialog.getByRole('img', { name: /二维码/ })).toBeVisible()
+  expect(sent).toBe(2)
+})
+
 // 不能关的弹窗连按 Esc 也不关。中间没有别的操作时，浏览器第二次 Esc 会跳过 cancel 直接关掉 <dialog>，
 // 页面还以为它开着，之后点「配置」再也打不开（12-24，邮件设置改了一半连按两次 Esc）。
 test('admin：有没保存的内容时连按 Esc 弹窗还在，取消后能重开', async ({ browser }) => {

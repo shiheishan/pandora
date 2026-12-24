@@ -1,100 +1,98 @@
 import { useState } from 'react'
+import { cn } from '@/lib/utils'
 import { isApiError } from '../../../core/api-error'
-import { ConfirmModal, QueryView, Switch, useToast } from '../../../ui'
-import { Btn, Icon } from '../../kit'
-import { usePreferences, useSetPreference, useTelegram, useUnbindTelegram } from './queries'
-import css from './Connections.module.css'
-import { PREF_CHANNELS, PREF_ROWS, type PrefChannel } from './logic'
-import { TelegramSheet, useTelegramBind } from './TelegramSheet'
 import { failureText } from '../../../core/error-ref'
+import { ConfirmModal, QueryView, SkeletonView, Switch, useToast } from '../../../ui'
+import { Btn, Icon, Row, Rows } from '../../kit'
+import { PREF_CHANNELS, PREF_ROWS, type PrefChannel } from './logic'
+import { usePreferences, useSetPreference, useTelegram, useUnbindTelegram } from './queries'
+import { TelegramSheet, useTelegramBind } from './TelegramSheet'
 
-function discussLinkHref(link: string | null | undefined): string | null {
-  if (link && link.startsWith('https://')) return link
-  return null
+/** 讨论群链接只渲染 https 的 */
+const httpsLink = (link: string | null | undefined) => (link?.startsWith('https://') ? link : null)
+
+/**
+ * 通知：上面是 Telegram 绑没绑，下面是每类提醒发到哪。
+ * Telegram 收不到（没绑，或站点没开、暂停）时不画那一列开关：原因就在上面那一行，不用一列灰的再配一句说明
+ */
+export function NotificationsCard() {
+  const telegram = useTelegram()
+  const t = telegram.data
+  const channels = PREF_CHANNELS.filter((c) => c === 'email' || (t?.enabled === true && t.bound))
+  const discuss = httpsLink(t?.discuss_link)
+
+  return (
+    <Rows>
+      <TelegramRow />
+      {/* 列数要等 Telegram 的状态，先画占位，不先出一列再多一列 */}
+      {telegram.isPending ? <SkeletonView rows={3} /> : <PrefTable channels={channels} />}
+      {discuss && (
+        <a
+          data-slot="discuss"
+          href={discuss}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-15.5 items-center gap-3 border-t border-border px-4 py-2 transition-colors hover:bg-muted min-[960px]:px-6"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-body">加入用户讨论群</span>
+            <span className="block text-label text-muted-foreground">可能要先绑定 Telegram，并有在用的套餐</span>
+          </span>
+          <Icon name="chev" size={18} className="flex-none text-muted-foreground" />
+        </a>
+      )}
+    </Rows>
+  )
 }
 
-// ---------------------------------------------------------------------------
-// Telegram
-// ---------------------------------------------------------------------------
-export function TelegramCard() {
+function TelegramRow() {
   const toast = useToast()
   const telegram = useTelegram()
   const unbind = useUnbindTelegram()
   const bind = useTelegramBind()
-
   const [open, setOpen] = useState(false)
   const [asking, setAsking] = useState(false)
 
-  const t = telegram.data
-  const bound = t?.bound === true
-  const enabled = t?.enabled === true
-  const username = t?.username
-  const discussHref = discussLinkHref(t?.discuss_link)
-
   return (
-    <div className={css.card}>
+    <>
       <QueryView query={telegram} rows={1} isEmpty={() => false} empty={null}>
-        {() => (
-          <>
-            <div className={css.head}>
-              <span className={css.ri}>
-                <Icon name="send" />
-              </span>
-              <span className={css.text}>
-                Telegram 提醒
-                <small>
-                  {bound ? (
-                    username ? (
-                      <>
-                        已绑定 <b>@{username}</b> · 提醒会发到这个账号
-                      </>
-                    ) : (
-                      '已绑定 Telegram · 提醒会发到这个账号'
-                    )
-                  ) : enabled ? (
-                    '绑定后，到期、流量和工单回复的提醒也能发到 Telegram'
-                  ) : (
-                    '站点未启用 Telegram 通知'
-                  )}
-                </small>
-                {bound && !enabled && (
-                  <small>站点目前暂停了 Telegram 通知，恢复前不会推送。</small>
-                )}
-              </span>
-
-              {bound ? (
-                <button
-                  type="button"
-                  className={css.unlink}
-                  onClick={() => setAsking(true)}
-                >
-                  解除绑定
-                </button>
-              ) : enabled ? (
-                <Btn
-                  tone="soft"
-                  size="sm"
-                  busy={bind.pending && !open}
-                  onClick={() => {
-                    setOpen(true)
-                    bind.request()
-                  }}
-                >
-                  绑定
-                </Btn>
-              ) : null}
-            </div>
-
-            {discussHref && (
-              <div className={css.group}>
-                <a href={discussHref} target="_blank" rel="noopener noreferrer">
-                  加入用户讨论群 ↗
-                </a>
-                <span>入群申请可能需要先绑定 Telegram 并有在用的套餐</span>
-              </div>
-            )}
-          </>
-        )}
+        {(t) => {
+          // username 可能没有（Telegram 账号没设用户名）
+          const bound = t.username ? `已绑定 @${t.username}` : '已绑定'
+          return (
+            <Row
+              icon="send"
+              title="Telegram"
+              sub={t.bound ? (t.enabled ? bound : `${bound}，站点暂停了推送`) : t.enabled ? '绑定后也能在 Telegram 收提醒' : '站点未启用 Telegram 通知'}
+              end={
+                t.bound ? (
+                  <button
+                    type="button"
+                    data-slot="unbind"
+                    className="cursor-pointer rounded-md p-2 text-label text-muted-foreground outline-none transition-colors hover:text-destructive focus-visible:ring-3 focus-visible:ring-ring/50"
+                    onClick={() => setAsking(true)}
+                  >
+                    解除绑定
+                  </button>
+                ) : (
+                  t.enabled && (
+                    <Btn
+                      tone="soft"
+                      size="sm"
+                      busy={bind.pending && !open}
+                      onClick={() => {
+                        setOpen(true)
+                        bind.request()
+                      }}
+                    >
+                      绑定
+                    </Btn>
+                  )
+                )
+              }
+            />
+          )
+        }}
       </QueryView>
 
       <TelegramSheet open={open} onClose={() => setOpen(false)} bind={bind} />
@@ -112,67 +110,57 @@ export function TelegramCard() {
             await unbind.mutateAsync()
             toast('已解除绑定')
           } catch (e) {
-            if (!isApiError(e, 'not_found')) {
-              toast(failureText(e, '解除绑定失败，请稍后重试'), 'danger')
-            }
+            if (!isApiError(e, 'not_found')) toast(failureText(e, '解除绑定失败，请稍后重试'), 'danger')
           }
           setAsking(false)
         }}
       />
-    </div>
+    </>
   )
 }
 
-// ---------------------------------------------------------------------------
-// 通知方式：3 类 × 2 渠道，营销类没有 Telegram 一格
-// ---------------------------------------------------------------------------
 const CHANNEL_LABEL: Record<PrefChannel, string> = { email: '邮件', telegram: 'Telegram' }
 
-export function NotificationPrefsCard() {
+/** 3 类提醒 × 能收到的渠道；活动与群发只发邮件，Telegram 那格留空 */
+function PrefTable({ channels }: { channels: readonly PrefChannel[] }) {
   const toast = useToast()
   const prefs = usePreferences()
-  const telegram = useTelegram()
   const set = useSetPreference()
-  const tg = telegram.data
-  const tgUsable = tg?.enabled === true && tg.bound === true
+  const cols = channels.length > 1 ? 'grid-cols-[minmax(0,1fr)_3.5rem_4.5rem]' : 'grid-cols-[minmax(0,1fr)_3.5rem]'
+  const line = cn('grid items-center gap-x-2 border-t border-border px-4 min-[960px]:px-6', cols)
 
   return (
-    <div className={css.pref}>
-      <div className={`${css.pf} ${css.hd}`} role="presentation">
-        <span>通知</span>
-        <span>邮件</span>
-        <span>Telegram</span>
-      </div>
-
+    <div data-slot="notification-prefs">
       <QueryView query={prefs} rows={3} isEmpty={(d) => d.length === 0} empty={null}>
         {(list) => (
           <>
-            {PREF_ROWS.map((row) => (
-              <div key={row.category} className={css.pf}>
-                <span>
-                  <b>{row.label}</b>
-                  <small>{row.hint}</small>
+            <div role="presentation" className={cn(line, 'py-2 text-label text-muted-foreground')}>
+              <span>提醒</span>
+              {channels.map((c) => (
+                <span key={c} className="text-center">
+                  {CHANNEL_LABEL[c]}
                 </span>
-                {PREF_CHANNELS.map((channel) => {
-                  if (!row.channels.includes(channel)) {
-                    return <span key={channel} className={css.pfCell} />
-                  }
-                  const p = list.find((x) => x.category === row.category && x.channel === channel)
-                  const usable = channel === 'email' || tgUsable
+              ))}
+            </div>
+            {PREF_ROWS.map((row) => (
+              <div key={row.category} className={cn(line, 'min-h-15.5 py-2')}>
+                <span className="min-w-0">
+                  <span className="block text-body">{row.label}</span>
+                  <span className="block text-label text-muted-foreground">{row.hint}</span>
+                </span>
+                {channels.map((channel) => {
+                  const p = row.channels.includes(channel) ? list.find((x) => x.category === row.category && x.channel === channel) : undefined
                   return (
-                    <span key={channel} className={css.pfCell}>
+                    <span key={channel} className="flex justify-center">
                       {p && (
                         <Switch
                           aria-label={`${row.label} · ${CHANNEL_LABEL[channel]}`}
-                          checked={p.enabled && usable}
-                          disabled={p.locked || !usable}
+                          checked={p.enabled}
+                          disabled={p.locked}
                           onChange={(e) =>
                             set.mutate(
                               { category: row.category, channel, enabled: e.target.checked },
-                              {
-                                onError: (err) =>
-                                  toast(failureText(err, '保存失败，已恢复原设置'), 'danger'),
-                              },
+                              { onError: (err) => toast(failureText(err, '保存失败，已恢复原设置'), 'danger') },
                             )
                           }
                         />
@@ -182,14 +170,6 @@ export function NotificationPrefsCard() {
                 })}
               </div>
             ))}
-
-            {tg && !tgUsable && (
-              <div className={css.note}>
-                {tg.enabled
-                  ? '绑定 Telegram 后可以开启 Telegram 推送。'
-                  : '站点未启用 Telegram 通知，Telegram 一列不能开。'}
-              </div>
-            )}
           </>
         )}
       </QueryView>

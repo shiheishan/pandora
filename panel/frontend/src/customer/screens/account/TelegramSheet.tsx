@@ -100,7 +100,7 @@ export function TelegramSheet({
             <Icon name="check" size={28} />
           </div>
           <b>{telegram.data?.username ? `已绑定 @${telegram.data.username}` : '已绑定 Telegram'}</b>
-          <p>到期、流量和工单回复的提醒会发到这个 Telegram。哪些要发，在下面的「通知方式」里选。</p>
+          <p>要收哪些提醒，在「通知」里选。</p>
           <div className={css.doneBtn}>
             <Btn full onClick={onClose}>
               完成

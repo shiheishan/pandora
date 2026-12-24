@@ -158,9 +158,17 @@ export function useTwoFactor() {
   return useQuery({ queryKey: TWO_FACTOR_KEY, queryFn: ({ signal }) => api.get('v1/me/two-factor', twoFactorStatusSchema, { signal }) })
 }
 
+/**
+ * 签发密钥。后端以最后写入的那把为准，所以排队发（scope）：关掉弹层再打开时上一次还没回来，
+ * 两个请求并行会让先发的后到、盖掉页面上显示的这把，动态码怎么输都不对。gcTime 为 0：弹层关了密钥就不留在缓存里。
+ */
 export function useBeginTwoFactor() {
   const api = useApi()
-  return useMutation({ mutationFn: () => api.post('v1/me/two-factor/setup', twoFactorSetupSchema) })
+  return useMutation({
+    mutationFn: () => api.post('v1/me/two-factor/setup', twoFactorSetupSchema),
+    scope: { id: 'customer-two-factor-setup' },
+    gcTime: 0,
+  })
 }
 
 export function useEnableTwoFactor() {

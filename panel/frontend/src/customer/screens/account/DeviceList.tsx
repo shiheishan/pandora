@@ -13,9 +13,9 @@ const KIDS_SHOWN = 5
 
 /**
  * 登录的设备：这台置顶；其他设备按设备名合并成一行（同名多条时折叠，点开看每次登录），
- * 「下线其他设备」放在分区标题右侧。下线一台、下线其他都是把人踢下线，确认键长按（design-spec-customer 第 9 节）
+ * 「下线其他设备」放在分区标题右侧，「在新设备上登录」是最后一行。下线一台、下线其他都是把人踢下线，确认键长按（design-spec-customer 第 9 节）
  */
-export function DeviceList() {
+export function DeviceList({ onQuickLogin }: { onQuickLogin: () => void }) {
   const sessions = useSessions()
   const [target, setTarget] = useState<Session | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -41,42 +41,47 @@ export function DeviceList() {
         登录的设备
       </SectionTitle>
 
-      <QueryView query={sessions} rows={3} isEmpty={() => false} empty={null}>
-        {(list) => {
-          const current = list.find((s) => s.current)
-          const groups = groupDevices(list.filter((s) => !s.current))
-          return (
-            <Rows>
-              {current && (
-                <div className={css.devItem}>
-                  {/* 当前设备只写「这台设备」（不用标签框，它的登录时间也用不上） */}
-                  <Row icon={deviceKind(current.user_agent) === 'phone' ? 'phone' : 'desk'} title={deviceName(current.user_agent)} sub="这台设备" />
-                </div>
-              )}
-              {/* 下线的那台不是凭空消失：先淡出、收起高度，下面的行跟着补上来（看得出少了哪一台） */}
-              <AnimatePresence initial={false}>
-                {groups.map((g) => (
-                  <DevItem key={g.name}>
-                    {g.sessions.length === 1 ? (
-                      <Row
-                        icon={g.kind}
-                        title={g.name}
-                        sub={lastSeenLabel(g.sessions[0]!.last_seen_at)}
-                        value={<span className={css.kick}>下线</span>}
-                        chevron={false}
-                        className={css.devRow}
-                        onClick={() => askRevoke(g.sessions[0]!)}
-                      />
-                    ) : (
-                      <DeviceGroup name={g.name} kind={g.kind} sessions={g.sessions} onRevoke={askRevoke} />
-                    )}
-                  </DevItem>
-                ))}
-              </AnimatePresence>
-            </Rows>
-          )
-        }}
-      </QueryView>
+      <Rows>
+        <QueryView query={sessions} rows={3} isEmpty={() => false} empty={null}>
+          {(list) => {
+            const current = list.find((s) => s.current)
+            const groups = groupDevices(list.filter((s) => !s.current))
+            return (
+              <>
+                {current && (
+                  <div className={css.devItem}>
+                    {/* 当前设备只写「这台设备」（不用标签框，它的登录时间也用不上） */}
+                    <Row icon={deviceKind(current.user_agent) === 'phone' ? 'phone' : 'desk'} title={deviceName(current.user_agent)} sub="这台设备" />
+                  </div>
+                )}
+                {/* 下线的那台不是凭空消失：先淡出、收起高度，下面的行跟着补上来（看得出少了哪一台） */}
+                <AnimatePresence initial={false}>
+                  {groups.map((g) => (
+                    <DevItem key={g.name}>
+                      {g.sessions.length === 1 ? (
+                        <Row
+                          icon={g.kind}
+                          title={g.name}
+                          sub={lastSeenLabel(g.sessions[0]!.last_seen_at)}
+                          value={<span className={css.kick}>下线</span>}
+                          chevron={false}
+                          className={css.devRow}
+                          onClick={() => askRevoke(g.sessions[0]!)}
+                        />
+                      ) : (
+                        <DeviceGroup name={g.name} kind={g.kind} sessions={g.sessions} onRevoke={askRevoke} />
+                      )}
+                    </DevItem>
+                  ))}
+                </AnimatePresence>
+              </>
+            )
+          }}
+        </QueryView>
+        <div className={css.devItem}>
+          <Row icon="link" title="在新设备上登录" sub="扫码，不用输密码" onClick={onQuickLogin} />
+        </div>
+      </Rows>
 
       <RevokeConfirmSheet
         open={confirmOpen}

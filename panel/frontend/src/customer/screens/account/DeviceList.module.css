@@ -89,7 +89,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--link);
+  color: var(--text);
   flex: none;
 }
 

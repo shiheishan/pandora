@@ -1,34 +1,3 @@
-/* 账号安全页（样稿 #p-security） */
-
-.acct {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  padding: var(--space-24);
-  border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--lift);
-}
-
-.acct b {
-  display: block;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-}
-
-.acct small {
-  display: block;
-  margin-top: var(--space-4);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.mono {
-  font-family: var(--font-ui);
-  font-size: var(--fs-body-sm);
-  color: var(--text);
-}
-
 /* 弹层通用 */
 .sheetLead {
   margin: var(--space-8) 0 var(--space-16);
@@ -173,55 +142,6 @@
   color: var(--text-2);
 }
 
-/* 两步验证弹层 */
-.tfSteps {
-  margin: 0 0 var(--space-16);
-  padding-left: var(--space-24);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
-  color: var(--text-2);
-}
-
-.tfQrRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  margin-bottom: var(--space-16);
-}
-
-/* 二维码固定白底：深色模式下验证器照样扫得出 */
-.tfQr {
-  flex: none;
-  width: 148px;
-  height: 148px;
-  padding: var(--space-8);
-  border-radius: 16px;
-  background: #fff; /* 固定色：二维码要白底，深色模式下验证器才扫得出 */
-  box-shadow: 0 0 0 1px var(--border);
-  image-rendering: pixelated;
-}
-
-.tfManual {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
-.tfManual small {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.tfManual code {
-  font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-  color: var(--text);
-}
-
 .tfCodes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -238,19 +158,7 @@
   color: var(--text);
 }
 
-@media (max-width: 639px) {
-  .tfQrRow {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-
-  .tfManual {
-    align-items: center;
-  }
-}
-
-/* 两步验证弹层里的文字按钮（复制密钥、复制全部、改用恢复码） */
+/* 两步验证弹层里的文字按钮（复制全部、改用恢复码） */
 .capLink {
   all: unset;
   cursor: pointer;
@@ -263,16 +171,4 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 6px;
-}
-
-/* 退出登录按钮 */
-.logout.logout {
-  margin-top: var(--space-32);
-  color: var(--danger);
-}
-
-@media (max-width: 959px) {
-  .acct {
-    padding: var(--space-16);
-  }
 }
