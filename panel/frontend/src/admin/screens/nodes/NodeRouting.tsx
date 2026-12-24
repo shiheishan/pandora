@@ -1,9 +1,10 @@
 import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
-import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSaveSection } from '../../../components/ui/save-scope'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
 import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
-import { Button, Empty, IconClose, Input, Menu, QueryView, Select, Table, useToast } from '../../../ui'
+import { Button, Card, Empty, IconClose, Input, Menu, QueryView, Select, Table } from '../../../ui'
 import {
   MATCH_KINDS,
   MATCH_PLACEHOLDERS,
@@ -20,38 +21,63 @@ import {
   type RuleRow,
 } from './routing'
 import { EffectivePreview, NodeGroupMembership } from './NodeRouteGroups'
+import { MOVED_HINT, type NodeWriter } from './node-writer'
 import css from './nodes.module.css'
-import { useEffectiveRouting, useFailure, useGlobalRouting, useInvalidateNodes, useNodeRouting } from './queries'
+import { useEffectiveRouting, useFailure, useGlobalRouting, useNodeRouting } from './queries'
 import { OutboundFields } from './OutboundFields'
 import { routingSaved, type NodeRouting as Routing } from './routing-schemas'
 
-export function NodeRouting({ nodeId }: { nodeId: string }) {
+export function NodeRouting({ nodeId, write }: { nodeId: string; write: NodeWriter }) {
   const routing = useNodeRouting(nodeId)
+  // 保存前先取服务端现在的一份：页面上的可能已经旧了，版本号却从节点那边拿到了新的
+  const latest = async () => (await routing.refetch({ throwOnError: true })).data!
   return (
-    <QueryView query={routing} rows={3} isEmpty={() => false} empty={null}>
-      {(data) => (
-        <div className={css.stackLg}>
-          <NodeGroupMembership key={`groups-${data.row_version}`} nodeId={nodeId} rowVersion={data.row_version} current={data.groups} />
-          <RoutingEditor key={data.row_version} nodeId={nodeId} data={data} />
-          <EffectivePreview nodeId={nodeId} />
-        </div>
-      )}
-    </QueryView>
+    <Card title="路由" subtitle="先匹配这个节点的规则，再到路由组，最后全局">
+      <QueryView query={routing} rows={3} isEmpty={() => false} empty={null}>
+        {(data) => (
+          <div className={css.stackLg}>
+            <NodeGroupMembership nodeId={nodeId} write={write} current={data.groups} latest={latest} />
+            <RoutingEditor nodeId={nodeId} data={data} write={write} latest={latest} />
+            <EffectivePreview nodeId={nodeId} />
+          </div>
+        )}
+      </QueryView>
+    </Card>
   )
 }
 
-function RoutingEditor({ nodeId, data }: { nodeId: string; data: Routing }) {
+const routingKey = (r: Routing) => JSON.stringify([r.routes, r.outbounds])
+
+interface RoutingDraft {
+  rules: RuleRow[]
+  outbounds: OutboundRow[]
+  /** 从哪一份已保存的路由改起：对不上就是中途被别人改过 */
+  from: string
+}
+
+/** 本节点的规则与私有出站：一个接口整份提交，进整页的保存条。draft 为空 = 没改，跟着服务端走 */
+function RoutingEditor({ nodeId, data, write, latest }: { nodeId: string; data: Routing; write: NodeWriter; latest: () => Promise<Routing> }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
-  const invalidate = useInvalidateNodes()
   const global = useGlobalRouting()
   const effective = useEffectiveRouting(nodeId)
-  const [rules, setRules] = useState<RuleRow[]>(() => data.routes.map(routeToRow))
-  const [outbounds, setOutbounds] = useState<OutboundRow[]>(() => data.outbounds.map(outboundToRow))
+  const saved = useMemo(
+    () => ({ rules: data.routes.map(routeToRow), outbounds: data.outbounds.map(outboundToRow), from: routingKey(data) }),
+    [data],
+  )
+  const [draft, setDraft] = useState<RoutingDraft | null>(null)
   const [ruleErrors, setRuleErrors] = useState<Record<number, string>>({})
   const [outErrors, setOutErrors] = useState<Record<number, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const errorBox = useRef<HTMLDivElement>(null)
+  const { rules, outbounds } = draft ?? saved
+  const edit = (patch: Partial<Pick<RoutingDraft, 'rules' | 'outbounds'>>) => setDraft((d) => ({ ...(d ?? saved), ...patch }))
+
+  // 整份路由的错误没有对应的输入框，滚过去才看得见
+  useEffect(() => {
+    if (formError) errorBox.current?.scrollIntoView({ block: 'center' })
+  }, [formError])
 
   const tags = [
     ['direct', '直连 direct'],
@@ -61,70 +87,90 @@ function RoutingEditor({ nodeId, data }: { nodeId: string; data: Routing }) {
     ...(effective.data ? effective.data.outbounds.filter((o) => o.source.scope !== 'node').map((o) => [o.tag, `${o.tag}（${sourceLabel(o.source)}）`]) : (global.data?.outbounds ?? []).map((o) => [o.tag, `${o.tag}（全局）`])),
   ] as Array<[string, string]>
 
-  const save = useMutation({
-    mutationFn: (body: object) => api.put(`v1/nodes/${nodeId}/routing`, routingSaved, { body }),
-    onSuccess: () => {
-      toast('单节点路由已保存，已通知节点')
-      void invalidate()
-    },
-    onError: (error) => {
-      if (isApiError(error) && error.status === 422) return setFormError(Object.values(error.fields).join('；') || error.message)
-      if (isApiError(error, 'conflict')) {
-        toast('节点已被其他人修改，已刷新到最新', 'danger')
-        void invalidate()
-        return
-      }
-      fail(error)
-    },
-  })
+  const reset = () => {
+    setDraft(null)
+    setRuleErrors({})
+    setOutErrors({})
+    setFormError(null)
+  }
 
-  const submit = () => {
+  const save = async (): Promise<SaveResult> => {
     setFormError(null)
     const { routes, errors } = rowsToRoutes(rules)
     const parsed = rowsToOutbounds(outbounds)
     setRuleErrors(errors)
     setOutErrors(parsed.errors)
-    if (Object.keys(errors).length || Object.keys(parsed.errors).length) return
-    save.mutate({ row_version: data.row_version, outbounds: parsed.outbounds, routes })
+    if (Object.keys(errors).length || Object.keys(parsed.errors).length) return false
+    setBusy(true)
+    try {
+      const now = await latest()
+      if (draft && draft.from !== routingKey(now)) {
+        setDraft({ ...draft, from: routingKey(now) })
+        setFormError(MOVED_HINT)
+        return false
+      }
+      await write(() => api.put(`v1/nodes/${nodeId}/routing`, routingSaved, { body: { row_version: now.row_version, outbounds: parsed.outbounds, routes } }))
+      setDraft(null)
+      return true
+    } catch (e) {
+      // 行版本冲突 write 已经提示过，其余（引用了不存在的出站等）写在这一块里
+      const text = isApiError(e) ? Object.entries(e.fields).filter(([k]) => k !== 'row_version').map(([, v]) => v).join('；') : ''
+      if (text) setFormError(text)
+      else if (!isApiError(e, 'conflict')) fail(e)
+      return false
+    } finally {
+      setBusy(false)
+    }
   }
+  const changed = (a: unknown, b: unknown) => (JSON.stringify(a) === JSON.stringify(b) ? 0 : 1)
+  useSaveSection({ count: changed(rules, saved.rules) + changed(outbounds, saved.outbounds), save, reset })
+
+  const hasFallback = rules.some((r) => r.kind === 'fallback' && !r.legacy && r.enabled)
 
   return (
-    <div className={css.stackLg}>
+    <>
       <section>
         <div className={css.sectionHead}>
           <h4 className={css.sectionTitle}>分流规则</h4>
-          <span className={css.faint}>本节点的规则排在所在路由组与全局规则之前，自上而下匹配，命中即停；这里的兜底规则会遮住组与全局的全部规则</span>
+          {hasFallback && <span className={css.trafficWarn}>有兜底规则，路由组与全局的规则都不会生效</span>}
           <span className={css.sectionHeadEnd}>
-            <AddRuleButton rows={rules} disabled={save.isPending} onChange={setRules} />
+            <AddRuleButton rows={rules} disabled={busy} onChange={(next) => edit({ rules: next })} />
           </span>
         </div>
-        <RuleRows rows={rules} errors={ruleErrors} outbounds={tags} disabled={save.isPending} onChange={setRules} emptyHint="沿用路由组与全局规则。加一条规则只影响这个节点。" inlineAdd={false} />
+        {rules.length === 0 ? (
+          <div className={css.faint}>没有自己的规则，沿用路由组与全局的。</div>
+        ) : (
+          <RuleRows rows={rules} errors={ruleErrors} outbounds={tags} disabled={busy} onChange={(next) => edit({ rules: next })} emptyHint="" inlineAdd={false} />
+        )}
       </section>
 
       <section>
         <div className={css.sectionHead}>
-          <h4 className={css.sectionTitle}>本节点私有出站</h4>
-          <span className={css.faint}>全局与路由组的出站在「路由」标签统一管理，这里可以直接引用；同名时本节点的覆盖它们</span>
+          <h4 className={css.sectionTitle}>私有出站</h4>
+          <span className={css.faint}>{outbounds.length > 0 ? '同名时盖过路由组与全局的出站' : '没有，规则可以直接用路由组与全局的出站'}</span>
+          <span className={css.sectionHeadEnd}>
+            <Button size="sm" icon={PlusSignIcon} disabled={busy} onClick={() => edit({ outbounds: [...outbounds, { tag: '', type: 'socks', settings: '{}' }] })}>
+              添加出站
+            </Button>
+          </span>
         </div>
-        <OutboundRows rows={outbounds} errors={outErrors} disabled={save.isPending} onChange={setOutbounds} emptyHint="没有私有出站。" />
+        {outbounds.length > 0 && <OutboundRows rows={outbounds} errors={outErrors} disabled={busy} onChange={(next) => edit({ outbounds: next })} />}
       </section>
 
-      {formError && <div className={css.errorBox}>{formError}</div>}
-      <div className={css.formActions}>
-        <Button variant="primary" busy={save.isPending} onClick={submit}>
-          保存并通知节点
-        </Button>
-      </div>
-    </div>
+      {formError && (
+        <div ref={errorBox} role="alert" className={css.errorBox}>
+          {formError}
+        </div>
+      )}
+    </>
   )
 }
 
-/** 出站行编辑器：标签 + 类型 + 服务器端口账号等填写项（或粘贴代理链接）+ 删除（编辑弹窗够宽，逐行平铺；全局路由页右栏窄，改用列表 + 弹窗） */
-function OutboundRows({ rows, errors, disabled, onChange, emptyHint }: { rows: OutboundRow[]; errors: Record<number, string>; disabled: boolean; onChange: (rows: OutboundRow[]) => void; emptyHint: string }) {
+/** 出站行编辑器：标签 + 类型 + 服务器端口账号等填写项（或粘贴代理链接）+ 删除 */
+function OutboundRows({ rows, errors, disabled, onChange }: { rows: OutboundRow[]; errors: Record<number, string>; disabled: boolean; onChange: (rows: OutboundRow[]) => void }) {
   const update = (i: number, patch: Partial<OutboundRow>) => onChange(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   return (
     <div className={css.rules}>
-      {rows.length === 0 && <div className={css.faint}>{emptyHint}</div>}
       {rows.map((o, i) => (
         <div key={i} className={css.outboundRow}>
           <OutboundFields row={o} disabled={disabled} error={errors[i]} onChange={(patch) => update(i, patch)} />
@@ -135,13 +181,6 @@ function OutboundRows({ rows, errors, disabled, onChange, emptyHint }: { rows: O
           )}
         </div>
       ))}
-      {!disabled && (
-        <div>
-          <Button size="sm" icon={PlusSignIcon} onClick={() => onChange([...rows, { tag: '', type: 'socks', settings: '{}' }])}>
-            添加出站
-          </Button>
-        </div>
-      )}
     </div>
   )
 }
@@ -218,7 +257,7 @@ export function RuleRows({
                   {r.legacy ? (
                     <span className={`${css.mono} ${css.breakAll}`}>{r.legacy.value}</span>
                   ) : (
-                    <Input aria-label="匹配值" size="sm" mono value={r.value} disabled={disabled || r.kind === 'fallback'} placeholder={r.kind === 'fallback' ? '全部流量' : (MATCH_PLACEHOLDERS[r.kind] ?? '多个用逗号分隔')} onChange={(e) => update(i, { value: e.target.value })} />
+                    <Input aria-label="匹配值" aria-invalid={errors[i] ? true : undefined} size="sm" mono value={r.value} disabled={disabled || r.kind === 'fallback'} placeholder={r.kind === 'fallback' ? '全部流量' : (MATCH_PLACEHOLDERS[r.kind] ?? '多个用逗号分隔')} onChange={(e) => update(i, { value: e.target.value })} />
                   )}
                   {errors[i] && <span className={css.error}>{errors[i]}</span>}
                 </div>

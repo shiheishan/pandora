@@ -1,9 +1,13 @@
 /* RateScheduleEditor 样式 */
+.schedule,
 .scheduleList {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  margin-top: var(--space-8);
+}
+
+.scheduleList:empty {
+  display: none;
 }
 
 .scheduleRow {
@@ -25,60 +29,34 @@
 .sep {
   color: var(--text-2);
   font-size: var(--fs-body-sm);
+  white-space: nowrap;
   user-select: none;
 }
 
 .errorText {
-  margin-top: var(--space-8);
   color: var(--danger);
   font-size: var(--fs-body-sm);
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-16) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.section:last-child {
-  border-bottom: none;
-}
-
-.sectionTitle {
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-}
-
-.sectionDesc {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-.limitRow {
-  display: flex;
-  gap: var(--space-12);
-}
-
-.limitField {
-  flex: 1;
-}
-
 .usageRow {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  margin-top: var(--space-4);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.usageMain {
+  flex: 1;
+  min-width: 0;
 }
 
 .usageText {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin-bottom: var(--space-8);
+  font-variant-numeric: tabular-nums;
 }
 
 .loadBar {
@@ -93,7 +71,7 @@
   display: block;
   height: 4px;
   border-radius: 2px;
-  background: var(--text);
+  background: var(--ok);
 }
 
 .warm {
@@ -102,16 +80,6 @@
 
 .hot {
   background: var(--danger);
-}
-
-.exceededBox {
-  margin-top: var(--space-8);
-}
-
-.exceededHint {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  margin-top: var(--space-4);
 }
 
 .modalNotice {
@@ -128,31 +96,10 @@
   margin-top: var(--space-8);
 }
 
-.formFooter {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: var(--space-16);
-}
-
-/* NodeAccess 样式 */
 .stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-}
-
-.cardTitleRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--space-12);
-}
-
-.cardDesc {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  margin-bottom: var(--space-16);
-  line-height: var(--lh-body);
 }
 
 .relayList {
@@ -267,8 +214,11 @@
 }
 
 @media (max-width: 639px) {
-  .limitRow {
-    flex-direction: column;
+  .timeInput,
+  .rateInput {
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 
   .formGrid {

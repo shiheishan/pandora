@@ -207,6 +207,13 @@
   font-size: var(--fs-body-sm);
 }
 
+/* 设置页签：各块之间拉开 */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+}
+
 /* 分区与键值 */
 
 .stack {

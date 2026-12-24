@@ -71,19 +71,13 @@ export function NodeECH({ node }: { node: NodeRow }) {
   const currentPublicName = echQuery.data?.public_name ?? ''
 
   return (
-    <Card>
-      <div className={css.sectionTitle}>ECH（加密客户端问候）</div>
-      <div className={css.cardDesc}>
-        ECH 可以在客户端握手时加密真实的 SNI，外层只暴露公开域名，防止 SNI 被中间人监听或阻断。
-      </div>
-
+    <Card title="ECH" subtitle="加密握手里的域名，防止被识别和阻断">
       <QueryView query={echQuery} rows={3} isEmpty={() => false} empty={null}>
         {(ech: NodeECHState) => {
           if (!ech.supported) {
             return (
               <div className={css.stack}>
                 <div className={css.faint}>{ech.unsupported_reason || '当前协议不支持 ECH'}</div>
-                <div className={css.faint}>ECH 只用于自带证书的 TLS 入站（不含 REALITY）。</div>
                 {ech.enabled && (
                   <div className={css.warnTagRow}>
                     <Tag tone="warn">已有密钥但当前协议不下发</Tag>
@@ -107,7 +101,7 @@ export function NodeECH({ node }: { node: NodeRow }) {
             return (
               <div className={css.stack}>
                 <div className={css.faint}>
-                  开启后客户端握手里的真实 SNI 被加密，外层只露出公开名；节点只接受 TLS 1.3。订阅（Clash Meta / sing-box）自动带上配置。
+                  开启后节点只接受 TLS 1.3；Clash Meta 与 sing-box 的订阅自动带上配置。
                 </div>
                 <div>
                   <Input

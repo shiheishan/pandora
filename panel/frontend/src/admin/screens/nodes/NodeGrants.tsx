@@ -1,6 +1,6 @@
 import { href } from '../../../core/router'
 import { formatDateTime } from '../../../core/format'
-import { Empty, QueryView, Table, Tag } from '../../../ui'
+import { QueryView, Table, Tag } from '../../../ui'
 import { useNow } from '../../kit'
 import { grantState, sortGrants, useNodeGrants } from '../users/grants'
 import css from './detail.module.css'
@@ -16,7 +16,7 @@ export function NodeGrants({ nodeId }: { nodeId: string }) {
       query={q}
       rows={3}
       isEmpty={(p) => p.grants.length === 0}
-      empty={<Empty bare title="没有单独授权的用户" description="到用户详情的「独立节点」里可以把这个节点单独给某个用户；用户也可以在节点商店里单买。" />}
+      empty={<p className={css.faint}>没有。要单独给某个用户，到他的详情「独立节点」里授予。</p>}
     >
       {(page) => (
         <Table

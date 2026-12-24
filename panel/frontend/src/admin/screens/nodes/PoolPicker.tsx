@@ -15,6 +15,7 @@ export function PoolPicker({
   value,
   onChange,
   label = '权限组',
+  labelHidden = false,
   emptyText = '还没有权限组，先到「权限组」新建',
   hint,
   error,
@@ -24,6 +25,8 @@ export function PoolPicker({
   value: readonly string[]
   onChange: (next: string[]) => void
   label?: string
+  /** 名字已经写在左边（设置行）时不再显示，只留给读屏 */
+  labelHidden?: boolean
   /** 一个选项都没有时的提示（路由组复用这个多选） */
   emptyText?: string
   hint?: string
@@ -33,7 +36,7 @@ export function PoolPicker({
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id])
   return (
     <div className={css.picker} role="group" aria-label={label} data-invalid={error ? '' : undefined}>
-      <div className={css.label}>{label}</div>
+      {!labelHidden && <div className={css.label}>{label}</div>}
       {pools.length === 0 ? (
         <p className={css.hint}>{emptyText}</p>
       ) : (
@@ -42,6 +45,7 @@ export function PoolPicker({
             <Checkbox
               key={p.id}
               checked={value.includes(p.id)}
+              aria-invalid={error ? true : undefined}
               // 已停用的组不能新选，但已经在里面的要能取消
               disabled={disabled || (p.status === 'disabled' && !value.includes(p.id))}
               label={p.note ? `${p.name} · ${p.note}` : p.name}

@@ -1,85 +1,75 @@
-import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { isApiError } from '../../../core/api-error'
-import { navigate } from '../../../core/router'
+import { useSaveForm } from '../../../components/ui/save-scope'
+import { SettingLine } from '../../../components/ui/setting-line'
+import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, QueryView, Tag, useToast } from '../../../ui'
-import { ruleSummary, sameIds, sourceLabel } from './routing'
+import { QueryView, Tag, useToast } from '../../../ui'
+import { Fold } from '../../kit'
+import { ruleSummary, sourceLabel } from './routing'
 import x from './infra.module.css'
+import { MOVED_HINT, useOverwriteGuard, type NodeWriter } from './node-writer'
 import css from './nodes.module.css'
-import { useEffectiveRouting, useFailure, useInvalidateNodes, useRouteGroups } from './queries'
-import { routingSaved, type Route, type RouteGroupRef } from './routing-schemas'
+import { PoolPicker } from './PoolPicker'
+import { useEffectiveRouting, useFailure, useRouteGroups } from './queries'
+import { routingSaved, type NodeRouting, type Route, type RouteGroupRef } from './routing-schemas'
+import { joinIds, splitIds } from './settings-form'
 
-export function NodeGroupMembership({ nodeId, rowVersion, current }: { nodeId: string; rowVersion: number; current: readonly RouteGroupRef[] }) {
+/** 所属路由组：进整页的保存条，单独一个接口 */
+export function NodeGroupMembership({ nodeId, write, current, latest }: { nodeId: string; write: NodeWriter; current: readonly RouteGroupRef[]; latest: () => Promise<NodeRouting> }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
-  const invalidate = useInvalidateNodes()
   const groups = useRouteGroups()
-  const initial = current.map((g) => g.id)
-  const [picked, setPicked] = useState<string[]>(initial)
-  const [error, setError] = useState<string | null>(null)
-  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id])
-
-  const save = useMutation({
-    mutationFn: () => api.put(`v1/nodes/${nodeId}/route-groups`, routingSaved, { body: { row_version: rowVersion, group_ids: picked } }),
-    onSuccess: () => {
-      toast('所属路由组已保存，已通知节点')
-      void invalidate()
+  const toast = useToast()
+  const saved = { groups: joinIds(current.map((g) => g.id)) }
+  const form = useSaveForm({
+    saved,
+    build: (f, was) => (f.groups === was.groups ? null : { body: splitIds(f.groups) }),
+    send: async (group_ids) => {
+      const now = await latest()
+      if (moved({ groups: joinIds(now.groups.map((g) => g.id)) })) throw new Error(MOVED_HINT)
+      await write(() => api.put(`v1/nodes/${nodeId}/route-groups`, routingSaved, { body: { row_version: now.row_version, group_ids } }))
     },
-    onError: (e) => {
-      if (isApiError(e, 'conflict') && e.fields.row_version) {
-        toast('节点已被其他人修改，已刷新到最新', 'danger')
-        void invalidate()
-        return
-      }
-      if (isApiError(e, 'conflict') || (isApiError(e) && e.status === 422)) return setError(Object.values(e.fields).join('；') || e.message)
-      fail(e)
-    },
+    fail: (e) => (e instanceof Error && e.message === MOVED_HINT ? toast(MOVED_HINT, 'danger') : fail(e)),
   })
+  const moved = useOverwriteGuard(saved, form.form, form.dirty)
+  const error = Object.entries(form.errors)
+    .filter(([k]) => k !== 'row_version')
+    .map(([, text]) => text)
+    .join('；')
 
   return (
-    <section>
-      <div className={css.sectionHead}>
-        <h4 className={css.sectionTitle}>所属路由组</h4>
-        <span className={css.faint}>组的规则排在本节点规则之后、全局规则之前，多个组按组的排序依次生效</span>
-      </div>
-      <QueryView query={groups} rows={1} isEmpty={(d) => d.length === 0} empty={<span className={css.faint}>还没有路由组。到「路由」标签建组后可在这里加入。</span>}>
-        {(data) => (
-          <div className={css.stack}>
-            <div className={x.groupChecks}>
-              {data.map((g) => (
-                <Checkbox key={g.id} label={`${g.name}（排序 ${g.sort_order}）`} checked={picked.includes(g.id)} disabled={save.isPending} onChange={() => toggle(g.id)} />
-              ))}
-            </div>
-            {error && <div className={css.errorBox}>{error}</div>}
-            <div className={css.formActions}>
-              <Button size="sm" disabled={sameIds(picked, initial)} busy={save.isPending} onClick={() => (setError(null), save.mutate())}>
-                保存所属组
-              </Button>
-              <Button size="sm" variant="text" onClick={() => navigate('/nodes/routing')}>
-                管理路由组
-              </Button>
-            </div>
-          </div>
-        )}
-      </QueryView>
-    </section>
+    <SettingLine
+      label="所属路由组"
+      hint={
+        <a href={href('/nodes/routing')}>管理路由组</a>
+      }
+    >
+      <PoolPicker
+        labelHidden
+        label="所属路由组"
+        emptyText="还没有路由组"
+        pools={(groups.data ?? []).map((g) => ({ id: g.id, name: g.name, status: 'active' }))}
+        value={splitIds(form.form.groups)}
+        error={error}
+        disabled={form.busy}
+        onChange={(next) => {
+          form.clearErrors()
+          form.edit({ groups: joinIds(next) })
+        }}
+      />
+    </SettingLine>
   )
 }
 
+/** 节点私有、路由组、全局合并后下发给节点的规则：核对时才看，缺省收起 */
 export function EffectivePreview({ nodeId }: { nodeId: string }) {
   const preview = useEffectiveRouting(nodeId)
+  const [open, setOpen] = useState(false)
   return (
-    <section>
-      <div className={css.sectionHead}>
-        <h4 className={css.sectionTitle}>生效结果预览</h4>
-        <span className={css.faint}>已保存的配置合并后下发给节点的样子（只读，只含启用的规则）</span>
-      </div>
+    <Fold title="实际生效的规则" hint={preview.data && `${preview.data.routes.length} 条，已合并路由组与全局`} open={open} onToggle={setOpen}>
       <QueryView query={preview} rows={3} isEmpty={() => false} empty={null}>
         {(data) => (
           <div className={css.stack}>
-            <div className={css.faint}>所在路由组：{data.groups.length ? data.groups.map((g) => g.name).join(' → ') : '无'}</div>
             {data.routes.length === 0 ? (
               <span className={css.faint}>没有生效规则，节点保持默认直出。</span>
             ) : (
@@ -109,7 +99,7 @@ export function EffectivePreview({ nodeId }: { nodeId: string }) {
           </div>
         )}
       </QueryView>
-    </section>
+    </Fold>
   )
 }
 

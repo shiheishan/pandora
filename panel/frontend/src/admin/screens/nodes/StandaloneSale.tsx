@@ -1,12 +1,11 @@
-import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, useToast } from '../../../ui'
+import { useToast } from '../../../ui'
 import { useFailure, useInvalidateNodes } from './queries'
 import { adminNodeSchema, type NodeRow } from './schemas'
 
 type SaleNode = Pick<NodeRow, 'id' | 'name' | 'row_version' | 'serving_status' | 'allow_standalone_sale'>
 
-/** 切换节点的独立售卖资格；列表行菜单与访问编辑区共用。PATCH 只带 row_version 与开关，失败后刷新拿最新版本。 */
+/** 切换节点的独立售卖资格；列表行菜单用（详情「设置」里的开关进保存条）。PATCH 只带 row_version 与开关，失败后刷新拿最新版本。 */
 export function useToggleStandaloneSale() {
   const api = useApi()
   const fail = useFailure()
@@ -25,19 +24,4 @@ export function useToggleStandaloneSale() {
       return false
     }
   }
-}
-
-/** 节点只控制售卖资格，价格与销售规则留在所属套餐。 */
-export function StandaloneSale({ node }: { node: SaleNode }) {
-  const toggleSale = useToggleStandaloneSale()
-  const [busy, setBusy] = useState(false)
-  const toggle = async () => {
-    setBusy(true)
-    try {
-      await toggleSale(node)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return <Button size="xs" variant="text" busy={busy} disabled={node.serving_status === 'retired'} aria-label={`${node.name} ${node.allow_standalone_sale ? '关闭' : '允许'}独立售卖`} onClick={() => void toggle()}>{node.allow_standalone_sale ? '独立售卖已开' : '允许独立售卖'}</Button>
 }

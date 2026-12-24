@@ -43,7 +43,7 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
   // 隐藏（草稿或已停用）与退役不诊断：隐藏的节点本来就不下发，横幅单独说
   if (n.serving_status !== 'active') return null
   const node = (tab: string): DiagnosisAction['path'] => `/nodes/nodes/${n.id}/${tab}`
-  const toSettings = (label: string): DiagnosisAction => ({ label, path: node('settings') })
+  const toSettings = (label: string, focus: string): DiagnosisAction => ({ label, path: node('settings'), query: { focus } })
   const toServer = (label: string): DiagnosisAction | null =>
     n.server_id ? { label, path: `/servers/${n.server_id}` } : null
 
@@ -65,9 +65,9 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
   }
   if (run && run.tone === 'danger') return { tone: 'danger', text: run.label, detail: run.detail || run.label, action: toServer('看服务器') }
   if (n.traffic.exceeded_at !== null) {
-    return { tone: 'danger', text: '本周期流量已达上限', detail: n.delivery_note, action: toSettings('调上限') }
+    return { tone: 'danger', text: '本周期流量已达上限', detail: n.delivery_note, action: toSettings('调上限', 'traffic-limit') }
   }
-  if (n.pools.length === 0) return { tone: 'warn', text: '未划入权限组', detail: n.delivery_note, action: toSettings('去划入') }
+  if (n.pools.length === 0) return { tone: 'warn', text: '未划入权限组', detail: n.delivery_note, action: toSettings('去划入', 'node-pools') }
   if (cert && (cert.tone === 'danger' || cert.tone === 'warn')) {
     return { tone: cert.tone, text: cert.label, detail: cert.detail || cert.label, action: toServer('看服务器') }
   }
@@ -80,7 +80,7 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
   if (run && run.tone === 'info') return { tone: 'info', text: run.label, detail: run.detail || run.label, action: null }
   const percent = trafficPercent(n.traffic)
   if (percent !== null && percent >= TRAFFIC_WARN_PERCENT) {
-    return { tone: 'warn', text: `流量已用 ${percent}%`, detail: '到上限会停止下发，到重置日自动恢复', action: toSettings('调上限') }
+    return { tone: 'warn', text: `流量已用 ${percent}%`, detail: '到上限会停止下发，到重置日自动恢复', action: toSettings('调上限', 'traffic-limit') }
   }
   if (n.cpu_percent !== null && n.cpu_percent > CPU_WARN_PERCENT) {
     return { tone: 'warn', text: 'CPU 偏高', detail: `CPU ${Math.round(n.cpu_percent)}%：用户多时会变慢，考虑加机器或把用户分流到别的节点`, action: null }

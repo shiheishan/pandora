@@ -87,7 +87,8 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
         value: tab,
         onChange: (t) => navigate(`/nodes/nodes/${id}/${t}`, { replace: true, query: listQuery }),
       }}
-      side={
+      // 设置页签自己铺满：规则表要宽度，右栏那几项在别的页签都看得到
+      side={tab === 'settings' ? undefined : (
         <SideFacts label="节点信息">
           <SideFact label="服务器">
             {row.server_id ? (
@@ -135,7 +136,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
             </SideFact>
           )}
         </SideFacts>
-      }
+      )}
     >
       {banner !== null && (
         <StatusBanner

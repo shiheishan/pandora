@@ -1,17 +1,17 @@
-// 节点详情「接入」里的中转一节（从 NodeAccess.tsx 拆出）
+// 节点详情「设置」里的中转一节：增删改点了就生效；「只出中转线」是节点自己的字段，跟整页保存条走
 
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
+import { SettingLine } from '../../../components/ui/setting-line'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Switch, useToast } from '../../../ui'
+import { Button, Card, Checkbox, ConfirmModal, Input, Modal, QueryView, Switch, useToast } from '../../../ui'
 import { useFailure, useIntentKey, useInvalidateNodes } from './queries'
 import { deletedResponse, relaySchema, type NodeRow, type Relay } from './schemas'
 import { RELAYS_PER_NODE_MAX } from './xb'
 import { useNodeRelays } from './xb-queries'
-import { RelayOnlySwitch } from './RelayOnly'
 import css from './xb.module.css'
 
-export function NodeRelaysSection({ node }: { node: NodeRow }) {
+export function NodeRelaysSection({ node, relayOnly }: { node: NodeRow; relayOnly: Pick<ComponentProps<typeof Switch>, 'checked' | 'disabled' | 'onChange'> }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -210,34 +210,31 @@ export function NodeRelaysSection({ node }: { node: NodeRow }) {
     }
   }
 
-  const atMaxRelays = (relaysQuery.data?.relays.length ?? 0) >= RELAYS_PER_NODE_MAX
+  const relays = relaysQuery.data?.relays ?? []
+  const atMaxRelays = relays.length >= RELAYS_PER_NODE_MAX
   const sniHint = relaysQuery.data?.sni_hint ?? ''
 
   return (
-    <Card>
-      <div className={css.cardTitleRow}>
-        <div className={css.sectionTitle}>中转</div>
-        <Button
-          size="sm"
-          disabled={retired || atMaxRelays}
-          title={atMaxRelays ? `最多添加 ${RELAYS_PER_NODE_MAX} 条中转线路` : undefined}
-          onClick={openCreateModal}
-        >
+    <Card
+      title="中转"
+      subtitle="给这条线路再开一个入口，协议与倍率不变"
+      extra={
+        <Button size="sm" disabled={retired || atMaxRelays} title={atMaxRelays ? `最多添加 ${RELAYS_PER_NODE_MAX} 条中转线路` : undefined} onClick={openCreateModal}>
           添加中转
         </Button>
-      </div>
-
-      <div className={css.cardDesc}>
-        中转是这条线路的另一个入口（中转机、IPLC 入口等）：只有自己的名称、地址、端口，可选 SNI 与 Host；协议、密钥、倍率都继承本节点，订阅里紧跟在本节点后面。节点端不用改配置。它与「路由」里的链式出站不同：链式出站是节点出去时再经一跳，中转是用户进来时换个地址。
-      </div>
-      {sniHint && <div className={css.cardDesc}>{sniHint}</div>}
-      <RelayOnlySwitch node={node} />
+      }
+    >
+      {(relays.length > 0 || relayOnly.checked) && (
+        <SettingLine toggle label="订阅里只出中转线" hint={relays.some((r) => r.enabled) ? '不出这个节点自己的线路' : '要有一条启用的中转才生效'}>
+          <Switch aria-label="订阅里只出中转线" {...relayOnly} />
+        </SettingLine>
+      )}
 
       <QueryView
         query={relaysQuery}
         rows={2}
         isEmpty={(data) => data.relays.length === 0}
-        empty={<Empty bare title="还没有中转" description="添加后订阅里会紧跟本节点多出一条线路" />}
+        empty={<p className={css.faint}>还没有中转。</p>}
       >
         {(data) => (
           <div className={css.relayList}>

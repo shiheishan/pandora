@@ -1,4 +1,4 @@
-import { Button, Input } from '../../../ui'
+import { Button, IconClose, Input } from '../../../ui'
 import { NODE_RATE_SCHEDULE_MAX, type RateRangeDraft } from './xb'
 import css from './xb.module.css'
 
@@ -30,7 +30,7 @@ export function RateScheduleEditor({
   }
 
   return (
-    <div>
+    <div className={css.schedule}>
       <div className={css.scheduleList}>
         {drafts.map((d, i) => {
           const num = i + 1
@@ -68,19 +68,19 @@ export function RateScheduleEditor({
                 />
               </div>
               <Button
-                size="sm"
-                variant="danger"
+                size="xs"
+                variant="text"
                 aria-label={`删除第 ${num} 段`}
                 disabled={disabled}
                 onClick={() => removeRow(i)}
               >
-                删除
+                <IconClose />
               </Button>
             </div>
           )
         })}
       </div>
-      <div className={css.actionRow}>
+      <div>
         <Button
           size="sm"
           disabled={disabled || atMax}
