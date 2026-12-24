@@ -112,11 +112,11 @@
   flex: 1;
   min-width: 0;
   border-radius: 3px 3px 1px 1px;
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 .barToday {
-  background: var(--text-2);
+  background: var(--text);
 }
 
 .barFuture {
@@ -130,6 +130,13 @@
   font-size: var(--fs-body-sm);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 959px) {
+  .usage {
+    padding: var(--space-16);
+    border-radius: 20px;
+  }
 }
 
 @media (max-width: 639px) {

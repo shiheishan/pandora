@@ -109,7 +109,7 @@ function RenameForm({
           ))}
       </div>
       <p className={css.faint}>
-        不填备注时 App 里显示「{profileName(site, '', sub.plan_name)}」；填了就只显示备注{value.trim() ? `「${value.trim()}」` : ''}。在 App 里更新一次就能看到，清空即恢复默认。
+        App 里会显示为「{value.trim() || profileName(site, '', sub.plan_name)}」，更新一次就能看到。
       </p>
     </form>
   )

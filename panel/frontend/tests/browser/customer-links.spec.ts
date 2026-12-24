@@ -84,9 +84,8 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
 
   await step(page, 'C8b', async () => {
     const before = await tailOf(await openCard(page, '我的手机'))
-    // 「这一份」里的操作行：名字以「换新链接」开头，后面是小字说明
     await card(page, '我的手机').getByRole('button', { name: /^换新链接/ }).click()
-    const warn = await text(rotate.getByText('会发生什么', { exact: true }).locator('xpath=..'))
+    const warn = await text(rotate.getByText(/旧链接马上失效/))
     await hold(page, rotate.getByRole('button', { name: '按住换新链接' }))
     await expect(page.getByRole('heading', { name: '已换新链接' })).toBeVisible()
     // 链接列表换好后重新拉取：等新链接的尾号出来再读

@@ -69,6 +69,14 @@
   margin-top: var(--space-16);
 }
 
+/* 加载占位里的图：和画好的柱区加日期一样高 */
+.ghost {
+  display: block;
+  width: 100%;
+  height: 105px;
+  margin-top: var(--space-16);
+}
+
 /* 本期不足 7 天：柱子靠右，今天总在最右 */
 .chart > .day:first-of-type,
 .chart > .today:first-of-type {

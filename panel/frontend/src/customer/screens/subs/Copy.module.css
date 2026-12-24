@@ -4,6 +4,10 @@
   gap: 0;
 }
 
+.apart {
+  margin-top: var(--space-16);
+}
+
 .copy[hidden] {
   display: none;
 }

@@ -3,7 +3,7 @@ import { failureText } from '../../../core/error-ref'
 import { navigate } from '../../../core/router'
 import { HoldButton } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
-import { Callout, flowCss } from '../common/Flow'
+import { flowCss } from '../common/Flow'
 import type { Naming } from '../common/purchase'
 import { useRotateLink, type Subscription } from '../common/subscriptions'
 import { rotateWaitText } from './logic'
@@ -59,15 +59,15 @@ export function RotateSheet({ sub, held, naming, onClose }: { sub: Subscription 
     >
       {sub && (
         <div className={css.body}>
-          <Callout>
+          <p>
             {naming.multi
-              ? `只换「${naming.dn(sub)}」这一份：旧链接马上失效，用它的设备要重新添加新链接。${held
+              ? `只换「${naming.dn(sub)}」这一份：旧链接马上失效，用它的设备都要重新添加。${held
                   .filter((s) => s.id !== sub.id)
                   .map((x) => `「${naming.dn(x)}」`)
                   .join('、')}不受影响。`
-              : '旧链接马上失效，添加过它的设备都要重新添加新链接。到期日和流量不变。'}
-          </Callout>
-          <p className={css.faint}>换了就不能换回旧链接。每份 10 分钟内只能换一次，每天最多 5 次。</p>
+              : '旧链接马上失效，添加过它的设备都要重新添加。到期日和流量不变。'}
+          </p>
+          <p className={css.faint}>换了就不能换回旧链接。</p>
           {failed && <p className={flowCss.errorBox}>{failed}</p>}
         </div>
       )}

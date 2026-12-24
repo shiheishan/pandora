@@ -1,4 +1,4 @@
-/* 我的套餐子页共用（换个套餐 / 再买一份 / 流量不够 / 节点和每天用量）。
+/* 我的套餐子页共用（再买一份 / 节点和每天用量）。
  * 样稿 customer-v5：白底大圆角卡、kit 令牌；断点只有 959 与 639。 */
 
 .page {
@@ -8,83 +8,11 @@
   min-width: 0;
 }
 
-.narrow {
-  max-width: 720px;
-  width: 100%;
-  margin: 0 auto;
-}
-
 .card {
   border-radius: 22px;
   padding: var(--space-24);
   background: var(--surface);
   box-shadow: var(--lift);
-}
-
-/* 「你现在是…」那块（样稿 .ck-what 的底） */
-.now {
-  margin: 0;
-  border-radius: 16px;
-  padding: var(--space-16);
-  background: var(--surface-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.now b {
-  font-weight: var(--fw-semibold);
-}
-
-/* 换个套餐的选项列表（一行一个白底卡，样稿 .tiers） */
-.opts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
-.opt {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  padding: var(--space-16) var(--space-24);
-  border-radius: 18px;
-  background: var(--surface);
-  box-shadow: var(--lift);
-}
-
-.optText {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.optName {
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-}
-
-.optFacts {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-/* 第二行行首的角标（更大 / 更便宜）：kit Chip 的左外边距挪到右边 */
-.optChip {
-  margin: 0 var(--space-8) 0 0;
-}
-
-.optResult {
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-}
-
-.faint {
-  margin: 0;
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
 }
 
 .lead {
@@ -100,7 +28,7 @@
 /* 节点与每天用量两块 */
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: var(--space-16);
   align-items: start;
 }
@@ -113,11 +41,10 @@
 }
 
 .node {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: var(--space-12);
+  display: flex;
+  gap: var(--space-4);
   align-items: center;
-  padding: var(--space-12) 0;
+  min-height: 48px;
   border-top: 1px solid var(--border);
 }
 
@@ -135,6 +62,8 @@
 }
 
 .nodeProto {
+  margin-left: auto;
+  padding-left: var(--space-8);
   font-size: var(--fs-body-sm);
   color: var(--text-2);
 }
@@ -159,25 +88,11 @@
   color: var(--text-2);
 }
 
-/* 节点加载骨架的间距 */
-.nodeLoad {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-8) 0 var(--space-2);
-}
-
 @media (max-width: 959px) {
   .card {
     padding: var(--space-16);
     border-radius: 20px;
   }
-
-  .opt {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
 
   .grid {
     grid-template-columns: minmax(0, 1fr);

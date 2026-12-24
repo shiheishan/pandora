@@ -61,9 +61,9 @@ test('C6：礼品卡', async ({ browser, world }) => {
     await expect(page.getByRole('heading', { name: '流量已清零重算' })).toBeVisible()
     const lines = await happened(page)
     await backToSubs(page)
-    await expect(card(page, std.name)).toContainText(/本期剩余流量\s*100\s*GB\s*剩余 100%\s*已用 0 GB\s*共 100 GB/)
+    await expect(card(page, std.name)).toContainText(/本期剩余流量\s*100\s*GB\s*已用 0 GB\s*共 100 GB/)
     await expect(card(page, std.name).getByRole('progressbar', { name: '剩余流量' })).toHaveAttribute('aria-valuenow', '100')
-    return `卡面「${face}」；「${s}」；完成页「${lines[0]}」；卡片剩余 100%，已用 0 GB，共 100 GB`
+    return `卡面「${face}」；「${s}」；完成页「${lines[0]}」；卡片已用 0 GB，共 100 GB`
   })
 
   await step(page, 'C6c', async () => {

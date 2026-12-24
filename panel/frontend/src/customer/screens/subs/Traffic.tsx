@@ -1,25 +1,26 @@
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Bar, BigNumber, Btn, Meta, Row, Rows, cx } from '../../kit'
+import { Btn, Hero, Meta, Row, Rows } from '../../kit'
 import { LoadError } from '../common/Blocks'
-import { gb, gbParts, planTraffic, usePlans } from '../common/catalog'
+import { gb, planTraffic, usePlans } from '../common/catalog'
 import { useHoldings } from '../common/holdings'
-import { day, isLow, leftOf, money } from '../common/purchase'
+import { day, money } from '../common/purchase'
 import { tierOf, useQuote } from '../common/quote'
 import { isLive, type Subscription } from '../common/subscriptions'
-import { periodWord } from '../common/card-text'
+import { boostRow } from '../common/card-text'
+import { MeterSkeleton } from './Loading'
+import { TrafficMeter } from './Meter'
 import { ResetOffer } from './ResetOffer'
-import css from './Pages.module.css'
 import { ReportNotice } from '../../../shell/ReportNotice'
 
 /**
- * 流量不够：剩余用量、付费重置、换更大套餐（金额来自报价接口）。
+ * 流量不够：剩余用量、付费重置、加油包、换更大套餐（金额来自报价接口）。
  */
 export function Traffic({ id }: { id: string }) {
   usePageHead('流量不够', '/subs')
   const h = useHoldings()
-  if (h.subs.isPending) return <Skeleton height={240} />
+  if (h.subs.isPending) return <MeterSkeleton />
   if (h.subs.isError) return <LoadError error={h.subs.error} onRetry={() => void h.subs.refetch()} what="套餐" />
   const sub = h.held.find((s) => s.id === id)
   if (!sub || !isLive(sub)) {
@@ -42,39 +43,30 @@ export function Traffic({ id }: { id: string }) {
 }
 
 function TrafficBody({ sub, naming }: { sub: Subscription; naming: ReturnType<typeof useHoldings>['naming'] }) {
-  const { left, total, bonus } = leftOf(sub)
-  const period = periodWord(sub)
-  const scope = period === '总' ? '总流量' : '本期'
-  // 剩余流量拆成数和单位；不限流量直接写「不限」
-  const big = left === null ? null : gbParts(left)
+  const boost = boostRow(sub)
   // 下一期从流量清零那天起（next_reset_at）：提前续过费的，那天自动开新一期；最后一期要续上才有
   const nextCycle = sub.next_reset_at
     ? sub.current_period_end && new Date(sub.next_reset_at) < new Date(sub.current_period_end)
-      ? `${day(sub.next_reset_at)} 起`
-      : `${day(sub.next_reset_at)} 续上后`
+      ? `${day(sub.next_reset_at)}起`
+      : `${day(sub.next_reset_at)}续上后`
     : null
   return (
-    <div className={cx(css.page, css.narrow)}>
-      <div className={css.card}>
-        {naming.multi && <p className={css.faint}>{naming.dn(sub)}</p>}
-        <BigNumber size="lg" value={big ? big.value : '不限'} unit={big?.unit} />
-        <Meta>
-          {scope}剩余
-          {total !== null && (
-            <>
-              {' · 共 '}
-              <b>{gb(total)}</b>
-            </>
-          )}
-          {bonus > 0 && (sub.plan_kind === 'one_time' ? `，含送的 ${gb(bonus)}` : `，含送的 ${gb(bonus)}，本期有效`)}
-          。
-          {sub.plan_kind === 'subscription' && nextCycle && sub.traffic_limit !== null && <> {nextCycle}，新的一期又有 {gb(sub.traffic_limit)}。</>}
-        </Meta>
-        {total !== null && total > 0 && left !== null && <Bar value={left / total} low={isLow(sub)} label="剩余流量" />}
-      </div>
-      {/* 两个都返回 null 时 Rows 空着（一个高度为 0 的白底条，看不出来） */}
-      <Rows>
+    <div data-slot="traffic" className="flex w-full max-w-[720px] flex-col gap-4">
+      <Hero>
+        {naming.multi && <Meta>{naming.dn(sub)}</Meta>}
+        {/* 没有名字那行时去掉流量块自带的上边距 */}
+        <div className={naming.multi ? undefined : '-mt-6'}>
+          <TrafficMeter sub={sub} />
+        </div>
+        {sub.plan_kind === 'subscription' && nextCycle && sub.traffic_limit !== null && (
+          <Meta>
+            {nextCycle}又有 {gb(sub.traffic_limit)}
+          </Meta>
+        )}
+      </Hero>
+      <Rows className="empty:hidden">
         <ResetOffer sub={sub} />
+        {boost && <Row icon="plus" title={boost.title} sub={boost.sub} value={boost.price} valueTone="num" href={href('/checkout', { boost: sub.id })} />}
         <BiggerPlan sub={sub} />
       </Rows>
     </div>

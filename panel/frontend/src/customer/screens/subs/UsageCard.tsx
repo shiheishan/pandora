@@ -1,6 +1,7 @@
 import { formatBytes } from '../../../core/format'
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { Empty } from '../../../ui'
 import { LoadError } from '../common/Blocks'
 import { useSubscriptionUsage } from '../common/subscriptions'
 import { buildUsageBars, bytesParts, projectUsage, type TrafficSummary } from '../common/traffic'
@@ -20,14 +21,7 @@ interface UsageCardProps {
 export function UsageCard({ subscriptionId, summary, resetAt, expiresAt, resetPrice }: UsageCardProps) {
   const usage = useSubscriptionUsage(subscriptionId)
 
-  if (usage.isPending) {
-    return (
-      <section className={css.usage} aria-busy="true">
-        <Skeleton width={180} height={18} />
-        <Skeleton height={120} radius="var(--radius-md)" />
-      </section>
-    )
-  }
+  if (usage.isPending) return <UsageSkeleton />
   if (usage.isError) {
     return (
       <section className={css.usage}>
@@ -102,5 +96,29 @@ export function UsageCard({ subscriptionId, summary, resetAt, expiresAt, resetPr
         <Empty bare title="本期还没有用量记录" description="App 连上节点后，每天的用量会显示在这里。" />
       )}
     </section>
+  )
+}
+
+export function UsageSkeleton() {
+  return (
+    <SkeletonOf label="用量加载中">
+      <div className={css.usage}>
+        <div className={css.usageHead}>
+          <div className={css.usageTitle}>
+            <span className={css.usageName}>本期用量 01-01 至 01-31</span>
+            <span className={css.projection}>按目前的速度，本期预计用到 000 GB，够用。</span>
+          </div>
+          <dl className={css.usageStats}>
+            {['日均', '今天'].map((label) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>00 GB</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <svg className="block h-[150px] w-full" />
+      </div>
+    </SkeletonOf>
   )
 }

@@ -130,7 +130,8 @@ export interface GrantTrafficView {
   /** 剩余比例 0–1（进度条，与订阅卡同口径画剩余） */
   left: number
   low: boolean
-  used: string
+  /** 剩多少；用完或用超写「0」 */
+  remaining: string
   limit: string
   /** 「2026-03-03 清零」，就是后端的 reset_at */
   reset: string
@@ -145,7 +146,7 @@ export function grantTrafficView(g: Pick<MyNodeGrant, 'traffic' | 'state'>, time
   return {
     left,
     low: left < 0.1,
-    used: gb(t.used_bytes),
+    remaining: t.used_bytes < t.limit_bytes ? gb(t.limit_bytes - t.used_bytes) : '0',
     limit: gb(t.limit_bytes),
     reset: `${formatDate(t.reset_at, timeZone)} 清零`,
     exhausted: t.used_bytes >= t.limit_bytes,

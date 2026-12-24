@@ -43,11 +43,6 @@ export function expiryText(
   return { main: `还剩 ${days} 天`, sub: `${at} 到期`, tone: 'ok' }
 }
 
-/** 流量额度的叫法：一次性「总」；订阅套餐「本期」 */
-export function periodWord(sub: Pick<Subscription, 'plan_kind'>): string {
-  return sub.plan_kind === 'one_time' ? '总' : '本期'
-}
-
 /** 近 24 小时的来源数超过设备上限：可能泄露（过期的不提示） */
 export function leakSources(sub: Subscription, link: SubscriptionLink | undefined): number | null {
   if (!link || isExpiredNow(sub) || sub.device_limit === null) return null
@@ -101,7 +96,6 @@ export interface HeroTraffic {
   big: { value: string; unit: string } | null
   /** 进度条：剩余占比 0–1（样稿画的是剩余）；不限流量为 null */
   ratio: number | null
-  remainingPct: string | null
   used: string
   scope: string
   /** 总量（上限 + 送的）；不限流量为 null */
@@ -136,13 +130,12 @@ export function heroTraffic(sub: Pick<Subscription, 'plan_kind' | 'traffic_limit
     bonusNote: bonus > 0 && !once ? '本期有效' : '',
     tail: once ? '不清零，用完为止' : '',
   }
-  if (left === null || total === null) return { ...base, big: null, ratio: null, remainingPct: null, total: null }
+  if (left === null || total === null) return { ...base, big: null, ratio: null, total: null }
   const ratio = total > 0 ? left / total : 0
   return {
     ...base,
     big: trafficAmount(left),
     ratio,
-    remainingPct: ratio > 0 && ratio < 0.01 ? '<1%' : `${Math.round(ratio * 100)}%`,
     total: amountText(total),
   }
 }
@@ -245,12 +238,6 @@ export function copyTabText(sub: Subscription, now: Date = new Date()): string {
 // 「这一份」操作行（样稿 .rows）
 // ---------------------------------------------------------------------------
 
-/** 「换个套餐」行的小字（审计 #16）：订阅套餐按剩余时间；一次性取剩余流量与天数里少的，永久的只看流量 */
-export function changeHint(sub: Pick<Subscription, 'plan_kind' | 'permanent'>): string {
-  if (sub.plan_kind === 'subscription') return '差价按剩余时间算，换之前先看报价'
-  return sub.permanent ? '差价按剩余流量算，换之前先看报价' : '差价按剩余流量和天数算（取少的），换之前先看报价'
-}
-
 export interface BoostRowText {
   title: string
   sub: string
@@ -263,7 +250,7 @@ export function boostRow(sub: Subscription, now: Date = new Date()): BoostRowTex
   if (sub.plan_kind !== 'subscription' || sub.boosts.length === 0 || isExpiredNow(sub, now)) return null
   if (leftOf(sub).total === null) return null
   const cheapest = sub.boosts.reduce((a, b) => (b.price < a.price ? b : a))
-  return { title: '流量加油包', sub: '本期流量不够时加一些，只在本期有效', price: `${moneyShort(cheapest.price)} 起` }
+  return { title: '流量加油包', sub: '只在本期有效', price: `${moneyShort(cheapest.price)} 起` }
 }
 
 export interface ResetRowText {

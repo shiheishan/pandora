@@ -4,7 +4,7 @@ import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
 import { LoadError } from '../common/Blocks'
 import { devicesText, headlinePrice, usePlans, type Plan } from '../common/catalog'
-import { Callout, flowCss } from '../common/Flow'
+import { flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
 import { OfferAction, OfferGrid, SampleOffers } from '../common/OfferCard'
 import { PlanCard } from '../common/PlanCard'
@@ -49,7 +49,7 @@ function NewPlanCard({ plan, held }: { plan: Plan; held: readonly Subscription[]
 }
 
 /**
- * 再买一份（原型 new-pick）：我的套餐底部「再买一份，分开用」进来（带 ?c=<当前选中的那份>）。先说会发生什么，
+ * 再买一份（原型 new-pick）：我的套餐底部「再买一份，分开用」进来（带 ?c=<当前选中的那份>）。先说会得到什么，
  * 再提醒「只是自己多一台设备？不用再买」，下面是套餐卡「买这个」。
  */
 export function NewPick() {
@@ -71,12 +71,12 @@ export function NewPick() {
   const buyable = plans.data!.filter((p) => p.allow_new_purchase)
   return (
     <div className={css.page}>
-      <Callout>会得到一个新链接，和现在的分开用：各自的流量、各自到期。</Callout>
+      <p className={css.lead}>会得到一个新链接，流量和到期都和现在的分开算。</p>
       {first && (
         <div className={flowCss.tip}>
           <b>只是自己多一台设备？不用再买。</b>
           <br />
-          {h.naming.multi ? `「${h.naming.dn(first)}」` : `你的${first.plan_name}`}最多 {devicesText(first.device_limit)}同时用，现在 {first.online_devices} 台在用。在新设备上添加现在的链接就行。
+          {h.naming.multi ? `「${h.naming.dn(first)}」` : `你的${first.plan_name}`}最多 {devicesText(first.device_limit)}同时用，现在 {first.online_devices} 台在用。
           <div>
             <button type="button" className={flowCss.textButton} onClick={() => actions.onImport(first)} id="btn-newpick-import">
               把现在的链接添加到新设备 →

@@ -15,6 +15,7 @@ import { NodeGrants } from './NodeGrants'
 import { useSheets } from './sheets'
 import { Copy } from './Copy'
 import { Copies } from './Copies'
+import { SubsSkeleton } from './Loading'
 import css from './Subs.module.css'
 import { useSubDomainProbe } from './probe'
 import { Traffic } from './Traffic'
@@ -52,20 +53,10 @@ function MySubs() {
 
   if (h.subs.isPending) {
     return (
-      <div className={css.page} aria-busy="true">
+      <div className={css.page}>
         <Slot name="customer.home.banner" />
         <Slot name="customer.subscribe.notice" />
-        <Hero tone="empty">
-          <Skeleton width={120} height={26} />
-          <Skeleton height={48} />
-          <Skeleton height={8} />
-        </Hero>
-        <div>
-          <SectionTitle as="h3">更多</SectionTitle>
-          <Rows>
-            <Row icon="card" title="有卡？去兑换" href={href('/wallet/redeem')} />
-          </Rows>
-        </div>
+        <SubsSkeleton />
         <Slot name="customer.home.aside" />
       </div>
     )
@@ -102,21 +93,9 @@ function MySubs() {
           <Eyebrow>{h.site}</Eyebrow>
           <h2 className={css.gone}>你还没有套餐</h2>
           <Meta className={css.gap10}>
-            {h.subs.data && h.subs.data.length > 0
-              ? '之前的套餐已经停用了。选一个套餐，拿到链接后添加到 App 就能用。'
-              : '选一个套餐，拿到链接后添加到 App 就能用。'}
+            {h.subs.data && h.subs.data.length > 0 && '之前的套餐已经停用了。'}
+            选好套餐付了款，添加到 App 就能用。
           </Meta>
-          <ol className={css.steps}>
-            <li>
-              <b>1</b>选套餐、付款
-            </li>
-            <li>
-              <b>2</b>复制链接
-            </li>
-            <li>
-              <b>3</b>添加到 App
-            </li>
-          </ol>
           <div className={css.heroFoot}>
             <Btn tone="hot" grow href={href('/plans')}>
               去选购
@@ -132,6 +111,7 @@ function MySubs() {
               sub={sub}
               naming={h.naming}
               link={h.linkOf(sub.id)}
+              linkPending={h.links.isPending}
               site={h.site}
               actions={actions}
               hidden={multi && sub.id !== selected}

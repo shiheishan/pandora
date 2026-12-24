@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { Skeleton } from '../../../ui'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
 import { LoadError } from '../common/Blocks'
 import { gbParts } from '../common/catalog'
 import { useSubscriptionUsage } from '../common/subscriptions'
@@ -16,10 +16,17 @@ export function UsageWeek({ subscriptionId }: { subscriptionId: string }) {
 
   if (usage.isPending) {
     return (
-      <div className={css.week} aria-busy="true">
-        <Skeleton width={120} height={30} />
-        <Skeleton height={96} radius="var(--radius-md)" />
-      </div>
+      <SkeletonOf label="用量加载中">
+        <div className={css.week}>
+          <div className={css.head}>
+            <div>
+              <span className={css.k}>最近 7 天</span>
+              <b className={css.total}>00G</b>
+            </div>
+          </div>
+          <svg className={css.ghost} />
+        </div>
+      </SkeletonOf>
     )
   }
   if (usage.isError) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { changeHint, copyTabText, eyebrowText, expiryText, goneHelp, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow, boostRow } from './card-text'
+import { copyTabText, eyebrowText, expiryText, goneHelp, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow, boostRow } from './card-text'
 import { APP_UPDATE, guideApps, parseGuideDevice } from './app-update'
 import { appLink, CLIENTS, DEVICES, detectDevice, guessDeviceFromName, protocolLabel, rateLabel, shareMessage } from './clients'
 import { throttleNote } from './catalog'
@@ -248,10 +248,10 @@ describe('subscriptions', () => {
     })
 
   it('主卡流量：剩余含送的，订阅套餐的送流量本期有效；一次性不清零', () => {
-    expect(heroTraffic(card())).toMatchObject({ big: { value: '60', unit: 'GB' }, ratio: 0.6, remainingPct: '60%', scope: '本期剩余流量', total: '100 GB', used: '40 GB', bonus: null, tail: '' })
-    expect(heroTraffic(card({ bonus_bytes: 30 * GIB, traffic_used: 92 * GIB }))).toMatchObject({ big: { value: '38', unit: 'GB' }, total: '130 GB', bonus: '30G', bonusNote: '本期有效', remainingPct: '29%' })
-    expect(heroTraffic(card({ traffic_used: 100 * GIB - 1 }))).toMatchObject({ big: { value: '<1', unit: 'MB' }, remainingPct: '<1%' })
-    expect(heroTraffic(card({ traffic_used: 100 * GIB }))).toMatchObject({ big: { value: '0', unit: 'GB' }, remainingPct: '0%' })
+    expect(heroTraffic(card())).toMatchObject({ big: { value: '60', unit: 'GB' }, ratio: 0.6, scope: '本期剩余流量', total: '100 GB', used: '40 GB', bonus: null, tail: '' })
+    expect(heroTraffic(card({ bonus_bytes: 30 * GIB, traffic_used: 92 * GIB }))).toMatchObject({ big: { value: '38', unit: 'GB' }, total: '130 GB', bonus: '30G', bonusNote: '本期有效' })
+    expect(heroTraffic(card({ traffic_used: 100 * GIB - 1 }))).toMatchObject({ big: { value: '<1', unit: 'MB' } })
+    expect(heroTraffic(card({ traffic_used: 100 * GIB }))).toMatchObject({ big: { value: '0', unit: 'GB' } })
     const once = card({ plan_kind: 'one_time', bonus_bytes: 10 * GIB, traffic_used: 50 * GIB })
     expect(heroTraffic(once)).toMatchObject({ scope: '剩余流量', bonus: '10G', bonusNote: '', tail: '不清零，用完为止' })
     expect(heroTraffic(card({ traffic_limit: null }))).toMatchObject({ big: null, ratio: null, total: null })
@@ -312,10 +312,7 @@ describe('subscriptions', () => {
     expect(goneText(gone, NOW)).toBe('9月21日到期了')
   })
 
-  it('操作行：换套餐的算法说明、重置次数与能用满多少（含送的）、切换条小字', () => {
-    expect(changeHint(card())).toBe('差价按剩余时间算，换之前先看报价')
-    expect(changeHint(card({ plan_kind: 'one_time' }))).toBe('差价按剩余流量和天数算（取少的），换之前先看报价')
-    expect(changeHint(card({ plan_kind: 'one_time', permanent: true }))).toBe('差价按剩余流量算，换之前先看报价')
+  it('操作行：重置次数与能用满多少（含送的）、切换条小字', () => {
     expect(resetRow(card(), NOW)).toBeNull()
     const r = card({ reset_price: 1500, reset_limit: 2, resets_used: 0, bonus_bytes: 20 * GIB })
     expect(resetRow(r, NOW)).toEqual({ title: '重置本期流量', sub: '已用的清零，马上能用满 120G · 本期还能买 2 次', price: '¥15', open: true })
@@ -331,7 +328,7 @@ describe('subscriptions', () => {
       { traffic_bytes: 20 * GIB, price: 800 },
     ]
     expect(boostRow(card(), NOW)).toBeNull()
-    expect(boostRow(card({ boosts: tiers }), NOW)).toEqual({ title: '流量加油包', sub: '本期流量不够时加一些，只在本期有效', price: '¥8 起' })
+    expect(boostRow(card({ boosts: tiers }), NOW)).toEqual({ title: '流量加油包', sub: '只在本期有效', price: '¥8 起' })
     expect(boostRow(card({ boosts: tiers, plan_kind: 'one_time' }), NOW)).toBeNull()
     expect(boostRow(card({ boosts: tiers, traffic_limit: null }), NOW)).toBeNull()
   })
@@ -642,7 +639,7 @@ describe('独立节点（00183 单独计流量）', () => {
     // 后端 nextGrantTrafficEnd（AddDate）给的是 3/3；前端要是自己推算，容易写成 2026-02-28
     const v = grantTrafficView(grant(), 'Asia/Shanghai')!
     expect(v.reset).toBe('2026-03-03 清零')
-    expect(v.used).toBe('37G')
+    expect(v.remaining).toBe('63G')
     expect(v.limit).toBe('100G')
     // 进度条画剩余：62.6%，不是已用的 37.4%
     expect(v.left).toBeCloseTo(0.626, 3)
@@ -662,7 +659,7 @@ describe('独立节点（00183 单独计流量）', () => {
     expect(grantStatus(used, 'UTC')).toEqual({ label: '已暂停', tone: 'warn', note: '这一期的流量用完了，2026-03-03 清零后接着用，订阅不受影响' })
     // 用超了（扣量整笔记授权，可能越过上限）也不画负数
     const over = grant({ traffic: { limit_bytes: 100 * GIB, used_bytes: 103 * GIB, reset_at: '2026-03-03T10:00:00Z' } })
-    expect(grantTrafficView(over, 'UTC')!.left).toBe(0)
+    expect(grantTrafficView(over, 'UTC')).toMatchObject({ left: 0, remaining: '0' })
   })
 
   it('不限额（后台加的）与已到期的不画流量', () => {

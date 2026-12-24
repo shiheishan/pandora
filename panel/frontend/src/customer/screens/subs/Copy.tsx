@@ -1,8 +1,6 @@
 import { href } from '../../../core/router'
 import { useToast } from '../../../ui'
 import {
-  Bar,
-  BigNumber,
   Btn,
   Chip,
   Eyebrow,
@@ -14,11 +12,9 @@ import {
   cx,
 } from '../../kit'
 import {
-  changeHint,
   eyebrowText,
   goneHelp,
   goneText,
-  heroTraffic,
   isExpiredNow,
   leakSources,
   lowTip,
@@ -34,9 +30,10 @@ import {
   titleOf,
 } from '../common/card-text'
 import { copyText } from '../../../core/clipboard'
-import { isLow, leftOf, type Naming } from '../common/purchase'
+import { leftOf, type Naming } from '../common/purchase'
 import { importGuardNote, type Subscription, type SubscriptionLink } from '../common/subscriptions'
 import css from './Copy.module.css'
+import { TrafficMeter } from './Meter'
 import { PausedNote } from './Paused'
 import { UsageWeek } from './UsageWeek'
 
@@ -50,6 +47,8 @@ export function Copy(props: {
   sub: Subscription
   naming: Naming
   link: SubscriptionLink | undefined
+  /** 链接还没读回来：先不说「用不了」 */
+  linkPending?: boolean
   /** 站点名（眉标用） */
   site: string
   actions: CopyActions
@@ -60,7 +59,7 @@ export function Copy(props: {
   /** 多份时由切换条控制：给了就加 role="tabpanel" aria-labelledby={tabId} */
   tabId?: string
 }) {
-  const { sub, naming, link, site, actions, hidden, tabId, onCopied } = props
+  const { sub, naming, link, linkPending = false, site, actions, hidden, tabId, onCopied } = props
   const toast = useToast()
   const now = new Date()
   // 订阅导入限时开着：不能自助换新链接（换链接会让已导入的节点全部失效，与防泄露冲突），复制链接时开导入窗口
@@ -113,38 +112,7 @@ export function Copy(props: {
             {sub.is_trial && <Chip className={css.trial}>试用</Chip>}
           </div>
           {sub.paused_by && <PausedNote sub={sub} />}
-          {(() => {
-            const t = heroTraffic(sub)
-            return (
-              <>
-                {t.big && t.ratio !== null ? (
-                  <>
-                    <Meta className={css.big}><b>{t.scope}</b></Meta>
-                    <div className={css.trafficRow}>
-                      <BigNumber size="lg" className={cx(isLow(sub) && css.bigLow)} value={t.big.value} unit={t.big.unit} />
-                      <Meta>剩余 {t.remainingPct}</Meta>
-                    </div>
-                    <Bar value={t.ratio} low={isLow(sub)} label="剩余流量" />
-                    <Meta className={cx(css.trafficRow, css.scope)}>
-                      <span>已用 {t.used}</span>
-                      <span>共 {t.total}</span>
-                    </Meta>
-                    {(t.bonus || t.tail) && (
-                      <Meta className={css.scope}>
-                        {t.bonus && <>含送的 <b>{t.bonus}</b>，{t.bonusNote}</>}
-                        {t.tail}
-                      </Meta>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <BigNumber size="lg" className={css.big} value="不限" unit="流量" />
-                    <Meta className={css.scope}>{sub.plan_kind === 'subscription' ? '每期不限流量' : '不限流量，不清零'}</Meta>
-                  </>
-                )}
-              </>
-            )
-          })()}
+          <TrafficMeter sub={sub} />
           <Meta size="sm" className={css.metaLine}>{metaLine(sub, now)}</Meta>
           {(() => {
             const next = nextUsageText(sub)
@@ -224,9 +192,9 @@ export function Copy(props: {
               </Btn>
             )}
           </div>
-          {!link?.url && (
+          {!link?.url && !linkPending && (
             <p className={css.note} role="status">
-              这一份的链接暂时用不了，所以添加到 App、复制链接都点不了。请到<a href={href('/tickets')}>工单支持</a>告诉我们，会尽快处理。
+              这一份的链接暂时用不了，请到<a href={href('/tickets')}>工单支持</a>告诉我们。
             </p>
           )}
           {showNameNudge && (
@@ -333,6 +301,8 @@ export function Copy(props: {
                 <code className={css.tail}>····{tail}</code>
                 {expired ? ` · ${gone.link}` : ` · App 里显示为 ${sub.client_name}`}
               </>
+            ) : linkPending ? (
+              '正在加载…'
             ) : (
               '还没有链接'
             )
@@ -347,18 +317,20 @@ export function Copy(props: {
         />
         <Row
           icon="chart"
-          title="节点"
-          sub={expired ? '能看到期前的用量记录' : '能用哪些节点、每天用了多少'}
+          title="节点和每天用量"
           href={href(`/subs/${sub.id}/detail`)}
         />
         {!expired && sub.changeable && (
-          <Row icon="swap" title="换个套餐" sub={changeHint(sub)} href={href(`/subs/${sub.id}/change`)} />
+          <Row icon="swap" title="换个套餐" href={href(`/subs/${sub.id}/change`)} />
         )}
         {!showNameNudge && <Row icon="edit" title="备注" onClick={() => actions.onRename(sub)} />}
-        {!expired && link?.url && leak === null && !guard && (
-          <Row icon="renew" title="换新链接" sub="旧链接立刻失效，App 里要重新添加" onClick={() => actions.onRotate(sub)} />
-        )}
       </Rows>
+      {/* 会让所有设备断开的动作单独一块，不和日常操作挨着；后果在弹层里说 */}
+      {!expired && link?.url && leak === null && !guard && (
+        <Rows className={css.apart}>
+          <Row icon="reset" title="换新链接" onClick={() => actions.onRotate(sub)} />
+        </Rows>
+      )}
       {!expired && guardNote && <p className={css.aside}>{guardNote}</p>}
       {expired && sub.renewable && sub.reset_price !== null && (
         <p className={css.aside}>重置流量要在用着的套餐上办，先续费就能接着用。</p>

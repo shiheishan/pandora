@@ -1,13 +1,14 @@
 import { isApiError } from '../../../core/api-error'
 import { href } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
 import { Btn, Chip } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { protocolLabel, rateLabel } from '../common/clients'
 import { useHoldings } from '../common/holdings'
 import { usePlanTraffic, useSubscriptionNodes, type Subscription } from '../common/subscriptions'
-import { UsageCard } from './UsageCard'
+import { UsageCard, UsageSkeleton } from './UsageCard'
 import css from './Pages.module.css'
 import { ReportNotice } from '../../../shell/ReportNotice'
 
@@ -15,7 +16,13 @@ import { ReportNotice } from '../../../shell/ReportNotice'
 export function Detail({ id }: { id: string }) {
   usePageHead('节点和每天用量', '/subs')
   const h = useHoldings()
-  if (h.subs.isPending) return <Skeleton height={200} />
+  if (h.subs.isPending)
+    return (
+      <div className={css.grid}>
+        <UsageSkeleton />
+        <NodesSkeleton />
+      </div>
+    )
   if (h.subs.isError) return <LoadError error={h.subs.error} onRetry={() => void h.subs.refetch()} what="套餐" />
   const sub = h.held.find((s) => s.id === id)
   if (!sub)
@@ -37,8 +44,8 @@ export function Detail({ id }: { id: string }) {
     <div className={css.page}>
       {h.naming.multi && <p className={css.lead}>{h.naming.dn(sub)}</p>}
       <div className={css.grid}>
-        <NodesCard subscriptionId={sub.id} />
         <Usage sub={sub} />
+        <NodesCard subscriptionId={sub.id} />
       </div>
     </div>
   )
@@ -53,20 +60,15 @@ function Usage({ sub }: { sub: Subscription }) {
 // 保留规则 3：只有名称 / 协议 / 倍率；这一份不在可用状态时接口回 404
 function NodesCard({ subscriptionId }: { subscriptionId: string }) {
   const nodes = useSubscriptionNodes(subscriptionId)
+  if (nodes.isPending) return <NodesSkeleton />
   const unavailable = nodes.isError && isApiError(nodes.error, 'not_found')
   return (
     <section className={css.card}>
       <div className={css.cardHead}>
         <h2>可用节点</h2>
-        {nodes.data && <span>{nodes.data.count} 个 · App 里可以测速</span>}
+        {nodes.data && <span>{nodes.data.count} 个</span>}
       </div>
-      {nodes.isPending ? (
-        <div className={css.nodeLoad}>
-          <Skeleton height={16} />
-          <Skeleton height={16} />
-          <Skeleton width="60%" height={16} />
-        </div>
-      ) : unavailable ? (
+      {unavailable ? (
         <Empty bare title="现在没有可用节点" description="这一份待续费或已暂停时节点不会下发，续费后自动恢复。" />
       ) : nodes.isError ? (
         <LoadError error={nodes.error} onRetry={() => void nodes.refetch()} what="节点" />
@@ -79,14 +81,34 @@ function NodesCard({ subscriptionId }: { subscriptionId: string }) {
             return (
               <li key={`${n.name}-${i}`} className={css.node}>
                 <span className={css.nodeName}>{n.name}</span>
-                <span className={css.nodeProto}>{protocolLabel(n.protocol)}</span>
-                {/* 倍率 > 1 深绿实心提醒，1 倍的用白底 */}
                 {rate && <Chip tone={n.traffic_rate > 1 ? 'solid' : 'soft'}>{rate}</Chip>}
+                <span className={css.nodeProto}>{protocolLabel(n.protocol)}</span>
               </li>
             )
           })}
         </ul>
       )}
     </section>
+  )
+}
+
+function NodesSkeleton() {
+  return (
+    <SkeletonOf label="节点加载中">
+      <div className={css.card}>
+        <div className={css.cardHead}>
+          <h2>可用节点</h2>
+          <span>0 个</span>
+        </div>
+        <ul className={css.nodes}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <li key={i} className={css.node}>
+              <span className={css.nodeName}>节点名称 0{i}</span>
+              <span className={css.nodeProto}>VLESS</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </SkeletonOf>
   )
 }

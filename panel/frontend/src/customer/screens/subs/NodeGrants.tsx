@@ -3,7 +3,7 @@ import { isApiError } from '../../../core/api-error'
 import { failureText } from '../../../core/error-ref'
 import { href } from '../../../core/router'
 import { Tag, useToast } from '../../../ui'
-import { Bar, Btn, Icon, SectionTitle, Sheet } from '../../kit'
+import { Bar, Btn, Icon, Rows, SectionTitle, Sheet } from '../../kit'
 import { ChoiceList } from '../common/Flow'
 import type { Holdings } from '../common/holdings'
 import { grantExpiry, grantStatus, grantTrafficView, useBindNodeGrant, useMyNodeGrants, type MyNodeGrant } from '../common/node-shop'
@@ -16,8 +16,8 @@ import subsCss from './Subs.module.css'
 const FORM_ID = 'node-bind-form'
 
 /**
- * 我的套餐里的「我的独立节点」（12-05 减框）：还能用的一行一个，不加卡片框、靠分隔线分层，写到期、状态，
- * 有几份订阅时再写放在哪一份；买的节点再画这一期的流量（用了多少 / 每月多少、进度条画剩余、清零日期就是后端的 reset_at）。
+ * 我的套餐里的「我的独立节点」：和上下的操作行同一种白底列表，还能用的一行一个，写到期、状态，
+ * 有几份订阅时再写放在哪一份；买的节点再画这一期的流量（剩多少 / 每月多少，进度条画的也是剩余，清零日期就是后端的 reset_at）。
  * 已到期的收成一行「已到期 N 个」，点开只列名字与日期，「再买」只给一个（都去选购页的独立节点）。
  * 没有节点或读失败时整块不画，不挡我的套餐。那份订阅用不了时可以换一份放（不自动换）。
  */
@@ -36,61 +36,64 @@ export function NodeGrants({ h }: { h: Holdings }) {
       <SectionTitle as="h3" className={subsCss.moreTitle}>
         我的独立节点
       </SectionTitle>
-      {live.length > 0 && (
-        <ul className={css.list}>
-          {live.map((g) => {
-            const st = grantStatus(g, tz)
-            const t = grantTrafficView(g, tz)
-            const where = subOf(g.subscription_id)
-            // 只有一份订阅时「放在哪」不用说；还没放进的照样写
-            const place = g.subscription_id === null ? '还没放进订阅' : where && h.naming.multi ? `放在${h.naming.who(where)}` : null
-            const facts = [grantExpiry(g, tz), place].filter(Boolean).join(' · ')
-            return (
-              <li key={g.id} className={css.item} aria-label={g.node_name}>
-                <div className={css.head}>
-                  <h4 className={css.name}>{g.node_name}</h4>
-                  <GrantActions g={g} onBind={() => setBinding(g)} />
-                </div>
-                {/* 状态标签在第二行行首：固定位置，不跟着长短不一的节点名走（12-06 xiaobai） */}
-                <p className={css.facts}>
-                  <Tag tone={st.tone}>{st.label}</Tag> {facts}
-                </p>
-                {t && (
-                  <div className={css.traffic}>
-                    <p className={css.used}>
-                      本期用了 <b>{t.used}</b> / {t.limit}
-                      <span className={css.reset}>{t.reset}</span>
-                    </p>
-                    <Bar className={css.bar} value={t.left} low={t.low} label={`${g.node_name}剩余流量`} />
+      <Rows>
+        {live.length > 0 && (
+          <ul className={css.list}>
+            {live.map((g) => {
+              const st = grantStatus(g, tz)
+              const t = grantTrafficView(g, tz)
+              const where = subOf(g.subscription_id)
+              // 只有一份订阅时「放在哪」不用说；还没放进的照样写
+              const place = g.subscription_id === null ? '还没放进订阅' : where && h.naming.multi ? `放在${h.naming.who(where)}` : null
+              const facts = [grantExpiry(g, tz), place].filter(Boolean).join(' · ')
+              return (
+                <li key={g.id} className={css.item} aria-label={g.node_name}>
+                  <div className={css.head}>
+                    <h4 className={css.name}>{g.node_name}</h4>
+                    <GrantActions g={g} onBind={() => setBinding(g)} />
                   </div>
-                )}
-                {st.note && <p className={css.note}>{st.note}</p>}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {ended.length > 0 && (
-        <div className={css.ended}>
-          <div className={css.endedHead}>
-            <button type="button" className={css.endedToggle} aria-expanded={showEnded} aria-controls="node-grants-ended" onClick={() => setShowEnded((v) => !v)}>
-              已到期 {ended.length} 个
-              <Icon name="chev" size={14} className={css.endedChev} />
-            </button>
-            <a className={css.rebuy} href={href('/plans', { kind: 'node' })}>
-              再买 ›
-            </a>
-          </div>
-          <ul id="node-grants-ended" className={css.endedList} hidden={!showEnded}>
-            {ended.map((g) => (
-              <li key={g.id}>
-                <span>{g.node_name}</span>
-                {g.expires_at && <small>{formatDate(g.expires_at, tz)}</small>}
-              </li>
-            ))}
+                  {/* 状态标签在第二行行首：固定位置，不跟着长短不一的节点名走（12-06 xiaobai） */}
+                  <p className={css.facts}>
+                    <Tag tone={st.tone}>{st.label}</Tag>
+                    <span>{facts}</span>
+                  </p>
+                  {t && (
+                    <div className={css.traffic}>
+                      <p className={css.used}>
+                        本期剩 <b>{t.remaining}</b> / {t.limit}
+                        <span className={css.reset}>{t.reset}</span>
+                      </p>
+                      <Bar className={css.bar} value={t.left} low={t.low} label={`${g.node_name}剩余流量`} />
+                    </div>
+                  )}
+                  {st.note && <p className={css.note}>{st.note}</p>}
+                </li>
+              )
+            })}
           </ul>
-        </div>
-      )}
+        )}
+        {ended.length > 0 && (
+          <div className={css.ended}>
+            <div className={css.endedHead}>
+              <button type="button" className={css.endedToggle} aria-expanded={showEnded} aria-controls="node-grants-ended" onClick={() => setShowEnded((v) => !v)}>
+                已到期 {ended.length} 个
+                <Icon name="chev" size={14} className={css.endedChev} />
+              </button>
+              <a className={css.rebuy} href={href('/plans', { kind: 'node' })}>
+                再买 ›
+              </a>
+            </div>
+            <ul id="node-grants-ended" className={css.endedList} hidden={!showEnded}>
+              {ended.map((g) => (
+                <li key={g.id}>
+                  <span>{g.node_name}</span>
+                  {g.expires_at && <small>{formatDate(g.expires_at, tz)}</small>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Rows>
       <BindSheet grant={binding} h={h} onClose={() => setBinding(null)} />
     </section>
   )
