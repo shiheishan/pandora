@@ -1,3 +1,4 @@
+import { FilterHorizontalIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMemo, useState } from 'react'
 import { filenameFromDisposition, saveFile } from '../../../core/download'
 import { formatCount } from '../../../core/format'
@@ -20,7 +21,7 @@ import {
 } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { bulkMailSchema, useBulkPreview, usePlanOptions, useUserGroups } from './queries'
-import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
+import { AdvancedChips, AdvancedFilterDrawer } from './AdvancedFilter'
 import { BulkBanForm } from './BulkBanForm'
 import { groupOptionLabel } from './groups'
 import {
@@ -59,7 +60,7 @@ export function BulkTab({ now, query }: { now: Date; query: URLSearchParams }) {
 function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
   // 从列表带条件过来时用地址里的筛选做初始值；之后只在本页改，不写回地址
   const [form, setForm] = useState<BulkForm>(() => bulkFormFromQuery(query))
-  const [panelOpen, setPanelOpen] = useState(() => Object.keys(form.adv).length > 0)
+  const [filterOpen, setFilterOpen] = useState(false)
   const filter = bulkFilter(form)
   const preview = useBulkPreview(filter)
   const plans = usePlanOptions()
@@ -132,19 +133,20 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
                 fieldClassName={listCss.filterSelect}
                 onChange={(e) => patchAdvanced(expiryPreset(e.target.value as BulkExpiry, now))}
               />
-              <Button variant="secondary" aria-expanded={panelOpen} aria-controls="bulk-advanced-filter" onClick={() => setPanelOpen((v) => !v)}>
+              <Button variant="secondary" icon={FilterHorizontalIcon} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
                 更多筛选
                 <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
               </Button>
             </Toolbar>
-            {panelOpen && (
-              <div id="bulk-advanced-filter">
-                <AdvancedFilterPanel adv={form.adv} onPatch={patchAdvanced} onClear={clearAdvanced} />
-              </div>
-            )}
-            {!panelOpen && (
-              <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
-            )}
+            <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
+            <AdvancedFilterDrawer
+              open={filterOpen}
+              onClose={() => setFilterOpen(false)}
+              adv={form.adv}
+              total={preview.isFetching ? null : total}
+              onPatch={patchAdvanced}
+              onClear={clearAdvanced}
+            />
           </div>
         </div>
 

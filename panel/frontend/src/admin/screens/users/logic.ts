@@ -121,18 +121,18 @@ export function listParams(
 // 标签映射
 // ===========================================================================
 export const USER_STATUS_VIEW: Record<UserStatus, { label: string; tone: Tone }> = {
-  active: { label: '正常', tone: 'neutral' },
+  active: { label: '正常', tone: 'ok' },
   // 12-06 与按钮、横幅、提示同一个词（原来列表统称「已禁用」，按钮却叫「停用」「封禁」）
   suspended: { label: '已停用', tone: 'danger' },
   banned: { label: '已封禁', tone: 'danger' },
-  pending: { label: '待验证', tone: 'neutral' },
-  deletion_scheduled: { label: '注销中', tone: 'neutral' },
+  pending: { label: '待验证', tone: 'info' },
+  deletion_scheduled: { label: '注销中', tone: 'info' },
   anonymized: { label: '已匿名', tone: 'neutral' },
   deleted: { label: '已注销', tone: 'neutral' },
 }
 
 export const SUB_STATUS_VIEW: Record<SubStatus, { label: string; tone: Tone }> = {
-  active: { label: '生效中', tone: 'neutral' },
+  active: { label: '生效中', tone: 'ok' },
   expired: { label: '已过期', tone: 'danger' },
 }
 
@@ -169,7 +169,7 @@ export function balanceDeltaView(delta: number): { text: string; out: boolean } 
 
 /** 画像风险：后端按共用 IP 推出（identity clusterRisk，与「安全 › 风险与案件 › 风控」同一条规则）；空串 = 没有和别的账号共用 IP */
 export const PROFILE_RISK_VIEW: Record<ProfileRisk, { label: string; tone: Tone }> = {
-  '': { label: '正常', tone: 'neutral' },
+  '': { label: '正常', tone: 'ok' },
   low: { label: '低风险', tone: 'neutral' },
   mid: { label: '中风险', tone: 'warn' },
   high: { label: '高风险', tone: 'danger' },

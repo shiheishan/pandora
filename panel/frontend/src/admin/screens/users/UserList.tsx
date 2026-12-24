@@ -1,3 +1,4 @@
+import { FilterHorizontalIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { formatDateTime, formatMoney } from '../../../core/format'
@@ -38,7 +39,7 @@ import {
 } from './logic'
 import { groupOptionLabel } from './groups'
 import { bulkPlan, isDialogAction, isStatusAction, rowActions, STATUS_ACTIONS, type BulkKind, type RowActionKey } from './row-actions'
-import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
+import { AdvancedChips, AdvancedFilterDrawer } from './AdvancedFilter'
 import { useSetStatus } from './status-action'
 import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
 import { ActionMenu } from './UserMore'
@@ -79,8 +80,7 @@ export function UserList({
     () => advChips(state.adv, (id) => plans.data?.find((p) => p.id === id)?.name),
     [state.adv, plans.data],
   )
-  // 地址上带着高级筛选打开时面板直接展开；之后由用户自己收放
-  const [panelOpen, setPanelOpen] = useState(chips.length > 0)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [rowTarget, setRowTarget] = useState<RowTarget | null>(null)
   const [bulk, setBulk] = useState<BulkKind | null>(null)
@@ -185,31 +185,30 @@ export function UserList({
           fieldClassName={listCss.filterSelect}
           onChange={(e) => onChange({ group: e.target.value, offset: 0 })}
         />
-        <Button
-          variant="secondary"
-          aria-expanded={panelOpen}
-          aria-controls="users-advanced-filter"
-          onClick={() => setPanelOpen((v) => !v)}
-        >
+        <Button variant="secondary" icon={FilterHorizontalIcon} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
           更多筛选
           <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
         </Button>
       </Toolbar>
       )}
-      {panelOpen && (
-        <div id="users-advanced-filter">
-          <AdvancedFilterPanel adv={state.adv} onPatch={patchAdvanced} onClear={clearAdvanced} />
-        </div>
-      )}
-      {!panelOpen && (
+      <div className={listCss.picked}>
         <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
-      )}
+      </div>
+      <AdvancedFilterDrawer
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        adv={state.adv}
+        total={users.isFetching ? null : (users.data?.total ?? null)}
+        onPatch={patchAdvanced}
+        onClear={clearAdvanced}
+      />
       {refusal ? (
         <Empty bare title="这样查不了" description={refusal} />
       ) : (
         <QueryView
           query={users}
           rows={8}
+          shape="table"
           isEmpty={(d) => d.users.length === 0}
           empty={
             <Empty
@@ -254,6 +253,7 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
       // 「正常」不再每行写一遍（原来单独一列）；短 ID 挪进悬停提示（按 ID 搜照样能搜到，详情页头有 ID 与复制）
       render: (u) => {
         const v = listStatusView(u)
+        const exp = u.current_subscription && subExpiryView(u.current_subscription, now)
         return (
           <div className={listCss.whoText}>
             <span className={listCss.nameLine} title={`${userLabel(u)} · ID ${shortId(u.id)}`}>
@@ -275,9 +275,14 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
             </span>
             {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
             <span className={`${listCss.small} m-only`}>
-              {u.current_subscription
-                ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription, now).text}`
-                : '无套餐'}
+              {exp && u.current_subscription ? (
+                <>
+                  {u.current_subscription.plan_name}
+                  {u.current_subscription.is_trial && '（试用）'} · <span className={exp.tone === 'warn' ? listCss.toneWarn : undefined}>{exp.text}</span>
+                </>
+              ) : (
+                '无套餐'
+              )}
             </span>
           </div>
         )
@@ -287,17 +292,18 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
       key: 'plan',
       hideOnMobile: true,
       header: '套餐',
-      width: '200px',
-      // 套餐名与到期并成一行（原来两行），「试用」与到期同是灰字，不加框
+      width: '216px',
+      // 套餐名与到期并成一行；放不下时省略套餐名，到期总看得见。7 天内到期标黄；已过期的状态在邮箱后面，这里不再标一次
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>无套餐</span>
         const exp = subExpiryView(s, now)
-        const rest = `${s.is_trial ? '试用 · ' : ''}${exp.text}`
         return (
-          <span className={listCss.oneLine} title={`${s.plan_name} · ${rest}`}>
-            {s.plan_name}
-            <span className={listCss.muted}> · {rest}</span>
+          <span className={listCss.planLine} title={`${s.plan_name} · ${s.is_trial ? '试用 · ' : ''}${exp.text}`}>
+            <span className={listCss.planName}>{s.plan_name}</span>
+            <span className={listCss.muted}>
+              {s.is_trial && ' · 试用'} · <span className={exp.tone === 'warn' ? listCss.toneWarn : undefined}>{exp.text}</span>
+            </span>
           </span>
         )
       },
@@ -306,7 +312,7 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
       key: 'traffic',
       hideOnMobile: true,
       header: '本期流量',
-      width: '136px',
+      width: '160px',
       // 只留文字，快用完的标黄 / 标红（原来文字下面还有一条进度条，行高翻倍）
       render: (u) => {
         const s = u.current_subscription
@@ -345,18 +351,16 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
       hideBelow: 'narrow',
       header: '邀请',
       width: '150px',
-      render: (u) => (
-        <div className={listCss.stack}>
-          {u.referrer ? (
-            <span className={listCss.ref} title={`邀请人：${u.referrer.email}`}>
-              {u.referrer.email}
-            </span>
-          ) : (
-            <span className={listCss.muted}>—</span>
-          )}
-          {u.invitee_count > 0 && <span className={listCss.small}>邀请了 {u.invitee_count} 人</span>}
-        </div>
-      ),
+      // 一行：邀请人在前，名下邀请人数在后；两样都没有写「—」
+      render: (u) => {
+        const invited = u.invitee_count > 0 ? `邀请了 ${u.invitee_count} 人` : ''
+        const text = [u.referrer?.email, invited].filter(Boolean).join(' · ')
+        return (
+          <span className={listCss.ref} title={[u.referrer && `邀请人：${u.referrer.email}`, invited].filter(Boolean).join(' · ') || undefined}>
+            {text || '—'}
+          </span>
+        )
+      },
     },
     {
       key: 'seen',
@@ -366,7 +370,7 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
       align: 'right',
       // 注册时间挪进悬停提示（原来是第二行）；写法见 logic.ts 的 lastSeenText
       render: (u) => (
-        <span className={`${listCss.muted} ${listCss.oneLine}`} title={`注册于 ${formatDateTime(u.created_at)}`}>
+        <span className={listCss.seen} title={`注册于 ${formatDateTime(u.created_at)}`}>
           {u.last_login_at ? lastSeenText(u.last_login_at, now) : '从未登录'}
         </span>
       ),

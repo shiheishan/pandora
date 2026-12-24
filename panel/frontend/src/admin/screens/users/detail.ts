@@ -8,6 +8,7 @@ import {
   isPermanent,
   planKind,
   rotatableSubscriptions,
+  SUB_STATUS_VIEW,
   subExpiryView,
   trafficQuota,
   USER_STATUS_VIEW,
@@ -31,7 +32,7 @@ export function dotTone(tone: Tone): StatusTone {
  * 其余照账号状态
  */
 export function listStatusView(u: Pick<UserRow, 'status' | 'current_subscription'>): { label: string; tone: Tone } {
-  if (u.status === 'active' && u.current_subscription?.status === 'expired') return { label: '已过期', tone: 'warn' }
+  if (u.status === 'active' && u.current_subscription?.status === 'expired') return SUB_STATUS_VIEW.expired
   return USER_STATUS_VIEW[u.status]
 }
 

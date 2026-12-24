@@ -20,7 +20,8 @@
 }
 
 .nameLine > .note {
-  flex: 0 1 auto;
+  /* 地方不够先缩备注，再缩邮箱 */
+  flex: 0 100 auto;
 }
 
 .name {
@@ -29,13 +30,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
 }
 
 .small {
@@ -51,6 +45,7 @@
 }
 
 .trafficText {
+  display: block;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
   white-space: nowrap;
@@ -58,10 +53,23 @@
   text-overflow: ellipsis;
 }
 
-/* 套餐名一行，超出省略（悬停看全文） */
-.oneLine {
+/* 套餐格一行：套餐名放不下时省略，到期不省略（悬停看全文） */
+.planLine {
+  display: flex;
+  white-space: pre;
+}
+
+.planName {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.planLine > .muted {
+  flex: none;
+}
+
+.seen {
+  color: var(--text-2);
   white-space: nowrap;
 }
 
@@ -106,12 +114,18 @@
   white-space: nowrap;
 }
 
-/* 邀请列的邀请人邮箱：一行，超出省略 */
+/* 邀请列：一行，超出省略 */
 .ref {
+  display: block;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 已选条件：没有时不占地方 */
+.picked:not(:empty) {
+  margin-top: var(--space-8);
 }
 
 /* 工具栏右端的排序下拉：最长的一项是「邀请人数 · 多的在前」 */
@@ -132,6 +146,15 @@
     width: 100%;
     max-width: none;
     flex-basis: 100%;
+  }
+
+  /* 两个下拉并排占满一行；「更多筛选」与排序并一行 */
+  .filterSelect {
+    flex: 1 1 40%;
+  }
+
+  .sortSelect {
+    width: 172px;
   }
 }
 

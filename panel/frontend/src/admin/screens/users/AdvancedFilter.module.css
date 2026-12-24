@@ -1,14 +1,19 @@
-/* 用户列表的高级筛选：面板 + 已选条件 */
-.panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  padding: var(--space-16);
+/* 更多筛选（右侧滑出）里的一组条件 */
+.group + .group {
+  margin-top: var(--space-24);
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--border);
+}
+
+.groupTitle {
+  margin: 0 0 var(--space-12);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12) var(--space-16);
   align-items: start;
 }
@@ -21,14 +26,7 @@
   min-height: var(--h-control);
 }
 
-.foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-12);
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--border);
-}
-
+/* 已选条件 */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -36,35 +34,28 @@
   gap: var(--space-8) var(--space-8);
 }
 
+/* 与节点列表的条件标签同样式（nodes/FilterMenu.module.css） */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
   max-width: 100%;
-}
-
-.chipX {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-2);
-  font-size: var(--fs-body);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.chipX:hover {
-  background: var(--surface-3);
+  height: var(--h-control-xs);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
   color: var(--text);
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+  transition: border-color var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
-.chipX:focus-visible {
+.chip:hover {
+  border-color: var(--brand);
+}
+
+.chip:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }

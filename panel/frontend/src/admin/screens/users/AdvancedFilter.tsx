@@ -1,5 +1,8 @@
-import { useState } from 'react'
-import { Button, Checkbox, Input, Select, Tag } from '../../../ui'
+import { Cancel01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { useId, useState, type ReactNode } from 'react'
+import { formatCount } from '../../../core/format'
+import { Button, Checkbox, Drawer, Input, Select } from '../../../ui'
 import { usePlanOptions } from './queries'
 import { cleanAdv, isYmd, type AdvChip, type AdvKey, type AdvState } from './user-filter'
 import css from './AdvancedFilter.module.css'
@@ -78,8 +81,37 @@ function DraftInput({
   )
 }
 
-/** 用户列表的高级筛选面板：身份类条件。每一项改了就回写地址（互相矛盾的组合由 patchAdv 化解） */
-export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; onPatch: (p: Patch) => void; onClear: () => void }) {
+function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section className={css.group} aria-labelledby={id}>
+      <h3 id={id} className={css.groupTitle}>
+        {title}
+      </h3>
+      <div className={css.grid}>{children}</div>
+    </section>
+  )
+}
+
+/**
+ * 更多筛选：右侧滑出，列表留在原处（用户列表与批量运营共用）。每一项改了就生效，底部写命中几位；
+ * 互相矛盾的组合由 patchAdv 化解。total 为 null 表示还在查
+ */
+export function AdvancedFilterDrawer({
+  open,
+  onClose,
+  adv,
+  total,
+  onPatch,
+  onClear,
+}: {
+  open: boolean
+  onClose: () => void
+  adv: AdvState
+  total: number | null
+  onPatch: (p: Patch) => void
+  onClear: () => void
+}) {
   const plans = usePlanOptions()
   const text = (key: AdvKey) => (raw: string) => cleanAdv(key, raw)
   const tri = (key: 'ev' | 'hr' | 'hn' | 'tr', label: string, yes: string, no: string) => (
@@ -93,14 +125,48 @@ export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; 
     />
   )
   return (
-    <section className={css.panel} aria-label="高级筛选">
-      <div className={css.grid}>
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title="更多筛选"
+      actions={
+        <>
+          <Button variant="text" onClick={onClear} disabled={Object.keys(adv).length === 0}>
+            清除
+          </Button>
+          <Button variant="primary" onClick={onClose}>
+            {total === null ? '查看结果' : `查看 ${formatCount(total)} 位用户`}
+          </Button>
+        </>
+      }
+    >
+      <FilterGroup title="套餐与流量">
+        <Select
+          size="sm"
+          label="当前套餐"
+          emptyOption="不限"
+          options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.status === 'draft' ? `${p.name}（草稿）` : p.name }))}
+          value={adv.pl ?? ''}
+          onChange={(e) => onPatch({ pl: e.target.value || undefined })}
+        />
+        {tri('tr', '注册试用', '领过试用', '没领过试用')}
+        <DraftInput label="套餐到期 · 从" type="date" value={adv.ef ?? ''} normalize={text('ef')} onCommit={(v) => onPatch({ ef: v })} />
+        <DraftInput label="套餐到期 · 到（含当天）" type="date" value={adv.et ?? ''} normalize={text('et')} onCommit={(v) => onPatch({ et: v })} />
+        <DraftInput label="已用流量不少于（GB）" type="decimal" value={adv.un ?? ''} placeholder="如 10" normalize={text('un')} onCommit={(v) => onPatch({ un: v })} />
+        <DraftInput label="已用流量不多于（GB）" type="decimal" value={adv.ux ?? ''} placeholder="如 500.5" normalize={text('ux')} onCommit={(v) => onPatch({ ux: v })} />
+        <DraftInput label="已用占上限不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
+      </FilterGroup>
+      <FilterGroup title="余额与付款">
+        <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
+        <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
+        <DraftInput label="累计付款不少于（元）" type="decimal" value={adv.pn ?? ''} placeholder="如 100" normalize={text('pn')} onCommit={(v) => onPatch({ pn: v })} />
+        <DraftInput label="累计付款不多于（元）" type="decimal" value={adv.px ?? ''} placeholder="如 1000" normalize={text('px')} onCommit={(v) => onPatch({ px: v })} />
+      </FilterGroup>
+      <FilterGroup title="账号">
         {tri('ev', '邮箱验证', '已验证', '未验证')}
         <DraftInput label="邮箱域名" value={adv.ed ?? ''} placeholder="如 gmail.com" normalize={text('ed')} onCommit={(v) => onPatch({ ed: v })} />
-
         <DraftInput label="注册日期 · 从" type="date" value={adv.cf ?? ''} normalize={text('cf')} onCommit={(v) => onPatch({ cf: v })} />
         <DraftInput label="注册日期 · 到（含当天）" type="date" value={adv.ct ?? ''} normalize={text('ct')} onCommit={(v) => onPatch({ ct: v })} />
-
         <DraftInput label="最近登录 · 从" type="date" value={adv.lf ?? ''} disabled={!!adv.nl} normalize={text('lf')} onCommit={(v) => onPatch({ lf: v })} />
         <DraftInput label="最近登录 · 到（含当天）" type="date" value={adv.lt ?? ''} disabled={!!adv.nl} normalize={text('lt')} onCommit={(v) => onPatch({ lt: v })} />
         <div className={css.check}>
@@ -110,7 +176,8 @@ export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; 
             onChange={(e) => onPatch({ nl: e.target.checked ? '1' : undefined })}
           />
         </div>
-
+      </FilterGroup>
+      <FilterGroup title="邀请与备注">
         {tri('hr', '邀请人', '有邀请人', '没有邀请人')}
         <DraftInput
           label="邀请人邮箱或 ID"
@@ -128,7 +195,6 @@ export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; 
           normalize={text('im')}
           onCommit={(v) => onPatch({ im: v })}
         />
-
         {tri('hn', '后台备注', '有备注', '没有备注')}
         <DraftInput
           label="备注包含"
@@ -138,50 +204,21 @@ export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; 
           normalize={text('nt')}
           onCommit={(v) => onPatch({ nt: v })}
         />
-
-        <Select
-          size="sm"
-          label="当前套餐"
-          emptyOption="不限"
-          options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.status === 'draft' ? `${p.name}（草稿）` : p.name }))}
-          value={adv.pl ?? ''}
-          onChange={(e) => onPatch({ pl: e.target.value || undefined })}
-        />
-        {tri('tr', '注册试用', '领过试用', '没领过试用')}
-        <DraftInput label="套餐到期 · 从" type="date" value={adv.ef ?? ''} normalize={text('ef')} onCommit={(v) => onPatch({ ef: v })} />
-        <DraftInput label="套餐到期 · 到（含当天）" type="date" value={adv.et ?? ''} normalize={text('et')} onCommit={(v) => onPatch({ et: v })} />
-
-        <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
-        <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
-
-        <DraftInput label="累计付款不少于（元）" type="decimal" value={adv.pn ?? ''} placeholder="如 100" normalize={text('pn')} onCommit={(v) => onPatch({ pn: v })} />
-        <DraftInput label="累计付款不多于（元）" type="decimal" value={adv.px ?? ''} placeholder="如 1000" normalize={text('px')} onCommit={(v) => onPatch({ px: v })} />
-
-        <DraftInput label="已用流量不少于（GB）" type="decimal" value={adv.un ?? ''} placeholder="如 10" normalize={text('un')} onCommit={(v) => onPatch({ un: v })} />
-        <DraftInput label="已用流量不多于（GB）" type="decimal" value={adv.ux ?? ''} placeholder="如 500.5" normalize={text('ux')} onCommit={(v) => onPatch({ ux: v })} />
-        <DraftInput label="已用占上限不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
-      </div>
-      <div className={css.foot}>
-        <Button variant="text" size="sm" onClick={onClear} disabled={Object.keys(adv).length === 0}>
-          清除高级筛选
-        </Button>
-      </div>
-    </section>
+      </FilterGroup>
+    </Drawer>
   )
 }
 
-/** 已选条件：一个条件一枚，点 × 去掉；高级筛选收起时也看得见当前筛着什么 */
+/** 已选条件：一个条件一枚，点一下去掉；一直显示在筛选条下面，看得见当前筛着什么 */
 export function AdvancedChips({ chips, onRemove, onClear }: { chips: AdvChip[]; onRemove: (c: AdvChip) => void; onClear: () => void }) {
   if (chips.length === 0) return null
   return (
     <div className={css.chips} role="group" aria-label="已选的筛选条件">
       {chips.map((c) => (
-        <Tag key={c.id} tone="outline" className={css.chip}>
+        <button key={c.id} type="button" className={css.chip} aria-label={`去掉：${c.label}`} onClick={() => onRemove(c)}>
           {c.label}
-          <button type="button" className={css.chipX} aria-label={`去掉：${c.label}`} onClick={() => onRemove(c)}>
-            ×
-          </button>
-        </Tag>
+          <HugeiconsIcon icon={Cancel01Icon} size={13} strokeWidth={1.8} aria-hidden="true" />
+        </button>
       ))}
       <Button variant="text" size="sm" onClick={onClear}>
         清除全部
