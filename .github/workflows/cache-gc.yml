@@ -35,8 +35,10 @@ name: Cache GC
 # 跑完把清理前后的总用量与各 ref 的大小写进 job summary；清理后仍超过 8 GB 时发一条 warning 注解。
 #
 # 触发：
-#   - dev 上 Panel new stack 跑完（不论红绿）就清一次：面板的几份构建缓存每次推送都可能重存（合计几百 MB 到 1 GB 多），
-#     等每天那一次的话几次推送就超配额，GitHub 会按最久没读的先淘汰，被挤掉的是难得跑一次的 pdnd 那几份。
+#   - dev 上 Panel new stack 或 Pandora NativeCore 跑完（不论红绿）就清一次：两边的构建缓存每次推送都可能重存
+#     （12-24 量的，面板合计约 1.7 GB，节点端约 2.4 GB），等每天那一次的话几次推送就超配额，GitHub 会按最久没读的先淘汰，
+#     被挤掉的是这几次推送没读的那几份：12-24 挤掉过 playwright 那份，前端冒烟落空去 apt 装系统包，超时红了一次。
+#     两个都列：只改节点端的推送不跑面板门禁，只列面板的话连着几次这样的推送没人清。
 #     workflow_run 同样只认 main 上的这个文件，检出的也是 main。
 #   - schedule 与 workflow_dispatch 只认默认分支（main）上的这个文件：合进 dev 以后，要等进了 main 才会每天跑、才能在 Actions 页面手动触发。
 #     在那之前，正式清理在本地用有 actions 写权限的 gh 跑：bash .github/scripts/cache-gc.sh run（先加 --dry-run 看计划）；
@@ -48,7 +50,7 @@ on:
   schedule:
     - cron: "23 3 * * *"
   workflow_run:
-    workflows: ["Panel new stack"]
+    workflows: ["Panel new stack", "Pandora NativeCore"]
     types: [completed]
     branches: [dev]
   workflow_dispatch:
@@ -91,7 +93,7 @@ jobs:
       - name: Clean up
         env:
           GH_TOKEN: ${{ github.token }}
-          # 定时触发、面板门禁跑完的触发与 dry_run=false 的手动触发真删
+          # 定时触发、面板或节点端门禁跑完的触发与 dry_run=false 的手动触发真删
           DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         run: |
           if [ "${DRY_RUN}" = true ]; then
