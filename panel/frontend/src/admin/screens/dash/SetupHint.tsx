@@ -17,7 +17,7 @@ export function SetupHint() {
     <a
       href={href(modulePath('system', 'setup'))}
       className={cn(
-        'inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-label transition-colors duration-(--motion-dur-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        'max-sm:order-last max-sm:self-start max-sm:[overflow-anchor:none] inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-label transition-colors duration-(--motion-dur-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         required > 0 ? 'border-warn-line bg-warn-soft text-warn' : 'border-border text-muted-foreground hover:text-foreground',
       )}
     >

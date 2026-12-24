@@ -71,6 +71,7 @@
   border-radius: 2px 2px 0 0;
   background: var(--brand);
   opacity: 0.85;
+  transition: opacity var(--motion-dur-fast);
 }
 
 .barCell:hover .bar {
@@ -300,6 +301,7 @@
   font-size: var(--fs-h3);
   line-height: 1;
   cursor: pointer;
+  transition: background-color var(--motion-dur-fast), color var(--motion-dur-fast);
 }
 
 .rowMenu:hover {

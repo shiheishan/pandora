@@ -1,6 +1,6 @@
 // 溯源的 IP、订阅者、账号三张排行（从 TraceTab.tsx 拆出）
 
-import { useState } from 'react'
+import { useState, type Key } from 'react'
 import { formatDateTime, relativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Button, Empty, QueryView, Table, Tag, type TableColumn } from '../../../ui'
@@ -31,12 +31,20 @@ export function ListButton({ listed, onClick }: { listed: boolean | undefined; o
   )
 }
 
+const ipKey = (r: TraceIP) => r.token || r.ip_masked + r.last_seen
+
 export function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
   const now = new Date()
   const reveal = useTraceReveal()
   const fail = useFailure()
   const [revealed, setRevealed] = useState<Record<string, string>>({})
-  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [open, setOpen] = useState<ReadonlySet<Key>>(() => new Set())
+  const toggleOpen = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
   const [pending, setPending] = useState<Record<string, boolean>>({})
   const [rule, setRule] = useState<{ token: string; ip: string } | null>(null)
   const [listed, setListed] = useState<Record<string, boolean>>({})
@@ -97,23 +105,11 @@ export function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) 
       header: '关联账号',
       align: 'right',
       render: (r) => {
-        const expanded = open[r.token]
         if (r.users.length === 0) return accountsText(r)
         return (
-          <div>
-            <Button size="sm" variant="text" onClick={() => setOpen((m) => ({ ...m, [r.token]: !m[r.token] }))}>
-              {accountsText(r)}
-            </Button>
-            {expanded && (
-              <div className={css.userList}>
-                {r.users.map((u) => (
-                  <a key={u.id} href={href(`/users/list/${u.id}`)}>
-                    {traceUserLabel(u)}
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
+          <Button size="sm" variant="text" aria-expanded={open.has(ipKey(r))} onClick={() => toggleOpen(ipKey(r))}>
+            {accountsText(r)}
+          </Button>
         )
       },
     },
@@ -143,8 +139,20 @@ export function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) 
             boxed
             label="IP 访问排行"
             rows={d.ips}
-            rowKey={(r) => r.token || r.ip_masked + r.last_seen}
+            rowKey={ipKey}
             columns={columns}
+            expanded={{
+              keys: open,
+              render: (r) => (
+                <div className={css.userList}>
+                  {r.users.map((u) => (
+                    <a key={u.id} href={href(`/users/list/${u.id}`)}>
+                      {traceUserLabel(u)}
+                    </a>
+                  ))}
+                </div>
+              ),
+            }}
           />
           {rule && (
             <TraceRuleDialog

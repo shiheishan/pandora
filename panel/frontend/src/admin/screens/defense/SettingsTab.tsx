@@ -38,6 +38,8 @@ export function SettingsTab() {
   )
 }
 
+const PRESET_CARDS = PRESETS.map((p) => ({ value: p.key, title: p.label, description: p.summary }))
+
 function SettingsEditor({ saved }: { saved: DefenseSettings }) {
   const api = useApi()
   const fail = useFailure()
@@ -53,8 +55,6 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
   const preset = presetOf(form)
   // 当前不是任何预设时默认把分级开关展开，免得“自定义”的内容藏起来
   const [advancedOpen, setAdvancedOpen] = useState(presetOf(base) === null)
-  const options: { value: PresetKey | 'custom'; title: string; description: string }[] = PRESETS.map((p) => ({ value: p.key, title: p.label, description: p.summary }))
-  if (preset === null) options.push({ value: 'custom', title: '自定义', description: effectiveLine(form) })
   const pickPreset = (key: PresetKey | 'custom') => {
     const p = PRESETS.find((x) => x.key === key)
     if (p) setForm(p.form)
@@ -90,8 +90,13 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
 
   return (
     <>
-      <Card title="防御档位" subtitle={`第 ${saved.revision} 版 · 更新于 ${formatDateTime(saved.updated_at)}`}>
-        <RadioCards label="防御档位" columns={2} options={options} value={preset?.key ?? 'custom'} onChange={pickPreset} />
+      {/* 自定义不另加一张卡：卡一冒出来，下面正在点的逐级开关就被顶走 */}
+      <Card
+        title="防御档位"
+        subtitle={`第 ${saved.revision} 版 · 更新于 ${formatDateTime(saved.updated_at)}`}
+        extra={preset === null ? <Tag tone="outline">自定义</Tag> : undefined}
+      >
+        <RadioCards<PresetKey | 'custom'> label="防御档位" columns={2} options={PRESET_CARDS} value={preset?.key ?? 'custom'} onChange={pickPreset} />
         <SettingLines>
           <SettingLine label="修改原因" htmlFor="defense-note" hint={saved.note === '' ? '选填，和这次改动一起记进审计' : `选填 · 上次写的是：${saved.note}`}>
             <Input
@@ -109,7 +114,7 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
         </SettingLines>
       </Card>
 
-      <Fold title="逐级设置" hint="总开关与 L2 到 L5 分开调" open={advancedOpen} onToggle={setAdvancedOpen}>
+      <Fold title="逐级设置" hint={preset === null ? effectiveLine(form) : '总开关与 L2 到 L5 分开调'} open={advancedOpen} onToggle={setAdvancedOpen}>
         <SettingLines>
           <SettingLine label="总开关" hint="各级档位的上限">
             <ModeSwitch label="总开关" value={form.mode} onChange={(v) => set('mode', v)} />

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatDateTime, relativeTime } from '../../../core/format'
 import { useHashLocation } from '../../../core/router'
-import { Button, Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
+import { Button, Empty, FilterTabs, QueryView, Segmented, Skeleton, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { TraceRuleDialog } from './TraceRuleDialog'
 import { useFailure, useRefreshTrace, useTraceActions, useTraceClients, useTraceIPs, useTraceReveal } from './queries'
 import {
@@ -248,23 +248,23 @@ function Overview({ overview }: { overview: TraceOverview | undefined }) {
   return (
     <>
       <StatStrip label="溯源概览" items={items} count={4} />
-      {o && (
-        <section className={css.regions} aria-label="来源地区 Top 5">
-          <div className={css.regionsTitle}>来源地区 Top 5</div>
-          {o.top_regions.length === 0 ? (
-            <p className={css.note}>这段时间没有来源记录</p>
-          ) : (
-            o.top_regions.map((r) => (
-              <div key={r.region} className={css.regionRow}>
-                <span className={css.regionName}>{r.region}</span>
-                <span className={css.regionMeta}>
-                  {r.ips} 个 IP · {r.hits.toLocaleString('zh-CN')} 次
-                </span>
-              </div>
-            ))
-          )}
-        </section>
-      )}
+      <section className={css.regions} aria-label="来源地区 Top 5" aria-busy={!o || undefined}>
+        <div className={css.regionsTitle}>来源地区 Top 5</div>
+        {!o ? (
+          Array.from({ length: 5 }, (_, i) => <Skeleton key={i} width={148} height="1lh" />)
+        ) : o.top_regions.length === 0 ? (
+          <p className={css.note}>这段时间没有来源记录</p>
+        ) : (
+          o.top_regions.map((r) => (
+            <div key={r.region} className={css.regionRow}>
+              <span className={css.regionName}>{r.region}</span>
+              <span className={css.regionMeta}>
+                {r.ips} 个 IP · {r.hits.toLocaleString('zh-CN')} 次
+              </span>
+            </div>
+          ))
+        )}
+      </section>
     </>
   )
 }

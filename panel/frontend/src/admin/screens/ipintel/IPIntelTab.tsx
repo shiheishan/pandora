@@ -81,7 +81,7 @@ export function IPIntelTab() {
         <span className={tabCss.spacer} />
         {summary.data && <span className={tabCss.faint}>更新于 {formatDateTime(summary.data.generated_at)}</span>}
       </div>
-      <QueryView query={summary} rows={4} isEmpty={() => false} empty={null}>
+      <QueryView query={summary} rows={9} isEmpty={() => false} empty={null}>
         {(s) => (
           <>
             <StatStrip label="IP 情报关键数" items={cardItems(s)} count={6} />
@@ -111,7 +111,7 @@ export function IPIntelTab() {
             label="按状态筛选"
             value={status}
             onChange={(v) => filter(() => setStatus(v))}
-            items={STATUS_FILTERS.map((value) => ({ value, label: STATUS_FILTER_LABEL[value], count: sources.data?.counts[value === 'ended' ? 'ended' : value] }))}
+            items={STATUS_FILTERS.map((value) => ({ value, label: STATUS_FILTER_LABEL[value], count: sources.data?.counts[value === 'ended' ? 'ended' : value] ?? null }))}
           />
           <span className={tabCss.spacer} />
           {category && (

@@ -7,7 +7,6 @@ import { useGuardAttention } from '../guard/behavior-queries'
 import { useAlertCount } from './alerts-queries'
 import { ADVANCED_PANES, SUBPAGES, advancedPaneOf, subPageOf } from '../../modules'
 import type { AdminScreenProps } from '../index'
-import { AttentionBar } from '../guard/AttentionBar'
 import { BehaviorTab } from '../guard/BehaviorTab'
 import { CasesTab } from '../guard/CasesTab'
 import { TraceTab as GuardTraceTab } from '../guard/TraceTab'
@@ -166,7 +165,6 @@ export default function Security({ tab, rest }: AdminScreenProps) {
   const fold = panes.length > 0 && <AdvancedFold key={`${current}/${fromAddress ?? ''}`} tab={current} panes={panes} fromAddress={fromAddress} />
   return (
     <div className={guardCss.stack}>
-      {current === 'protect' && <AttentionBar />}
       {current === 'todo' && <HomeOverview />}
       {subs.length > 1 && sub && (
         <Toolbar

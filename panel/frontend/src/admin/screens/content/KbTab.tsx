@@ -48,6 +48,8 @@ export function KbTab({ rest }: { rest: string[] }) {
 
   const setList = useCallback(
     (next: { kind?: Kind; q?: string }) => {
+      // 换类型、搜索后勾着的可能不在眼前了，清掉，免得批量归档到看不见的文章
+      setPicked(new Set())
       const k = next.kind ?? kind
       const text = next.q ?? q
       const query = listQuery(k, text)

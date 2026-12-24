@@ -43,7 +43,7 @@ export function AlertsTab() {
         label="告警范围"
         value={state}
         onChange={(v) => go(v, 0)}
-        items={[{ value: 'open', label: '待确认', ...(alerts.data ? { count: open } : {}) }, { value: 'all', label: '全部' }] satisfies { value: AlertState; label: string; count?: number }[]}
+        items={[{ value: 'open', label: '待确认', count: alerts.data ? open : null }, { value: 'all', label: '全部' }] satisfies { value: AlertState; label: string; count?: number | null }[]}
       />
 
       <QueryView

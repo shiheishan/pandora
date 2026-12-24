@@ -5,7 +5,7 @@ import { useSaveConfirm } from '../../../components/ui/use-save-confirm'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Card, ConfirmModal, Input, QueryView, Switch, Table, type TableColumn } from '../../../ui'
+import { Card, ConfirmModal, Input, QueryView, Reveal, Switch, Table, type TableColumn } from '../../../ui'
 import { AccountLink, Fold, RadioCards } from '../../kit'
 import { DevicePolicyCard } from '../users/DevicePolicy'
 import { useCoUseDisconnects } from './behavior-queries'
@@ -21,7 +21,7 @@ export function GuardSettingsTab() {
   return (
     <SaveScopeProvider>
       <div className={css.stack}>
-        <QueryView query={settings} rows={8} isEmpty={() => false} empty={null}>
+        <QueryView query={settings} rows={6} isEmpty={() => false} empty={null}>
           {(s) => <Form key={s.updated_at} saved={s} />}
         </QueryView>
         <DevicePolicyCard />
@@ -161,16 +161,16 @@ function Form({ saved }: { saved: GuardSettings }) {
       <Card title="自动处置">
         <SettingLines>
           <ToggleLine label="自动临时封禁坏来源" hint="反复作恶的来源自动加一条带到期的拦截" checked={form.autoBan} onChange={(v) => set({ autoBan: v })} />
-          {(form.autoBan || Boolean(errors.auto_ban_hits ?? errors.auto_ban_minutes)) && (
-            <>
+          <Reveal open={form.autoBan || Boolean(errors.auto_ban_hits ?? errors.auto_ban_minutes)}>
+            <SettingLines>
               <NumberLine label="10 分钟内坏请求达到" suffix="次" value={form.autoBanHits} onChange={(v) => set({ autoBanHits: v })} error={errors.auto_ban_hits} />
               <NumberLine label="封禁时长" suffix="分钟" value={form.autoBanMinutes} onChange={(v) => set({ autoBanMinutes: v })} error={errors.auto_ban_minutes} />
-            </>
-          )}
+            </SettingLines>
+          </Reveal>
           <ToggleLine label="家庭合用超限短时断连" hint="并发出口 IP 超设备上限即暂断，到期恢复" checked={form.couseDisconnect} onChange={(v) => set({ couseDisconnect: v })} />
-          {(form.couseDisconnect || Boolean(errors.couse_disconnect_minutes)) && (
+          <Reveal open={form.couseDisconnect || Boolean(errors.couse_disconnect_minutes)}>
             <NumberLine label="断连多久后恢复" suffix="分钟" hint="1 到 60" value={form.couseDisconnectMinutes} onChange={(v) => set({ couseDisconnectMinutes: v })} error={errors.couse_disconnect_minutes} />
-          )}
+          </Reveal>
         </SettingLines>
         <CoUseActiveLeases />
       </Card>
@@ -237,11 +237,11 @@ function CoUseActiveLeases() {
   return (
     <QueryView
       query={leases}
-      rows={2}
+      rows={1}
       isEmpty={(d) => d.disconnects.length === 0}
       empty={
         <p className={css.reasonRow}>
-          <span className={css.muted}>当前无活跃的合用短时断连租约。</span>
+          <span className={css.muted}>现在没有被暂断的账号。</span>
         </p>
       }
     >

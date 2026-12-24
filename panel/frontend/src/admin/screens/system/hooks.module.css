@@ -142,6 +142,7 @@
   color: var(--text-2);
   font-size: var(--fs-body-sm);
   cursor: pointer;
+  transition: background-color var(--motion-dur-fast), border-color var(--motion-dur-fast), color var(--motion-dur-fast);
 }
 
 .chip:hover {

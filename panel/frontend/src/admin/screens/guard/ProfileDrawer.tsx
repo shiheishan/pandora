@@ -238,12 +238,13 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: Step) => vo
             <>
               <Button size="sm" busy={review.isPending} onClick={() => review.mutate('confirmed')}>确认违规</Button>
               <Button size="sm" busy={review.isPending} onClick={() => review.mutate('false_positive')}>标记误报（30 天）</Button>
-              {v.review && <Button size="sm" busy={review.isPending} onClick={() => review.mutate('')}>撤销复核</Button>}
               {v.open_case ? (
                 <Button size="sm" variant="primary" onClick={() => onOpen({ kind: 'case', key: v.open_case! })}>处理案件</Button>
               ) : (
                 <Button size="sm" variant="primary" busy={openCase.isPending} onClick={startCase}>立案</Button>
               )}
+              {/* 复核后才有，放最后：插在中间会把「立案」顶走 */}
+              {v.review && <Button size="sm" busy={review.isPending} onClick={() => review.mutate('')}>撤销复核</Button>}
             </>
           ) : undefined
         }

@@ -25,7 +25,8 @@ export default function Dash() {
 
   return (
     <div data-slot="dash" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* 上线清单的提示晚一步才有：电脑上在问候右边；手机上排到页尾，不把待办推下去 */}
+      <div className="flex flex-wrap items-end justify-between gap-3 max-sm:contents">
         <div>
           <h1 className="text-title">{g.hello}</h1>
           <p className="mt-0.5 text-label text-muted-foreground tabular-nums">

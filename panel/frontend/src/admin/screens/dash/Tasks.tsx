@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { formatCount } from '../../../core/format'
 import { useDashboardTasks } from '../../tasks'
 import { todoBoard, type TodoCard } from './logic'
-import { CardError, Panel, PanelSkeleton, ROW_LINK, targetHref } from './parts'
+import { CardError, Panel, ROW_LINK, RowsSkeleton, targetHref } from './parts'
 
 const ROW = cn('flex w-full items-center gap-3 border-b border-border px-(--space-16) py-2.5 text-left last:rounded-b-xl last:border-b-0', ROW_LINK)
 
@@ -36,7 +36,7 @@ export function Tasks() {
   return (
     <Panel id="dash-todo" title="要处理" sub={data && board.shown.length > 0 ? board.summary : undefined}>
       {isPending ? (
-        <PanelSkeleton rows={4} height={36} />
+        <RowsSkeleton rows={5} lead />
       ) : isError && !data ? (
         <CardError what="待办计数" error={error} onRetry={() => void refetch()} />
       ) : board.shown.length === 0 ? (

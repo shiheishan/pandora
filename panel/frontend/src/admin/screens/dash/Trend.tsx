@@ -98,9 +98,7 @@ function RevenuePanel({ days }: { days: RevenueDays }) {
       {q.isError && !chart ? (
         <CardError what="收入趋势" error={q.error} onRetry={() => void q.refetch()} />
       ) : !chart ? (
-        <div className={css.loading}>
-          <Skeleton height={200} />
-        </div>
+        <ChartSkeleton />
       ) : chart.empty ? (
         <CardEmpty
           title="还没有收入"
@@ -181,6 +179,18 @@ function RevenuePanel({ days }: { days: RevenueDays }) {
   )
 }
 
+/** 与图同一副架子（图区加横轴一行），数据回来高度不变 */
+function ChartSkeleton() {
+  return (
+    <div className={css.chartWrap} role="status" aria-label="加载中" aria-busy="true">
+      <div className={css.plotBlock}>
+        <Skeleton height="100%" />
+      </div>
+      <div className={css.axis}>&nbsp;</div>
+    </div>
+  )
+}
+
 function ActivityPanel({ days }: { days: RevenueDays }) {
   const q = useActivity(days)
   const [hover, setHover] = useState<number | null>(null)
@@ -238,9 +248,7 @@ function ActivityPanel({ days }: { days: RevenueDays }) {
       {q.isError && !chart ? (
         <CardError what="注册与日活" error={q.error} onRetry={() => void q.refetch()} />
       ) : !chart ? (
-        <div className={css.loading}>
-          <Skeleton height={200} />
-        </div>
+        <ChartSkeleton />
       ) : chart.empty ? (
         <CardEmpty
           title="还没有用户"

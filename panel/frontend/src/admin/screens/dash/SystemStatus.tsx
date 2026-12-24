@@ -3,14 +3,14 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { agoText, relativeTime } from '../../../core/format'
-import { Status, Tag } from '../../../ui'
+import { Reveal, Status, Tag } from '../../../ui'
 import { offlineNodeNames, useDashboardTasks, type TaskItem } from '../../tasks'
 import { useSystemStatus } from './queries'
 import { BackupDrawer } from './BackupDrawer'
 import { DiagnosticsDrawer } from './DiagnosticsDrawer'
 import { IntegrityDrawer } from './IntegrityDrawer'
 import { reportingChecks } from './logic'
-import { CardError, Panel, PanelSkeleton, ROW_LINK, targetHref, TextAction } from './parts'
+import { CardError, Panel, ROW_LINK, RowsSkeleton, targetHref, TextAction } from './parts'
 import { buildLabel, systemView, taskRows, type SystemRow } from './system'
 
 export function SystemStatus() {
@@ -33,7 +33,6 @@ export function SystemStatus() {
   const build = buildLabel(q.data?.build)
   const updatedText = q.dataUpdatedAt ? agoText(relativeTime(new Date(q.dataUpdatedAt))) : ''
 
-  const rows = view ? (showAll ? view.rows : view.shown) : []
   const healthy = view ? view.rows.length - view.attention : 0
 
   return (
@@ -42,18 +41,20 @@ export function SystemStatus() {
       title="系统状态"
       extra={
         view && settled ? (
-          <Tag tone={view.tone} title={`每分钟检查 · ${updatedText}`}>
-            {view.label}
-          </Tag>
+          <>
+            {healthy > 0 && (
+              <TextAction aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                {showAll ? '收起' : '显示'}正常的 {healthy} 项
+              </TextAction>
+            )}
+            <Tag tone={view.tone} title={`每分钟检查 · ${updatedText}`}>
+              {view.label}
+            </Tag>
+          </>
         ) : undefined
       }
       footer={
         <>
-          {healthy > 0 && (
-            <TextAction aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-              {showAll ? '只看要关注的' : `显示正常的 ${healthy} 项`}
-            </TextAction>
-          )}
           {acked > 0 && (
             <TextAction onClick={open.integrity} dialog>
               已确认的巡检 {acked}
@@ -84,19 +85,26 @@ export function SystemStatus() {
             ))}
         </>
       ) : !view || !settled ? (
-        <PanelSkeleton rows={4} height={36} />
-      ) : rows.length === 0 ? (
+        <RowsSkeleton rows={4} />
+      ) : view.shown.length === 0 ? (
         <p className="flex items-center gap-2 px-(--space-16) py-4 text-body">
           <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
           {view.rows.length} 项检查全部正常
         </p>
       ) : (
         <div>
-          {rows.map((row) => (
+          {view.shown.map((row) => (
             <SystemRowItem key={row.key} row={row} open={open} />
           ))}
         </div>
       )}
+      <Reveal open={showAll && view !== null} className="border-t border-border">
+        {view?.rows
+          .filter((row) => !row.attention)
+          .map((row) => (
+            <SystemRowItem key={row.key} row={row} open={open} />
+          ))}
+      </Reveal>
 
       <DiagnosticsDrawer open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <IntegrityDrawer open={integrityOpen} onClose={() => setIntegrityOpen(false)} item={integrity} />

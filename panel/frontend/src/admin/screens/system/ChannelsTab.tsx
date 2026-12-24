@@ -45,7 +45,7 @@ export function ChannelsTab() {
   return (
     <div>
       <SectionTitle variant="group">发送渠道</SectionTitle>
-      <QueryView query={mail} rows={3} empty={null}>
+      <QueryView query={mail} rows={4} empty={null}>
         {(saved) => {
           const status = smtpStatus(saved)
           const configured = status.tone === 'ok'

@@ -118,6 +118,23 @@ export function CardError({ what, error, onRetry }: { what: string; error: unkno
   )
 }
 
+/** 行列表（待办、系统状态）的骨架：两行字一行，行高与内边距同真行；lead 时行首多一个数字块 */
+export function RowsSkeleton({ rows, lead = false }: { rows: number; lead?: boolean }) {
+  return (
+    <div role="status" aria-label="加载中" aria-busy="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={cn('flex items-center gap-3 border-b border-border px-(--space-16) last:border-b-0', lead ? 'py-2.5' : 'py-2')}>
+          {lead && <Skeleton width={32} height={32} radius={6} className="flex-none" />}
+          <span className="min-w-0 flex-1">
+            <span className="flex h-[1lh] items-center text-body"><Skeleton width="38%" height={12} /></span>
+            <span className="flex h-[1lh] items-center text-label"><Skeleton width="62%" height={10} /></span>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** 卡内骨架：rows 行、每行 height 高 */
 export function PanelSkeleton({ rows = 5, height = 14 }: { rows?: number; height?: number }) {
   return (

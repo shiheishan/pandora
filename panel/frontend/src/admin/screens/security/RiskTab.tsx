@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, HoldButton, Modal, QueryView, Segmented, Tag, TextArea, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, HoldButton, Modal, QueryView, Reveal, Segmented, Tag, TextArea, useToast } from '../../../ui'
 import { IpLink } from '../../kit'
 import { OverseasView } from './OverseasView'
 import { RingsView } from './RingsView'
@@ -80,9 +80,9 @@ function ClusterLens() {
   const [disabling, setDisabling] = useState<Cluster | null>(null)
 
   const items = [
-    { value: 'open' as const, label: '待处理', count: views.open?.length },
-    { value: 'done' as const, label: '已标记正常', count: views.done?.length },
-    { value: 'all' as const, label: '全部', count: views.all?.length },
+    { value: 'open' as const, label: '待处理', count: views.open?.length ?? null },
+    { value: 'done' as const, label: '已标记正常', count: views.done?.length ?? null },
+    { value: 'all' as const, label: '全部', count: views.all?.length ?? null },
   ]
 
   // 当前段的数据来源：open 段看默认列表，done / all 段看含已标记正常的列表
@@ -190,6 +190,18 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
   const marked = isMarkedNormal(c)
   const [open, setOpen] = useState(false)
 
+  const member = (u: Cluster['users'][number]) => (
+    <div key={u.id} className={css.mem}>
+      <a className={css.link} href={href(`/users/list/${encodeURIComponent(u.id)}`)}>
+        {u.email}
+      </a>
+      <span className={statusClass(u.status)}>{USER_STATUS_LABEL[u.status] ?? u.status}</span>
+      <span className={css.plan}>{u.active_plan ?? '无生效套餐'}</span>
+      <a className={css.link} href={href('/security/logs/access', { view: 'login', user: u.id })}>
+        登录记录
+      </a>
+    </div>
+  )
   return (
     <article className={`${css.cl} ${marked ? css.done : ''}`}>
       {/* 三格：IP · 归属 · 账号数 | 标签 | 操作。标签不跟在长短不一的归属地后面，各卡右缘对齐（12-06 xiaobai） */}
@@ -220,25 +232,16 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
           )}
         </span>
       </div>
-      {(open ? c.users : c.users.slice(0, MEMBERS_SHOWN)).map((u) => (
-        <div key={u.id} className={css.mem}>
-          <a className={css.link} href={href(`/users/list/${encodeURIComponent(u.id)}`)}>
-            {u.email}
-          </a>
-          <span className={statusClass(u.status)}>{USER_STATUS_LABEL[u.status] ?? u.status}</span>
-          <span className={css.plan}>{u.active_plan ?? '无生效套餐'}</span>
-          <a className={css.link} href={href('/security/logs/access', { view: 'login', user: u.id })}>
-            登录记录
-          </a>
-        </div>
-      ))}
+      {c.users.slice(0, MEMBERS_SHOWN).map(member)}
       {c.users.length > MEMBERS_SHOWN && (
         <div className={css.more}>
           <Button variant="text" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? '收起' : `展开其余 ${c.users.length - MEMBERS_SHOWN} 个账号`}
+            {open ? '收起' : '展开'}其余 {c.users.length - MEMBERS_SHOWN} 个账号
           </Button>
         </div>
       )}
+      {/* 其余的接在按钮下面：展开时按钮不被顶走 */}
+      <Reveal open={open}>{c.users.slice(MEMBERS_SHOWN).map(member)}</Reveal>
       {c.users.length < c.accounts && <div className={css.more}>另有 {c.accounts - c.users.length} 个账号已不存在</div>}
       {result && <div className={css.note2}>{result}</div>}
     </article>

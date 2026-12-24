@@ -165,6 +165,7 @@
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-body-sm);
+  transition: border-color var(--motion-dur-fast);
 }
 
 .picker:hover {
@@ -245,6 +246,7 @@
   font-size: var(--fs-h2);
   line-height: 1;
   cursor: pointer;
+  transition: background-color var(--motion-dur-fast), color var(--motion-dur-fast);
 }
 
 .menuTrigger:hover {

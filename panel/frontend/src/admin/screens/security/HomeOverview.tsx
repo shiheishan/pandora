@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatCount, relativeTime } from '../../../core/format'
 import { href, type RouteQuery } from '../../../core/router'
-import { Card, QueryView, Segmented } from '../../../ui'
+import { Card, QueryView, Segmented, Skeleton } from '../../../ui'
 import { AccountLink, Fold, IpLink, useNow } from '../../kit'
 import { useGuardOverview, useGuardTop } from '../guard/queries'
 import { barPct, homeReasons, homeTotals, type HomeReason } from './home'
@@ -23,30 +23,32 @@ export function HomeOverview() {
   const [hours, setHours] = useState(24)
   const [ranksOpen, setRanksOpen] = useState(false)
   const overview = useGuardOverview(hours)
+  const o = overview.data
+  const t = o && homeTotals(o.scope)
   return (
     <Card
       title="防御概况"
       subtitle={hours === 24 ? '最近 24 小时' : '最近 7 天'}
       extra={<Segmented size="sm" label="统计窗口" options={WINDOWS} value={String(hours)} onChange={(v) => setHours(Number(v))} />}
     >
-      <QueryView query={overview} rows={3} isEmpty={() => false} empty={null}>
-        {(o) => {
-          const t = homeTotals(o.scope)
-          return (
-            <div className={css.body}>
-              <div className={css.tiles} role="group" aria-label="防御合计">
-                <Tile label="已拦下" value={t.blocked} to="/security/logs/access" query={BLOCKED} hint="已拦与给了假订阅，看被拦截的请求" />
-                <Tile label="要求先验证" value={t.challenged} to="/security/logs/access" query={BLOCKED} hint="先过人机验证才放行的请求" />
-                {(o.mode === 'monitor' || t.would > 0) && <Tile label="本应拦（只记录）" value={t.would} to="/security/protect/sub" hint="只记录模式下本该处置的请求" warn={o.mode === 'monitor'} />}
-              </div>
-              <Fold title="命中原因与被拦最多的账号、IP" open={ranksOpen} onToggle={setRanksOpen}>
-                {/* Fold 折起时内容仍挂载：只在展开时渲染，排行查询才不会白发 */}
-                {ranksOpen && <Ranks hours={hours} reasons={homeReasons(o.scope)} />}
-              </Fold>
-            </div>
-          )
-        }}
-      </QueryView>
+      {overview.isError && !o ? (
+        <QueryView query={overview} empty={null}>
+          {() => null}
+        </QueryView>
+      ) : (
+        // 三格一直都在、数字没到先画灰条：加载完或换时间，下面的分段与列表不跟着动
+        <div className={css.body} aria-busy={!o || undefined}>
+          <div className={css.tiles} role="group" aria-label="防御合计">
+            <Tile label="已拦下" value={t?.blocked} to="/security/logs/access" query={BLOCKED} hint="已拦与给了假订阅，看被拦截的请求" />
+            <Tile label="要求先验证" value={t?.challenged} to="/security/logs/access" query={BLOCKED} hint="先过人机验证才放行的请求" />
+            <Tile label="本应拦（只记录）" value={t?.would} to="/security/protect/sub" hint="只记录模式下本该处置的请求" warn={o?.mode === 'monitor'} />
+          </div>
+          <Fold title="命中原因与被拦最多的账号、IP" open={ranksOpen} onToggle={setRanksOpen}>
+            {/* Fold 折起时内容仍挂载：只在展开时渲染，排行查询才不会白发 */}
+            {ranksOpen && o && <Ranks hours={hours} reasons={homeReasons(o.scope)} />}
+          </Fold>
+        </div>
+      )}
     </Card>
   )
 }
@@ -138,11 +140,11 @@ function Ranks({ hours, reasons }: { hours: number; reasons: HomeReason[] }) {
   )
 }
 
-function Tile({ label, value, to, query, hint, warn = false }: { label: string; value: number; to: string; query?: RouteQuery; hint: string; warn?: boolean }) {
+function Tile({ label, value, to, query, hint, warn = false }: { label: string; value: number | undefined; to: string; query?: RouteQuery; hint: string; warn?: boolean }) {
   return (
     <a className={warn ? `${css.tile} ${css.tileWarn}` : css.tile} href={href(to, query)} title={hint}>
       <span className={css.tileLabel}>{label}</span>
-      <span className={css.tileValue}>{formatCount(value)}</span>
+      <span className={css.tileValue}>{value === undefined ? <Skeleton width={48} height="1lh" /> : formatCount(value)}</span>
     </a>
   )
 }

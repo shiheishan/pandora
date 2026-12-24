@@ -169,6 +169,7 @@
   font-size: var(--fs-h2);
   line-height: 1;
   cursor: pointer;
+  transition: background-color var(--motion-dur-fast), color var(--motion-dur-fast);
 }
 
 .menuTrigger:hover {
@@ -249,18 +250,6 @@
   list-style: none;
 }
 
-.attention {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  align-items: center;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--warn-line);
-  border-radius: var(--radius-md);
-  background: var(--warn-soft);
-  font-size: var(--fs-body-sm);
-}
-
 /* 保存确认框里这次新打开的几项风险，一项一行 */
 .riskList {
   margin: 0;
@@ -297,6 +286,12 @@
   .reviewCell {
     flex-wrap: wrap;
   }
+}
+
+/* 「证据链 / 收起」同一个按钮的两种字：按长的留宽，点了列宽不变 */
+.toggleText {
+  display: inline-block;
+  min-width: 3em;
 }
 
 .modalFields {

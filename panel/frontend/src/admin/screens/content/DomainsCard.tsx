@@ -44,7 +44,7 @@ export function DomainsCard() {
   })
   return (
     <Card data-focus="domains" title="域名分工">
-      <QueryView query={domains} shape="settings" rows={5} empty={null}>
+      <QueryView query={domains} shape="settings" rows={4} empty={null}>
         {(d) => (
           <DomainsBody
             node={d.node}

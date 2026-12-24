@@ -74,10 +74,11 @@ export function RequestLookup({ raw, onSearch }: { raw: string; onSearch: (id: s
       if (full === id) void result.refetch()
       else onSearch(full)
     }}>
-      <Input ref={input} label="完整请求编号" mono value={draft} autoComplete="off" spellCheck={false} placeholder="粘贴带连字符的 UUID" error={error ? invalid : undefined}
+      <Input ref={input} label="完整请求编号" mono value={draft} autoComplete="off" spellCheck={false} placeholder="粘贴带连字符的 UUID" aria-invalid={error || undefined} aria-describedby={error ? 'request-lookup-error' : undefined}
         onChange={(e) => { setDraft(e.target.value); setError(false) }} />
       <div className={css.buttons}><Button type="submit" variant="primary">查询</Button>
         <Button disabled={!raw && !draft && !error} onClick={() => { setDraft(''); setError(false); if (raw) onSearch(''); input.current?.focus() }}>清空</Button></div>
+      {error && <p id="request-lookup-error" role="alert" className={css.error}>{invalid}</p>}
     </form>
     {id && lookupNumber(draft) === id && <QueryView query={result} rows={2} empty={null}>{(data) => <Results data={data} />}</QueryView>}
   </Card>

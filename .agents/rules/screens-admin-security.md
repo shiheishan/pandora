@@ -9,13 +9,13 @@ globs:
 - 这几张表都不在 SSE 监听里，「实时监控」是第一页 5 秒轮询（界面与代码注释都叫实时监控，不叫尾随）；只有降级开关按 `meta.topics` 接 `switches.changed`。
 - 降级开关方向（xiaobai 12-24 定，之前是反的）：开就是功能开着，页面与接口的 `enabled` 同向。`SWITCH_META` 的名字写功能本身，不带「暂停」「停用」（单测守着），说明写「关着时…」。关闭时原因必填（数据库 CHECK，后端回 409 而不是 422），前端先拦，长按确认；打开时可选、点一下。
 - 批量停用走 `suspended`（可恢复），已停用 / 已封禁 / 后台账号由后端跳过：结果按 `disabled` / `skipped` 汇总，一个都没停成时后端不写结论、前端缓存补丁也不写。
-- 待办只说一遍（12-24）：「待处理」页的五个分段（行为判定、告警、案件、风控、溯源）各带数字，页签与侧栏是同一个总数（`guardBadges`）；`AttentionBar` 只放「防御」页，「工作台」抽屉已删。告警在「待处理 › 告警」，旧地址 `/security/logs/alerts` 自动跳。
+- 待办只说一遍（12-24）：「待处理」页的五个分段（行为判定、告警、案件、风控、溯源）各带数字，页签与侧栏是同一个总数（`guardBadges`）；页里不再放提醒条，「工作台」抽屉已删。告警在「待处理 › 告警」，旧地址 `/security/logs/alerts` 自动跳。
 - 「防御 › 设置」整页一条保存条（`SaveScopeProvider`）：防御设置与设备数策略各登记一块；切到拦截等影响面大的改动保存时先弹确认框，取消就留着没保存的改动。
 - 产品取舍：「订阅下发使用缓存」开关不做；字典不收 `ops.bulk_export` / `ops.reports` / `node.autoscale`（旧库残留的行按未知 code 显示、照后端极性可切）。
 - 行为判定（`guard/BehaviorTab.tsx`）：「待人工审核」是判定表的一个筛选，数据取 `v1/guard/review-queue`、分段上带个数，不从判定表里筛（已复核、但还没决定入不入组的账号不在「待处理」里）。「入观察组」是行内按钮，弹 `ApproveWatchModal` 确认后才签发诱饵。
 - 立案与处理在同一个抽屉：`guard/CasePanel.tsx` 由案件页抽屉和账号画像抽屉共用，立案后原地接着处理，账号已有案件时按钮写「处理案件」。「停用账号」长按。
 - 名单（`/security/lists/lists`）一次看一张表：`?view=rules|insiders|watch`。节点规则页有待确认的 L5 提议时排在最前。
-- 节点防御：概况顶上只列「节点结论」表里没有的事（`beyondServers`），表里有问题的服务器排前面（`worstFirst`）；设置（`?view=settings`）是四档卡片加底部保存条「保存并下发」，配置不等于任何一档时多一张「自定义」，每次保存都先确认、调低要长按；逐级设置与权限组覆盖是折叠组。
+- 节点防御：概况顶上只列「节点结论」表里没有的事（`beyondServers`），表里有问题的服务器排前面（`worstFirst`）；设置（`?view=settings`）是四档卡片加底部保存条「保存并下发」，配置不等于任何一档时四张都不选中，卡头写「自定义」、「逐级设置」旁写各级实际档位（不多冒一张卡，免得把下面的开关顶走），每次保存都先确认、调低要长按；逐级设置与权限组覆盖是折叠组。
 - 防御状态的颜色：同步、内核层、名单「正常」绿，待应用蓝，规则「生效中」红（来源正被封着，与 IP 情报、来源排行一致），已撤销、已到期灰。
 - IP 情报首屏只有指标、每天新增、为什么被封和档案表，其余图在「更多统计」折叠组里；「最近出现」在状态标签的悬停里。
 - 审计导出的日期校验与后端 `auditExportRange` 同键同文案。
@@ -37,7 +37,7 @@ globs:
 - 溯源总览（`TraceTab.tsx`，数据层 `trace.ts`）：
   - 初始排行取地址 `view`（`ips` / `subscribers` / `accounts`，其余落 `ips`），之后切换只是组件状态、不回写地址。
   - 时间窗 24h / 7d / 30d（`Segmented`，24h 不带 `window` 参数）；选 30d 时提示拉取日志只保留 31 天。概览与 IP 排行是同一个请求（`/v1/trace/ips`），订阅、账号两张排行只在切到时才发请求；都不在 SSE 里、不轮询，换窗口保留上一份数据（`placeholderData`）；整窗聚合较重，`staleTime` 5 分钟、关掉 `refetchOnWindowFocus`，工具条上手动「刷新」（`useRefreshTrace` 作废 `TRACE_KEY` 整组）。「失败」= 拉取结果不是 ok，含到期提示与被限流（页面说明里写明）。
-  - IP 默认打码（后端给 `ip_masked` 与 `token`），点「显示」调 `/v1/trace/reveal`，每次都写审计，所以结果不进 react-query 缓存，只放组件状态；关联账号在单元格里展开，链接 `/users/list/<id>`，已注销显示 `traceUserLabel`（与 `userLabel` 同口径）。
+  - IP 默认打码（后端给 `ip_masked` 与 `token`），点「显示」调 `/v1/trace/reveal`，每次都写审计，所以结果不进 react-query 缓存，只放组件状态；关联账号在这一行下面整行展开（不撑宽列），链接 `/users/list/<id>`，已注销显示 `traceUserLabel`（与 `userLabel` 同口径）。
   - 账号排行手机上只留「账号」「与他人共用 IP」两列，关联 IP 与登录次数挪到账号下一行（`m-only`；四列时账号列只剩一个字宽）。
   - 排序都是降序、由后端排（`SUB_SORTS` / `ACC_SORTS`，列 key 与 sort 值一致）；订阅排行的「地区数」只在本页内排（`sortByRegions`）。
   - schema 与 `identity/handler/trace.go` 的 DTO 逐键一致、全部必有；假后端在 `dev/mock/admin/security-trace.ts`，由审计行与拉取日志现算（与访问日志、审计页对得上，口径与不同处见 frontend-mock-security），校验文案与 Go 相同。

@@ -205,3 +205,32 @@ test('admin：弹窗里长出报错时顶边不动（新建优惠码，1280）',
   const after = (await panel.boundingBox())!
   expect(Math.abs(after.y - before.y), '弹窗顶边的位移').toBeLessThan(1)
 })
+
+// 展开一段内容或校验不过时，被点的按钮不许挪：内容出在它下面，两种字一样宽
+test('admin：点开细节后按钮不挪位（仪表盘与安全页，1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/dash', width: 1280 })
+  const cases: [string, RegExp][] = [
+    ['/dash', /正常的 \d+ 项$/],
+    ['/dash', /^更多数据/],
+    ['/security/todo/behavior', /^证据链$/],
+    ['/security/logs/access', /^请求 …/],
+    ['/security/logs/ranking', /^\d+$/],
+    ['/security/logs/history', /^查询$/],
+  ]
+  for (const width of [1280, 375]) {
+    for (const [path, name] of cases) {
+      await visit(page, { path, width })
+      // 盯住元素本身：点完字会变（「证据链」变「收起」）
+      const button = (await page.locator('main').locator('button, summary').filter({ hasText: name }).first().elementHandle())!
+      await button.scrollIntoViewIfNeeded()
+      const before = (await button.boundingBox())!
+      const text = await page.locator('main').innerText()
+      await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2)
+      await expect.poll(() => page.locator('main').innerText(), { message: `${path} ${name} 点了有反应` }).not.toBe(text)
+      await page.waitForTimeout(400)
+      const after = (await button.boundingBox())!
+      expect(Math.abs(after.y - before.y), `${path} ${name} @${width} 纵向位移`).toBeLessThan(1)
+      expect(Math.abs(after.x - before.x), `${path} ${name} @${width} 横向位移`).toBeLessThan(1)
+    }
+  }
+})

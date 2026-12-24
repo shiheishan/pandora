@@ -4,7 +4,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-16);
-  min-height: 32px;
+  /* 总数那一行的高：加载时、切指标时都占着 */
+  min-height: calc(var(--space-16) + var(--fs-figure) * 1.2);
   padding: var(--space-16) var(--space-16) 0;
   font-size: var(--fs-body-sm);
   color: var(--text-2);
@@ -64,10 +65,6 @@
 
 .chartWrap {
   padding: var(--space-16);
-}
-
-.loading {
-  padding: var(--space-16) var(--space-16);
 }
 
 .plotBlock {
@@ -232,7 +229,9 @@
 @media (max-width: 639px) {
   .summaryBar {
     flex-wrap: wrap;
+    align-content: flex-start;
     row-gap: var(--space-8);
+    min-height: 74px; /* 几何：总数与图例两行，两种图一样高 */
     padding: var(--space-12) var(--space-12) 0;
   }
 
@@ -244,10 +243,6 @@
   .chartWrap {
     padding-left: var(--space-12);
     padding-right: var(--space-12);
-  }
-
-  .loading {
-    padding: var(--space-12);
   }
 
   .plotBlock {

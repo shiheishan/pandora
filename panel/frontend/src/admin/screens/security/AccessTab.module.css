@@ -32,8 +32,10 @@
   display: grid;
   /* 时间列放得下跨天的「MM-DD HH:mm:ss」（等宽 12px 约 101px）；当天只有 HH:mm:ss */
   grid-template-columns: 104px 104px 56px minmax(0, 220px) minmax(0, 1fr);
+  /* 第一行定高：展开全号多出第二行时，它不变矮 */
+  grid-template-rows: minmax(37px, auto);
   align-items: center;
-  gap: var(--space-12);
+  column-gap: var(--space-12);
   min-height: 38px;
   padding: 0 var(--row-pad-inline);
   border-bottom: 1px solid var(--border);
@@ -48,6 +50,7 @@
 @media (max-width: 639px) {
   .logRow {
     grid-template-columns: auto auto auto minmax(0, 1fr);
+    grid-template-rows: none;
     row-gap: var(--space-2);
     height: auto;
     padding: var(--space-8) var(--row-pad-inline);
@@ -126,15 +129,44 @@
   color: var(--text-2);
 }
 
-.logCorrelation {
+.logNumber,
+.logMissing {
   flex: none;
-  max-width: 100%;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
 }
 
-.logAccount:has(details[open]) {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
+.logNumber {
+  min-height: var(--hit-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  cursor: pointer;
+}
+
+.logNumber:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.logMoreCell {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.logMore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+  padding-bottom: var(--space-8);
+  white-space: normal;
+}
+
+.logMore code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .empty {

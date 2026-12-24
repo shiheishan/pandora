@@ -120,7 +120,7 @@ export function BehaviorTab() {
           )}
           {(v.v2_evidence || v.archive_only_note) && (
             <Button size="sm" variant="text" onClick={() => toggleExpand(v.user_id)}>
-              {expanded.has(v.user_id) ? '收起' : '证据链'}
+              <span className={css.toggleText}>{expanded.has(v.user_id) ? '收起' : '证据链'}</span>
             </Button>
           )}
         </span>
@@ -168,7 +168,7 @@ export function BehaviorTab() {
         }}
         items={[
           { value: 'pending', label: '待处理' },
-          { value: 'manual', label: '待人工审核', count: queue.data?.total || undefined },
+          { value: 'manual', label: '待人工审核', count: queue.data?.total || null },
           { value: 'would_ban', label: '建议封禁' },
           { value: 'watch', label: '关注' },
           { value: 'all', label: '全部' },
