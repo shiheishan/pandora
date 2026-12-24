@@ -38,17 +38,30 @@ var expiryWindows = []struct {
 	{label: 1, lower: 0, upper: 1},
 }
 
-// 过期后的通知：到期当时一条，过期第 1、7 天召回。
-var expiredNotices = []struct {
+// recallDays 是过期后第几天发召回（xiaobai 待确认的缺省，要改只改这一行）：每一档覆盖到下一档之前，最后一档覆盖到续费窗口关闭。
+// 每一档各有自己的去重键；停机跨过一档时只补最近的一档。
+var recallDays = []int{1, 7, 14, 21, 27}
+
+// expiredNotice 是过期后的一档通知：label 0 是到期当时，其余是召回的第几天。
+type expiredNotice struct {
 	code  string
 	label int
 	lower time.Duration
 	upper time.Duration
-}{
-	{code: TemplateSubscriptionExpired, label: 0, lower: 0, upper: 24 * time.Hour},
-	{code: TemplateSubscriptionRecall, label: 1, lower: 24 * time.Hour, upper: 7 * 24 * time.Hour},
-	{code: TemplateSubscriptionRecall, label: 7, lower: 7 * 24 * time.Hour, upper: 30 * 24 * time.Hour},
 }
+
+// expiredNotices 是到期当时一条（一天内），加 recallDays 的每一档召回。
+var expiredNotices = func() []expiredNotice {
+	out := []expiredNotice{{code: TemplateSubscriptionExpired, label: 0, lower: 0, upper: 24 * time.Hour}}
+	for i, d := range recallDays {
+		upper := subsvc.RenewalWindow
+		if i+1 < len(recallDays) {
+			upper = time.Duration(recallDays[i+1]) * 24 * time.Hour
+		}
+		out = append(out, expiredNotice{code: TemplateSubscriptionRecall, label: d, lower: time.Duration(d) * 24 * time.Hour, upper: upper})
+	}
+	return out
+}()
 
 // 流量预警档位（%）。
 var quotaThresholds = []int{80, 95}

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -243,4 +244,36 @@ func TestScanExpiringWindowArgs(t *testing.T) {
 		}
 	}
 	t.Fatalf("缺 3 天窗口 after=%v until=%v，calls=%v", wantAfter, wantUntil, subs.expiringCalls)
+}
+
+// 召回按 recallDays 分档：过期 8 天落在第 7 天那档、15 天落在第 14 天、28 天落在第 27 天，各写一次。
+func TestScanRecallDays(t *testing.T) {
+	e := newPG(t)
+	dir, plans, subs := e.usePorts()
+	planID := uuid.MustParse("018f0000-0000-7000-8000-000000000030")
+	plans.plans = []catalogsvc.Plan{{ID: planID, Name: "月付", Kind: catalogsvc.KindSubscription, AllowRenewal: true}}
+	now := scanFixedNow()
+	want := map[uuid.UUID]string{}
+	for _, c := range []struct {
+		ago   time.Duration
+		label string
+	}{{8 * 24 * time.Hour, "7d"}, {15 * 24 * time.Hour, "14d"}, {28 * 24 * time.Hour, "27d"}} {
+		id := uuid.New()
+		end := now.Add(-c.ago)
+		subs.expired[true] = append(subs.expired[true], subsvc.NotifyCandidate{SubscriptionID: id, UserID: e.insertTestUser(t, dir), PlanID: planID, PeriodEnd: end})
+		want[id] = fmt.Sprintf("recall:%s:%s:%d", id, c.label, end.Unix())
+	}
+	e.svc.now = scanFixedNow
+	if n, err := e.svc.Scan(e.ctx); err != nil || n != 3 {
+		t.Fatalf("scan %d %v", n, err)
+	}
+	for id, key := range want {
+		var got []string
+		if err := e.scan(e.ctx, &got, `SELECT dedupe_key FROM notification_events WHERE dedupe_key LIKE ?`, "recall:"+id.String()+":%"); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0] != key {
+			t.Fatalf("%s 的召回键 %v，应为 %s", id, got, key)
+		}
+	}
 }
