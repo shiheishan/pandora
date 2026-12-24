@@ -28,9 +28,10 @@
 #                                 打印「卡住：<版本>」）。
 #   release.sh claim <版本> <线程> [--takeover]  升级线程开工第一步：推 prod-claim/<版本>-<n> 认领（退出码 0）；已有人认领 4，
 #                                 已有结果标签 3。接手线程带 --takeover 再认领一次；同一线程重复认领同一版幂等成功。
-#   release.sh diff <旧版本> <新版本>  只读。两个已发布版本之间的提交、新迁移、生产走 upgrade 还是 install，
+#   release.sh diff <旧版本> <新版本> [<程序版本>]  只读。两个已发布版本之间的提交、新迁移、生产走 upgrade 还是 install，
 #                                 升级生产前的摘要（旧版本取 prod-ops 的 deploy.sh status），最后一行「迁移升级：」说带迁移的版本
-#                                 怎么升、过不了礼品卡闸时先升哪一版（见 migration_verdict）。
+#                                 怎么升、过不了礼品卡闸时先升哪一版（见 migration_verdict）。只换过前端时旧版本给生产版本（prod/），
+#                                 程序版本给面板机上在跑的那个，与 handoff 同一判据
 #   release.sh threads <旧版本> <新版本>  只读。两个版本之间的提交现在的跟进线程（登记的 track/ 标签，没有就是 Amp-Thread-ID
 #                                 尾注），去重后每行一个线程 ID（T-…），发版流水线升级成功或失败后按它通知（release skill 第 3 节）。
 #                                 带 pdnd 时只看改了节点端的提交。
@@ -869,12 +870,13 @@ case "${1:-}" in
       && git cat-file -e origin/main:.github/workflows/auto-release.yml 2>/dev/null; then echo "自动发版：开着（GitHub Actions 发版与交升级）"
     else idle "自动发版：关着（照 release skill「发版运行」）"; fi ;;
   diff)
-    [ $# -eq 3 ] || die "用法：release.sh diff <生产当前版本> <要升级到的版本>"
+    # 第 4 个参数：面板机上在跑的程序版本，只换过前端时与生产版本不同（同 handoff 的 prog，面板机出计划时传）
+    [ $# -eq 3 ] || [ $# -eq 4 ] || die "用法：release.sh diff <生产当前版本> <要升级到的版本> [<生产程序版本>]"
     fetch
     artifacts_dir
     echo "== 升级生产：$2 → $3 =="
     summary "$(git rev-parse --verify "refs/tags/$2^{commit}")" "$(git rev-parse --verify "refs/tags/$3^{commit}")"
-    migration_verdict "$2" "$3" ;;
+    migration_verdict "$2" "$3" "${4:-$2}" ;;
   ship) shift; ship "$@" ;;
   threads)
     # 第 4 个参数 pdnd：只看改了节点端的提交（口径与节点端发版序号相同）

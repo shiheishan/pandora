@@ -12,6 +12,8 @@ cat >.agents/skills/release/release.sh <<'SH'
 case $1 in
   production-base) echo "${LOGICAL-v1.0.1}" ;;
   predicted-base) echo "$*" >>pb-args
+    # late：等待期间 origin 上多了的标签（生产换版的 prod/）；预测要看到它
+    if [[ -n $(git tag -l late) ]]; then echo v1.0.3; exit 0; fi
     if [[ -s landed ]]; then cat landed; exit 0; fi
     echo "${PREDICTED-v1.0.1}"; exit "${RC:-0}" ;;
   # inflight「<版本> <还要看几次>」：那一版还在出包；看够次数就算发布了（landed），之后预测基准是它。BB_RC=2 是查不到
@@ -41,6 +43,7 @@ for v in v1.0.1 v1.0.2 v1.0.3; do
   echo "$v" > "$name/bin/pandora"
   tar czf "$name.tar.gz" "$name"
 done
+git init -q --bare "$t/origin.git"; git remote add origin "$t/origin.git"
 export GITHUB_SHA=$(git rev-parse HEAD)
 gh() {
   case "$1 $2" in
@@ -180,4 +183,10 @@ PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 fails candidate; [[ ! -s checks ]]
 echo 2 >cand-busy
 ROLLBACK_WAIT_SECONDS=0 run candidate
 [[ $(cat cand-busy) == 0 && $(cat checks) == v1.0.1 ]]
+# 等前一版出包的这段时间里生产换了版（12-24 v2026.12.1798114875 等了 16 分钟，用的还是开工时的标签，没看到
+# prod/v2026.12.1798114614，把只换前端的 1798114745 当成整包、恢复程序记错）：预测基准前先取一次最新标签
+git push -q origin v1.0.1:refs/tags/late
+PROOF=none run release >/dev/null
+[[ $(cat checks) == v1.0.3 && $(git rev-parse late) == "$(git rev-parse v1.0.1)" ]]
+git tag -d late >/dev/null; git push -q origin :refs/tags/late
 echo '回滚兼容基准：预测基准、凭据复用与失效通过'

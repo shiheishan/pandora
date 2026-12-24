@@ -36,6 +36,9 @@ else
     sleep "$wait_s"
   done
 fi
+# 等的这几分钟里生产可能换了版、前一版可能发布了：按此刻的标签预测，不用 checkout 时的（12-24 v2026.12.1798114875
+# 等了 16 分钟，没看到期间推的 prod/，把只换前端的上一版当成整包，恢复程序记错，生产升级计划因此对不上认领）
+git fetch --quiet --force origin '+refs/tags/*:refs/tags/*'
 base="$(bash .agents/skills/release/release.sh predicted-base HEAD $pending)"
 read -r base base_commit extra <<<"$base"
 [[ -z ${extra:-} ]]

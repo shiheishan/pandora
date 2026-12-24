@@ -105,4 +105,21 @@ run apply "$(plan_id)" || fail '6: 面板计划应执行成功'
 [ "$(cat "$W/panel")" = 'upgrade v3' ] && [ ! -e "$W/scp.log" ] && [ ! -s "$W/pandora.log" ] \
   || fail "6: apply 只应调 deploy.sh：$(cat "$W/panel")；$(cat "$W/scp.log" 2>/dev/null)"
 
+# 7. 只换前端之后（12-24 生产）：程序停在 v2、前端已热切到 v3w（prod/v3w 记 actual=v2），认领写从 v3w 升到 v4。计划与签认领的
+#    handoff 同一判据：diff 按生产版本 v3w、程序 v2 判。只按程序版本判会说先升 v3w，检出在 v4 上，计划有阻塞退 9，拉取每 30 秒失败
+cat >"${PU%/*}/../release/release.sh" <<'EOF2'
+case $1 in
+  production-base) echo v3w ;;
+  production-binary-base) echo v2 ;;
+  diff) echo "$*" >>"$FAKE/diff.args"; echo 新迁移：无
+    [ $# = 4 ] || echo '迁移升级：按顺序先升 v3w（没有新迁移，但 v4 发布包记的恢复程序不是生产 v2 的程序）' ;;
+esac
+EOF2
+printf '#!/bin/sh
+case "$3" in fetch) ;; rev-parse) case "$*" in *v3w*) echo bbbbbb ;; *) echo abcdef ;; esac ;; diff) exit 1 ;; *) exit 2 ;; esac\n' >"$W/bin/git"
+rc=0; run plan panel v4 || rc=$?
+id="$(plan_id)"
+[ "$rc" = 0 ] && [ -n "$id" ] && grep -qx FROM=v2 "$W/plans/$id.env" && grep -qx VERSION=v4 "$W/plans/$id.env" \
+  && [ "$(cat "$W/diff.args")" = 'diff v3w v4 v2' ] || fail "7: 只换前端之后应按生产版本出 v4 的计划：$rc；$(cat "$W/diff.args" 2>/dev/null)"
+
 printf 'prod-upgrade test: PASS\n'

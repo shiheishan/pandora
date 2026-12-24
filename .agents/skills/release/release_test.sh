@@ -111,6 +111,24 @@ rc=0; HANDOFF_BY='auto-release test' bash "$RS" handoff >"$W/h.out" 2>&1 || rc=$
 if [ "$rc" = 0 ] && grep -qx "handoff vg1243 $(git rev-parse vg1243)" "$W/h.out"; then echo "PASS handoff 礼品卡闸：先交 vg1243"
 else echo "FAIL handoff 礼品卡闸：期望交 vg1243，实际 $rc：$(tail -n 1 "$W/h.out")"; FAILED=1; fi
 for t in prod/vg1102 vg1102 vg1243 vg1333; do git push -q origin ":refs/tags/$t"; git tag -d "$t" >/dev/null; done
+# 只换前端之后（12-24 生产）：程序停在 vw1、前端热切到 vw2（prod/vw2 记 actual=vw1），认领写从 vw2 升到 vw3，vw3 的恢复程序
+# 记成 vw2 的。交接按逻辑版本 vw2 判、交 vw3；面板机出计划时 diff 也要按「逻辑版本 vw2、程序 vw1」判，与交接同一判据，
+# 只按程序版本 vw1 判会说先升 vw2，拉取对不上认领、每 30 秒退 9
+git checkout -q -b websw v1
+echo 1 >g.txt; release v20.0.1 v1
+mkdir -p panel/frontend; echo 2 >panel/frontend/w.tsx; release v20.0.2 v20.0.1
+echo 3 >g.txt; release v20.0.3 v20.0.2
+git checkout -q dev
+git tag prod/v20.0.1 v20.0.1; git tag -a prod/v20.0.2 -m '面板回执' -m 'actual=v20.0.1' v20.0.2
+git push -q origin websw --tags; echo v20.0.3 >"$W/last-release"
+rc=0; HANDOFF_BY='auto-release test' bash "$RS" handoff >"$W/h.out" 2>&1 || rc=$?
+if [ "$rc" = 0 ] && grep -qx "handoff v20.0.3 $(git rev-parse v20.0.3)" "$W/h.out"; then echo "PASS handoff 只换前端之后：交认领的 v20.0.3"
+else echo "FAIL handoff 只换前端之后：期望交 v20.0.3，实际 $rc：$(tail -n 1 "$W/h.out")"; FAILED=1; fi
+got="$(bash "$RS" diff v20.0.2 v20.0.3 v20.0.1 2>&1 | tail -n 1 || true)"
+if [[ $got == 部署：* ]]; then echo "PASS diff 只换前端之后：按逻辑版本判，与交接一致"
+else echo "FAIL diff 只换前端之后：期望不再先升，实际「$got」"; FAILED=1; fi
+for t in prod/v20.0.1 prod/v20.0.2 v20.0.1 v20.0.2 v20.0.3; do git push -q origin ":refs/tags/$t"; git tag -d "$t" >/dev/null; done
+git push -q origin :websw; git branch -q -D websw; rm "$W/pkg"/v20.0.*.tar.gz
 git push -q origin :gift; git branch -q -D gift; rm "$W/pkg"/vg*.tar.gz "$W/last-release"
 # 带迁移、验证的正是生产那一版的中间版优先于更早的无迁移版本：vt1 无迁移，vt2 带迁移验证 v1，vt3 带迁移验证 vt2
 git checkout -q -b skip v1
