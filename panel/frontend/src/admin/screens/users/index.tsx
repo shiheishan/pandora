@@ -8,6 +8,7 @@ import { DEFAULT_SORT, isStatusFilter, parsePageSize, parseSort, USERS_PAGE } fr
 import { RegistrationCard } from '../system/ChannelsTab'
 import { SignupGrowth } from './SignupGrowth'
 import { SignupSecurity } from './SignupSecurity'
+import signupCss from './Signup.module.css'
 import { isDetailTab, type DetailTab } from './detail'
 import { UserDetail } from './UserDetail'
 import { UserList, type ListState } from './UserList'
@@ -20,11 +21,11 @@ export default function Users({ tab, rest }: AdminScreenProps) {
   // 注册与邀请（11-10 从「营销」挪来）：注册模式与邮箱验证（12-06 从「设置 › 通知渠道」按任务挪来，仍读写 v1/settings/mail）、注册方式与试用邀请、注册防护（人机验证、邮箱后缀、注册 IP 限额）
   if (tab === 'signup') {
     return (
-      <>
+      <div className={signupCss.page}>
         <RegistrationCard />
         <SignupGrowth />
         <SignupSecurity />
-      </>
+      </div>
     )
   }
   // 带着列表筛选打开的批量运营：地址变了（前进后退、再从列表跳一次）就整页重挂，筛选重新取初始值

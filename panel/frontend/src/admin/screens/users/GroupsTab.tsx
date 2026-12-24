@@ -5,12 +5,13 @@ import { isApiError } from '../../../core/api-error'
 import { formatCount } from '../../../core/format'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Empty, Input, Modal, QueryView, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
+import { Button, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
 import { useFailure } from '../../actions'
 import { PageActions } from '../../kit'
 import { groupSavedSchema, okSchema, useInvalidateUsers, useUserGroups, type UserGroup } from './queries'
-import { EXCLUSIVE_NONE_HINT, GROUP_DISABLE_NOTICE, GROUP_DELETE_NOTICE, exclusivePoolsLabel, groupBlocker, groupRefs } from './groups'
+import { EXCLUSIVE_NONE_HINT, GROUP_DELETE_NOTICE, exclusivePoolsLabel, groupBlocker, groupRefs } from './groups'
 import gcss from './Groups.module.css'
+import listCss from './List.module.css'
 
 interface EditDraft {
   id: string
@@ -111,7 +112,9 @@ export function GroupsTab() {
       render: (g) => (
         <span className={gcss.stack}>
           <span className={`tag-end ${gcss.groupName}`}>
-            <span>{g.name}</span>
+            <a className={gcss.viewLink} href={href('/users/list', { g: g.id })} title="看这个组的成员">
+              {g.name}
+            </a>
             <span>{g.status === 'disabled' ? <Tag tone="neutral">已停用</Tag> : null}</span>
           </span>
           {/* 有描述写「描述 · 」，没有只写标识（样稿 td .sub2 + .mono） */}
@@ -145,37 +148,29 @@ export function GroupsTab() {
     {
       key: 'ops',
       header: '',
-      width: '240px',
+      width: '96px',
       align: 'right',
       render: (g) => {
         const blocker = groupBlocker(g)
         return (
           <span className={gcss.rowActions}>
-            <a className={gcss.viewLink} href={href('/users/list', { g: g.id })}>
-              查看成员
-            </a>
             <Button variant="text" size="xs" onClick={() => openEdit(g)}>
               编辑
             </Button>
-            {g.status === 'disabled' ? (
-              <Button variant="text" size="xs" className={gcss.dangerHover} busy={statusBusy === g.id} onClick={() => void setStatus(g, false)}>
-                启用
-              </Button>
-            ) : (
-              <Button variant="danger" size="xs" className={gcss.dangerHover} title={GROUP_DISABLE_NOTICE} busy={statusBusy === g.id} onClick={() => void setStatus(g, true)}>
-                停用
-              </Button>
-            )}
-            <Button
-              variant="danger"
-              size="xs"
-              className={gcss.dangerHover}
-              disabled={blocker !== null}
-              title={blocker ?? undefined}
-              onClick={() => setDeleting(g)}
-            >
-              删除
-            </Button>
+            <Menu
+              label={`${g.name}的更多操作`}
+              triggerLabel={`${g.name}的更多操作`}
+              triggerClassName={listCss.menuTrigger}
+              trigger={<span aria-hidden="true">⋯</span>}
+              align="end"
+              entries={[
+                g.status === 'disabled'
+                  ? { key: 'enable', label: '启用', disabled: statusBusy === g.id, onSelect: () => void setStatus(g, false) }
+                  : { key: 'disable', label: '停用', hint: '不能再加人，成员不受影响', disabled: statusBusy === g.id, onSelect: () => void setStatus(g, true) },
+                { kind: 'separator', key: 'sep' },
+                { key: 'delete', label: '删除', danger: true, disabled: blocker !== null, hint: blocker ?? undefined, onSelect: () => setDeleting(g) },
+              ]}
+            />
           </span>
         )
       },
@@ -218,7 +213,7 @@ export function GroupsTab() {
                     共 {formatCount(d.length)} 个用户组 · {formatCount(disabledCount)} 个已停用 · {formatCount(memberTotal)} 位成员
                   </span>
                   <span className={gcss.footSpacer} />
-                  <span className={gcss.footHint}>在用户详情的「资料」里给单个用户分配用户组</span>
+                  <span className={gcss.footHint}>分配用户组：在用户列表勾选后点「调整用户组」，或在用户详情右栏调整</span>
                 </div>
               }
             />

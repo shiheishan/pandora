@@ -9,7 +9,6 @@ import {
   assignableGroups,
   devicePolicyBody,
   exclusivePoolsLabel,
-  GROUP_DISABLE_NOTICE,
   groupBlocker,
   GROUP_DELETE_NOTICE,
   groupOptionLabel,
@@ -23,10 +22,10 @@ describe('用户组', () => {
   const g = { status: 'active' as const, users: 0, plans: 0, coupons: 0, exclusive_pools: [] as Array<{ id: string; name: string }> }
   it('按后端 409 的先后顺序说明为什么不能删（R104 权限组名单排最前）', () => {
     expect(groupBlocker(g)).toBeNull()
-    expect(groupBlocker({ ...g, users: 3, exclusive_pools: [{ id: 'p', name: '专属线路 A' }] })).toBe('权限组「专属线路 A」限定了这个组，先在权限组里把它移出名单')
-    expect(groupBlocker({ ...g, users: 3, plans: 1 })).toBe('组内还有 3 位用户，先把他们移出去')
-    expect(groupBlocker({ ...g, plans: 2, coupons: 1 })).toBe('还有 2 个套餐按这个组控制可见性，先解除')
-    expect(groupBlocker({ ...g, coupons: 4 })).toContain('4 张优惠券')
+    expect(groupBlocker({ ...g, users: 3, exclusive_pools: [{ id: 'p', name: '专属线路 A' }] })).toBe('1 个权限组在用')
+    expect(groupBlocker({ ...g, users: 3, plans: 1 })).toBe('还有 3 位成员')
+    expect(groupBlocker({ ...g, plans: 2, coupons: 1 })).toBe('2 个套餐在用')
+    expect(groupBlocker({ ...g, coupons: 4 })).toBe('4 张优惠券在用')
   })
 
   it('R104「可用权限组」：列名单里的池，空是破折号', () => {
@@ -49,10 +48,8 @@ describe('用户组', () => {
     expect(groupOptionLabel(list[0]!)).toBe('VIP')
   })
 
-  it('删组、停用确认的正文', () => {
+  it('删组确认的正文不提专属价格', () => {
     expect(GROUP_DELETE_NOTICE).not.toContain('专属价格')
-    expect(GROUP_DISABLE_NOTICE).toContain('已有成员不受影响')
-    expect(GROUP_DISABLE_NOTICE).not.toContain('专属价格')
   })
 })
 

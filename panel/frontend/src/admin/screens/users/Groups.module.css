@@ -36,7 +36,7 @@
   color: var(--text-2);
 }
 
-/* 操作列（样稿 .pact）：四个文字操作，间隔 12px */
+/* 操作列：「编辑」加「⋯」（停用 / 启用、删除） */
 .rowActions {
   display: inline-flex;
   align-items: center;
@@ -45,20 +45,14 @@
   white-space: nowrap;
 }
 
-/* 「查看成员」（样稿 .link-b）：链接色小字，后台悬停本就不加下划线 */
+/* 组名就是「看成员」的链接 */
 .viewLink {
   color: var(--link);
-  font-size: var(--fs-body-sm);
   text-decoration: none;
 }
 
 .viewLink:hover {
   color: var(--link-hover);
-}
-
-/* 「停用 / 启用」「删除」（样稿 .link-d）：灰字悬停变红；多套一层类压过 ui Button ghost 的悬停提色 */
-.rowActions .dangerHover:not(:disabled):hover {
-  color: var(--danger);
 }
 
 /* 表尾（样稿 .tfoot；容器由 ui Table 的 footer 提供，这里只排内容） */
@@ -137,14 +131,4 @@
 .metaRow dd {
   margin: 0;
   color: var(--text);
-}
-
-/* 手机上行内操作照样都在（12-06：原来照样稿隐藏编辑、停用、删除，手机上就没有入口了），排成两行两列、靠右 */
-@media (max-width: 639px) {
-  .rowActions {
-    display: inline-grid;
-    grid-template-columns: auto auto;
-    justify-items: end;
-    row-gap: var(--space-4);
-  }
 }

@@ -206,7 +206,8 @@ export function expiryView(periodEnd: string | null, now: Date): { text: string;
   if (!periodEnd) return { text: '长期有效', tone: 'neutral' }
   const days = Math.ceil((new Date(periodEnd).getTime() - now.getTime()) / DAY)
   if (days < 0) return { text: `已过期 ${-days} 天`, tone: 'danger' }
-  if (days === 0) return { text: '今天到期', tone: 'warn' }
+  // 向上取整得 0 说明已经过了期末、还不满 1 天：和「已过期」的状态说同一件事，不写「今天到期」
+  if (days === 0) return { text: '已过期不到 1 天', tone: 'danger' }
   return { text: `${days} 天后到期`, tone: days <= 7 ? 'warn' : 'neutral' }
 }
 

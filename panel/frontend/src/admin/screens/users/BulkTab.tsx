@@ -45,6 +45,9 @@ import { GenerateSection } from './BulkGenerate'
 
 type BulkOp = 'csv' | 'mail' | 'ban' | null
 
+/** 名单先露几位：认得出筛对了人就够，三个操作不用往下滚 */
+const PREVIEW_ROWS = 3
+
 export function BulkTab({ now, query }: { now: Date; query: URLSearchParams }) {
   return (
     <div className={ops.bulkRoot}>
@@ -66,6 +69,7 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
   const plans = usePlanOptions()
   const groups = useUserGroups()
   const [op, setOp] = useState<BulkOp>(null)
+  const [showAll, setShowAll] = useState(false)
   const total = preview.data?.total ?? null
   const set = (next: Partial<BulkForm>) => setForm((f) => ({ ...f, ...next }))
   const chips = useMemo(() => advChips(form.adv, (id) => plans.data?.find((p) => p.id === id)?.name), [form.adv, plans.data])
@@ -81,22 +85,8 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
     setOp((cur) => (cur === next ? null : next))
   }
 
-  const step2Title = () => {
-    if (total === null) return <>命中 <span className={ops.num}>—</span> 位用户</>
-    if (total === 0) return <>命中 <span className={ops.num}>0</span> 位用户</>
-    const m = preview.data?.sample_rows.length ?? 0
-    return (
-      <>
-        命中 <span className={ops.num}>{formatCount(total)}</span> 位用户
-        <span className={ops.stepTitleNote}> · 预览前 {formatCount(m)} 位</span>
-      </>
-    )
-  }
-
-  const step3Title = () => {
-    if (total === null) return <>对这 <span className={ops.num}>—</span> 位用户</>
-    return <>对这 <span className={ops.num}>{formatCount(total)}</span> 位用户</>
-  }
+  const sample = preview.data?.sample_rows ?? []
+  const rows = showAll ? sample : sample.slice(0, PREVIEW_ROWS)
 
   return (
     <Card title="批量操作用户">
@@ -153,22 +143,29 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
         <div className={ops.stp}>
           <span className={ops.stepBadge} aria-hidden="true">2</span>
           <div className={ops.stepBody}>
-            <b className={ops.stepTitle}>{step2Title()}</b>
+            <b className={ops.stepTitle}>
+              命中 <span className={ops.hits}>{total === null ? '—' : formatCount(total)}</span> 位用户
+            </b>
             <div className={ops.previewTableWrap}>
               <QueryView
                 query={preview}
-                rows={5}
+                rows={PREVIEW_ROWS}
                 isEmpty={(d) => d.total === 0}
                 empty={<Empty bare title="没有命中任何用户" description="换个条件再看看。" />}
               >
-                {(d) => (
+                {() => (
                   <>
                     <Table
                       label="命中用户预览"
                       columns={previewColumns(now)}
-                      rows={d.sample_rows}
+                      rows={rows}
                       rowKey={(u) => u.email}
                     />
+                    {sample.length > PREVIEW_ROWS && (
+                      <Button size="xs" variant="text" className={ops.previewMore} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                        {showAll ? '收起' : `多看几位（前 ${formatCount(sample.length)} 位）`}
+                      </Button>
+                    )}
                   </>
                 )}
               </QueryView>
@@ -179,7 +176,7 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
         <div className={ops.stp}>
           <span className={ops.stepBadge} aria-hidden="true">3</span>
           <div className={ops.stepBody}>
-            <b className={ops.stepTitle}>{step3Title()}</b>
+            <b className={ops.stepTitle}>要做什么</b>
             <div className={ops.opGrid}>
               <button
                 type="button"

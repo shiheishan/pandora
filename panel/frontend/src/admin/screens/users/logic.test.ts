@@ -95,6 +95,7 @@ describe('列表排序', () => {
 describe('列表三列', () => {
   it('到期：过期标红，7 天内标黄，无到期时间是长期有效', () => {
     expect(expiryView(days(-3), NOW)).toEqual({ text: '已过期 3 天', tone: 'danger' })
+    expect(expiryView(days(-0.5), NOW)).toEqual({ text: '已过期不到 1 天', tone: 'danger' })
     expect(expiryView(days(0.2), NOW)).toEqual({ text: '1 天后到期', tone: 'warn' })
     expect(expiryView(days(30), NOW)).toEqual({ text: '30 天后到期', tone: 'neutral' })
     expect(expiryView(null, NOW).text).toBe('长期有效')

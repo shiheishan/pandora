@@ -103,10 +103,17 @@
   color: var(--text);
 }
 
-.stepTitleNote {
-  font-weight: var(--fw-regular);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
+/* 命中人数：导出、群发、封禁都作用在这么多人身上，是这一页最要紧的数字 */
+.hits {
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 文字按钮自带左内边距，抵掉后字和表格左缘对齐 */
+.previewMore {
+  margin-top: var(--space-8);
+  margin-left: calc(-1 * var(--space-4) - 1px);
 }
 
 .num {

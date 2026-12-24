@@ -1,14 +1,8 @@
-import {
-  Globe02Icon,
-  Mail01Icon,
-  MailRemove01Icon,
-  Robot01Icon,
-} from '@hugeicons-pro/core-stroke-rounded'
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Card, Checkbox, Input, QueryView, Select, Switch } from '../../../ui'
-import { RadioCards, SectionTitle, SettingRow, useAutoSave } from '../../kit'
+import { Card, Checkbox, Input, QueryView, Select } from '../../../ui'
+import { RadioCards, SettingRow, useAutoSave } from '../../kit'
 import { useFailure } from '../../actions'
 import { UK, usePlanOptions, useSignupSettings } from './queries'
 import styles from './Signup.module.css'
@@ -74,8 +68,7 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
       ? saved.captcha_provider
       : 'turnstile',
   )
-  const inviteNeverId = useId()
-  const mailLinkId = useId()
+  const inviteMaxId = useId()
   const baseline = signupFormFrom(saved)
   const refresh = () => client.invalidateQueries({ queryKey: [...UK, 'signup-settings'] })
 
@@ -121,164 +114,151 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
       : lastProvider
 
   const mailLinkDesc = saved.mail_configured
-    ? '用户端登录页多一个「邮件登录」，链接 15 分钟内有效、只能用一次'
+    ? '登录页多一个「邮件登录」，链接 15 分钟内有效、只能用一次'
     : '需要先在「设置 › 通知渠道」配好发信'
 
   if (section === 'security') {
     return (
-      <div className={styles.stack}>
-        <SectionTitle variant="group" hint="注册、找回密码、邮件登录的第 1 步和口令登录先过验证">
-          人机验证
-        </SectionTitle>
-        <Card flush>
-          <SettingRow
-            focus="captcha"
-            icon={Robot01Icon}
-            title="开启人机验证"
-            description="关闭时注册、找回密码、邮件登录、口令登录都不做验证"
-            checked={captchaOn}
-            disabled={disabled}
-            onChange={(on) => {
-              if (!on) {
-                if (form.captcha_provider) setLastProvider(form.captcha_provider as CaptchaChoice)
-                commitCaptcha({ captcha_provider: '' })
-                return
-              }
-              commitCaptcha({ captcha_provider: lastProvider })
-            }}
-          >
-            <div className={styles.revealStack}>
-              <p className={styles.fieldLabel}>验证服务</p>
-              <RadioCards
-                label="验证服务"
-                options={CAPTCHA_RADIO_OPTIONS}
-                value={captchaProvider}
-                columns={3}
-                onChange={(v) => {
-                  setLastProvider(v)
-                  commitCaptcha({ captcha_provider: v })
-                }}
+      <Card title="防滥用" flush>
+        <SettingRow
+          focus="captcha"
+          title="人机验证"
+          description="注册、找回密码和登录前先验证是不是真人"
+          checked={captchaOn}
+          disabled={disabled}
+          onChange={(on) => {
+            if (!on) {
+              if (form.captcha_provider) setLastProvider(form.captcha_provider as CaptchaChoice)
+              commitCaptcha({ captcha_provider: '' })
+              return
+            }
+            commitCaptcha({ captcha_provider: lastProvider })
+          }}
+        >
+          <div className={styles.revealStack}>
+            <p className={styles.fieldLabel}>验证服务</p>
+            <RadioCards
+              label="验证服务"
+              options={CAPTCHA_RADIO_OPTIONS}
+              value={captchaProvider}
+              columns={3}
+              onChange={(v) => {
+                setLastProvider(v)
+                commitCaptcha({ captcha_provider: v })
+              }}
+            />
+            <p className={styles.fieldLabel}>触发方式</p>
+            <RadioCards
+              label="触发方式"
+              options={CAPTCHA_MODE_OPTIONS}
+              value={form.captcha_mode}
+              columns={2}
+              onChange={(v) => void auto.commit(['captcha_mode'], { captcha_mode: v })}
+            />
+            <div className={styles.fieldGrid}>
+              <Input
+                label="站点密钥"
+                mono
+                hint="site key，会下发到用户端页面"
+                {...captchaText('captcha_site_key')}
               />
-              <p className={styles.fieldLabel}>触发方式</p>
-              <RadioCards
-                label="触发方式"
-                options={CAPTCHA_MODE_OPTIONS}
-                value={form.captcha_mode}
-                columns={2}
-                onChange={(v) => void auto.commit(['captcha_mode'], { captcha_mode: v })}
+              <Input
+                label="服务端密钥"
+                type="password"
+                autoComplete="off"
+                hint="保存后不再显示"
+                {...captchaText('captcha_secret')}
+                placeholder={saved.has_captcha_secret ? '已保存，留空不改' : '未设置'}
+                disabled={auto.isBusy('captcha_secret') || form.clear_secret}
               />
-              <div className={styles.fieldGrid}>
-                <Input
-                  label="站点密钥"
-                  mono
-                  hint="site key，会下发到用户端页面"
-                  {...captchaText('captcha_site_key')}
-                />
-                <Input
-                  label="服务端密钥"
-                  type="password"
-                  autoComplete="off"
-                  hint="保存后不再显示"
-                  {...captchaText('captcha_secret')}
-                  placeholder={saved.has_captcha_secret ? '已保存，留空不改' : '未设置'}
-                  disabled={auto.isBusy('captcha_secret') || form.clear_secret}
-                />
-              </div>
-              {saved.has_captcha_secret && (
-                <Checkbox
-                  label="清除已保存的服务端密钥"
-                  checked={form.clear_secret}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    commitCaptcha({
-                      clear_secret: e.target.checked,
-                      captcha_secret: e.target.checked ? '' : form.captcha_secret,
-                    })
-                  }
-                />
-              )}
-              {form.captcha_provider === 'recaptcha_v3' && (
-                <Input
-                  label="分数阈值"
-                  inputMode="decimal"
-                  hint="低于这个分数拒绝，建议 0.5"
-                  className={styles.inputThreshold}
-                  {...captchaText('recaptcha_v3_threshold')}
-                />
-              )}
             </div>
-          </SettingRow>
-          {errors.captcha_provider && (
+            {saved.has_captcha_secret && (
+              <Checkbox
+                label="清除已保存的服务端密钥"
+                checked={form.clear_secret}
+                disabled={disabled}
+                onChange={(e) =>
+                  commitCaptcha({
+                    clear_secret: e.target.checked,
+                    captcha_secret: e.target.checked ? '' : form.captcha_secret,
+                  })
+                }
+              />
+            )}
+            {form.captcha_provider === 'recaptcha_v3' && (
+              <Input
+                label="分数阈值"
+                inputMode="decimal"
+                hint="低于这个分数拒绝，建议 0.5"
+                className={styles.inputThreshold}
+                {...captchaText('recaptcha_v3_threshold')}
+              />
+            )}
+          </div>
+        </SettingRow>
+        {errors.captcha_provider && (
+          <p className={styles.alert} role="alert">
+            {errors.captcha_provider}
+          </p>
+        )}
+        <SettingRow
+          focus="email_suffix"
+          title="邮箱后缀白名单"
+          description="只允许这些后缀的邮箱注册；关闭时不限"
+          {...auto.row('email_suffix_whitelist_enabled')}
+        >
+          <Input
+            aria-label="邮箱后缀"
+            mono
+            value={suffixText}
+            placeholder="gmail.com,qq.com"
+            onChange={(e) => {
+              setSuffixText(e.target.value)
+              setSuffixError('')
+            }}
+            onBlur={commitSuffixes}
+            disabled={auto.isBusy('email_suffixes') || !auto.form.email_suffix_whitelist_enabled}
+          />
+          <p className={styles.hint}>用逗号隔开，改完点空白处保存</p>
+          {(suffixError || errors.email_suffixes) && (
             <p className={styles.alert} role="alert">
-              {errors.captcha_provider}
+              {suffixError || errors.email_suffixes}
             </p>
           )}
-        </Card>
-
-        <SectionTitle variant="group">注册限制</SectionTitle>
-        <Card flush>
-          <SettingRow
-            focus="email_suffix"
-            icon={Mail01Icon}
-            title="邮箱后缀白名单"
-            description="只允许这些后缀的邮箱注册；关闭时不限"
-            {...auto.row('email_suffix_whitelist_enabled')}
-          >
+        </SettingRow>
+        <SettingRow
+          title="禁止 Gmail 别名"
+          description="拦掉 Gmail 地址里带「.」或「+」的变体"
+          {...auto.row('gmail_alias_block')}
+        />
+        <SettingRow
+          focus="signup_limit"
+          title="注册 IP 限额"
+          description="同一个 IP 短时间内注册太多次就拒绝"
+          {...auto.row('ip_limit_enabled')}
+        >
+          <div className={styles.sent}>
+            同一 IP 每
             <Input
-              aria-label="邮箱后缀"
-              mono
-              value={suffixText}
-              placeholder="gmail.com,qq.com"
-              onChange={(e) => {
-                setSuffixText(e.target.value)
-                setSuffixError('')
-              }}
-              onBlur={commitSuffixes}
-              disabled={auto.isBusy('email_suffixes') || !auto.form.email_suffix_whitelist_enabled}
+              aria-label="分钟"
+              inputMode="numeric"
+              className={styles.inputMinutes}
+              {...auto.text('ip_limit_window_minutes')}
+              disabled={auto.isBusy('ip_limit_window_minutes') || !auto.form.ip_limit_enabled}
             />
-            <p className={styles.hint}>用逗号隔开，改完点空白处保存</p>
-            {(suffixError || errors.email_suffixes) && (
-              <p className={styles.alert} role="alert">
-                {suffixError || errors.email_suffixes}
-              </p>
-            )}
-          </SettingRow>
-          <SettingRow
-            icon={MailRemove01Icon}
-            title="禁止 Gmail 别名"
-            description="拦掉 Gmail 地址里带「.」或「+」的变体"
-            {...auto.row('gmail_alias_block')}
-          />
-          <SettingRow
-            focus="signup_limit"
-            icon={Globe02Icon}
-            title="注册 IP 限额"
-            description="同一个 IP 短时间内注册太多次就拒绝"
-            {...auto.row('ip_limit_enabled')}
-          >
-            <div className={styles.sent}>
-              同一 IP 每
-              <Input
-                aria-label="分钟"
-                inputMode="numeric"
-                className={styles.inputMinutes}
-                {...auto.text('ip_limit_window_minutes')}
-                disabled={auto.isBusy('ip_limit_window_minutes') || !auto.form.ip_limit_enabled}
-              />
-              分钟内最多注册
-              <Input
-                aria-label="次数"
-                inputMode="numeric"
-                className={styles.inputCount}
-                {...auto.text('ip_limit_count')}
-                disabled={auto.isBusy('ip_limit_count') || !auto.form.ip_limit_enabled}
-              />
-              次
-            </div>
-            <p className={styles.hint}>分钟 1–1440，次数 1–1000</p>
-          </SettingRow>
-        </Card>
-      </div>
+            分钟内最多注册
+            <Input
+              aria-label="次数"
+              inputMode="numeric"
+              className={styles.inputCount}
+              {...auto.text('ip_limit_count')}
+              disabled={auto.isBusy('ip_limit_count') || !auto.form.ip_limit_enabled}
+            />
+            次
+          </div>
+          <p className={styles.hint}>分钟 1–1440，次数 1–1000</p>
+        </SettingRow>
+      </Card>
     )
   }
 
@@ -301,43 +281,29 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
         <p className={styles.hint}>0 表示关闭；每人只发一次，不建订单</p>
       </Card>
 
-      <Card
-        title="邀请与登录"
-      >
-        <div className={styles.growthBody}>
-          <Input
-            label="每人最多同时持有的邀请码"
-            inputMode="numeric"
-            className={styles.inputInviteMax}
-            {...auto.text('invite_max_codes')}
-          />
-          <div className={styles.swr}>
-            <div className={styles.swrText}>
-              <span className={styles.swrTitle} id={inviteNeverId}>邀请码永不失效</span>
-              <span className={styles.swrDesc}>关闭后每个个人邀请码只能邀请 1 人，有人用它注册后就失效，用户可以再生成新的；用户端邀请页会写明这一点。后台发的码不受影响</span>
-            </div>
-            <Switch
-              aria-labelledby={inviteNeverId}
-              {...auto.toggle('invite_never_expire')}
-            />
-          </div>
-          <div className={styles.swr}>
-            <div className={styles.swrText}>
-              <span className={styles.swrTitle} id={mailLinkId}>邮件链接登录</span>
-              <span className={styles.swrDesc}>{mailLinkDesc}</span>
-            </div>
-            <Switch
-              aria-labelledby={mailLinkId}
-              {...auto.toggle('mail_link_login')}
-              disabled={auto.isBusy('mail_link_login') || mailLinkDisabled}
-            />
-          </div>
-          {errors.mail_link_login && (
-            <p className={styles.alert} role="alert">
-              {errors.mail_link_login}
-            </p>
-          )}
+      <Card title="邀请与登录" flush>
+        <div className={styles.inviteMax}>
+          <label className={styles.inviteMaxLabel} htmlFor={inviteMaxId}>
+            每人最多同时持有的邀请码
+          </label>
+          <Input id={inviteMaxId} inputMode="numeric" className={styles.inputCount} fieldClassName={styles.inviteMaxField} {...auto.text('invite_max_codes')} />
         </div>
+        <SettingRow
+          title="邀请码永不失效"
+          description="关闭后个人邀请码只能用一次；后台发的码不受影响"
+          {...auto.row('invite_never_expire')}
+        />
+        <SettingRow
+          title="邮件链接登录"
+          description={mailLinkDesc}
+          {...auto.row('mail_link_login')}
+          disabled={auto.isBusy('mail_link_login') || mailLinkDisabled}
+        />
+        {errors.mail_link_login && (
+          <p className={styles.alert} role="alert">
+            {errors.mail_link_login}
+          </p>
+        )}
       </Card>
     </div>
   )
