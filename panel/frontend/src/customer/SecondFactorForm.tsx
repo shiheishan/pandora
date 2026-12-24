@@ -4,7 +4,7 @@ import { isApiError } from '../core/api-error'
 import { codeProblem, normalizeCode, SECOND_FACTOR_PATH, type SecondFactorChallenge } from '../core/second-factor'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
-import { FORM, LinkButton, SubpageHead } from './auth-ui'
+import { FORM, LINE, LinkButton, SubpageHead } from './auth-ui'
 import { CodeField } from './CodeField'
 import { Btn } from './kit/Btn'
 
@@ -85,6 +85,7 @@ export default function SecondFactorForm({ challenge, onBack }: { challenge: Sec
             value={code}
             onChange={(e) => change(e.target.value)}
             error={error ?? undefined}
+            hint={LINE}
           />
         ) : (
           <CodeField ref={inputRef} label="动态码" value={code} onChange={change} onComplete={(v) => void verify(v)} error={error} />

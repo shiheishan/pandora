@@ -56,27 +56,25 @@
   }
 }
 
-/* 同名多条：<details> 折叠，summary 的样子照 kit 的行 */
-.devGroup summary {
+/* 同名多条：折叠成一行按钮，样子照 kit 的行 */
+.devGroup {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
   display: flex;
   align-items: center;
   gap: var(--space-12);
   padding: 0 var(--space-24);
   min-height: 62px;
   cursor: pointer;
-  list-style: none;
   transition: background 0.15s;
 }
 
-.devGroup summary::-webkit-details-marker {
-  display: none;
-}
-
-.devGroup summary:hover {
+.devGroup:hover {
   background: var(--surface-2);
 }
 
-.devGroup summary:focus-visible {
+.devGroup:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
@@ -114,7 +112,7 @@
   transition: transform 0.2s;
 }
 
-.devGroup[open] .devChev {
+.devGroup[aria-expanded='true'] .devChev {
   transform: rotate(-90deg);
 }
 
@@ -124,12 +122,12 @@
   border-top: 1px solid var(--border);
 }
 
-.devKids > button {
+.devKids button {
   padding-left: calc(var(--space-24) + 36px + var(--space-12)); /* 几何：与设备名文字对齐 */
   min-height: 56px;
 }
 
-.devKids > button:hover {
+.devKids button:hover {
   background: var(--surface-3);
 }
 
@@ -141,11 +139,11 @@
 
 /* 窄屏与 kit 的行同一内边距（16），图标与文字才对齐 */
 @media (max-width: 959px) {
-  .devGroup summary {
+  .devGroup {
     padding: 0 var(--space-16);
   }
 
-  .devKids > button {
+  .devKids button {
     padding-left: calc(var(--space-16) + 36px + var(--space-12)); /* 几何：与设备名文字对齐 */
   }
 }

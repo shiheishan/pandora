@@ -1,10 +1,28 @@
 import { expect, type Page } from '@playwright/test'
+import { baseURL } from './env.ts'
 import { openApp, visit } from './pages.ts'
 import { test } from './test.ts'
 
 // 操作之后不挪位（.agents/rules/design-spec.md 第 16 节）：量被点元素和旁边内容的位移，用真实鼠标点
 
 test.describe.configure({ mode: 'parallel' })
+
+// 报错挤进来、主按钮跑到手指外面，是 xiaobai 12-24 点名要查的。每个字段下面固定占一行，报错写在那一行里（customer/auth-ui.tsx 的 LINE）
+test('customer：登录空提交报错时，登录按钮不挪位', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: baseURL('customer'), viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  await page.goto('/#/login')
+  const submit = page.locator('form button[type=submit]')
+  // 登录公告、标语晚到，等页面静下来再量
+  await expect(page.getByText('公告', { exact: true })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const before = (await submit.boundingBox())!
+  await submit.click()
+  await expect(page.getByText('请输入密码')).toBeVisible()
+  const after = (await submit.boundingBox())!
+  expect(Math.abs(after.y - before.y), '报错把登录按钮推走了').toBeLessThan(1)
+  await context.close()
+})
 
 // 勾选后批量条浮在面板底部、筛选条留在原处：被勾的那一行不能挪位，否则下一次点击就点到别的行。
 // 12-24 之前批量条顶替筛选条，两条不一样高，表格上下跳 12 到 131px；服务器页的「N 台可升级」勾选时收起，上跳 75px

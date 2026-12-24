@@ -49,15 +49,7 @@ export function useQuickLogin(): QuickLogin {
   }
 }
 
-export function QuickLoginSheet({
-  open,
-  onClose,
-  quick,
-}: {
-  open: boolean
-  onClose: () => void
-  quick: QuickLogin
-}) {
+export function QuickLoginSheet({ open, onClose, quick }: { open: boolean; onClose: () => void; quick: QuickLogin }) {
   const toast = useToast()
   const [copied, setCopied] = useState(false)
   const { link, failed, pending, generate } = quick
@@ -111,26 +103,24 @@ export function QuickLoginSheet({
         )}
       </div>
 
-      {link && (
-        <div className={cx(css.qlTime, left <= 10 && left > 0 && css.low, expired && css.lapsed)}>
+      {/* 链接还没回来（或重新生成）时这两块照样占着位置，弹层不忽高忽低 */}
+      <div className={cx(!link && 'invisible')}>
+        <div className={cx(css.qlTime, link && left <= 10 && left > 0 && css.low, expired && css.lapsed)}>
           <span>{expired ? '已失效，重新生成一个' : `${formatCountdown(left)} 后失效 · 只能用一次`}</span>
           <span className={css.qlTrack} aria-hidden="true">
-            <span className={css.qlBar} style={{ width: `${link.total > 0 ? (left / link.total) * 100 : 0}%` }} />
+            <span className={css.qlBar} style={{ width: `${link && link.total > 0 ? (left / link.total) * 100 : 0}%` }} />
           </span>
         </div>
-      )}
-
-      {link && (
         <LinkChip
           className={cx(css.qlLink, expired && css.off)}
-          code={link.url}
+          code={link?.url ?? 'https://'}
           action={
-            <button type="button" disabled={expired} onClick={() => void copy()}>
+            <button type="button" disabled={!link || expired} onClick={() => void copy()}>
               {copied ? '已复制' : '复制'}
             </button>
           }
         />
-      )}
+      </div>
 
       <p className={css.qlWarn}>别发给别人：拿到链接就能登录你的账号。</p>
     </Sheet>

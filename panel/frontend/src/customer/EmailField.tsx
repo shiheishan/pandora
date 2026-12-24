@@ -2,8 +2,9 @@
 // 补全用 Base UI 的 Autocomplete（方向键、回车、读屏都由它管），列表样式取自 ReUI 的 autocomplete。
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useState, type Ref } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '../ui/Input'
-import { LinkButton } from './auth-ui'
+import { LINE, LINK } from './auth-ui'
 import { emailSupport, suggestEmails } from './email-suffix'
 
 export function EmailField({
@@ -22,16 +23,22 @@ export function EmailField({
   ref?: Ref<HTMLInputElement>
 }) {
   const [left, setLeft] = useState(false)
-  const [listed, setListed] = useState(false)
   const [open, setOpen] = useState(false)
   const support = emailSupport(value, suffixes, left)
   const items = suggestEmails(value, suffixes)
 
   const unsupported = support.state === 'unsupported' && (
-    <>
-      不支持 <b className="font-semibold break-all">{support.domain}</b>，换一个邮箱。
-      {listed ? <span className="mt-1 block text-muted-foreground">支持 {suffixes.join('、')}</span> : <LinkButton onClick={() => setListed(true)}>看看支持哪些</LinkButton>}
-    </>
+    // 只占一行：域名太长就截断，可用后缀点开才在浮层里给，下面的字段都不挪
+    <span className="flex items-baseline gap-1">
+      <span className="flex-none">不支持</span>
+      <b className="max-w-[min(10rem,calc(100vw-14rem))] truncate font-semibold">{support.domain}</b>
+      <Popover>
+        <PopoverTrigger className={`${LINK} flex-none pl-1`}>看看支持哪些</PopoverTrigger>
+        <PopoverContent align="end" className="w-auto max-w-72">
+          支持 {suffixes.join('、')}
+        </PopoverContent>
+      </Popover>
+    </span>
   )
 
   return (
@@ -42,7 +49,7 @@ export function EmailField({
         onFocus={() => setLeft(false)}
         onBlur={() => setLeft(true)}
         render={
-          <Input label="邮箱" type="email" autoComplete="email" status={support.state === 'ok' ? '支持这个邮箱' : ''} error={error || unsupported || undefined} />
+          <Input label="邮箱" type="email" autoComplete="email" status={support.state === 'ok' ? '支持这个邮箱' : ''} error={error || unsupported || undefined} hint={LINE} />
         }
       />
       <Autocomplete.Portal>

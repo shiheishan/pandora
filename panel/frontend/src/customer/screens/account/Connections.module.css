@@ -142,24 +142,27 @@
   box-shadow: 0 -1px 0 var(--border);
 }
 
-.manual summary {
+.manualToggle {
+  all: unset;
+  display: block;
+  width: 100%;
   cursor: pointer;
   font-size: var(--fs-body-sm);
   color: var(--text-2);
-  list-style: none;
   text-align: center;
-  user-select: none;
 }
 
-.manual summary::-webkit-details-marker {
-  display: none;
+.manualToggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
-.manual summary::after {
+.manualToggle::after {
   content: ' ›';
 }
 
-.manual[open] summary::after {
+.manualToggle[aria-expanded='true']::after {
   content: ' ‹';
 }
 

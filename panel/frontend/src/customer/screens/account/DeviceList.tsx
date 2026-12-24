@@ -1,6 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { cn } from '@/lib/utils'
 import { isApiError } from '../../../core/api-error'
-import { AnimatePresence, HoldButton, QueryView, useExitAnimation, useToast } from '../../../ui'
+import { AnimatePresence, HoldButton, QueryView, Reveal, useExitAnimation, useToast } from '../../../ui'
 import { Btn, Icon, Row, Rows, SectionTitle, Sheet } from '../../kit'
 import acct from './Account.module.css'
 import css from './DeviceList.module.css'
@@ -31,63 +33,69 @@ export function DeviceList({ onQuickLogin }: { onQuickLogin: () => void }) {
     <>
       <SectionTitle
         aside={
-          hasOthers && (
-            <button type="button" className={css.kickAll} onClick={() => setOthersOpen(true)}>
-              下线其他设备
-            </button>
-          )
+          // 没有其他设备时藏着但占位：设备列表回来时标题行不变高
+          <button type="button" className={cn(css.kickAll, !hasOthers && 'invisible')} onClick={() => setOthersOpen(true)}>
+            下线其他设备
+          </button>
         }
       >
         登录的设备
       </SectionTitle>
 
       <Rows>
-        <QueryView query={sessions} rows={3} isEmpty={() => false} empty={null}>
-          {(list) => {
-            const current = list.find((s) => s.current)
-            const groups = groupDevices(list.filter((s) => !s.current))
-            return (
-              <>
-                {current && (
-                  <div className={css.devItem}>
-                    {/* 当前设备只写「这台设备」（不用标签框，它的登录时间也用不上） */}
-                    <Row icon={deviceKind(current.user_agent) === 'phone' ? 'phone' : 'desk'} title={deviceName(current.user_agent)} sub="这台设备" />
-                  </div>
-                )}
-                {/* 下线的那台不是凭空消失：先淡出、收起高度，下面的行跟着补上来（看得出少了哪一台） */}
-                <AnimatePresence initial={false}>
-                  {groups.map((g) => (
-                    <DevItem key={g.name}>
-                      {g.sessions.length === 1 ? (
-                        <Row
-                          icon={g.kind}
-                          title={g.name}
-                          sub={lastSeenLabel(g.sessions[0]!.last_seen_at)}
-                          value={<span className={css.kick}>下线</span>}
-                          chevron={false}
-                          className={css.devRow}
-                          onClick={() => askRevoke(g.sessions[0]!)}
-                        />
-                      ) : (
-                        <DeviceGroup name={g.name} kind={g.kind} sessions={g.sessions} onRevoke={askRevoke} />
-                      )}
-                    </DevItem>
-                  ))}
-                </AnimatePresence>
-              </>
-            )
-          }}
-        </QueryView>
-        <div className={css.devItem}>
+        {sessions.isPending ? (
+          <SkeletonOf label="设备加载中">
+            {['这台设备的名字', '另一台设备', '第三台设备'].map((name) => (
+              <div key={name} className={css.devItem}>
+                <Row icon="desk" title={name} sub="刚刚活跃" />
+              </div>
+            ))}
+          </SkeletonOf>
+        ) : (
+          <QueryView query={sessions} isEmpty={() => false} empty={null}>
+            {(list) => {
+              const current = list.find((s) => s.current)
+              const groups = groupDevices(list.filter((s) => !s.current))
+              return (
+                <>
+                  {current && (
+                    <div className={css.devItem}>
+                      {/* 当前设备只写「这台设备」（不用标签框，它的登录时间也用不上） */}
+                      <Row icon={deviceKind(current.user_agent) === 'phone' ? 'phone' : 'desk'} title={deviceName(current.user_agent)} sub="这台设备" />
+                    </div>
+                  )}
+                  {/* 下线的那台不是凭空消失：先淡出、收起高度，下面的行跟着补上来（看得出少了哪一台） */}
+                  <AnimatePresence initial={false}>
+                    {groups.map((g) => (
+                      <DevItem key={g.name}>
+                        {g.sessions.length === 1 ? (
+                          <Row
+                            icon={g.kind}
+                            title={g.name}
+                            sub={lastSeenLabel(g.sessions[0]!.last_seen_at)}
+                            value={<span className={css.kick}>下线</span>}
+                            chevron={false}
+                            className={css.devRow}
+                            onClick={() => askRevoke(g.sessions[0]!)}
+                          />
+                        ) : (
+                          <DeviceGroup name={g.name} kind={g.kind} sessions={g.sessions} onRevoke={askRevoke} />
+                        )}
+                      </DevItem>
+                    ))}
+                  </AnimatePresence>
+                </>
+              )
+            }}
+          </QueryView>
+        )}
+        {/* 分隔线自己画：上面是占位时不挨着 .devItem，靠相邻选择器会少这 1px */}
+        <div className="border-t border-border">
           <Row icon="link" title="在新设备上登录" sub="扫码，不用输密码" onClick={onQuickLogin} />
         </div>
       </Rows>
 
-      <RevokeConfirmSheet
-        open={confirmOpen}
-        session={target}
-        onClose={() => setConfirmOpen(false)}
-      />
+      <RevokeConfirmSheet open={confirmOpen} session={target} onClose={() => setConfirmOpen(false)} />
       <RevokeOthersSheet open={othersOpen} onClose={() => setOthersOpen(false)} />
     </>
   )
@@ -105,23 +113,25 @@ function DevItem({ children }: { children: ReactNode }) {
 }
 
 /** 同名的多条登录：折叠成一行（名字、次数、最近活跃），展开后每条一行可单独下线 */
-function DeviceGroup({
-  name,
-  kind,
-  sessions,
-  onRevoke,
-}: {
-  name: string
-  kind: 'phone' | 'desk'
-  sessions: Session[]
-  onRevoke: (s: Session) => void
-}) {
+function DeviceGroup({ name, kind, sessions, onRevoke }: { name: string; kind: 'phone' | 'desk'; sessions: Session[]; onRevoke: (s: Session) => void }) {
+  const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
-  const hidden = sessions.length - KIDS_SHOWN
-  const shown = all || hidden <= 0 ? sessions : sessions.slice(0, KIDS_SHOWN)
+  const kidsId = useId()
+  const rest = sessions.slice(KIDS_SHOWN)
+  const row = (s: Session) => (
+    <Row
+      key={s.id}
+      title={lastSeenLabel(s.last_seen_at)}
+      sub={`登录于 ${loginAtLabel(s.created_at)}`}
+      value={<span className={css.kick}>下线</span>}
+      chevron={false}
+      className={css.devRow}
+      onClick={() => onRevoke(s)}
+    />
+  )
   return (
-    <details className={css.devGroup}>
-      <summary>
+    <>
+      <button type="button" className={css.devGroup} aria-expanded={open} aria-controls={kidsId} onClick={() => setOpen((v) => !v)}>
         <span className={css.devBox}>
           <Icon name={kind} />
         </span>
@@ -132,26 +142,22 @@ function DeviceGroup({
           </small>
         </span>
         <Icon name="chev" size={18} className={css.devChev} />
-      </summary>
-      <div className={css.devKids}>
-        {shown.map((s) => (
-          <Row
-            key={s.id}
-            title={lastSeenLabel(s.last_seen_at)}
-            sub={`登录于 ${loginAtLabel(s.created_at)}`}
-            value={<span className={css.kick}>下线</span>}
-            chevron={false}
-            className={css.devRow}
-            onClick={() => onRevoke(s)}
-          />
-        ))}
-        {hidden > 0 && (
-          <button type="button" className={css.moreDevices} aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? '收起' : `再看 ${hidden} 条`}
-          </button>
-        )}
+      </button>
+      <div id={kidsId}>
+        <Reveal open={open} className={css.devKids}>
+          {sessions.slice(0, KIDS_SHOWN).map(row)}
+          {/* 展开后不给「收起」：点它会把整页往上拽；要收起点设备名那一行 */}
+          <Reveal open={all} className="border-t border-border">
+            {rest.map(row)}
+          </Reveal>
+          <Reveal open={!all && rest.length > 0}>
+            <button type="button" className={css.moreDevices} onClick={() => setAll(true)}>
+              再看 {rest.length} 条
+            </button>
+          </Reveal>
+        </Reveal>
       </div>
-    </details>
+    </>
   )
 }
 

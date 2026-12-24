@@ -6,13 +6,14 @@ import { Btn, Icon } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
 import { useCategories, useCreateTicket, useRecentOrders, useTicketNotice, useUploadImage } from './queries'
+import { LINE } from '../../auth-ui'
 import { FormNotice } from './FormNotice'
 import { ImagePick } from './Images'
 import { validateTicket, type TicketErrors } from './logic'
 import css from './Tickets.module.css'
 
 const CHOICE =
-  'h-9 cursor-pointer rounded-xl bg-foreground/[0.06] px-4 text-label text-foreground outline-none transition-colors hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-brand aria-checked:font-semibold aria-checked:text-primary-foreground'
+  'h-9 cursor-pointer rounded-xl bg-foreground/[0.06] px-4 text-label font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-brand aria-checked:text-primary-foreground'
 
 /** 分类接口没回来时的选项，与后端 `support/service/rules.go` 的五类同序 */
 const FALLBACK_CATEGORIES = [
@@ -96,15 +97,27 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
       </h2>
       {/* 中间滚动，提交固定在底部：提示再长、键盘弹起时都看得见（参考 X 客服页固定在底部的主按钮） */}
       <div ref={formRef} data-slot="ticket-form" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 min-[960px]:px-6" {...imageDropHandlers(images)}>
-        <div className="flex flex-col gap-5">
-          {notice.data ? <FormNotice text={notice.data} /> : null}
-          <div>
-            <span className="mb-2 block text-label text-muted-foreground" id={catId}>
-              问题分类
-            </span>
-            {categories.isPending ? (
-              <Skeleton height={36} width={320} />
-            ) : (
+        {/* 自查提示与分类同一个接口回来：等它到了再画表单，不先画再被提示往下推 */}
+        {categories.isPending ? (
+          <div role="status" aria-busy="true" aria-label="加载中" className="flex flex-col gap-5">
+            <Skeleton height={36} />
+            <Skeleton height={190} />
+          </div>
+        ) : (
+          <div className="flex animate-enter flex-col gap-5">
+            {notice.data ? <FormNotice text={notice.data} /> : null}
+            <div>
+              {/* 没选的提醒写在标题右边：胶囊和下面的输入框都不挪 */}
+              <div className="mb-2 flex items-baseline gap-3 text-label">
+                <span className="text-muted-foreground" id={catId}>
+                  问题分类
+                </span>
+                {errors.category && (
+                  <span id={`${catId}-error`} className="animate-enter text-destructive" role="alert">
+                    {errors.category}
+                  </span>
+                )}
+              </div>
               <div
                 className="flex flex-wrap gap-2 outline-none"
                 role="radiogroup"
@@ -120,31 +133,27 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
                   </button>
                 ))}
               </div>
-            )}
-            {errors.category && (
-              <p id={`${catId}-error`} className="mt-2 text-label text-destructive" role="alert">
-                {errors.category}
-              </p>
-            )}
+            </div>
+            <TextArea
+              label="问题描述"
+              rows={6}
+              placeholder="哪个 App、哪个节点、什么时候出现的…"
+              maxLength={5000}
+              value={body}
+              error={errors.body}
+              hint={LINE}
+              onChange={(e) => {
+                setBody(e.target.value)
+                setErrors((x) => ({ ...x, body: undefined }))
+              }}
+            />
+            <div className="-mt-2 flex flex-col gap-2">
+              <ImageDraftStrip drafts={images} />
+              <ImagePick drafts={images} />
+            </div>
+            <OrderPicker value={order} onChange={setOrder} error={errors.order} />
           </div>
-          <TextArea
-            label="问题描述"
-            rows={6}
-            placeholder="哪个 App、哪个节点、什么时候出现的…"
-            maxLength={5000}
-            value={body}
-            error={errors.body}
-            onChange={(e) => {
-              setBody(e.target.value)
-              setErrors((x) => ({ ...x, body: undefined }))
-            }}
-          />
-          <div className="flex flex-col gap-2">
-            <ImageDraftStrip drafts={images} />
-            <ImagePick drafts={images} />
-          </div>
-          <OrderPicker value={order} onChange={setOrder} error={errors.order} />
-        </div>
+        )}
       </div>
       <div
         data-slot="ticket-form-foot"
@@ -175,13 +184,5 @@ function OrderPicker({ value, onChange, error }: { value: string; onChange: (id:
     ...(missing ? [{ value: missing, label: extra.data ? `${extra.data.order_no} · ${orderTitle(extra.data)}` : '订单读取中…' }] : []),
     ...list.map((o) => ({ value: o.id, label: `${o.order_no} · ${orderTitle(o)}` })),
   ]
-  return (
-    <Select
-      label="关联订单（可选）"
-      options={options}
-      value={value}
-      error={error}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  )
+  return <Select label="关联订单（可选）" options={options} value={value} error={error} onChange={(e) => onChange(e.target.value)} />
 }

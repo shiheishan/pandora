@@ -7,7 +7,7 @@ import { Input } from '../ui/Input'
 import { PasswordInput } from '../ui/PasswordInput'
 import { Segmented } from '../ui/Segmented'
 import { MAIL_FACTOR_EXPIRED, loginWithPassword, message } from './auth-requests'
-import { FORM, FormError, LinkButton } from './auth-ui'
+import { CaptchaSlot, FORM, FormError, LINE, LinkButton } from './auth-ui'
 import { readStoredInvite } from './entry-links'
 import { landingUrl } from './home'
 import { Btn } from './kit/Btn'
@@ -87,13 +87,6 @@ export function AuthPage({
         <div className="mb-6 text-center">
           <SiteBrand size={30} withTagline href={landing ?? undefined} />
         </div>
-        {loginNotice && (
-          <div className="mb-4 flex items-start gap-2 rounded-xl border border-border bg-card px-4 py-3 text-label">
-            <span className="flex-none rounded-sm bg-warn-soft px-2 py-0.5 text-warn">公告</span>
-            {/* 插槽 HTML 由服务端按白名单净化后下发 */}
-            <div className="min-w-0 py-0.5 [&_a]:text-(--link) [&_a]:underline" dangerouslySetInnerHTML={{ __html: loginNotice }} />
-          </div>
-        )}
         <div className="rounded-3xl bg-card p-4 pb-6 shadow-(--lift) sm:p-6">
           {regOpen && (view === 'login' || view === 'reg') && (
             <Segmented
@@ -105,6 +98,8 @@ export function AuthPage({
               className="flex! w-full! *:flex-1!"
             />
           )}
+          {/* 注册关着：页签换成一行同样高的标题。站点配置比页面晚到，直接收掉会把表单往上拽 */}
+          {!regOpen && view === 'login' && <h2 className="flex h-11 items-center text-heading">登录</h2>}
           {/* 换一个表单就重挂，进场只动位移和透明度，由 CSS 播 */}
           <div key={view} className="animate-enter">
             <Suspense fallback={<FormPlaceholder />}>
@@ -128,6 +123,8 @@ export function AuthPage({
                   />
                   {/* 次级登录方式：两个安静的入口，不和主按钮抢 */}
                   <div className="mt-5 flex justify-center gap-2 border-t border-border pt-4">
+                    {/* 开没开邮件登录要等配置：先占着位置，「用其他设备登录」不会从中间挪到右边 */}
+                    {signup.isPending && !mailOn && <span aria-hidden="true" className="flex-1" />}
                     {mailOn && (
                       <OtherWay icon="mail" onClick={() => goView('mail')}>
                         用邮件链接登录
@@ -188,6 +185,14 @@ export function AuthPage({
             </Suspense>
           </div>
         </div>
+        {/* 公告随外观接口回来，放在卡片下面：放上面会把正在填的表单推下去 */}
+        {loginNotice && (
+          <div className="mt-4 flex animate-enter items-start gap-2 rounded-xl border border-border bg-card px-4 py-3 text-label">
+            <span className="flex-none rounded-sm bg-warn-soft px-2 py-0.5 text-warn">公告</span>
+            {/* 插槽 HTML 由服务端按白名单净化后下发 */}
+            <div className="min-w-0 py-0.5 [&_a]:text-(--link) [&_a]:underline" dangerouslySetInnerHTML={{ __html: loginNotice }} />
+          </div>
+        )}
         {/* 只说页面上看不出来的事：注册关着时没有注册页签，得有个说法 */}
         {mode === 'closed' && <p className="mt-auto pt-6 text-center text-label text-muted-foreground">注册已关闭</p>}
       </div>
@@ -288,6 +293,7 @@ function LoginForm({
           setErrors((prev) => ({ ...prev, email: undefined }))
         }}
         error={errors.email}
+        hint={LINE}
       />
       <div className="relative">
         <PasswordInput
@@ -300,6 +306,7 @@ function LoginForm({
             setErrors((prev) => ({ ...prev, password: undefined }))
           }}
           error={errors.password}
+          hint={LINE}
         />
         {onForgot && (
           <LinkButton onClick={onForgot} className="absolute top-0 right-0">
@@ -307,11 +314,11 @@ function LoginForm({
           </LinkButton>
         )}
       </div>
-      {cap.element}
-      <FormError>{errors.captcha}</FormError>
-      <Btn type="submit" full busy={busy} className="mt-1">
+      <CaptchaSlot element={cap.element} error={errors.captcha} />
+      <Btn type="submit" full busy={busy}>
         登录
       </Btn>
+      <FormError>{cap.element ? undefined : errors.captcha}</FormError>
     </form>
   )
 }

@@ -75,21 +75,6 @@
   flex: none;
 }
 
-/* 会话里操作失败的报错条 */
-.error {
-  margin: var(--space-16) var(--space-2) 0;
-  padding: var(--space-8) var(--space-16);
-  border-radius: 12px;
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--fs-body-sm);
-}
-
-/* 会话卡里的报错条贴在头部下面，与卡片同宽 */
-.th > .error {
-  margin: var(--space-12) var(--space-24) 0;
-}
-
 /* 一条消息：气泡按内容收缩（align-items: flex-start），最宽七成；换人时上面多留一段 */
 .m {
   max-width: 72%;
@@ -197,12 +182,19 @@
   }
 }
 
-/* 「+」展开的一行：占满回复框整行，排在输入行下面 */
+/* 「+」展开的小面板：浮在「+」上方，不把输入框和「+」顶上去 */
 .more {
-  flex-basis: 100%;
+  position: absolute;
+  right: var(--space-8);
+  bottom: calc(100% + var(--space-8));
+  z-index: 2;
   display: flex;
   gap: var(--space-16);
-  padding: var(--space-12) var(--space-2) var(--space-2);
+  padding: var(--space-16);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), 0 14px 30px -18px color-mix(in srgb, var(--shade) 55%, transparent);
+  animation: var(--animate-enter);
 }
 
 /* ---------------------------------------------------------------------------
@@ -287,10 +279,6 @@
     padding: var(--space-8) var(--space-12);
     padding-left: 48px; /* 几何：给左上角「‹」让位 */
     background: var(--surface);
-  }
-
-  .th > .error {
-    margin: var(--space-8) var(--space-12) 0;
   }
 
   .m {

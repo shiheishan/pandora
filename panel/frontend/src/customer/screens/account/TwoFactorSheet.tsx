@@ -7,6 +7,7 @@ import { groupSecret, recoveryCodesFilename, recoveryCodesText } from '../../../
 import { HoldButton, Input, PasswordInput, Skeleton, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
 import { useSiteName } from '../../appearance'
+import { LINE } from '../../auth-ui'
 import { CodeField } from '../../CodeField'
 import { useCustomerMe } from '../../queries'
 import { copyText } from '../../../core/clipboard'
@@ -228,13 +229,14 @@ function ConfirmStep({
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [recovery, setRecovery] = useState(false)
-  const [errors, setErrors] = useState<{ password?: string; code?: string; form?: string }>({})
+  const [errors, setErrors] = useState<{ password?: string; code?: string }>({})
   const isRegen = action === 'regenerate'
 
   function fail(err: unknown) {
     const what = isRegen ? '生成失败，请稍后重试' : '关闭失败，请稍后重试'
     if (isApiError(err) && (err.fields.password || err.fields.code)) return setErrors({ password: err.fields.password, code: err.fields.code })
-    setErrors({ form: failureText(err, what) })
+    // 不属于哪个框的错误用提示条说，弹层不变高
+    toast(failureText(err, what), 'danger')
   }
 
   // 关闭（降低账号安全）与重新生成（旧恢复码全部作废）都是高风险，确认键长按（design-spec-customer 第 9 节）。
@@ -295,6 +297,7 @@ function ConfirmStep({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={errors.password}
+          hint={LINE}
         />
         <Input
           label={recovery ? '恢复码' : '动态码'}
@@ -305,6 +308,7 @@ function ConfirmStep({
           value={code}
           onChange={(e) => setCode(e.target.value)}
           error={errors.code}
+          hint={LINE}
         />
         <button
           type="button"
@@ -317,11 +321,6 @@ function ConfirmStep({
         >
           {recovery ? '用验证器 App 上的动态码' : '手机不在身边？用恢复码'}
         </button>
-        {errors.form && (
-          <p className={css.formError} role="alert">
-            {errors.form}
-          </p>
-        )}
       </form>
     </Sheet>
   )

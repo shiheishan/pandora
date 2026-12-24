@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { z } from 'zod'
 import { isApiError } from '../../../core/api-error'
 import { failureText } from '../../../core/error-ref'
-import { Skeleton, useToast } from '../../../ui'
+import { Reveal, Skeleton, useToast } from '../../../ui'
 import { Btn, Icon, LinkChip, Sheet, cx } from '../../kit'
 import { copyText } from '../../../core/clipboard'
 import { QrCode } from '../common/qr'
@@ -52,19 +52,12 @@ export function useTelegramBind(): TelegramBind {
   }
 }
 
-export function TelegramSheet({
-  open,
-  onClose,
-  bind,
-}: {
-  open: boolean
-  onClose: () => void
-  bind: TelegramBind
-}) {
+export function TelegramSheet({ open, onClose, bind }: { open: boolean; onClose: () => void; bind: TelegramBind }) {
   const toast = useToast()
   const telegram = useTelegram()
   const { refetch } = telegram
   const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
 
   const done = open && telegram.data?.bound === true
   const { code, failed, pending, request } = bind
@@ -121,9 +114,7 @@ export function TelegramSheet({
               </li>
               <li>
                 <span>
-                  在和{' '}
-                  {code ? <b>@{code.bot_username}</b> : <Skeleton width={120} height={14} />} 的对话里点
-                  <b>开始</b>。
+                  在打开的对话里点<b>开始</b>。
                 </span>
               </li>
               <li>
@@ -132,11 +123,7 @@ export function TelegramSheet({
             </ol>
             <div className={css.qrBox}>
               {code ? (
-                <QrCode
-                  value={telegramDeepLink(code.bot_username, code.code)}
-                  label="打开 Telegram 机器人的二维码"
-                  className={css.qr}
-                />
+                <QrCode value={telegramDeepLink(code.bot_username, code.code)} label="打开 Telegram 机器人的二维码" className={css.qr} />
               ) : (
                 <Skeleton className={css.qrSkeleton} />
               )}
@@ -152,28 +139,26 @@ export function TelegramSheet({
           </div>
 
           <div className={css.mainBtn}>
-            {gone || !code ? (
+            {gone || (!code && failed) ? (
               <Btn full busy={pending} onClick={request}>
                 重新获取
               </Btn>
             ) : (
               <Btn
                 full
-                href={telegramDeepLink(code.bot_username, code.code)}
-                target="_blank"
-                rel="noopener noreferrer"
+                // 码没回来时按钮先占着，文字不变
+                {...(code ? { href: telegramDeepLink(code.bot_username, code.code), target: '_blank', rel: 'noopener noreferrer' } : { busy: true })}
               >
                 打开 Telegram
               </Btn>
             )}
           </div>
 
-          <div
-            className={cx(css.wait, (gone || (!code && failed)) && css.lapsed)}
-            role="status"
-          >
+          <div className={cx(css.wait, (gone || (!code && failed)) && css.lapsed)} role="status">
             {failed && !code ? (
               <span>{failed}</span>
+            ) : !code ? (
+              <span>正在取绑定码…</span>
             ) : gone ? (
               <span>绑定码已过期（10 分钟有效）</span>
             ) : (
@@ -184,22 +169,26 @@ export function TelegramSheet({
             )}
           </div>
 
-          {code && (
-            <details className={css.manual}>
-              <summary>打不开 Telegram？手动发送</summary>
-              <p>
-                在 Telegram 里搜 <b>@{code.bot_username}</b>，把下面这行发给它：
-              </p>
-              <LinkChip
-                className={css.manualChip}
-                code={`/start ${code.code}`}
-                action={
-                  <button type="button" onClick={() => void copyCode()}>
-                    {copied ? '已复制' : '复制'}
-                  </button>
-                }
-              />
-            </details>
+          {(code || !failed) && (
+            <div className={cx(css.manual, !code && 'invisible')}>
+              <button type="button" className={css.manualToggle} aria-expanded={manual} onClick={() => setManual((v) => !v)}>
+                打不开 Telegram？手动发送
+              </button>
+              <Reveal open={manual}>
+                <p>
+                  在 Telegram 里搜 <b>@{code?.bot_username}</b>，把下面这行发给它：
+                </p>
+                <LinkChip
+                  className={css.manualChip}
+                  code={`/start ${code?.code ?? ''}`}
+                  action={
+                    <button type="button" onClick={() => void copyCode()}>
+                      {copied ? '已复制' : '复制'}
+                    </button>
+                  }
+                />
+              </Reveal>
+            </div>
           )}
         </div>
       )}

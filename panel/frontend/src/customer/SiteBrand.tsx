@@ -22,11 +22,12 @@ export function SiteBrand({ size, className, withTagline = false, href }: { size
       {inner}
     </span>
   )
-  if (!withTagline || !b.tagline) return mark
+  if (!withTagline) return mark
   return (
     <span className={css.stack}>
       {mark}
-      <span className={css.tagline}>{b.tagline}</span>
+      {/* 标语随外观接口回来：先占一行，下面的卡片不被推下去 */}
+      <span className={css.tagline}>{b.tagline || '\u00a0'}</span>
     </span>
   )
 }

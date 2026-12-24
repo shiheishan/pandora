@@ -7,9 +7,10 @@ import { useRuntime } from '../shell/runtime'
 import { type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import { Input } from '../ui/Input'
 import { PasswordInput } from '../ui/PasswordInput'
+import { Reveal } from '../ui/Reveal'
 import { useToast } from '../ui/Toast'
 import { signInAfterSet, message, registerCompleteSchema, registerStartSchema } from './auth-requests'
-import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
+import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead } from './auth-ui'
 import { CodeField } from './CodeField'
 import { emailSupport } from './email-suffix'
 import { EmailField } from './EmailField'
@@ -207,10 +208,10 @@ export default function RegisterForm({
             />
           )}
           {passwordField}
-          <FormError>{errors.form}</FormError>
           <Btn type="submit" full busy={busy}>
             完成注册
           </Btn>
+          <FormError>{errors.form}</FormError>
         </form>
       </div>
     )
@@ -228,34 +229,36 @@ export default function RegisterForm({
         suffixes={emailSuffixes}
         error={errors.email}
       />
-      {inviteRequired || inviteShown ? (
-        <Input
-          ref={inviteRef}
-          label="邀请码"
-          mono
-          autoFocus={inviteShown && !invite}
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          value={inviteCode}
-          onChange={(e) => {
-            setInviteCode(e.target.value.toUpperCase())
-            clear('invite')
-          }}
-          error={errors.invite}
-          hint={inviteRequired ? '没有的话，向已经在用的朋友要一个' : undefined}
-        />
-      ) : (
-        <LinkButton onClick={() => setInviteShown(true)} className="self-start">
-          有邀请码？
-        </LinkButton>
-      )}
+      {/* 一行字收起、输入框长出来，两段同时走，下面的按钮平滑让开 */}
+      <div>
+        <Reveal open={!inviteRequired && !inviteShown} className="flex pb-4">
+          <LinkButton onClick={() => setInviteShown(true)}>有邀请码？</LinkButton>
+        </Reveal>
+        <Reveal open={inviteRequired || inviteShown}>
+          <Input
+            ref={inviteRef}
+            label="邀请码"
+            mono
+            autoFocus={inviteShown && !invite}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            value={inviteCode}
+            onChange={(e) => {
+              setInviteCode(e.target.value.toUpperCase())
+              clear('invite')
+            }}
+            error={errors.invite}
+            hint={inviteRequired ? '没有的话，向已经在用的朋友要一个' : LINE}
+          />
+        </Reveal>
+      </div>
       {!emailVerification && passwordField}
-      {cap.element}
-      <FormError>{errors.captcha ?? errors.form}</FormError>
+      <CaptchaSlot element={cap.element} error={errors.captcha} />
       <Btn type="submit" full busy={busy}>
         {emailVerification ? '发送验证码' : '注册'}
       </Btn>
+      <FormError>{errors.form ?? (cap.element ? undefined : errors.captcha)}</FormError>
     </form>
   )
 }

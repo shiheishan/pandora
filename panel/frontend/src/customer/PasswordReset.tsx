@@ -9,7 +9,7 @@ import { PasswordInput } from '../ui/PasswordInput'
 import { useCaptcha } from '../ui/Captcha'
 import { useToast } from '../ui/Toast'
 import { signInAfterSet } from './auth-requests'
-import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
+import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead } from './auth-ui'
 import { CodeField } from './CodeField'
 import { Btn } from './kit/Btn'
 import { PasswordRules } from './PasswordRules'
@@ -127,12 +127,12 @@ export default function PasswordResetForm({
           验证码会发到你注册用的邮箱。
         </SubpageHead>
         <form className={FORM} onSubmit={start} noValidate>
-          <Input label="邮箱" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
-          {cap.element}
-          <FormError>{errors.captcha}</FormError>
+          <Input label="邮箱" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} hint={LINE} />
+          <CaptchaSlot element={cap.element} error={errors.captcha} />
           <Btn type="submit" full busy={busy}>
             发送验证码
           </Btn>
+          <FormError>{cap.element ? undefined : errors.captcha}</FormError>
         </form>
       </>
     )
@@ -176,7 +176,7 @@ export default function PasswordResetForm({
         <Btn type="submit" full busy={busy}>
           重设并登录
         </Btn>
-        <p className="text-center text-label text-muted-foreground">重设后，其他设备都要重新登录</p>
+        <p className="mt-3 text-center text-label text-muted-foreground">重设后，其他设备都要重新登录</p>
       </form>
     </div>
   )

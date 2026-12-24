@@ -24,9 +24,13 @@ export default function Messages() {
   const { query } = useHashLocation()
   const tab = messageTab(query)
   const kind = messageKind(query)
-  const list = useNotifications().data?.notifications ?? []
+  const notifications = useNotifications()
+  const list = notifications.data?.notifications ?? []
   const unread = list.filter((n) => !n.read_at).length
   const kinds = noticeKinds(list)
+  // 在「未读」里刚读掉的那几条：换页签之前照样留在原处（只是变成已读的样子），不然下一条会顶到手指下面
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
+  const keep = (ids: string[]) => setKept((old) => new Set([...old, ...ids]))
 
   return (
     <div data-slot="messages">
@@ -34,10 +38,14 @@ export default function Messages() {
         <Segmented<MessageTab>
           label="消息类型"
           value={tab}
-          onChange={(v) => go(v, kind)}
+          onChange={(v) => {
+            setKept(new Set())
+            go(v, kind)
+          }}
           options={[
             { value: 'notifications', label: '通知' },
-            { value: 'unread', label: unread > 0 ? `未读 ${unread}` : '未读' },
+            // 数字一直占着位置（没有也写 0），变化时「公告」不左右挪
+            { value: 'unread', label: notifications.isPending ? <>未读 <span className="invisible">0</span></> : `未读 ${unread}` },
             { value: 'announcements', label: '公告' },
           ]}
         />
@@ -61,16 +69,16 @@ export default function Messages() {
                 ]}
               />
             )}
-            <ReadAll unread={unread} />
+            <ReadAll unread={unread} onRead={() => keep(list.filter((n) => !n.read_at).map((n) => n.id))} />
           </div>
         )}
       </div>
-      {tab === 'announcements' ? <AnnouncementList /> : <NotificationList key={`${tab}:${kind ?? ''}`} unreadOnly={tab === 'unread'} kind={kind} />}
+      {tab === 'announcements' ? <AnnouncementList /> : <NotificationList key={`${tab}:${kind ?? ''}`} unreadOnly={tab === 'unread'} kind={kind} kept={kept} onRead={(id) => keep([id])} />}
     </div>
   )
 }
 
-function ReadAll({ unread }: { unread: number }) {
+function ReadAll({ unread, onRead }: { unread: number; onRead: () => void }) {
   const toast = useToast()
   const readAll = useMarkAllRead()
   return (
@@ -78,12 +86,13 @@ function ReadAll({ unread }: { unread: number }) {
       type="button"
       className={TEXT_BUTTON}
       disabled={unread === 0 || readAll.isPending}
-      onClick={() =>
+      onClick={() => {
+        onRead()
         readAll.mutate(undefined, {
           onSuccess: () => toast('已全部标为已读'),
           onError: (e) => toast(failureText(e, '操作失败，请稍后重试'), 'danger'),
         })
-      }
+      }}
     >
       全部已读
     </button>
@@ -112,13 +121,16 @@ const SAMPLE: Notification[] = ['1', '2', '3', '4'].map((id) => ({
   read_at: '2026-01-01T00:00:00Z',
 }))
 
-function NotificationList({ unreadOnly, kind }: { unreadOnly: boolean; kind: NoticeKind | null }) {
+function NotificationList({ unreadOnly, kind, kept, onRead }: { unreadOnly: boolean; kind: NoticeKind | null; kept: ReadonlySet<string>; onRead: (id: string) => void }) {
   const notifications = useNotifications()
   const markRead = useMarkRead()
   const [shown, setShown] = useState(PAGE)
 
   function open(n: Notification) {
-    if (!n.read_at) markRead.mutate(n.id)
+    if (!n.read_at) {
+      onRead(n.id)
+      markRead.mutate(n.id)
+    }
     const target = notificationTarget(n.code, n.target)
     if (target) navigate(target)
   }
@@ -133,7 +145,7 @@ function NotificationList({ unreadOnly, kind }: { unreadOnly: boolean; kind: Not
   return (
     <QueryView query={notifications} isEmpty={(d) => d.notifications.length === 0} empty={<EmptyCard title="还没有通知" />}>
       {(d) => {
-        const list = d.notifications.filter((n) => (!unreadOnly || !n.read_at) && (!kind || noticeKind(n.code) === kind))
+        const list = d.notifications.filter((n) => (!unreadOnly || !n.read_at || kept.has(n.id)) && (!kind || noticeKind(n.code) === kind))
         const rest = list.length - shown
         if (list.length === 0) return <EmptyCard title={`没有${unreadOnly ? '未读的' : ''}${kind ? KIND_LABEL[kind] : ''}通知`} />
         return (

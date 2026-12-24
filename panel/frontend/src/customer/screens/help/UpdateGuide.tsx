@@ -80,7 +80,7 @@ function Pills({ label, options, value, onChange }: { label: string; options: re
             aria-checked={o.value === value}
             tabIndex={o.value === value ? 0 : -1}
             onClick={() => onChange(o.value)}
-            className="h-9 cursor-pointer rounded-xl bg-foreground/[0.06] px-3.5 text-label text-foreground outline-none transition-colors hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground aria-checked:font-semibold aria-checked:text-background"
+            className="h-9 cursor-pointer rounded-xl bg-foreground/[0.06] px-3.5 text-label font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground aria-checked:text-background"
           >
             {o.label}
           </button>

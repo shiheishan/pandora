@@ -7,7 +7,19 @@ import { Btn, Icon } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { useCloseTicket, useReplyTicket, useTicket, useUploadImage, useWithdrawTicket, type TicketDetail } from './queries'
 import { MessageImages, MorePanel } from './Images'
-import { agentSpokeLast, authorLabel, canClose, canWithdraw, clockTime, lostMessage, messageText, messageTime, REPLY_MAX, threadItems, ticketStatus } from './logic'
+import {
+  agentSpokeLast,
+  authorLabel,
+  canClose,
+  canWithdraw,
+  clockTime,
+  lostMessage,
+  messageText,
+  messageTime,
+  REPLY_MAX,
+  threadItems,
+  ticketStatus,
+} from './logic'
 import css from './Tickets.module.css'
 import threadCss from './Thread.module.css'
 
@@ -34,7 +46,6 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
   const withdraw = useWithdrawTicket(ticket.id)
   const closeKey = useIntentKey()
   const [confirm, setConfirm] = useState<'close' | 'withdraw' | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const items = threadItems(ticket.messages)
   const msgs = useRef<HTMLOListElement>(null)
   const last = ticket.messages.at(-1)?.id
@@ -63,7 +74,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       toast('感谢反馈，工单已标为已解决')
     } catch (e) {
       if (endsIntent(e)) closeKey.reset()
-      setError(e instanceof Error ? e.message : '关闭失败，请稍后重试')
+      toast(e instanceof Error ? e.message : '关闭失败，请稍后重试', 'danger')
     }
     setConfirm(null)
   }
@@ -73,7 +84,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       await withdraw.mutateAsync()
       toast('工单已撤回')
     } catch (e) {
-      setError(e instanceof Error ? e.message : '撤回失败，请稍后重试')
+      toast(e instanceof Error ? e.message : '撤回失败，请稍后重试', 'danger')
     }
     setConfirm(null)
   }
@@ -86,9 +97,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
           <div className={threadCss.headMeta}>
             <Tag tone={status.tone}>{status.label}</Tag>
             <span>{category}</span>
-            {ticket.related_order && (
-              <a href={href(`/orders/${ticket.related_order.id}`)}>关联订单 {ticket.related_order.order_no} ›</a>
-            )}
+            {ticket.related_order && <a href={href(`/orders/${ticket.related_order.id}`)}>关联订单 {ticket.related_order.order_no} ›</a>}
           </div>
         </div>
         <div className={threadCss.acts}>
@@ -104,11 +113,6 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
           )}
         </div>
       </header>
-      {error && (
-        <p className={css.error} role="alert">
-          {error}
-        </p>
-      )}
       <ol
         ref={msgs}
         className={threadCss.msgs}
@@ -164,7 +168,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
           等客服回复后可继续发送
         </div>
       ) : (
-        <ReplyBox id={ticket.id} reopen={ticket.status === 'resolved'} onError={setError} />
+        <ReplyBox id={ticket.id} reopen={ticket.status === 'resolved'} />
       )}
       <ConfirmModal
         open={confirm === 'withdraw'}
@@ -189,13 +193,14 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
   )
 }
 
-function ReplyBox({ id, reopen, onError }: { id: string; reopen: boolean; onError: (message: string | null) => void }) {
+function ReplyBox({ id, reopen }: { id: string; reopen: boolean }) {
   const reply = useReplyTicket(id)
   const upload = useUploadImage(id)
   const images = useImageDrafts(upload.mutateAsync)
   const intentKey = useIntentKey()
   const [text, setText] = useState('')
-  const [fieldError, setFieldError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const errorId = useId()
   const [more, setMore] = useState(false)
   const moreId = useId()
   const canSend = Boolean(text.trim()) || images.ids.length > 0
@@ -206,8 +211,8 @@ function ReplyBox({ id, reopen, onError }: { id: string; reopen: boolean; onErro
     const body = text.trim()
     // 带图时正文可以为空（与后端 normalizeReplyBody 同口径）
     if (!canSend || reply.isPending) return
-    if (images.busy) return setFieldError('图片还在上传，传完再发')
-    if ([...body].length > REPLY_MAX) return setFieldError(`最多 ${REPLY_MAX} 字`)
+    if (images.busy) return setError('图片还在上传，传完再发')
+    if ([...body].length > REPLY_MAX) return setError(`最多 ${REPLY_MAX} 字`)
     const request = { body, attachment_ids: images.ids }
     reply.mutate(
       { body: request, key: intentKey.keyFor({ id, ...request }) },
@@ -216,14 +221,12 @@ function ReplyBox({ id, reopen, onError }: { id: string; reopen: boolean; onErro
           intentKey.reset()
           setText('')
           images.clear()
-          setFieldError(null)
-          onError(null)
+          setError(null)
         },
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
           const field = e instanceof ApiError ? (e.fields.body ?? e.fields.attachment_ids) : undefined
-          if (field) setFieldError(field)
-          else onError(e.message || '发送失败，请稍后重试')
+          setError(field ?? (e.message || '发送失败，请稍后重试'))
         },
       },
     )
@@ -247,22 +250,40 @@ function ReplyBox({ id, reopen, onError }: { id: string; reopen: boolean; onErro
       }}
     >
       <ImageDraftStrip drafts={images} />
-      <TextArea
-        aria-label="回复客服"
-        // 已解决的工单仍可回复，占位字说明回复会重新打开，不另写一句
-        placeholder={reopen ? '回复客服即重新打开…' : '回复客服…'}
-        rows={1}
-        fieldClassName={threadCss.grow}
-        className={threadCss.input}
-        value={text}
-        error={fieldError ?? undefined}
-        onChange={(e) => {
-          setText(e.target.value)
-          setFieldError(null)
-        }}
-        onKeyDown={onKeyDown}
-        onFocus={() => setMore(false)}
-      />
+      {/* 浮在输入框上沿，不占位置：对话和输入框都不挪 */}
+      {error && (
+        <p
+          id={errorId}
+          className="absolute inset-x-0 bottom-full animate-enter border-t border-border bg-card px-4 py-2 text-label text-destructive"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
+      <div className="relative min-w-0 flex-1">
+        <TextArea
+          aria-label="回复客服"
+          // 已解决的工单仍可回复，占位字说明回复会重新打开，不另写一句
+          placeholder={reopen ? '回复客服即重新打开…' : '回复客服…'}
+          rows={1}
+          className={threadCss.input}
+          value={text}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => {
+            setText(e.target.value)
+            setError(null)
+          }}
+          onKeyDown={onKeyDown}
+          onFocus={() => setMore(false)}
+        />
+        {/* 「发送」画在输入框里、位置早就留好：打第一个字时输入框不变窄，「+」不挪 */}
+        {hasContent && (
+          <Btn size="sm" className="absolute! right-1.5 bottom-1.5 h-[30px]! min-h-0! animate-enter rounded-md! after:absolute after:-inset-1.5 after:content-[''] min-[960px]:h-[34px]!" busy={reply.isPending || images.busy} onClick={send}>
+            发送
+          </Btn>
+        )}
+      </div>
       <button
         type="button"
         className={threadCss.plus}
@@ -274,11 +295,6 @@ function ReplyBox({ id, reopen, onError }: { id: string; reopen: boolean; onErro
       >
         <Icon name="plus" size={22} />
       </button>
-      {hasContent && (
-        <Btn busy={reply.isPending || images.busy} onClick={send}>
-          发送
-        </Btn>
-      )}
       {more && <MorePanel id={moreId} drafts={images} onClose={() => setMore(false)} />}
     </div>
   )

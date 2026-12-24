@@ -7,7 +7,7 @@ import type { TokenStore } from '../core/token'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
 import { useCaptcha } from '../ui/Captcha'
-import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
+import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead } from './auth-ui'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
 import { useSiteName } from './appearance'
@@ -104,12 +104,12 @@ export function MailLinkLoginForm({
           不用密码，点开邮件里的链接就登录。
         </SubpageHead>
         <form className={FORM} onSubmit={submit} noValidate>
-          <Input label="邮箱" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={error ?? undefined} />
-          {cap.element}
-          <FormError>{captchaError}</FormError>
+          <Input label="邮箱" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={error ?? undefined} hint={LINE} />
+          <CaptchaSlot element={cap.element} error={captchaError} />
           <Btn type="submit" full busy={busy}>
             发送登录链接
           </Btn>
+          <FormError>{cap.element ? null : captchaError}</FormError>
         </form>
       </>
     )
@@ -127,11 +127,11 @@ export function MailLinkLoginForm({
         </SubpageHead>
       </div>
       <form className={FORM} onSubmit={submit} noValidate>
-        {cap.element}
-        <FormError>{captchaError ?? error}</FormError>
+        <CaptchaSlot element={cap.element} error={captchaError} />
         <Btn type="submit" tone="soft" full busy={busy} disabled={cooling}>
           {cooling ? `${cool} 秒后可以重发` : '重新发送'}
         </Btn>
+        <FormError>{error ?? (cap.element ? null : captchaError)}</FormError>
       </form>
       <div className="mt-4 flex justify-center gap-6">
         <LinkButton onClick={changeEmail}>换个邮箱</LinkButton>

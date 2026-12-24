@@ -11,12 +11,6 @@
   gap: var(--space-12);
 }
 
-.formError {
-  margin: 0;
-  font-size: var(--fs-body-sm);
-  color: var(--danger);
-}
-
 /* 快捷登录弹层 */
 .qrBox {
   position: relative;

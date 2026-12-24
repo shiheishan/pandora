@@ -7,7 +7,7 @@ import { displayName, useCustomerMe } from '../../queries'
 import { formatDate } from '../common/traffic'
 import { NotificationsCard } from './Connections'
 import { DeviceList } from './DeviceList'
-import { useBeginTwoFactor, useTwoFactor } from './queries'
+import { useBeginTwoFactor, useTelegram, useTwoFactor } from './queries'
 import { shortUserId, twoFactorState } from './logic'
 import { PasswordSheet } from './PasswordSheet'
 import { QuickLoginSheet, useQuickLogin } from './QuickLoginSheet'
@@ -38,6 +38,7 @@ export default function Account() {
   const quick = useQuickLogin()
   const twoFactor = useTwoFactor()
   const begin = useBeginTwoFactor()
+  const notifyReady = !useTelegram().isPending
 
   const [pwOpen, setPwOpen] = useState(false)
   const [qlOpen, setQlOpen] = useState(false)
@@ -87,11 +88,14 @@ export default function Account() {
       <SectionTitle>通知</SectionTitle>
       <NotificationsCard />
 
-      <div data-slot="sign-out" className="mt-8">
-        <Btn tone="soft" full onClick={() => void signOut(runtime)}>
-          退出登录
-        </Btn>
-      </div>
+      {/* 上面通知那块会不会多一行「讨论群」要等 Telegram 状态：等它定了再出，按钮不在手指下面跑 */}
+      {notifyReady && (
+        <div data-slot="sign-out" className="mt-8 animate-enter">
+          <Btn tone="soft" full onClick={() => void signOut(runtime)}>
+            退出登录
+          </Btn>
+        </div>
+      )}
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
       <TwoFactorSheet

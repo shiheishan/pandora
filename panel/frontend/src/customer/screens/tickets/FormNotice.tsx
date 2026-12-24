@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { Reveal } from '../../../ui'
 import { Icon } from '../../kit'
 
 /**
@@ -29,13 +30,13 @@ export function FormNotice({ text }: { text: string }) {
           </button>
         )}
       </div>
-      {rest.length > 0 && open && (
-        <div id={bodyId} className="mt-2 flex animate-enter flex-col gap-1 wrap-anywhere">
+      <div id={bodyId}>
+        <Reveal open={open && rest.length > 0} className="flex flex-col gap-1 pt-2 wrap-anywhere">
           {rest.map((l, i) => (
             <p key={i}>{l}</p>
           ))}
-        </div>
-      )}
+        </Reveal>
+      </div>
     </section>
   )
 }

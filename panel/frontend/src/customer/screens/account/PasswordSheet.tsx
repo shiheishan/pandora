@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { PasswordInput, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
+import { LINE } from '../../auth-ui'
 import { PasswordRules } from '../../PasswordRules'
 import { useCustomerMe } from '../../queries'
 import css from './Account.module.css'
@@ -40,7 +41,12 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
           close()
           toast('密码已更新，其他设备已下线')
         },
-        onError: (e) => setErrors(passwordErrors(e)),
+        onError: (e) => {
+          const failed = passwordErrors(e)
+          setErrors(failed)
+          // 不属于哪个框的错误用提示条说，弹层不变高
+          if (failed.form) toast(failed.form, 'danger')
+        },
       },
     )
   }
@@ -71,6 +77,7 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
           value={oldPw}
           onChange={(e) => setOldPw(e.target.value)}
           error={errors.old}
+          hint={LINE}
         />
         <PasswordInput
           label="新密码"
@@ -80,11 +87,6 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
           onChange={(e) => setNewPw(e.target.value)}
           error={errors.next}
         />
-        {errors.form && (
-          <p className={css.formError} role="alert">
-            {errors.form}
-          </p>
-        )}
       </form>
     </Sheet>
   )

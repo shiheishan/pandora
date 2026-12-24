@@ -31,7 +31,7 @@ export function CodeField({
   const message = error || hint
   return (
     <div data-slot="code-field" className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-label text-(--label-color)">
+      <label htmlFor={id} className="text-label [line-height:inherit] text-(--label-color)">
         {label}
       </label>
       <OTPField.Root id={id} length={LENGTH} value={value} onValueChange={onChange} onValueComplete={onComplete} aria-describedby={message ? `${id}-message` : undefined} className="flex gap-2">
@@ -42,15 +42,14 @@ export function CodeField({
             autoFocus={autoFocus && i === 0}
             aria-label={i === 0 ? undefined : `第 ${i + 1} 位`}
             aria-invalid={error ? true : undefined}
-            className="h-13 w-0 min-w-0 flex-1 rounded-lg border border-(--control-border-color) bg-transparent text-center text-heading tabular-nums transition-colors outline-none focus:border-ring focus:ring-3 focus:ring-ring/25 aria-invalid:border-destructive"
+            className="h-12.5 w-0 min-w-0 flex-1 rounded-lg border border-(--control-border-color) bg-transparent text-center text-heading tabular-nums transition-colors outline-none focus:border-ring focus:ring-3 focus:ring-ring/25 aria-invalid:border-destructive"
           />
         ))}
       </OTPField.Root>
-      {message && (
-        <span id={`${id}-message`} role={error ? 'alert' : undefined} className={`text-label ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
-          {message}
-        </span>
-      )}
+      {/* 没有提示时也占着这一行：报错出来时下面的不挪 */}
+      <span id={`${id}-message`} role={error ? 'alert' : undefined} className={`min-h-[1lh] text-label [line-height:inherit] ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
+        {message}
+      </span>
     </div>
   )
 }

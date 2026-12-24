@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
 import { consumeQuickLogin, message } from './auth-requests'
-import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
+import { FORM, FormError, LINE, LinkButton, SubpageHead } from './auth-ui'
 import { quickLoginTokenFromInput } from './entry-links'
 import { Btn } from './kit/Btn'
 
@@ -49,6 +49,7 @@ export default function QuickLoginForm({ initialError, onBack }: { initialError:
               setError(null)
             }}
             error={error ?? undefined}
+            hint={LINE}
           />
           <Btn type="submit" full busy={busy}>
             登录
@@ -56,8 +57,8 @@ export default function QuickLoginForm({ initialError, onBack }: { initialError:
         </form>
       ) : (
         <div className="mt-4 flex flex-col items-start gap-3">
-          <FormError>{error}</FormError>
           <LinkButton onClick={() => setPaste(true)}>扫不了？粘贴链接</LinkButton>
+          <FormError>{error}</FormError>
         </div>
       )}
     </>

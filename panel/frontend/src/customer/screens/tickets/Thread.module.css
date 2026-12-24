@@ -106,6 +106,7 @@
 
 /* 回复框（样稿 .compose） */
 .compose {
+  position: relative;
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -116,14 +117,10 @@
   background: var(--surface);
 }
 
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
 .input {
   min-height: 46px;
   max-height: 160px;
+  padding-right: 76px; /* 几何：给框里的「发送」留位 */
   resize: none;
 }
 
