@@ -11,6 +11,7 @@ import {
   inviteUsage,
   parseWithdrawAmount,
   payoutError,
+  payoutPrefill,
   ratePercentText,
   shortHash,
   txExplorerUrl,
@@ -185,6 +186,28 @@ describe('邀请横幅', () => {
       text: '每个邀请码只能邀请 1 人：一个链接只发给一位朋友，有人用它注册后，这里会换成新的邀请码。',
       exhausted: false,
     })
+  })
+})
+
+describe('预填上次的收款账号', () => {
+  const last = { method: 'usdt_trc20', payout_detail: 'T-old' }
+  it('没选过方式：用上次的方式和账号；从没提过或上次的方式关了，第一种方式、账号空着', () => {
+    expect(payoutPrefill(['alipay', 'usdt_trc20'], last, null)).toEqual({ method: 'usdt_trc20', payout: 'T-old' })
+    expect(payoutPrefill(['alipay', 'usdt_trc20'], null, null)).toEqual({ method: 'alipay', payout: '' })
+    expect(payoutPrefill(['alipay', 'usdt_trc20'], { method: '', payout_detail: '' }, null)).toEqual({ method: 'alipay', payout: '' })
+    expect(payoutPrefill(['alipay', 'wechat'], last, null)).toEqual({ method: 'alipay', payout: '' })
+  })
+  it('换一种方式不带过去，同是 USDT 的另一条链也不带；换回来又有', () => {
+    expect(payoutPrefill(['usdt_trc20', 'usdt_erc20'], last, 'usdt_erc20')).toEqual({ method: 'usdt_erc20', payout: '' })
+    expect(payoutPrefill(['usdt_trc20', 'usdt_erc20'], last, 'usdt_trc20')).toEqual({ method: 'usdt_trc20', payout: 'T-old' })
+  })
+  it('手填的账号跟着当时选的方式走：后台把那种方式关了，不带到退回的方式上（ERC20 与 BEP20 地址同形，格式校验拦不住）', () => {
+    const typed = { method: 'usdt_erc20', payout_detail: '0xabc' }
+    expect(payoutPrefill(['usdt_bep20', 'usdt_erc20'], last, 'usdt_erc20', typed)).toEqual({ method: 'usdt_erc20', payout: '0xabc' })
+    expect(payoutPrefill(['usdt_bep20'], last, 'usdt_erc20', typed)).toEqual({ method: 'usdt_bep20', payout: '' })
+  })
+  it('把预填的删空也算手填，不再填回来', () => {
+    expect(payoutPrefill(['usdt_trc20'], last, 'usdt_trc20', { method: 'usdt_trc20', payout_detail: '' })).toEqual({ method: 'usdt_trc20', payout: '' })
   })
 })
 

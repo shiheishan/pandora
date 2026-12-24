@@ -9,6 +9,7 @@ import { linksSchema, nodesSchema, usageReportSchema } from '../../src/customer/
 import { contentDetailSchema, contentPageSchema } from '../../src/customer/screens/help/queries'
 import { NOTIFICATION_LIMIT, notificationSchema } from '../../src/customer/screens/messages/queries'
 import { inviteSchema } from '../../src/customer/screens/referral/queries'
+import { lastPayoutSchema } from '../../src/customer/screens/referral/schemas'
 import { ticketDetailSchema, ticketRowSchema } from '../../src/customer/screens/tickets/queries'
 import { redemptionSchema } from '../../src/customer/screens/wallet/queries'
 import { runTable, state, type Row } from './harness'
@@ -77,6 +78,7 @@ const rows: Row[] = [
   },
   { at: 'common/announcements.ts', path: 'v1/me/announcements', schema: announcementListSchema },
   { at: 'referral/queries.ts', seed: '邀请码注册第二个用户', path: 'v1/me/invite', schema: inviteSchema },
+  { at: 'referral/queries.ts', path: 'v1/me/withdrawals/last-payout', schema: lastPayoutSchema },
   { at: 'wallet/queries.ts', seed: '用户端 POST gift-cards/redeem', path: 'v1/me/gift-cards', schema: z.object({ redemptions: z.array(redemptionSchema) }) },
   { at: 'account/queries.ts', seed: '用户端登录', path: 'v1/me/sessions', schema: z.object({ sessions: z.array(sessionSchema) }) },
   { at: 'account/queries.ts', path: 'v1/me/telegram', schema: telegramSchema },

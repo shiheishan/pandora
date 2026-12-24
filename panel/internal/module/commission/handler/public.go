@@ -40,6 +40,20 @@ func (h *Handler) myCommission(c *gin.Context) {
 	httpx.OK(c, resp)
 }
 
+// lastPayout 给申请提现的表单预填：自己上一次申请里的方式与收款账号，没有时两项都是空串。
+func (h *Handler) lastPayout(c *gin.Context) {
+	uid, ok := userID(c)
+	if !ok {
+		return
+	}
+	p, err := h.svc.LastPayout(c.Request.Context(), uid)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, lastPayoutResponse{Method: p.Method, PayoutDetail: p.Detail})
+}
+
 // requestWithdrawal 发起一笔提现申请。
 func (h *Handler) requestWithdrawal(c *gin.Context) {
 	uid, ok := userID(c)

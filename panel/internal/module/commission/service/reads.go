@@ -223,6 +223,25 @@ func monthStart(now time.Time, tz string) time.Time {
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc).UTC()
 }
 
+// LastPayout 取这个用户自己上一次提现申请里的方式与收款账号，给用户端预填，预填后可改（xiaobai 12-24 定）。
+// 只看最近一次，不往前找：那一次被驳回时不预填，驳回多半就是账号填错了。
+// 密文绑定申请人（payoutAAD），解不开（换了主密钥、清除用户时抹掉）按没有可预填的算，不挡申请。
+func (s *Service) LastPayout(ctx context.Context, userID uuid.UUID) (LastPayout, error) {
+	w, ok, err := s.repo.LatestWithdrawalOf(ctx, userID)
+	if err != nil {
+		return LastPayout{}, err
+	}
+	if !ok || w.Status == WithdrawalRejected {
+		return LastPayout{}, nil
+	}
+	detail, err := s.sealer.Open(w.PayoutSealed, payoutAAD(userID))
+	if err != nil {
+		plog.From(ctx).Warn("commission: 上次提现的收款信息解封失败，不预填", zap.String("withdrawal_id", w.ID.String()))
+		return LastPayout{}, nil
+	}
+	return LastPayout{Method: w.Method, Detail: string(detail)}, nil
+}
+
 // AdminWithdrawals 按申请时间倒序列出最近 200 笔提现（statuses 为空不筛，多个状态取并集），收款信息在这里解封给管理员打款用。
 // 后台「处理中」传 requested,approved，「已完成」传 paid,rejected。
 func (s *Service) AdminWithdrawals(ctx context.Context, statuses []string) ([]AdminWithdrawal, error) {

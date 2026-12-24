@@ -32,6 +32,12 @@ type withdrawalRequest struct {
 	PayoutDetail string `json:"payout_detail"`
 }
 
+// lastPayoutResponse 是上一次提现用的方式与收款账号；没有可预填的两项都是空串。
+type lastPayoutResponse struct {
+	Method       string `json:"method"`
+	PayoutDetail string `json:"payout_detail"`
+}
+
 // transferRequest 是用户端佣金转入余额的请求体。
 type transferRequest struct {
 	Amount int64 `json:"amount"`

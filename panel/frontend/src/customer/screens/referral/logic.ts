@@ -9,6 +9,7 @@ import {
 import type { Commission } from '../../queries'
 import { shortDate } from '../common/traffic'
 import type { Invite, InviteCode } from './queries'
+import type { LastPayout } from './schemas'
 
 /** 契约用户端-06：/r/CODE 会撞 public 网关根下的订阅通配，邀请链接用查询串 */
 export const inviteLink = (code: string, origin: string) => `${origin}/?invite=${encodeURIComponent(code)}`
@@ -94,6 +95,23 @@ export function payoutError(method: string, detail: string): string | undefined 
     return `地址格式不对：${payoutAccountHint(method)}`
   }
   return undefined
+}
+
+/**
+ * 申请提现时选中哪种方式、账号框里预填什么。没选过方式时用上一次的（还开放着才用，否则第一种）；
+ * 账号只在选中的正是上一次那种方式时预填，换一种就空着。手填的（typed）也只认填它时选的那种方式：
+ * 后台中途关掉那种方式会退回别的，ERC20 的地址不能跟着变成 BEP20 的交上去。
+ */
+export function payoutPrefill(
+  methods: readonly string[],
+  last: LastPayout | null,
+  picked: string | null,
+  typed: LastPayout | null = null,
+): { method: string; payout: string } {
+  const open = (m: string | undefined) => (m !== undefined && methods.includes(m) ? m : undefined)
+  const method = open(picked ?? undefined) ?? open(last?.method) ?? methods[0] ?? ''
+  const from = typed?.method === method ? typed : last
+  return { method, payout: from?.method === method ? from.payout_detail : '' }
 }
 
 /** 关提现时整页不能提现 */

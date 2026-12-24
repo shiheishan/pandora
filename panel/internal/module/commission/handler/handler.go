@@ -21,6 +21,7 @@ const (
 // Service 是 handler 用到的 commission service 方法；*service.Service 实现它。
 type Service interface {
 	MyCommission(ctx context.Context, userID uuid.UUID) (service.MyCommission, error)
+	LastPayout(ctx context.Context, userID uuid.UUID) (service.LastPayout, error)
 	RequestWithdrawal(ctx context.Context, userID uuid.UUID, amount decimal.Decimal, method, payoutDetail string) (uuid.UUID, error)
 	TransferToBalance(ctx context.Context, userID uuid.UUID, amount decimal.Decimal) (uuid.UUID, error)
 	AdminOverview(ctx context.Context) (service.Overview, error)
@@ -47,6 +48,7 @@ func New(svc Service) *Handler { return &Handler{svc: svc} }
 // RegisterPublic 注册用户端佣金路由；提现与转余额动钱，网络重试必须拿回同一个结果，挂幂等。
 func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/commission", k.RequireAuth, h.myCommission)
+	v1.GET("/me/withdrawals/last-payout", k.RequireAuth, h.lastPayout)
 	v1.POST("/me/withdrawals", k.RequireAuth, k.Idempotency(WithdrawalRequestScope), h.requestWithdrawal)
 	v1.POST("/me/commission/transfer", k.RequireAuth, k.Idempotency(TransferScope), h.transferToBalance)
 }

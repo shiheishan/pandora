@@ -48,6 +48,18 @@ func (r *Repo) HasInFlightWithdrawal(ctx context.Context, userID uuid.UUID) (boo
 	return ok, mapErr(err)
 }
 
+// LatestWithdrawalOf 读这个用户最近一次提交的提现申请，不论状态；一次都没提过返回 false。
+func (r *Repo) LatestWithdrawalOf(ctx context.Context, userID uuid.UUID) (model.Withdrawal, bool, error) {
+	var w model.Withdrawal
+	err := r.d.Conn(ctx).Raw(
+		`SELECT * FROM withdrawals WHERE user_id = ? ORDER BY requested_at DESC, id DESC LIMIT 1`, userID,
+	).Scan(&w).Error
+	if err != nil {
+		return model.Withdrawal{}, false, mapErr(err)
+	}
+	return w, w.ID != uuid.Nil, nil
+}
+
 // ReviewWithdrawal 审批提现：仅 status = requested 的行可改。
 func (r *Repo) ReviewWithdrawal(ctx context.Context, id uuid.UUID, to string, reason *string, by uuid.UUID, at time.Time) (bool, error) {
 	cols := map[string]any{

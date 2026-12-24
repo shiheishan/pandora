@@ -185,6 +185,65 @@ func TestRejectWithdrawal(t *testing.T) {
 	}
 }
 
+// 预填只取自己最近一次申请的账号：没提过、别人提过、那次被驳回、密文解不开，都不给
+func TestLastPayout(t *testing.T) {
+	e, ctx := newEnv(t)
+	admin := newUser(t, e, ctx)
+	setConfig(t, e, ctx, admin, 10, 0, "10.00", "every_order")
+	mine, other, buyer := newUser(t, e, ctx), newUser(t, e, ctx), newUser(t, e, ctx)
+	accrueAvailable(t, e, ctx, mine, buyer, "900.00")
+	otherBuyer := newUser(t, e, ctx)
+	accrueAvailable(t, e, ctx, other, otherBuyer, "900.00")
+	actx := adminCtx(ctx, admin)
+
+	want := func(step string, user uuid.UUID, method, detail string) {
+		t.Helper()
+		got, err := e.svc.LastPayout(userCtx(ctx, user), user)
+		if err != nil || got != (LastPayout{Method: method, Detail: detail}) {
+			t.Fatalf("%s: %+v err=%v", step, got, err)
+		}
+	}
+	apply := func(user uuid.UUID, detail string) uuid.UUID {
+		t.Helper()
+		id, err := e.svc.RequestWithdrawal(userCtx(ctx, user), user, dec2("15.00"), "alipay", detail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	pay := func(id uuid.UUID) {
+		t.Helper()
+		if _, err := e.svc.ReviewWithdrawal(actx, id, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.MarkWithdrawalPaid(actx, id, "TX-"+id.String(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want("没提过", mine, "", "")
+	pay(apply(mine, " first@example.test "))
+	want("提过一次", mine, "alipay", "first@example.test")
+	want("别人提过不算", other, "", "")
+	apply(other, "other@example.test")
+	want("别人后提也不串", mine, "alipay", "first@example.test")
+	want("各看各的", other, "alipay", "other@example.test")
+
+	second := apply(mine, "second@example.test")
+	want("改过账号取最近的", mine, "alipay", "second@example.test")
+	if _, err := e.svc.ReviewWithdrawal(actx, second, false, "账号不对"); err != nil {
+		t.Fatal(err)
+	}
+	want("最近一次被驳回，不退回去用更早的", mine, "", "")
+
+	// 把别人的密文挪过来（或清除用户时抹成一个字节）解不开：按没有算，不报错
+	third := apply(mine, "third@example.test")
+	if err := e.exec(ctx, `UPDATE withdrawals SET payout_sealed = (SELECT payout_sealed FROM withdrawals WHERE user_id = ?) WHERE id = ?`, other, third); err != nil {
+		t.Fatal(err)
+	}
+	want("别人的密文解不开", mine, "", "")
+}
+
 func TestAdminWithdrawalsAndOverview(t *testing.T) {
 	e, ctx := newEnv(t)
 	admin := newUser(t, e, ctx)

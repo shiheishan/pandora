@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { COMMISSION_KEY } from '../../queries'
-import { inviteCodeSchema, inviteSchema } from './schemas'
+import { inviteCodeSchema, inviteSchema, lastPayoutSchema } from './schemas'
 
 export { inviteSchema, type Invite, type InviteCode } from './schemas'
 
@@ -38,6 +38,17 @@ export function useTransferCommission() {
       void client.invalidateQueries({ queryKey: COMMISSION_KEY })
       void client.invalidateQueries({ queryKey: ['customer', 'balance'] })
     },
+  })
+}
+
+/** 申请提现的表单挂上时取一次，关掉就丢（gcTime 0）：收款账号不留在缓存里 */
+export function useLastPayout() {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['customer', 'last-payout'],
+    queryFn: ({ signal }) => api.get('v1/me/withdrawals/last-payout', lastPayoutSchema, { signal }),
+    staleTime: 0,
+    gcTime: 0,
   })
 }
 

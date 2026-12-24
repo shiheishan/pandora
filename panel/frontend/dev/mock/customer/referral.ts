@@ -29,6 +29,8 @@ interface WithdrawalFixture {
   id: string
   amount: number
   method: string
+  /** 收款账号：真后端封存，只经 last-payout 给回本人，佣金概况里不带 */
+  payout_detail: string
   status: 'requested' | 'approved' | 'rejected' | 'paid'
   tx_hash: string
   reject_reason: string
@@ -116,23 +118,25 @@ function build(): CommissionState {
   const withdrawals: WithdrawalFixture[] = [
     {
       id: randomUUID(),
-      amount: 12_000,
-      method: 'alipay',
-      status: 'rejected',
-      tx_hash: '',
-      reject_reason: '收款账号与实名不一致，请核对后重新申请',
-      requested_at: ago(20),
-      completed_at: ago(19),
-    },
-    {
-      id: randomUUID(),
       amount: 10_000,
       method: 'usdt_trc20',
+      payout_detail: 'TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV',
       status: 'paid',
       tx_hash: '0123456789abcdef'.repeat(4),
       reject_reason: '',
+      requested_at: ago(20),
+      completed_at: ago(18),
+    },
+    {
+      id: randomUUID(),
+      amount: 12_000,
+      method: 'alipay',
+      payout_detail: '13800000000 张三',
+      status: 'rejected',
+      tx_hash: '',
+      reject_reason: '收款账号与实名不一致，请核对后重新申请',
       requested_at: ago(45),
-      completed_at: ago(43),
+      completed_at: ago(44),
     },
   ]
   // multi：一笔申请中的提现，申请表应当锁住，再申请回 409
@@ -141,6 +145,7 @@ function build(): CommissionState {
       id: randomUUID(),
       amount: 3_000,
       method: 'alipay',
+      payout_detail: '13800000000 张三',
       status: 'requested',
       tx_hash: '',
       reject_reason: '',
@@ -324,9 +329,17 @@ export const referral: MockModule = {
       ctx.send(200, {
         summary: summary(c),
         entries: c.entries.slice(0, 100).map((e) => ({ ...e, rate_percent: RATE_PERCENT, rate_bp: RATE_PERCENT * 100 })),
-        withdrawals: c.withdrawals.slice(0, 50),
+        withdrawals: c.withdrawals.slice(0, 50).map((w) => ({ ...w, payout_detail: undefined })),
         transfers: c.transfers.slice(0, 50),
       })
+    },
+
+    // 自己最近一次申请的方式与账号；没提过、那次被驳回时两项都空（同 Go LastPayout）
+    'GET /v1/me/withdrawals/last-payout': async (ctx) => {
+      if (!(await gate(ctx))) return
+      const last = commissionState(ctx.user.userId).withdrawals[0]
+      const usable = last && last.status !== 'rejected'
+      ctx.send(200, { method: usable ? last.method : '', payout_detail: usable ? last.payout_detail : '' })
     },
 
     // 修订 R5：幂等 commission_withdrawal_request；检查顺序照 RequestWithdrawal
@@ -373,6 +386,7 @@ export const referral: MockModule = {
           id,
           amount,
           method,
+          payout_detail: payout,
           status: 'requested',
           tx_hash: '',
           reject_reason: '',

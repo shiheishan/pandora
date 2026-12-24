@@ -116,6 +116,16 @@ describe('mock api · customer referral', () => {
     expect(resExtra.status).toBe(400)
   })
 
+  it('上次的收款账号只经 last-payout 给，佣金概况里不带；被驳回的不预填', async () => {
+    await scopeIn('default')
+    const last = async () => (await mockFetch(base, auth, 'GET', '/v1/me/withdrawals/last-payout')).json()
+    expect(await last()).toEqual({ method: 'usdt_trc20', payout_detail: 'TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV' })
+    expect(await (await mockFetch(base, auth, 'GET', '/v1/me/commission')).text()).not.toContain('payout_detail')
+    await scopeIn('empty')
+    expect(await last()).toEqual({ method: '', payout_detail: '' })
+    await scopeIn('default')
+  })
+
   it('legacy scenario: withdraw disabled returns 409 conflict', async () => {
     await scopeIn('legacy')
     const resGet = await mockFetch(base, auth, 'GET', '/v1/me/commission')

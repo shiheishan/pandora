@@ -24,3 +24,7 @@ export const inviteSchema = z.object({
   single_use: z.boolean(),
 })
 export type Invite = z.output<typeof inviteSchema>
+
+// GET v1/me/withdrawals/last-payout：自己上一次提现申请里的方式与收款账号，没有可预填的两项都是空串
+export const lastPayoutSchema = z.object({ method: z.string(), payout_detail: z.string() })
+export type LastPayout = z.output<typeof lastPayoutSchema>

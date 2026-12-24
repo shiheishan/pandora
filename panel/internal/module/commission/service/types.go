@@ -184,6 +184,12 @@ type WithdrawalView struct {
 	TxHash       string // USDT 提现已打款时的链上交易哈希（即 payout_reference）；非 USDT 或未打款为空串，非 USDT 的流水号不给用户看
 }
 
+// LastPayout 是上一次提现申请里的方式与收款账号，给用户端申请提现时预填；没有可预填的两项都空。
+type LastPayout struct {
+	Method string
+	Detail string
+}
+
 // TransferView 是用户端「佣金转入余额」的一行。
 type TransferView struct {
 	LedgerTxnID uuid.UUID

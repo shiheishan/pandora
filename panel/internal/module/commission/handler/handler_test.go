@@ -50,6 +50,11 @@ func (f *fakeSvc) MyCommission(_ context.Context, id uuid.UUID) (service.MyCommi
 	return f.my, nil
 }
 
+func (f *fakeSvc) LastPayout(_ context.Context, id uuid.UUID) (service.LastPayout, error) {
+	f.gotMyUser = id
+	return service.LastPayout{Method: "alipay", Detail: "a@example.test"}, nil
+}
+
 func (f *fakeSvc) RequestWithdrawal(_ context.Context, _ uuid.UUID, amount decimal.Decimal, method, payout string) (uuid.UUID, error) {
 	f.gotAmount, f.gotMethod, f.gotPayout = amount, method, payout
 	return uuid.New(), nil
@@ -166,7 +171,7 @@ func errCode(t *testing.T, w *httptest.ResponseRecorder) string {
 func TestRoutes(t *testing.T) {
 	var pubScopes, admScopes []string
 	pub := routesOf(newEngine(&fakeSvc{}, false, &pubScopes))
-	wantPub := []string{"GET /v1/me/commission", "POST /v1/me/commission/transfer", "POST /v1/me/withdrawals"}
+	wantPub := []string{"GET /v1/me/commission", "GET /v1/me/withdrawals/last-payout", "POST /v1/me/commission/transfer", "POST /v1/me/withdrawals"}
 	if strings.Join(pub, ",") != strings.Join(wantPub, ",") {
 		t.Fatalf("public 路由 %v", pub)
 	}
@@ -185,6 +190,19 @@ func TestRoutes(t *testing.T) {
 	}
 	if strings.Join(admScopes, ",") != MarkPaidScope {
 		t.Fatalf("admin 幂等作用域 %v", admScopes)
+	}
+}
+
+// 只认登录的人：地址里带别人的 id 也不看
+func TestLastPayoutUsesCaller(t *testing.T) {
+	f := &fakeSvc{}
+	other := uuid.New()
+	w := do(newEngine(f, false, nil), http.MethodGet, "/v1/me/withdrawals/last-payout?user_id="+other.String(), "")
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"method":"alipay","payout_detail":"a@example.test"}` {
+		t.Fatalf("响应 %d %s", w.Code, w.Body)
+	}
+	if f.gotMyUser == uuid.Nil || f.gotMyUser == other {
+		t.Fatalf("应取登录主体，得到 %s", f.gotMyUser)
 	}
 }
 
