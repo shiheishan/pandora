@@ -51,7 +51,7 @@ func (s *Service) NotifyAdminsDefense(ctx context.Context, in DefenseAlert) (boo
 		return false, err
 	}
 	if ok {
-		// 「防御告警发 Telegram」开关关着（后台「安全 → 开关」）：只进告警中心；缺行按开
+		// 停用时（后台降级开关「暂停防御告警发 Telegram」开着）只进告警中心；缺行按没暂停
 		on, err := s.settings.SwitchEnabled(ctx, settingssvc.SwitchNotifyDefenseTelegram)
 		if err != nil {
 			return false, err

@@ -21,7 +21,7 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'marketing.giftcard.redeem': { title: '暂停礼品卡兑换', desc: '用户端兑换一律拒绝，卡码泄露时用', whenMissing: true },
   'admin.writes': { title: '管理端只读模式', desc: '后台写操作一律拒绝，降级开关除外', whenMissing: true },
   'notify.email': { title: '暂停邮件投递', desc: '邮件留在队列，恢复后按序投递', note: '注册、找回密码与邮件登录将暂不可用', whenMissing: true },
-  'notify.defense_telegram': { title: '防御告警发 Telegram', desc: '关掉后告警只进后台告警中心', whenMissing: true },
+  'notify.defense_telegram': { title: '暂停防御告警发 Telegram', desc: '告警只进后台告警中心，不发管理员群', whenMissing: true },
   'release.security.insider_group': { title: '暂停内鬼组假订阅', desc: '开着时内鬼组账号照旧拿真订阅', whenMissing: true },
   'release.security.watch_groups': { title: '暂停观察组诱饵', desc: '开着时观察组订阅照旧拿真地址', whenMissing: true },
   'release.subscription.legacy_link': { title: '停用旧版订阅地址', desc: '旧版 Xboard 订阅地址一律回 404', note: '还在用旧链接的用户将拉不到订阅', whenMissing: true },

@@ -383,6 +383,13 @@ describe('degradation switches', () => {
     expect(checkout).toMatchObject({ kind: 'toggle', degraded: false, status: '关闭' })
   })
 
+  // 页面上开关打开 = enabled=false = 停掉：名字必须说的是「停」，否则打开与关闭的意思正好相反
+  // （12-24 前「防御告警发 Telegram」显示已开启时，告警其实没有在发）
+  it('names every switch after what turning it on stops', () => {
+    const misleading = Object.entries(SWITCH_META).filter(([, m]) => !/^(暂停|停用)|只读/.test(m.title))
+    expect(misleading.map(([code]) => code)).toEqual([])
+  })
+
   it('orders switches by the dictionary order', () => {
     const views = switchViews([row('security.ip_intel_fetch'), row('notify.email'), row('billing.checkout'), row('auth.registration'), row('security.access_evidence'), row('marketing.giftcard.redeem'), row('admin.writes'), row('notify.defense_telegram'), row('security.device_probe'), row('release.security.insider_group'), row('release.security.watch_groups'), row('release.subscription.legacy_link'), row('node.geosite_fetch')])
     // 没给行的发布开关按字典顺序排在最后（缺行）

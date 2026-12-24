@@ -1695,7 +1695,7 @@ grep -o '"key_id": *"[0-9a-f]*"' /opt/pandora/pdnd-dist/pdnd-manifest.json.sig
 
 ## 18. 节点防御告警
 
-`pandora-worker` 每分钟跑一轮定时任务 `node:defense_alerts`，读各节点最近一次上报的防御状态与每小时的事件汇总，把需要人看的情况发到 Telegram 管理员群组（模板 `admin.defense_alert`）。没开 Telegram、没配管理员群组、或后台「安全 → 开关」里的「防御告警发 Telegram」（`notify.defense_telegram`）关着时不发，只进后台告警中心；条件仍在的话恢复后下一轮照发。
+`pandora-worker` 每分钟跑一轮定时任务 `node:defense_alerts`，读各节点最近一次上报的防御状态与每小时的事件汇总，把需要人看的情况发到 Telegram 管理员群组（模板 `admin.defense_alert`）。没开 Telegram、没配管理员群组、或后台「安全 › 防御 › 设置 › 降级开关」里的「暂停防御告警发 Telegram」（`notify.defense_telegram`）开着时不发，只进后台告警中心；条件仍在的话恢复后下一轮照发。
 
 四类告警：
 
