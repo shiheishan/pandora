@@ -1,8 +1,7 @@
-import { Shield01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { nextRadioIndex, RadioCards, SettingRow } from './Settings'
+import { nextRadioIndex, RadioCards } from './Settings'
 
 const html = (node: ReactElement) => renderToStaticMarkup(node)
 const noop = () => {}
@@ -28,26 +27,6 @@ describe('nextRadioIndex', () => {
   it('returns -1 for unrelated keys or all disabled', () => {
     expect(nextRadioIndex(0, 'a', threeEnabled)).toBe(-1)
     expect(nextRadioIndex(0, 'ArrowRight', [true, true, true])).toBe(-1)
-  })
-})
-
-describe('SettingRow', () => {
-  it('omits children when off and renders them when on', () => {
-    const off = html(
-      <SettingRow icon={Shield01Icon} title="标题" checked={false} onChange={noop}>
-        <p>配置</p>
-      </SettingRow>,
-    )
-    expect(off).not.toContain('配置')
-
-    const on = html(
-      <SettingRow icon={Shield01Icon} title="标题" checked onChange={noop}>
-        <p>配置</p>
-      </SettingRow>,
-    )
-    expect(on).toContain('配置')
-    expect(on).toContain('role="switch"')
-    expect(on).toContain('aria-labelledby')
   })
 })
 

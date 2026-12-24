@@ -50,7 +50,7 @@ export function useAutoSave<F extends object, B>(deps: AutoSaveDeps<F, B>) {
       disabled: snap.pending.has(key),
       onChange: (e: ChangeEvent<HTMLInputElement>) => void saver.commit([key], { [key]: e.target.checked } as Partial<F>),
     }),
-    /** 设置行里的开关（kit 的 SettingRow，布尔式 onChange）：选中即存 */
+    /** 设置行里的开关（布尔式 onChange）：选中即存 */
     row: (key: keyof F & string) => ({
       checked: form[key] as boolean,
       disabled: snap.pending.has(key),

@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest'
 
 const ADMIN = new URL('../src/admin/', import.meta.url).pathname
 const LIMITS: Record<string, { prop: string; max: number }[]> = {
-  SettingRow: [{ prop: 'description', max: 30 }],
   SettingLine: [{ prop: 'hint', max: 20 }],
   Input: [{ prop: 'hint', max: 20 }],
   TextArea: [{ prop: 'hint', max: 20 }],

@@ -2,7 +2,6 @@ import { Cancel01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Button } from '../../ui'
 import { cx } from '../../ui/cx'
 import { useBulkSlot } from './PageActions'
 import css from './Rows.module.css'
@@ -135,50 +134,5 @@ export function BulkAction({ children, onClick, disabled, busy, primary }: BulkA
     >
       {children}
     </button>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// 吸底保存条（样稿 .savebar）：有未保存改动时出现在内容列底部。
-// ---------------------------------------------------------------------------
-
-export interface SaveBarProps {
-  /** 有未保存的改动；false 时不渲染 */
-  dirty: boolean
-  onSave: () => void
-  onReset: () => void
-  busy?: boolean
-  /** 左侧主文案，默认「有未保存的改动」 */
-  message?: ReactNode
-  /** 主文案后的灰字（如「保存时要再验证一次身份」），窄于 640 隐藏 */
-  hint?: ReactNode
-  saveLabel?: string
-  resetLabel?: string
-}
-
-/** 对应样稿 .savebar */
-export function SaveBar({
-  dirty,
-  onSave,
-  onReset,
-  busy,
-  message = '有未保存的改动',
-  hint,
-  saveLabel = '保存',
-  resetLabel = '还原',
-}: SaveBarProps) {
-  if (!dirty) return null
-  return (
-    <div role="region" aria-label="未保存的改动" className={css.bar}>
-      <span>{message}</span>
-      {hint != null && <small className={css.hint}>{hint}</small>}
-      <span className={css.spacer} />
-      <Button size="sm" variant="secondary" onClick={onReset} disabled={busy}>
-        {resetLabel}
-      </Button>
-      <Button size="sm" variant="primary" busy={busy} onClick={onSave}>
-        {saveLabel}
-      </Button>
-    </div>
   )
 }

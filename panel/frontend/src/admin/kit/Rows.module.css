@@ -194,28 +194,6 @@
   outline-offset: 1px;
 }
 
-/* 吸底保存条：样稿 .savebar */
-.bar {
-  position: sticky;
-  bottom: 16px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-top: var(--space-16);
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  font-size: var(--fs-body);
-}
-
-.hint {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
 @media (max-width: 639px) {
   /* 手机上批量条占满一行宽、分两排：上排「已选 N」和取消，下排操作平分宽度（一排放不下四个按钮，
    * 自然折行会把最后一个按钮和 × 单独甩到第二排） */
@@ -264,9 +242,5 @@
 
   .actions {
     margin-left: auto;
-  }
-
-  .hint {
-    display: none;
   }
 }

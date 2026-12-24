@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { BulkAction, BulkBar, Row, RowList, SaveBar } from './Rows'
+import { BulkAction, BulkBar, Row, RowList } from './Rows'
 
 const html = (node: ReactElement) => renderToStaticMarkup(node)
 const noop = () => {}
@@ -74,31 +74,5 @@ describe('BulkBar', () => {
     expect(out).toContain('disabled=""')
     expect(out).toContain('aria-busy="true"')
     expect(out).toContain('停用')
-  })
-})
-
-describe('SaveBar', () => {
-  it('renders nothing when not dirty', () => {
-    expect(html(<SaveBar dirty={false} onSave={noop} onReset={noop} />)).toBe('')
-  })
-
-  it('renders message and both buttons when dirty', () => {
-    const out = html(
-      <SaveBar dirty onSave={noop} onReset={noop} hint="保存时要再验证一次身份" />,
-    )
-    expect(out).toContain('有未保存的改动')
-    expect(out).toContain('保存时要再验证一次身份')
-    expect(out).toContain('还原')
-    expect(out).toContain('保存')
-  })
-
-  it('marks the save button busy', () => {
-    const out = html(<SaveBar dirty busy onSave={noop} onReset={noop} />)
-    // Button busy 时会带 spinner；aria-busy 只出现在保存按钮上（还原按钮只 disabled）
-    expect(out).toContain('aria-busy="true"')
-    expect(out).toContain('disabled=""')
-    // 主文案「有未保存的改动」里也有「保存」二字，按钮文字取最后一处
-    expect(out.indexOf('aria-busy="true"')).toBeLessThan(out.lastIndexOf('保存'))
-    expect(out.indexOf('aria-busy="true"')).toBeGreaterThan(out.indexOf('还原'))
   })
 })

@@ -1,64 +1,6 @@
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { Switch } from '../../ui'
+import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from '../../ui/cx'
 import css from './Settings.module.css'
-
-export interface SettingRowProps {
-  /** 左侧方块图标（Hugeicons Pro stroke-rounded 的图标对象）；不传时不画图标列 */
-  icon?: IconSvgElement
-  title: ReactNode
-  description?: ReactNode
-  checked: boolean
-  onChange: (checked: boolean) => void
-  disabled?: boolean
-  /** danger：打开时开关是红色 */
-  tone?: 'default' | 'danger'
-  /** 打开后在行下方展开的配置（样稿 .rv）；关着时不渲染 */
-  children?: ReactNode
-  /** 深链锚：带 ?focus=<锚> 进页时外框滚到这一行并描边（admin/focus-param.ts） */
-  focus?: string
-}
-
-/** 对应样稿 .srow + .rv */
-export function SettingRow({
-  icon,
-  title,
-  description,
-  checked,
-  onChange,
-  disabled,
-  tone = 'default',
-  children,
-  focus,
-}: SettingRowProps) {
-  const titleId = useId()
-
-  return (
-    <div className={css.item} data-focus={focus}>
-      <div className={css.row}>
-        {icon != null && (
-          <span className={css.icon}>
-            <HugeiconsIcon icon={icon} size={16} strokeWidth={1.6} aria-hidden="true" />
-          </span>
-        )}
-        <div className={css.text}>
-          <b className={css.title} id={titleId}>{title}</b>
-          {description != null && <small className={css.description}>{description}</small>}
-        </div>
-        <Switch
-          checked={checked}
-          disabled={disabled}
-          tone={tone}
-          aria-labelledby={titleId}
-          onChange={(e) => onChange(e.target.checked)}
-          className={css.switch}
-        />
-      </div>
-      {checked && children != null && <div className={cx(css.reveal, icon != null && css.revealIndent)}>{children}</div>}
-    </div>
-  )
-}
 
 export interface RadioCardOption<T extends string> {
   value: T

@@ -1,58 +1,3 @@
-.item + .item {
-  border-top: 1px solid var(--border);
-}
-
-.row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-12);
-  /* 左右边距随外层：面板里的卡片不画框时为 0，行首文字与卡片标题对齐（--row-pad-inline） */
-  padding: var(--space-16) var(--row-pad-inline);
-}
-
-.icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  display: grid;
-  place-items: center;
-  color: var(--text-2);
-  flex: none;
-}
-
-.text {
-  flex: 1;
-  min-width: 0;
-}
-
-.title {
-  display: block;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-regular);
-}
-
-.description {
-  display: block;
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  margin-top: var(--space-4);
-  line-height: var(--lh-body);
-}
-
-.switch {
-  margin-top: var(--space-2);
-}
-
-.reveal {
-  padding: 0 var(--row-pad-inline) var(--space-16);
-}
-
-/* 这一行带图标时，展开的内容让开图标列，与标题文字对齐（几何：32px 图标 + 12px 间距 + 2px） */
-.revealIndent {
-  padding-left: calc(var(--row-pad-inline) + 46px);
-}
-
 .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -124,10 +69,6 @@
 }
 
 @media (max-width: 639px) {
-  .revealIndent {
-    padding-left: var(--row-pad-inline);
-  }
-
   .cards {
     grid-template-columns: minmax(0, 1fr);
   }

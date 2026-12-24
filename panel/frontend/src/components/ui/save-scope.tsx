@@ -206,7 +206,7 @@ export function useSaveForm<F extends object, B>({ saved, build, send, fail, onI
       disabled: busy,
       onChange: (e: ChangeEvent<HTMLInputElement>) => edit({ [key]: e.target.checked } as Partial<F>, key),
     }),
-    /** 设置行里的开关（kit 的 SettingRow，布尔式 onChange） */
+    /** 设置行里的开关（布尔式 onChange） */
     row: (key: keyof F & string) => ({
       checked: form[key] as boolean,
       disabled: busy,
