@@ -452,6 +452,30 @@ check "i 清零后也登出" logins_balanced
 run 1 "i 清零后重跑：不把它记成做完、不往下做" apply "$I6" --confirmed
 check "i 重跑说清要人核对" grep -q '脚本不再往下做' "$W/run/out"
 check "i 重跑没再写" bash -c '[ "$(grep -c "^write" "$0")" = 1 ]' "$W/run/events.log"
+# 审查 12-24 第二轮：断线后重跑也核对全量变化；jq 出错不带出响应里的值；没版本号的整张表单，别的字段被人改过就不写
+setup "{\"clobber\": \"allow_upgrade\", \"drop\": \"PUT /plans/$P1\"}"
+steps_file "$W/j1.json" "$(fstep 甲标推荐 $P1 "$(form $P1 true)")" "$(fstep 乙标推荐 $P2 "$(form $P2 true)")"
+run 0 "j 断线加清零出计划" plan "$W/j1.json"; J1="$(plan_id)"
+run 1 "j 第一步发出后断线" apply "$J1" --confirmed
+run 1 "j 重跑：结果条件成立也要核对全量变化，越出 may_change 就停" apply "$J1" --confirmed
+check "j 说出被清零的字段" grep -q 'plan.allow_upgrade：true → false' "$W/run/out"
+check "j 第二步没发" bash -c '! grep -q "^write PUT /plans/'$P2' " "$0"' "$W/run/events.log"
+check "j 第一步没记成做完" bash -c '! grep -q "状态：做完" "$0"' "$PD/$J1.record.md"
+setup
+jq -n --arg id $P1 '{reason: "契约用例：xiaobai 12-24 在 T-test 里要的", steps: [{title: "坏表达式", summary: "s", method: "PUT", path: "/plans/order", body: {ids: []},
+  read: {method: "GET", path: "/users?limit=5", pick: ".users | length", as_body: "., error(\"bad form\")"}, before: "true", after: "true", may_change: ["*"], undo: "u"}]}' >"$W/j2.json"
+run 64 "j as_body 出错：退 64" plan "$W/j2.json"
+check "j 出错信息里没有响应里的密钥" bash -c '! grep -q "whsec-SHOULD-NOT-SHOW" "$0"' "$W/run/out"
+jq '.steps[0].read.as_body = "{ids: []}" | .steps[0].read.pick = "error(.webhook_secret)"' "$W/j2.json" >"$W/j3.json"
+run 64 "j pick 出错：退 64" plan "$W/j3.json"
+check "j pick 出错也不带出密钥" bash -c '! grep -q "whsec-SHOULD-NOT-SHOW" "$0"' "$W/run/out"
+setup
+steps_file "$W/j4.json" "$(fstep 甲标推荐 $P1 "$(form $P1 true)")"
+run 0 "j 没版本号的场景出计划" plan "$W/j4.json"; J4="$(plan_id)"
+jq '.plans[0].allow_upgrade = false' "$W/run/state.json" >"$W/run/s" && mv "$W/run/s" "$W/run/state.json"
+run 8 "j 出计划后表单里别的字段被人改了（pick 与版本号没变）：退 8" apply "$J4" --confirmed
+check "j 一次都没写" no_writes
+
 setup '{"newprice": 800}'
 jq '.plans[0].prices = [{id: "pr-a", unit_amount: 1500, status: "active"}, {id: "pr-b", unit_amount: 4000, status: "active"}]' "$W/run/state.json" >"$W/run/s" && mv "$W/run/s" "$W/run/state.json"
 steps_file "$W/i7.json" "$(fstep 甲标推荐 $P1 "$(form $P1 true)" | jq -c '.may_change += ["plan.prices"]')"
