@@ -201,6 +201,23 @@ func TestEdgeValidateShadowTLS(t *testing.T) {
 	}
 }
 
+// 握手目标的报错标在管理员实际填的那一项，都没填标握手站点；填了握手端口时翻译会合成 server，也不能标到那里。
+func TestShadowTLSTargetErrorsPointAtFilledField(t *testing.T) {
+	cases := []struct{ raw, field string }{
+		{`{"password":"p","version":3}`, "handshake_server"},
+		{`{"password":"p","server":" ","handshake_server":"","version":3}`, "handshake_server"},
+		{`{"password":"p","handshake_server":"bad_host.example","version":3}`, "handshake_server"},
+		{`{"password":"p","handshake_server":"bad_host.example","server_port":443,"version":3}`, "handshake_server"},
+		{`{"password":"p","server":"bad_host.example","handshake_server":"www.example.com","server_port":443,"version":3}`, "server"},
+	}
+	for _, c := range cases {
+		_, fields := Validate("shadowtls", 8443, json.RawMessage(c.raw))
+		if len(fields) != 1 || fields["protocol_config."+c.field] == "" {
+			t.Errorf("%s：fields=%#v，应只标在 %s", c.raw, fields, c.field)
+		}
+	}
+}
+
 // --- 5. Hysteria2 ---
 
 func TestEdgeValidateHysteria2(t *testing.T) {

@@ -44,6 +44,7 @@ func TestSchemaFormMetadata(t *testing.T) {
 			assertFormBasics(t, schema)
 			assertRequiredNotAdvanced(t, schema)
 			assertShowIf(t, schema)
+			assertRequiredUnless(t, schema)
 			assertOptionLabels(t, schema)
 			assertDefaults(t, schema)
 		})
@@ -63,6 +64,9 @@ func TestSchemaFormSpotChecks(t *testing.T) {
 	st := byType["shadowtls"]
 	assertFieldDefault(t, st, "method", "aes-256-gcm")
 	assertFieldDefault(t, st, "version", 3)
+	if f := findField(st, "handshake_server"); f == nil || f.RequiredUnless != "server" {
+		t.Fatalf("shadowtls 的握手站点应在 server 没填时必填：%#v", f)
+	}
 
 	hy2 := byType["hysteria2"]
 	f := findField(hy2, "obfs.password")
@@ -198,6 +202,20 @@ func assertShowIf(t *testing.T, schema Schema) {
 					t.Fatalf("协议 %s 字段 %s：ShowIf[%s] 取值 %q 不在枚举里", schema.NodeType, f.Path, dep, v)
 				}
 			}
+		}
+	}
+}
+
+func assertRequiredUnless(t *testing.T, schema Schema) {
+	for _, f := range schema.Fields {
+		if f.RequiredUnless == "" {
+			continue
+		}
+		if f.RequiredUnless == f.Path || findField(schema, f.RequiredUnless) == nil {
+			t.Fatalf("协议 %s 字段 %s：RequiredUnless 要指向另一个字段，现为 %q", schema.NodeType, f.Path, f.RequiredUnless)
+		}
+		if f.Advanced || containsString(schema.Required, f.Path) {
+			t.Fatalf("协议 %s 字段 %s：带 RequiredUnless 的字段不能是高级，也不能已在 Required 里", schema.NodeType, f.Path)
 		}
 	}
 }

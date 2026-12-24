@@ -5,6 +5,7 @@ import {
   editableProtocols,
   isSelectable,
   mapProtocolErrors,
+  fieldRequired,
   needsParamInput,
   paramBrief,
   protocolFields,
@@ -388,6 +389,29 @@ describe('withRealityKeypair', () => {
     expect(blank.keptShortId).toBe(false)
     expect(blank.values['reality_settings.short_id']).toBe('ab12')
     expect(realityKeypairToast(false)).toBe('已生成 REALITY 密钥对，私钥保存后不再回显')
+  })
+})
+
+describe('ShadowTLS 的握手站点', () => {
+  const s = schemaOf('shadowtls')
+  const fields = protocolFields(s)
+  const site = fields.find((f) => f.path === 'handshake_server')!
+  const save = (config: Record<string, unknown>) => toProtocolConfig(fields, toFormValues(fields, { version: 3, ...config }), s.property_types, { keepSecrets: true })
+
+  it('两项都没填时要求填握手站点，不要求旧写法', () => {
+    expect(save({}).errors).toEqual({ handshake_server: '必填' })
+    expect(save({ server: '  ' }).errors).toEqual({ handshake_server: '必填' })
+    expect(fieldRequired(site, {})).toBe(true)
+  })
+
+  it('两种旧节点都能照原样保存', () => {
+    const onlySite = save({ handshake_server: 'www.example.com' })
+    expect(onlySite.errors).toEqual({})
+    expect(onlySite.config).toEqual({ version: 3, handshake_server: 'www.example.com' })
+    const onlyServer = save({ server: 'www.example.com:443' })
+    expect(onlyServer.errors).toEqual({})
+    expect(onlyServer.config).toEqual({ version: 3, server: 'www.example.com:443' })
+    expect(fieldRequired(site, { server: 'www.example.com:443' })).toBe(false)
   })
 })
 

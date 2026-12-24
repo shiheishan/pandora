@@ -181,7 +181,7 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		}
 		server := firstNonEmpty(cfg.Server, cfg.HandshakeServer)
 		if server == "" {
-			fields["protocol_config.server"] = "ShadowTLS 必须提供握手服务器"
+			fields["protocol_config.server"] = "ShadowTLS 必须填握手站点"
 		} else {
 			validateShadowTLSServer(fields, server, cfg.ServerPort)
 		}

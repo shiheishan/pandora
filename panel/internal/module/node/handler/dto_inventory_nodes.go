@@ -355,13 +355,14 @@ type adminNodeResponse struct {
 
 // nodeProtocolFieldResponse 是协议表单上一个字段的显示元数据。
 type nodeProtocolFieldResponse struct {
-	Path         string              `json:"path"`
-	Label        string              `json:"label"`
-	Advanced     bool                `json:"advanced,omitempty"`
-	ShowIf       map[string][]string `json:"show_if,omitempty"`
-	Default      any                 `json:"default,omitempty"`
-	Placeholder  string              `json:"placeholder,omitempty"`
-	OptionLabels map[string]string   `json:"option_labels,omitempty"`
+	Path           string              `json:"path"`
+	Label          string              `json:"label"`
+	Advanced       bool                `json:"advanced,omitempty"`
+	ShowIf         map[string][]string `json:"show_if,omitempty"`
+	RequiredUnless string              `json:"required_unless,omitempty"`
+	Default        any                 `json:"default,omitempty"`
+	Placeholder    string              `json:"placeholder,omitempty"`
+	OptionLabels   map[string]string   `json:"option_labels,omitempty"`
 }
 
 // nodeProtocolSchemaResponse 是一种协议的 schema（protocolSchemaSchema）。
@@ -594,13 +595,14 @@ func nodeProtocolFieldsFrom(fields []protocol.FormField) []nodeProtocolFieldResp
 	out := make([]nodeProtocolFieldResponse, len(fields))
 	for i, f := range fields {
 		out[i] = nodeProtocolFieldResponse{
-			Path:         f.Path,
-			Label:        f.Label,
-			Advanced:     f.Advanced,
-			ShowIf:       f.ShowIf,
-			Default:      f.Default,
-			Placeholder:  f.Placeholder,
-			OptionLabels: f.OptionLabels,
+			Path:           f.Path,
+			Label:          f.Label,
+			Advanced:       f.Advanced,
+			ShowIf:         f.ShowIf,
+			RequiredUnless: f.RequiredUnless,
+			Default:        f.Default,
+			Placeholder:    f.Placeholder,
+			OptionLabels:   f.OptionLabels,
 		}
 	}
 	return out

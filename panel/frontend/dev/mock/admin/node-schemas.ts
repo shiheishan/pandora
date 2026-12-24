@@ -2267,6 +2267,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "method": "内层 Shadowsocks 的加密方式，客户端要选一样的。",
         "network": "传输方式，一般保持默认，不用改。",
         "password": "客户端连这个节点用的密码，请用足够长的随机串。",
+        "server": "一般留空，填了会顶替握手站点。",
         "server_port": "被借用握手的站点端口，缺省 443。",
         "strict": "ShadowTLS 严格模式：只接受 TLS 1.3 握手，更安全，但要求握手站点支持 TLS 1.3；不懂就保持默认。",
         "version": "ShadowTLS 协议版本，缺省 3，客户端也要选同一个版本。",
@@ -2291,6 +2292,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         {
           "path": "handshake_server",
           "label": "握手站点",
+          "required_unless": "server",
           "placeholder": "www.apple.com"
         },
         {
@@ -2300,7 +2302,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         },
         {
           "path": "server",
-          "label": "内层服务地址",
+          "label": "握手服务器（旧写法）",
           "advanced": true
         },
         {

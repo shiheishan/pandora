@@ -8,7 +8,7 @@ import (
 // 校验也走翻译，不重写校验器。
 //
 // validateKernelShape 是四百多行逐协议的严格解码：REALITY 的必填项、
-// XHTTP 各参数的取值范围、ShadowTLS 的握手服务器、Hysteria2 的超时格式，
+// XHTTP 各参数的取值范围、ShadowTLS 的握手站点、Hysteria2 的超时格式，
 // 还有拒绝未知字段和重复键。这些是经过验证的资产，为了换一批字段名把它
 // 重写一遍，风险远大于收益——校验写松了不会报错，只会让一份错配置顺利
 // 保存下去，等到用户连不上才发现。
@@ -81,6 +81,11 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 
 	version, fields := validateKernelShape(nodeType, port, kernelRaw)
 	fields = renameErrorFieldsToXboard(canonical, fields)
+	if msg := fields["protocol_config.server"]; canonical == "shadowtls" && msg != "" && strings.TrimSpace(firstString(stored["server"])) == "" {
+		// 握手目标在内核里都叫 server；管理员没填旧写法 server 时，错在握手站点这一项
+		delete(fields, "protocol_config.server")
+		fields["protocol_config.handshake_server"] = msg
+	}
 	if len(hintFields) > 0 || len(challengeFields) > 0 || canonical == "anytls" {
 		if fields == nil {
 			fields = map[string]string{}

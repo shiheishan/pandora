@@ -13,6 +13,8 @@ type FormField struct {
 	// ShowIf：每个键是另一个字段的路径，值是让本字段显示的取值（按表单字符串比较：
 	// 布尔为 "true"/"false"，数字为十进制文本，"" 表示没填）；所有键同时满足才显示。
 	ShowIf map[string][]string `json:"show_if,omitempty"`
+	// RequiredUnless 是另一个字段的路径：那一项没填时本字段必填，填了就不要求。只给前端用，后端照常校验。
+	RequiredUnless string `json:"required_unless,omitempty"`
 	// Default 是新建时预填的值，类型同存储（number→数字、boolean→布尔、其余→字符串）；
 	// 给推荐且能通过校验的值：照缺省预填后，校验只在没有缺省、必须由管理员填的字段上报错（守卫：TestSchemaFormDefaultsValidate）。
 	Default     any    `json:"default,omitempty"`
@@ -357,15 +359,16 @@ var protocolForms = map[string]formSpec{
 			{Path: "network", Label: "传输方式", Default: "tcp"},
 			{Path: "version", Label: "版本", Default: 3},
 			{Path: "password", Label: "密码"},
-			{Path: "handshake_server", Label: "握手站点", Placeholder: "www.apple.com"},
+			{Path: "handshake_server", Label: "握手站点", RequiredUnless: "server", Placeholder: "www.apple.com"},
 			{Path: "server_port", Label: "握手端口", Placeholder: "443"},
-			{Path: "server", Label: "内层服务地址", Advanced: true},
+			{Path: "server", Label: "握手服务器（旧写法）", Advanced: true},
 			{Path: "method", Label: "内层加密方式", Default: "aes-256-gcm"},
 			{Path: "strict", Label: "严格模式", Default: false},
 			{Path: "wildcard_sni", Label: "通配 SNI", Default: "off"},
 		},
 		hints: map[string]string{
 			"handshake_server": "被借用握手的真实站点。",
+			"server":           "一般留空，填了会顶替握手站点。",
 			"wildcard_sni":     "打开后服务端用客户端给的 SNI 当握手目标，等于认证用户能让节点去连任意主机的 443；默认 off。",
 		},
 	},

@@ -205,24 +205,24 @@ func validateAnyTLSPadding(fields map[string]string, raw json.RawMessage) {
 func validateShadowTLSServer(fields map[string]string, server string, portRaw json.RawMessage) {
 	server = strings.TrimSpace(server)
 	if strings.ContainsAny(server, "\r\n") {
-		fields["protocol_config.server"] = "握手服务器不能包含换行或控制字符"
+		fields["protocol_config.server"] = "握手站点不能包含换行或控制字符"
 		return
 	}
 	host := server
 	if strings.Contains(server, ":") {
 		parsedHost, parsedPort, err := net.SplitHostPort(server)
 		if err != nil || parsedHost == "" {
-			fields["protocol_config.server"] = "握手服务器应为主机名或 host:port"
+			fields["protocol_config.server"] = "握手站点应为主机名或 host:port"
 			return
 		}
 		host = parsedHost
 		if parsed, err := strconv.Atoi(parsedPort); err != nil || parsed < 1 || parsed > 65535 {
-			fields["protocol_config.server"] = "握手服务器端口无效"
+			fields["protocol_config.server"] = "握手站点端口无效"
 			return
 		}
 	}
 	if !validServerName(host) {
-		fields["protocol_config.server"] = "握手服务器必须是有效域名或 IP"
+		fields["protocol_config.server"] = "握手站点必须是有效域名或 IP"
 	}
 	if len(bytes.TrimSpace(portRaw)) > 0 && !bytes.Equal(bytes.TrimSpace(portRaw), []byte("null")) {
 		port, ok := protocolJSONIntFromRaw(portRaw)

@@ -7,6 +7,7 @@ import {
   REALITY_KEYS,
   clearableSecret,
   enumOptions,
+  fieldRequired,
   protocolNotices,
   visibleFields,
   type FormValues,
@@ -15,11 +16,11 @@ import {
 import css from './form.module.css'
 import type { ProtocolSchema } from './schemas'
 
-function fieldLabel(f: ProtocolField): ReactNode {
+function fieldLabel(f: ProtocolField, required: boolean): ReactNode {
   return (
     <>
       <span>{f.label}</span>
-      {f.required && <span className={css.required}>*</span>}
+      {required && <span className={css.required}>*</span>}
       {f.sensitive && <span className={css.sensitive}>敏感</span>}
     </>
   )
@@ -88,7 +89,7 @@ export function ParamRows({
         const value = values[f.path] ?? ''
         const clearing = f.sensitive && cleared.has(f.path) && !value
         const listPh = f.kind === 'list' ? '可填多个，逗号分隔' : undefined
-        const sensitivePh = creating
+        const sensitivePh = creating || !f.sensitive
           ? undefined
           : clearing
             ? '保存时清空'
@@ -99,7 +100,7 @@ export function ParamRows({
         if (f.kind === 'enum') {
           return (
             <div key={f.path} className={css.paramRow}>
-              <div className={css.paramLabel}>{fieldLabel(f)}</div>
+              <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
               <div className={css.paramControl}>
                 <Select
                   aria-label={f.label}
@@ -119,7 +120,7 @@ export function ParamRows({
           const on = value === 'true'
           return (
             <div key={f.path} className={css.paramRow}>
-              <div className={css.paramLabel}>{fieldLabel(f)}</div>
+              <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
               <div className={css.paramControl}>
                 <div className={css.boolRow}>
                   <Switch checked={on} disabled={disabled} aria-label={f.label} onChange={(e) => onChange(f.path, e.target.checked ? 'true' : 'false')} />
@@ -134,7 +135,7 @@ export function ParamRows({
         if (f.kind === 'json') {
           return (
             <div key={f.path} className={css.paramRow}>
-              <div className={css.paramLabel}>{fieldLabel(f)}</div>
+              <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
               <div className={css.paramControl}>
                 <TextArea
                   aria-label={f.label}
@@ -144,7 +145,7 @@ export function ParamRows({
                   error={errors[f.path]}
                   hint={f.hint}
                   disabled={disabled}
-                  placeholder={(f.sensitive ? sensitivePh : undefined) ?? f.placeholder ?? 'JSON'}
+                  placeholder={sensitivePh ?? f.placeholder ?? 'JSON'}
                   onChange={(e) => onChange(f.path, e.target.value)}
                 />
               </div>
@@ -171,7 +172,7 @@ export function ParamRows({
 
         return (
           <div key={f.path} className={css.paramRow}>
-            <div className={css.paramLabel}>{fieldLabel(f)}</div>
+            <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
             <div className={css.paramControl}>
               <div className={css.paramInputRow}>
                 {input}

@@ -192,7 +192,8 @@ const protocolSchemaSchema = z.object({
   /**
    * 字段显示顺序与显示名、条件显示、高级折叠、默认值、占位文字、枚举文案（全部可缺席；
    * 有则按此顺序渲染，没有时退回 allowed_properties 的旧口径）。show_if 的键是另一字段的
-   * 路径，值是让本字段显示的表单取值（按表单字符串比较），所有键同时满足才显示
+   * 路径，值是让本字段显示的表单取值（按表单字符串比较），所有键同时满足才显示。
+   * required_unless 是另一字段的路径：那一项没填时本字段必填
    */
   fields: z
     .array(
@@ -201,6 +202,7 @@ const protocolSchemaSchema = z.object({
         label: z.string(),
         advanced: z.boolean().optional(),
         show_if: z.record(z.string(), z.array(z.string())).optional(),
+        required_unless: z.string().optional(),
         default: z.union([z.string(), z.number(), z.boolean()]).optional(),
         placeholder: z.string().optional(),
         option_labels: z.record(z.string(), z.string()).optional(),

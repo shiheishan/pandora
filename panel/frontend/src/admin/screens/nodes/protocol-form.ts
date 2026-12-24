@@ -14,6 +14,8 @@ export interface ProtocolField {
   kind: FieldKind
   options: string[]
   required: boolean
+  /** 条件必填：这个路径的字段没填时本字段必填；没有则 undefined */
+  requiredUnless?: string
   sensitive: boolean
   /** 后端 schema 给的字段说明（hints），没有则 undefined */
   hint?: string
@@ -72,6 +74,7 @@ export function protocolFields(s: ProtocolSchema): ProtocolField[] {
       label: m.label,
       advanced: m.advanced === true,
       showIf: m.show_if ?? null,
+      ...(m.required_unless ? { requiredUnless: m.required_unless } : {}),
       defaultValue: defaultToString(m.default),
       ...(m.placeholder ? { placeholder: m.placeholder } : {}),
       optionLabels: m.option_labels ?? {},
@@ -92,6 +95,10 @@ export function fieldVisible(f: ProtocolField, values: FormValues): boolean {
 
 export const visibleFields = (fields: readonly ProtocolField[], values: FormValues): ProtocolField[] => fields.filter((f) => fieldVisible(f, values))
 
+/** 按当前表单值判这一项是不是必填：本来就必填，或它的替代项（requiredUnless）没填 */
+export const fieldRequired = (f: ProtocolField, values: FormValues): boolean =>
+  f.required || (f.requiredUnless !== undefined && !(values[f.requiredUnless] ?? '').trim())
+
 /** 新建时的预填值：后端 default 元数据转成表单字符串 */
 export function protocolDefaults(fields: readonly ProtocolField[]): FormValues {
   const out: FormValues = {}
@@ -102,7 +109,7 @@ export function protocolDefaults(fields: readonly ProtocolField[]): FormValues {
 /** 新建时有没有非填不可的参数：可见、必填、又没有缺省值。有就直接展开协议参数，没有就收起 */
 export function needsParamInput(fields: readonly ProtocolField[]): boolean {
   const defaults = protocolDefaults(fields)
-  return visibleFields(fields, defaults).some((f) => f.required && !defaults[f.path])
+  return visibleFields(fields, defaults).some((f) => fieldRequired(f, defaults) && !defaults[f.path])
 }
 
 /** 协议参数收起时的一行现状：端口，加当前可见、有值的下拉项（传输、加密、证书来源这些），高级参数不写 */
@@ -166,7 +173,7 @@ export function toProtocolConfig(
     const raw = (values[f.path] ?? '').trim()
     const cleared = f.sensitive && raw === '' && secrets.cleared?.has(f.path) === true
     if (raw === '' && !cleared) {
-      if (f.required && !(f.sensitive && secrets.keepSecrets)) errors[f.path] = '必填'
+      if (fieldRequired(f, values) && !(f.sensitive && secrets.keepSecrets)) errors[f.path] = '必填'
       continue
     }
     let value: unknown = cleared ? null : raw
