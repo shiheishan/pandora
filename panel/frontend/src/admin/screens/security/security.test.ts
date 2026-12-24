@@ -376,31 +376,30 @@ describe('risk clusters', () => {
 describe('degradation switches', () => {
   const row = (code: string, enabled = true, reason: string | null = null): SwitchRow => ({ code, enabled, reason, account_scoped: false, accounts: [] })
 
-  it('flips the polarity: enabled=false means the pause is on', () => {
+  it('follows the backend polarity: enabled=false means the feature is off', () => {
     const [reg] = switchViews([row('auth.registration', false, '机器注册潮')])
-    expect(reg).toMatchObject({ kind: 'toggle', title: '暂停新用户注册', degraded: true, status: '已开启', reason: '机器注册潮' })
+    expect(reg).toMatchObject({ kind: 'toggle', title: '新用户注册', degraded: true, optional: false, reason: '机器注册潮' })
     const [checkout] = switchViews([row('billing.checkout'), row('auth.registration'), row('marketing.giftcard.redeem'), row('admin.writes'), row('notify.email')])
-    expect(checkout).toMatchObject({ kind: 'toggle', degraded: false, status: '关闭' })
+    expect(checkout).toMatchObject({ kind: 'toggle', degraded: false })
   })
 
-  // 页面上开关打开 = enabled=false = 停掉：名字必须说的是「停」，否则打开与关闭的意思正好相反
-  // （12-24 前「防御告警发 Telegram」显示已开启时，告警其实没有在发）
-  it('names every switch after what turning it on stops', () => {
-    const misleading = Object.entries(SWITCH_META).filter(([, m]) => !/^(暂停|停用)|只读/.test(m.title))
+  // 开 = 功能开着（xiaobai 12-24 定）：名字说的是功能本身，带「暂停」「停用」就又反过来了
+  it('names every switch after the feature it keeps on', () => {
+    const misleading = Object.entries(SWITCH_META).filter(([, m]) => /暂停|停用|只读|关闭|停止/.test(m.title))
     expect(misleading.map(([code]) => code)).toEqual([])
   })
 
   it('orders switches by the dictionary order', () => {
     const views = switchViews([row('security.ip_intel_fetch'), row('notify.email'), row('billing.checkout'), row('auth.registration'), row('security.access_evidence'), row('marketing.giftcard.redeem'), row('admin.writes'), row('notify.defense_telegram'), row('security.device_probe'), row('release.security.insider_group'), row('release.security.watch_groups'), row('release.subscription.legacy_link'), row('node.geosite_fetch')])
     // 没给行的发布开关按字典顺序排在最后（缺行）
-    expect(views.map((v) => v.code)).toEqual(['auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'admin.writes', 'notify.email', 'notify.defense_telegram', 'release.security.insider_group', 'release.security.watch_groups', 'release.subscription.legacy_link', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch', 'node.geosite_fetch', 'release.billing.node_shop', 'release.billing.traffic_boost', 'release.billing.onchain', 'release.reseller.gift_cards'])
+    expect(views.map((v) => v.code)).toEqual(['auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'admin.writes', 'notify.email', 'node.geosite_fetch', 'notify.defense_telegram', 'release.security.insider_group', 'release.security.watch_groups', 'release.subscription.legacy_link', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch', 'release.billing.node_shop', 'release.billing.traffic_boost', 'release.billing.onchain', 'release.reseller.gift_cards'])
     expect(views.filter((v) => !/^release\.(billing|reseller)\./.test(v.code)).every((v) => v.kind === 'toggle')).toBe(true)
     expect(views.find((v) => v.code === 'notify.email')!.note).toContain('注册')
     // 旧版订阅地址：停用前要知道还拿着旧链接的用户会拉不到
     expect(views.find((v) => v.code === 'release.subscription.legacy_link')!.note).toContain('旧链接')
   })
 
-  it('缺行时仅注册暂停', () => {
+  it('缺行时只有注册算关着', () => {
     const views = switchViews([])
     const missing = Object.fromEntries(views.filter((v) => v.kind === 'missing').map((v) => [v.code, v.degraded]))
     expect(missing).toEqual({ 'auth.registration': true, 'billing.checkout': false, 'marketing.giftcard.redeem': false, 'admin.writes': false, 'notify.email': false, 'notify.defense_telegram': false, 'release.security.insider_group': false, 'release.security.watch_groups': false, 'release.subscription.legacy_link': false, 'security.access_evidence': false, 'security.device_probe': false, 'security.ip_intel_fetch': false, 'node.geosite_fetch': false, 'release.billing.node_shop': false, 'release.billing.traffic_boost': false, 'release.billing.onchain': false, 'release.reseller.gift_cards': false })
@@ -413,20 +412,20 @@ describe('degradation switches', () => {
 
   it('keeps unknown codes toggleable with the backend polarity', () => {
     const [v] = switchViews([row('customer.maintenance', false)]).filter((x) => x.kind === 'toggle' && x.code === 'customer.maintenance')
-    expect(v).toMatchObject({ title: 'customer.maintenance', degraded: true })
+    expect(v).toMatchObject({ title: 'customer.maintenance', degraded: true, optional: false })
   })
 
-  it('summarises the account list by whether the switch is paused, counting only active accounts', () => {
+  it('summarises the account list by whether the switch is off, counting only active accounts', () => {
     const acct = (email: string, active = true) => ({ user_id: email, email, active })
     const scoped = (enabled: boolean, accounts: ReturnType<typeof acct>[]) => switchViews([{ ...row('release.billing.node_shop', enabled, enabled ? null : '灰度'), account_scoped: true, accounts }]).find((v) => v.code === 'release.billing.node_shop')!
-    // 暂停中：只数 active 的；停用的留在名单里但不算
+    // 关着：只数 active 的；停用的留在名单里但不算
     const paused = scoped(false, [acct('a@x.test'), acct('b@x.test'), acct('gone@x.test', false)])
-    expect(accountsSummary(paused)).toBe('全站暂停，名单里 2 个账号可以先用')
+    expect(accountsSummary(paused)).toBe('全站关着，名单里 2 个账号可以先用')
     expect(pauseAccountsNote(paused)).toContain('2 个账号')
-    expect(accountsSummary(scoped(false, [acct('gone@x.test', false)]))).toBe('全站暂停，还没有先用的账号')
+    expect(accountsSummary(scoped(false, [acct('gone@x.test', false)]))).toBe('全站关着，还没有先用的账号')
     expect(pauseAccountsNote(scoped(true, [acct('gone@x.test', false)]))).toBe('')
     // 全站开着：有名单写「暂不起作用」，没名单不写
-    expect(accountsSummary(scoped(true, [acct('a@x.test')]))).toBe('全站已开放，名单暂不起作用')
+    expect(accountsSummary(scoped(true, [acct('a@x.test')]))).toBe('全站开着，名单暂不起作用')
     expect(accountsSummary(scoped(true, []))).toBe('')
     // 缺行的开关不收名单
     expect(switchViews([]).find((v) => v.code === 'release.billing.node_shop')).toMatchObject({ kind: 'missing', accountScoped: false, accounts: [] })
@@ -439,7 +438,7 @@ describe('degradation switches', () => {
     expect(validateAccountEmail('a@x.test', SWITCH_ACCOUNTS_MAX)).toBe('每个开关最多 50 个账号')
   })
 
-  it('requires a reason only when pausing and sends enabled with the backend polarity', () => {
+  it('requires a reason only when turning off and sends enabled with the backend polarity', () => {
     expect(validateSwitchReason(true, '  ')).not.toBe('')
     expect(validateSwitchReason(false, '')).toBe('')
     expect(switchBody(true, ' 渠道故障 ')).toEqual({ enabled: false, reason: '渠道故障' })

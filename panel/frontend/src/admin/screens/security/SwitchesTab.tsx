@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
+import { SectionTitle } from '../../kit'
 import { Button, Card, Empty, HoldButton, Input, Modal, QueryView, Switch, Tag, TextArea, useToast } from '../../../ui'
 import {
   SWITCH_ACCOUNTS_MAX,
@@ -17,6 +18,11 @@ import { useFailure, useInvalidateSecurity, useSwitches } from './queries'
 import { switchSaved, switchSchema, type SwitchAccount } from './schemas'
 import css from './security.module.css'
 
+const GROUPS = [
+  { title: '日常功能', hint: '平时都开着，出事时关', optional: false },
+  { title: '按需开启', hint: '默认关着，用到再开', optional: true },
+] as const
+
 export function SwitchesTab() {
   const switches = useSwitches()
   const [target, setTarget] = useState<SwitchView | null>(null)
@@ -31,11 +37,23 @@ export function SwitchesTab() {
           const listed = views.find((v) => v.code === listCode)
           return (
             <>
-              <Card flush>
-                {views.map((v) => (
-                  <SwitchLine key={v.code} view={v} onToggle={() => setTarget(v)} onAccounts={() => setListCode(v.code)} />
-                ))}
-              </Card>
+              {GROUPS.map((g) => {
+                const lines = views.filter((v) => v.optional === g.optional)
+                return (
+                  lines.length > 0 && (
+                    <section key={g.title}>
+                      <SectionTitle variant="group" hint={g.hint}>
+                        {g.title}
+                      </SectionTitle>
+                      <Card flush>
+                        {lines.map((v) => (
+                          <SwitchLine key={v.code} view={v} onToggle={() => setTarget(v)} onAccounts={() => setListCode(v.code)} />
+                        ))}
+                      </Card>
+                    </section>
+                  )
+                )
+              })}
               {listed && <AccountsModal view={listed} onClose={() => setListCode(null)} />}
             </>
           )
@@ -48,18 +66,17 @@ export function SwitchesTab() {
 
 function SwitchLine({ view: v, onToggle, onAccounts }: { view: SwitchView; onToggle: () => void; onAccounts: () => void }) {
   const toggleable = v.kind === 'toggle'
-  const paused = v.degraded && v.kind === 'toggle'
   const summary = accountsSummary(v)
   return (
     <div className={css.swt}>
       <div className={css.swtMain}>
         <div className="tag-end">
           <span className={css.swtName}>{v.title}</span>
-          <span title={v.kind === 'missing' ? `库里没有这一行，按${v.degraded ? '已暂停' : '未暂停'}处理，不能切换` : undefined}>
+          <span title={v.kind === 'missing' ? `库里没有这一行，按${v.degraded ? '关着' : '开着'}处理，不能切换` : undefined}>
             {v.kind === 'missing' && <Tag tone="neutral">缺行</Tag>}
           </span>
         </div>
-        <div className={css.swtDesc}>{v.degraded && v.reason ? `原因：${v.reason}` : v.desc}</div>
+        <div className={css.swtDesc}>{v.degraded && v.reason ? `${v.desc}。原因：${v.reason}` : v.desc}</div>
         {v.accountScoped && (
           <div className={css.swtAccts}>
             {summary && <span>{summary}</span>}
@@ -69,13 +86,12 @@ function SwitchLine({ view: v, onToggle, onAccounts }: { view: SwitchView; onTog
           </div>
         )}
       </div>
-      <span className={paused ? `${css.sst} ${css.sstPaused}` : css.sst}>
-        <span>{v.status}</span>
+      <span className={css.sst}>
+        <Tag tone={!v.degraded ? 'ok' : v.optional ? 'neutral' : 'danger'}>{v.degraded ? '已关闭' : '开着'}</Tag>
         <Switch
           aria-label={v.title}
-          checked={v.degraded}
+          checked={!v.degraded}
           disabled={!toggleable}
-          tone={paused ? 'danger' : undefined}
           onChange={onToggle}
         />
       </span>
@@ -95,7 +111,7 @@ function ToggleModal({ view: v, onClose }: { view: SwitchView; onClose: () => vo
   const save = useMutation({
     mutationFn: (body: { enabled: boolean; reason: string }) => api.post(`v1/switches/${encodeURIComponent(v.code)}`, switchSaved, { body }),
     onSuccess: () => {
-      toast(`「${v.title}」${degrade ? '已开启' : '已关闭'}`)
+      toast(`「${v.title}」${degrade ? '已关闭' : '已打开'}`)
       void invalidate('switches')
       void invalidate('audit')
       onClose()
@@ -103,7 +119,7 @@ function ToggleModal({ view: v, onClose }: { view: SwitchView; onClose: () => vo
     onError: (e) => fail(e),
   })
 
-  // 降级（关掉注册、登录、下单等）影响所有人：长按确认；不通过校验或失败就抛出，让长按键复原。恢复照旧点一下
+  // 关掉（注册、下单等）影响所有人：长按确认；不通过校验或失败就抛出，让长按键复原。打开点一下
   const submit = async () => {
     const err = validateSwitchReason(degrade, reason)
     setError(err)
@@ -117,7 +133,7 @@ function ToggleModal({ view: v, onClose }: { view: SwitchView; onClose: () => vo
       onClose={() => !save.isPending && onClose()}
       dismissible={!save.isPending}
       eyebrow={v.code}
-      title={`${degrade ? '开启' : '关闭'}「${v.title}」？`}
+      title={`${degrade ? '关闭' : '打开'}「${v.title}」？`}
       actions={
         <>
           <Button size="dialog" disabled={save.isPending} onClick={onClose}>
@@ -125,11 +141,11 @@ function ToggleModal({ view: v, onClose }: { view: SwitchView; onClose: () => vo
           </Button>
           {degrade ? (
             <HoldButton busy={save.isPending} onConfirm={submit}>
-              按住开启
+              按住关闭
             </HoldButton>
           ) : (
             <Button size="dialog" variant="primary" busy={save.isPending} onClick={() => void submit().catch(() => {})}>
-              关闭
+              打开
             </Button>
           )}
         </>
@@ -152,7 +168,7 @@ function ToggleModal({ view: v, onClose }: { view: SwitchView; onClose: () => vo
   )
 }
 
-/** 发布开关的账号名单：全站暂停时只有名单里的账号能用。按邮箱加入、逐个移出，改完几秒内生效，每次改动写审计 */
+/** 发布开关的账号名单：全站关着时只有名单里的账号能用。按邮箱加入、逐个移出，改完几秒内生效，每次改动写审计 */
 function AccountsModal({ view: v, onClose }: { view: SwitchView; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
@@ -202,8 +218,8 @@ function AccountsModal({ view: v, onClose }: { view: SwitchView; onClose: () => 
       <div className={css.form}>
         <p className={css.lead}>
           {v.degraded
-            ? `现在全站暂停，名单里的 ${live} 个账号可以先用，别人不受影响。`
-            : '现在全站已开放，名单暂不起作用；以后暂停时，名单里的账号仍能使用。'}
+            ? `现在全站关着，名单里的 ${live} 个账号可以先用，别人不受影响。`
+            : '现在全站开着，名单暂不起作用；以后关闭时，名单里的账号仍能使用。'}
           改动几秒内生效，停用或注销的账号自动不算。
         </p>
         <form

@@ -68,7 +68,7 @@ export function WatchGroupsCard() {
   const close = () => setDialog(null)
   return (
     <div className={css.stack}>
-      {list.data && !enabled && <p className={css.faint}>观察组暂停中：到降级开关里关掉「暂停观察组诱饵」</p>}
+      {list.data && !enabled && <p className={css.faint}>观察组诱饵关着：到「设置 › 降级开关」打开「观察组诱饵」</p>}
       <Toolbar
         end={
           <>

@@ -175,10 +175,6 @@
   white-space: nowrap;
 }
 
-.sstPaused {
-  color: var(--danger);
-}
-
 /* 发布开关的账号名单：行里一句摘要 + 入口，弹窗里加入框与列表 */
 .swtAccts {
   display: flex;

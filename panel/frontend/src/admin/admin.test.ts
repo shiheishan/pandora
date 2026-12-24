@@ -93,7 +93,7 @@ describe('resolveRoute', () => {
     expect(resolveRoute('/security/access').canonical).toBe('/security/logs/access')
     expect(resolveRoute('/security/audit').canonical).toBe('/security/logs/audit')
     expect(resolveRoute('/security/trace').canonical).toBe('/security/logs/ranking')
-    expect(resolveRoute('/security/switches').canonical).toBe('/security/protect/settings')
+    expect(resolveRoute('/security/switches').canonical).toBe('/system/switches')
     // 11-07 的页签与子页：两段键改页签、三段键把子页挪到别的页签，查询串之外的后续段保留
     expect(resolveRoute('/security/risk').canonical).toBe('/security/todo')
     expect(resolveRoute('/security/risk/behavior').canonical).toBe('/security/todo/behavior')
@@ -103,18 +103,18 @@ describe('resolveRoute', () => {
     expect(resolveRoute('/security/nodeguard').canonical).toBe('/security/protect/node')
     expect(resolveRoute('/security/nodeguard/rules').canonical).toBe('/security/lists/rules')
     expect(resolveRoute('/security/nodeguard/exempt/x').canonical).toBe('/security/lists/exempt/x')
-    expect(resolveRoute('/security/settings/switches').canonical).toBe('/security/protect/settings')
+    expect(resolveRoute('/security/settings/switches').canonical).toBe('/system/switches')
     // 新地址不再被改写，子页留在 rest 里
     expect(resolveRoute('/security/todo/cases')).toEqual({ module: 'security', tab: 'todo', rest: ['cases'], canonical: '/security/todo/cases' })
     // 每条旧地址都落在真实的页签与分段（或「高级」面）上
     for (const target of [
       '/defense/sub', '/defense/site', '/defense/behavior', '/defense/cases', '/defense/trace', '/defense/lists', '/defense/geo',
       '/defense/probes', '/defense/guardset', '/defense/overview', '/defense/settings', '/defense/rules', '/defense/exempt',
-      '/security/trace', '/security/access', '/security/audit', '/security/switches',
+      '/security/trace', '/security/access', '/security/audit',
       '/security/protect/sub', '/security/protect/site', '/security/risk/risk', '/security/risk/behavior', '/security/risk/cases', '/security/risk/trace',
       '/security/risk/ranking', '/security/sources/lists', '/security/sources/geo', '/security/sources/probes', '/security/nodeguard/overview',
       '/security/nodeguard/settings', '/security/nodeguard/rules', '/security/nodeguard/exempt', '/security/logs/access', '/security/logs/audit',
-      '/security/settings/guard', '/security/settings/switches',
+      '/security/settings/guard',
     ]) {
       const route = resolveRoute(target)
       expect(route.module, target).toBe('security')
@@ -146,7 +146,7 @@ describe('resolveRoute', () => {
   })
 
   it('设置先是站点，上线清单是最后一个页签，模块默认落在站点', () => {
-    expect(MODULES.system.tabs!.map(([k]) => k)).toEqual(['site', 'theme', 'notify', 'templates', 'hooks', 'retention', 'setup'])
+    expect(MODULES.system.tabs!.map(([k]) => k)).toEqual(['site', 'theme', 'notify', 'templates', 'hooks', 'switches', 'retention', 'setup'])
     expect(modulePath('system')).toBe('/system/site')
   })
 
@@ -268,7 +268,7 @@ describe('paletteGroups', () => {
     }
   })
 
-  it('页签里的分段子页、高级面与页内视图也搜得到，中间不用打分隔符', () => {
+  it('页签里的分段子页、高级面也搜得到，中间不用打分隔符', () => {
     // 子页与高级面从 SUBPAGES、ADVANCED_PANES 来，选中后带着子页那一段
     expect(flat('告警').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'logs', 'alerts'])
     expect(flat('IP 归属').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'lists', 'geo'])
@@ -278,11 +278,9 @@ describe('paletteGroups', () => {
       for (const [sub, title] of subs) expect(flat(`${tabTitle}${title}`).some((i) => i.module === module && i.tab === tab && i.rest === sub), `${key}/${sub}`).toBe(true)
     }
     // 「防御设置」连着打：标题是「安全 › 防御 › 设置」
-    expect(flat('防御设置').map((i) => [i.module, i.tab, i.rest, i.view])).toEqual([['security', 'protect', 'settings', undefined]])
-    // 降级开关是「防御 › 设置」里的一个视图，按「降级」「暂停」都能到，带着 view
-    for (const q of ['降级', '暂停', '只读']) expect(flat(q).map((i) => [i.module, i.tab, i.rest, i.view]), q).toContainEqual(['security', 'protect', 'settings', 'switches'])
-    const switches = flat('降级').find((i) => i.view === 'switches')!
-    expect([palettePath(switches), paletteQuery(switches)]).toEqual(['/security/protect/settings', { query: { view: 'switches' } }])
+    expect(flat('防御设置').map((i) => [i.module, i.tab, i.rest])).toEqual([['security', 'protect', 'settings']])
+    // 降级开关在「设置」里，按「降级」「暂停」「只读」都能到
+    for (const q of ['降级', '暂停', '只读']) expect(flat(q).map((i) => palettePath(i)), q).toContain('/system/switches')
     expect(paletteQuery(flat('告警').find((i) => i.rest === 'alerts')!)).toBeUndefined()
     // 只打分隔符或空白等于没打
     expect(paletteGroups(' › ').map((g) => g.label)).toEqual(['快速跳转'])

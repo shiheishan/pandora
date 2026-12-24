@@ -17,9 +17,9 @@ import { TelegramDialog } from './TelegramCard'
 
 /** 降级开关里与注册有关的两项；还没取到时为 null（摘要只按注册设置写） */
 interface SignupSwitches {
-  /** 「暂停新用户注册」（auth.registration 关）：缺行也算暂停，与后端 RegistrationPolicy 一致 */
+  /** 「新用户注册」（auth.registration）关着：缺行也算关，与后端 RegistrationPolicy 一致 */
   registrationPaused: boolean
-  /** 「暂停邮件投递」（notify.email 关）：缺行算照常；要验证邮箱的注册第 1 步此时回 503 */
+  /** 「邮件投递」（notify.email）关着：缺行算照常；要验证邮箱的注册第 1 步此时回 503 */
   mailPaused: boolean
 }
 
@@ -32,8 +32,8 @@ function signupSwitches(rows: readonly { code: string; enabled: boolean }[] | un
 
 function registrationSummary(mode: RegistrationMode, verify: boolean, sw: SignupSwitches | null): string {
   const base = `${REGISTRATION_LABEL[mode]}注册 · ${verify ? '需验证邮箱' : '不验证邮箱'}`
-  if (sw?.registrationPaused) return `已暂停新用户注册（降级开关）· 设置为${base}`
-  if (sw?.mailPaused && verify && mode !== 'closed') return `${base} · 邮件已暂停，新用户暂时注册不了`
+  if (sw?.registrationPaused) return `新用户注册已关闭（降级开关）· 设置为${base}`
+  if (sw?.mailPaused && verify && mode !== 'closed') return `${base} · 邮件投递关着，新用户暂时注册不了`
   return base
 }
 
@@ -82,7 +82,7 @@ export function ChannelsTab() {
                   meta={
                     configured && mailPaused ? (
                       <>
-                        邮件留在队列里，到 <a href={href('/security/protect/settings', { view: 'switches' })}>降级开关</a> 恢复
+                        邮件留在队列里，到 <a href={href('/system/switches')}>降级开关</a> 打开「邮件投递」
                       </>
                     ) : configured ? (
                       <>
@@ -344,7 +344,7 @@ function RegistrationForm({ saved, sw }: { saved: MailSettings; sw: SignupSwitch
     <Card data-focus="registration" title="注册与验证" extra={<StatusChip label={status.label} tone={status.tone} />}>
       {(sw?.registrationPaused || sw?.mailPaused) && (
         <p className={css.notePlain}>
-          注册正受 <a href={href('/security/protect/settings', { view: 'switches' })}>降级开关</a> 限制
+          注册正受 <a href={href('/system/switches')}>降级开关</a> 限制
         </p>
       )}
       <div className={css.regRow}>

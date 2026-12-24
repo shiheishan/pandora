@@ -230,7 +230,7 @@ var (
 	ErrPasswordResetUnavailable = errs.Newf(errs.Forbidden, "找回密码当前不可用，请联系客服")
 	// ErrPasswordHashBusy 是排队等口令哈希名额超时。
 	ErrPasswordHashBusy = errs.Newf(errs.Unavailable, "口令校验繁忙，请稍后重试")
-	// ErrRegistrationMailPaused 是开了邮箱验证、但降级开关 notify.email 停用（后台「暂停邮件投递」打开）时的注册第 1 步：验证码发不出去，直接拒，不写码。
+	// ErrRegistrationMailPaused 是开了邮箱验证、但 notify.email 关着（后台降级开关「邮件投递」）时的注册第 1 步：验证码发不出去，直接拒，不写码。
 	ErrRegistrationMailPaused = errs.Newf(errs.Unavailable, "邮件发送暂停，暂时无法注册，请稍后再试")
 	// ErrPasswordResetMailPaused 是 notify.email 停用时的找回密码第 1 步；停用前已发出的验证码第 2 步照常可用。
 	ErrPasswordResetMailPaused = errs.Newf(errs.Unavailable, "邮件发送暂停，暂时无法找回密码，请稍后再试")
@@ -280,7 +280,7 @@ func (s *Service) MissingPorts() []string {
 	return out
 }
 
-// mailPaused 报告降级开关 notify.email 是否停用（后台「暂停邮件投递」打开）：停用时派发不认领邮件，验证码发不出去。
+// mailPaused 报告 notify.email 是否关着（后台降级开关「邮件投递」）：关着时派发不认领邮件，验证码发不出去。
 func (s *Service) mailPaused(ctx context.Context) (bool, error) {
 	on, err := s.settings.SwitchEnabled(ctx, settingssvc.SwitchNotifyEmail)
 	if err != nil {

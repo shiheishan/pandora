@@ -18,9 +18,9 @@ export interface CustomerSignup {
   registration_mode: RegistrationMode
   /** 注册要不要验证邮箱 */
   email_verification: boolean
-  /** 降级开关 auth.registration 停用（后台「暂停新用户注册」打开）：对外注册方式一律 closed */
+  /** 降级开关 auth.registration 关着（后台「新用户注册」）：对外注册方式一律 closed */
   registration_paused: boolean
-  /** 降级开关 notify.email 停用（后台「暂停邮件投递」打开）：要发信的第 1 步回 503，找回密码与邮件登录入口不给 */
+  /** 降级开关 notify.email 关着（后台「邮件投递」）：要发信的第 1 步回 503，找回密码与邮件登录入口不给 */
   mail_paused: boolean
   /** 设置「邀请码永不失效」；关掉时个人邀请码用一次就失效（GET v1/me/invite 的 single_use） */
   invite_never_expire: boolean

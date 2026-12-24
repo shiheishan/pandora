@@ -66,8 +66,8 @@ export interface IntelNote {
   text: string
 }
 
-/** 开关「暂停下载外部 IP 情报」开着时，数据不更新是预期的：写「已暂停」，不当成过期或失败报 */
-const FETCH_PAUSED_HINT = '要更新时到「安全 › 防御 › 设置」关掉「暂停下载外部 IP 情报」'
+/** 降级开关「下载外部 IP 情报」关着时，数据不更新是预期的：写「已暂停」，不当成过期或失败报 */
+const FETCH_PAUSED_HINT = '要更新时到「设置 › 降级开关」打开「下载外部 IP 情报」'
 
 export function intelNote(intel: DefenseIntel | null, now: Date, fetchPaused = false): IntelNote | null {
   if (intel === null) return null

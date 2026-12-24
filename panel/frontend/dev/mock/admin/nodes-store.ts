@@ -244,7 +244,7 @@ export const store: Node[] = [
       effective_state: 'pending',
       last_apply_failure: {
         phase: 'held',
-        detail: '域名表还没拿到（面板发现有启用的规则用到它后，10 分钟内会去下载 v2fly 域名表；后台开关「暂停下载域名分类数据」开着时不下载）；上次下载失败：取校验和: 数据源返回 HTTP 503',
+        detail: '域名表还没拿到（面板发现有启用的规则用到它后，10 分钟内会去下载 v2fly 域名表；降级开关「下载域名分类数据」关着时不下载）；上次下载失败：取校验和: 数据源返回 HTTP 503',
         at: ago(40),
       },
     },

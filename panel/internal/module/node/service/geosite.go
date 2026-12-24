@@ -256,7 +256,7 @@ func (s *Service) geoSiteRuleSet(value string) (RuleSetData, error) {
 	sha, list := s.geoSite.sha, s.geoSite.list
 	s.geoSite.mu.Unlock()
 	if list == nil {
-		return RuleSetData{}, fmt.Errorf("%w：域名表还没拿到（面板发现有启用的规则用到它后，10 分钟内会去下载 v2fly 域名表；后台开关「暂停下载域名分类数据」开着时不下载）", errRuleSetPending)
+		return RuleSetData{}, fmt.Errorf("%w：域名表还没拿到（面板发现有启用的规则用到它后，10 分钟内会去下载 v2fly 域名表；降级开关「下载域名分类数据」关着时不下载）", errRuleSetPending)
 	}
 	return s.ruleSets.load("geosite:"+value, sha, func() (RuleSetData, error) {
 		name, attr, _ := strings.Cut(value, "@")

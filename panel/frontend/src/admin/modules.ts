@@ -121,6 +121,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['notify', '通知渠道'],
       ['templates', '邮件模板'],
       ['hooks', 'Webhook'],
+      ['switches', '降级开关'],
       ['retention', '数据保留'],
       ['setup', '上线清单'],
     ],
@@ -198,7 +199,7 @@ const LEGACY_TABS: Readonly<Record<string, string>> = {
   'security/trace': 'security/logs/ranking',
   'security/access': 'security/logs/access',
   'security/audit': 'security/logs/audit',
-  'security/switches': 'security/protect/settings',
+  'security/switches': 'system/switches',
   // 11-10 第五批：6 页签 18 子页 → 4 页签
   'security/risk': 'security/todo',
   'security/risk/ranking': 'security/logs/ranking',
@@ -210,7 +211,7 @@ const LEGACY_TABS: Readonly<Record<string, string>> = {
   'security/nodeguard/exempt': 'security/lists/exempt',
   'security/settings': 'security/protect/settings',
   'security/settings/guard': 'security/protect/settings',
-  'security/settings/switches': 'security/protect/settings',
+  'security/settings/switches': 'system/switches',
 }
 
 /**
@@ -286,9 +287,9 @@ export const isFullBleed = (module: ModuleKey): boolean => MODULES[module].fullB
 /** 页面自己画页头的模块（见 ModuleDef.ownHead） */
 export const hasOwnHead = (module: ModuleKey): boolean => MODULES[module].ownHead === true
 
-// ⌘K 里的深链：[模块, 页签, 能在这一页做的事, 子页（可选）, 页内视图 ?view=（可选）, 视图的名字（可选）]，
-// 名称按后端真实能力（换发订阅链接而不是「更换订阅地址」）。带视图的候选标题写视图的名字，不和它所在的子页重名
-const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, string?, string?, string?]> = [
+// ⌘K 里的深链：[模块, 页签, 能在这一页做的事, 子页（可选）]，
+// 名称按后端真实能力（换发订阅链接而不是「更换订阅地址」）
+const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, string?]> = [
   ['users', 'list', '重置密码 / 调整余额 / 换发订阅链接'],
   ['users', 'bulk', '批量生成用户 / 群发邮件 / 导出'],
   ['users', 'signup', '注册试用 / 邀请码上限 / 人机验证 / 邮箱后缀'],
@@ -303,8 +304,8 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, 
   ['subscription', 'cover', '伪装域名 / 替换映射 / DoH 密钥'],
   ['system', 'templates', '实发测试信'],
   ['security', 'todo', '共享 IP 聚类 / 设备策略'],
-  // 降级开关是「防御 › 设置」里的一个视图：页面挪位置或开关改叫法时，这一行跟着改
-  ['security', 'protect', '暂停注册 / 暂停下单 / 后台只读', 'settings', 'switches', '降级开关'],
+  // 开关改叫法时这一行跟着改
+  ['system', 'switches', '暂停注册 / 暂停下单 / 后台只读'],
   ['security', 'logs', 'IP 访问排行 / 订阅更新排行 / 账号综合排行 / 分流规则审计'],
 ]
 
@@ -406,16 +407,13 @@ export interface PaletteItem {
   focus?: string
   /** 页签之后的路径段（目前没有设置项用到） */
   rest?: string
-  /** 页内视图（地址里的 ?view=，如「防御 › 设置」的降级开关） */
-  view?: string
 }
 
-/** 选中候选后要去的地址与查询串（定位锚、页内视图） */
+/** 选中候选后要去的地址与查询串（定位锚） */
 export const palettePath = (item: PaletteItem): string => `${modulePath(item.module, item.tab)}${item.rest ? `/${item.rest}` : ''}`
 
 export function paletteQuery(item: PaletteItem): { query: Record<string, string> } | undefined {
-  const query = { ...(item.view ? { view: item.view } : {}), ...(item.focus ? { focus: item.focus } : {}) }
-  return Object.keys(query).length > 0 ? { query } : undefined
+  return item.focus ? { query: { focus: item.focus } } : undefined
 }
 
 export interface PaletteGroup {
@@ -463,8 +461,8 @@ export function paletteGroups(query: string): PaletteGroup[] {
   for (const [key, def] of Object.entries(MODULES) as [ModuleKey, ModuleDef][]) {
     def.tabs?.forEach(([tab, title]) => pages.push({ key: `${key}/${tab}`, kind: '页面', title: `${def.title} › ${title}`, sub: def.group, module: key, tab }))
   }
-  PALETTE_EXTRAS.forEach(([module, tab, sub, rest, view, viewTitle]) => {
-    pages.push({ key: `x:${sub}`, kind: '页面', title: viewTitle ? `${pageTitle(module, tab)} › ${viewTitle}` : pageTitle(module, tab, rest), sub, module, tab, rest, view })
+  PALETTE_EXTRAS.forEach(([module, tab, sub, rest]) => {
+    pages.push({ key: `x:${sub}`, kind: '页面', title: pageTitle(module, tab, rest), sub, module, tab, rest })
   })
   // 页签里的分段子页与「高级」折叠里的面排在页签后面：同名时先给页签
   for (const [key, def] of Object.entries(MODULES) as [ModuleKey, ModuleDef][]) {

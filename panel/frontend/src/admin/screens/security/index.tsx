@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { navigate, useHashLocation } from '../../../core/router'
 import { Segmented, Tabs, Toolbar } from '../../../ui'
 import { Fold } from '../../kit'
@@ -29,13 +29,12 @@ import { AuditRulesView } from './AuditRulesView'
 import { HomeOverview } from './HomeOverview'
 import { GatewayHistoryTab } from './GatewayHistoryTab'
 import { RiskTab } from './RiskTab'
-import { SwitchesTab } from './SwitchesTab'
 import { TraceTab as RankingTab } from './TraceTab'
 import { Workbench } from './Workbench'
 import css from './subpages.module.css'
 
 // 11-10 第五批：安全中心 4 页。待处理 = 要人处理的判定与案件；防御 = 三个范围的统计与设置；名单 = 面板与节点的名单；日志 = 两份日志。
-// 「节点」分段把节点防御总览与开关放在一页，「设置」分段把防御设置与降级开关放在一页。
+// 「节点」分段把节点防御总览与开关放在一页。降级开关 12-24 挪到「设置 › 降级开关」。
 // 12-06：防御四个子页各自太长（订阅 2173、网站 1467、节点 3188、设置 5550px，滑不到底），照设置页的做法再分一层视图，
 // 内容一样不少，只是不再叠在一页；视图记在地址 ?view= 里，刷新、分享、返回都不丢。第一项是缺省视图。
 const VIEWS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
@@ -50,10 +49,6 @@ const VIEWS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> 
   'protect/node': [
     ['overview', '概况'],
     ['settings', '节点防御设置'],
-  ],
-  'protect/settings': [
-    ['guard', '防御设置'],
-    ['switches', '降级开关'],
   ],
 }
 
@@ -71,7 +66,7 @@ function body(tab: string, sub: string | null, view: string | null) {
     case 'protect/node':
       return view === 'settings' ? <NodeGuardSettingsTab /> : <OverviewTab />
     case 'protect/settings':
-      return view === 'switches' ? <SwitchesTab /> : <GuardSettingsTab />
+      return <GuardSettingsTab />
     case 'lists/rules':
       return <RulesTab />
     case 'lists/exempt':
@@ -154,6 +149,12 @@ export default function Security({ tab, rest }: AdminScreenProps) {
   const views = VIEWS[`${current}/${sub}`] ?? []
   const asked = useHashLocation().query.get('view')
   const view = views.some(([k]) => k === asked) ? asked : (views[0]?.[0] ?? null)
+  // 降级开关原来是「防御 › 设置」的一个视图，旧地址带 ?view=switches（路径改写表认不出查询串）
+  const movedToSystem = `${current}/${sub}` === 'protect/settings' && asked === 'switches'
+  useEffect(() => {
+    if (movedToSystem) navigate('/system/switches', { replace: true })
+  }, [movedToSystem])
+  if (movedToSystem) return null
   const page = body(current, sub, view)
   return (
     <div className={guardCss.stack}>
