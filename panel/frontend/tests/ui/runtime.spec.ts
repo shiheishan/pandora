@@ -428,6 +428,27 @@ for (const app of APPS) {
   })
 }
 
+// 发版后还开着的旧标签页：点进没加载过的页面，分包（脚本或样式）已被新哈希替换，vite 先发 vite:preloadError 再抛错。
+// 两个入口都要接住这个事件、整页刷新一次拿新版本，不能让人看到「页面出错了」（12-24：用户端入口没接，生产上有人在钱包、分销页撞到）。
+// 在页面上打个记号再发事件：页面刷新了记号就没了。
+for (const app of APPS) {
+  test(`${app}：旧标签页取不到分包时自己刷新一次`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: baseURL(app), viewport: { width: 1280, height: 812 } })
+    const page = await context.newPage()
+    await page.goto('/#/login')
+    await page.getByRole('button', { name: '登录', exact: true }).waitFor()
+    const handled = await page.evaluate(() => {
+      Object.assign(window, { __beforeReload: true })
+      const event = new Event('vite:preloadError', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    expect(handled, '没人接 vite:preloadError：分包取不到时会直接抛错进错误边界').toBe(true)
+    await expect.poll(() => page.evaluate(() => '__beforeReload' in window).catch(() => true), { message: '页面没有刷新', timeout: 5000 }).toBe(false)
+    await context.close()
+  })
+}
+
 // 系统开了「减少动态效果」的人也要看得见加载占位。灰条起始是透明的、靠一段动画显形（晚 0.3 秒出现，加载快就不闪），
 // 所以谁用一条全局的 animation: none 关动画，占位就一直透明，加载期间整页空白（12-24：后台登录页样式里有这样一条，对整个后台生效）。
 // 先进外框，再把之后的接口都压着不回、换到另一页：那一页停在加载中，量它的占位叠出来的不透明度。

@@ -23,4 +23,5 @@ globs:
   - 守卫：`panel/web/app_test.go` 的 `TestEmbeddedEntryFirstScreenBudget`。它对嵌入的真实产物，把 index.html 里 script、modulepreload、stylesheet 引用的文件大小加起来，与 `firstScreenBudget` 比
     - 两边 JS 的大头都是 react-dom、zod、query-core 底座
     - 超预算先查是不是有模块被静态 import 进了登录路径，不要直接调高预算
+- 发版后旧标签页自己换新（`shell/stale.ts` 的 `installStaleGuard()`，两端 `main.tsx` 各调一次）：分包取不到（vite 的 `vite:preloadError`）整页刷新一次；开着不动的标签页每 10 分钟核对入口脚本哈希，发了新版本就等下一次换页时刷新。30 秒内刷过不再自动刷，改由边界显示「页面资源已更新」加刷新按钮。`shell/chunk-error.ts` 的 `isChunkLoadError` 要认全分包取不到的各种报错（脚本的三句，加 vite 预加载样式的「Unable to preload CSS」）：认不出的会落进「页面出错了」并当成崩溃上报。守卫：界面守卫「旧标签页取不到分包时自己刷新一次」
 - 两个常驻弹窗由 `App.tsx` 挂在外框之外，两边入口共用（`shell/`，控制器在 `createAppRuntime` 里建）：`InterceptedDialog` 接住边缘防护（Cloudflare 质询、WAF、nginx 限速）拦下的请求，给刷新、退出、关掉三条路；`ChallengeDialog` 接住防御中心要求的人机验证，通过后 `POST v1/guard/challenge`，api 客户端重放被拦的请求

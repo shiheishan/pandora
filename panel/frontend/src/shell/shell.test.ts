@@ -34,6 +34,10 @@ describe('isChunkLoadError', () => {
     expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true)
   })
 
+  it('认得 vite 预加载样式分包失败：它先于脚本报出来，同样是旧标签页', () => {
+    expect(isChunkLoadError(new Error('Unable to preload CSS for /assets/reseller-l_qSGiqN.css'))).toBe(true)
+  })
+
   it('leaves ordinary render errors alone', () => {
     expect(isChunkLoadError(new Error('Cannot read properties of undefined'))).toBe(false)
     expect(isChunkLoadError('Failed to fetch dynamically imported module')).toBe(false)
