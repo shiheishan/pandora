@@ -1,13 +1,22 @@
-// 提现的驳回与标记已打款两个弹窗（从 Commission.tsx 拆出，单文件不超过 500 行）。
+// 提现的驳回与记录打款两个弹窗。
 import { useMutation } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
-import { isUSDTMethod, looksLikeTxHash, payoutReferenceHint, withdrawMethodLabel } from '../../../core/withdraw-methods'
+import { useState } from 'react'
+import { isApiError } from '../../../core/api-error'
+import { formatMoney } from '../../../core/format'
+import { isUSDTMethod, looksLikeTxHash, payoutReferenceHint } from '../../../core/withdraw-methods'
 import { useApi } from '../../../shell/runtime'
 import { Button, HoldButton, Input, Modal, TextArea, useToast } from '../../../ui'
+import { CopyButton } from '../../kit'
 import { type FieldErrors } from '../marketing/logic'
 import css from '../marketing/marketing.module.css'
+import { endsIntent } from '../../actions'
 import { useFailure, useIntentKey, useInvalidateMarketing } from '../marketing/queries'
 import { paidResponse, reviewResponse, type Withdrawal } from '../marketing/schemas'
+import local from './Commission.module.css'
+import { payoutParts } from './commission-model'
+
+// 409 都是「这笔已处理过」或「佣金账户余额不足」，再操作一次也没用：原样说服务端的话，不接通用的「请再操作一次」，免得引人重复打款
+const isSettled = (error: unknown) => isApiError(error, 'conflict')
 
 export function RejectDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | null; onClose: () => void }) {
   const api = useApi()
@@ -29,21 +38,20 @@ export function RejectDialog({ withdrawal, onClose }: { withdrawal: Withdrawal |
       close()
     },
     onError: (error) => {
-      if (!fail(error, setErrors)) close()
+      if (isSettled(error)) {
+        toast(error.message, 'danger')
+        close()
+      } else if (!fail(error, setErrors)) close()
       void invalidate()
     },
   })
-  // 长按确认直接调 run：校验不过或请求失败都抛出，让按钮复原；表单回车提交走同一条路
+  // 长按确认调 run：校验不过或请求失败都抛出，让按钮复原。表单不接回车提交，回车一下就绕过长按了
   const run = async () => {
     if (!reason.trim()) {
       setErrors({ reason: '驳回时必须填写理由，用户会看到它' })
       throw new Error('reason required')
     }
     await reject.mutateAsync()
-  }
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    run().catch(() => {})
   }
   return (
     <Modal
@@ -56,7 +64,7 @@ export function RejectDialog({ withdrawal, onClose }: { withdrawal: Withdrawal |
           <Button size="dialog" onClick={close} disabled={reject.isPending}>
             取消
           </Button>
-          {/* 撤不回：长按确认（xiaobai 12-06 定）。表单校验照旧走 submit */}
+          {/* 撤不回：长按确认（xiaobai 12-06 定） */}
           <HoldButton size="dialog" variant="danger" busy={reject.isPending} onConfirm={run}>
             按住驳回
           </HoldButton>
@@ -64,7 +72,7 @@ export function RejectDialog({ withdrawal, onClose }: { withdrawal: Withdrawal |
       }
     >
       {withdrawal && (
-        <form id="withdrawal-reject" className={css.stack} onSubmit={submit} noValidate>
+        <form id="withdrawal-reject" className={css.stack} onSubmit={(e) => e.preventDefault()} noValidate>
           <div className={css.muted}>佣金退回用户的可提现余额。</div>
           <TextArea
             label="驳回理由"
@@ -110,11 +118,16 @@ export function PayDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | nu
       close()
     },
     onError: (error) => {
-      if (!fail(error, { fields: setErrors, intent })) close()
+      if (isSettled(error)) {
+        if (endsIntent(error)) intent.reset()
+        toast(error.message, 'danger')
+        close()
+      } else if (!fail(error, { fields: setErrors, intent })) close()
       void invalidate()
     },
   })
   const method = withdrawal?.method ?? ''
+  const payout = withdrawal && payoutParts(withdrawal)
   // 同驳回：长按确认调 run，失败抛出让按钮复原
   const run = async () => {
     if (!reference.trim()) {
@@ -132,10 +145,6 @@ export function PayDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | nu
     if (usdtTrim) body.paid_usdt_amount = usdtTrim
     await pay.mutateAsync(body)
   }
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    run().catch(() => {})
-  }
   return (
     <Modal
       open={withdrawal !== null}
@@ -147,7 +156,7 @@ export function PayDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | nu
           <Button size="dialog" onClick={close} disabled={pay.isPending}>
             取消
           </Button>
-          {/* 动钱、撤不回：长按确认（xiaobai 12-06 定）。表单校验照旧走 submit */}
+          {/* 动钱、撤不回：长按确认（xiaobai 12-06 定） */}
           <HoldButton size="dialog" variant="primary" busy={pay.isPending} onConfirm={run}>
             按住记录打款
           </HoldButton>
@@ -155,11 +164,24 @@ export function PayDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | nu
       }
     >
       {withdrawal && (
-        <form id="withdrawal-pay" className={css.stack} onSubmit={submit} noValidate>
-          <div className={css.muted}>
-            收款（{withdrawMethodLabel(method)}）：{withdrawal.payout_detail || '未填收款信息'}。记录后这笔佣金从账本扣出，不能撤销。
-            {isUSDTMethod(method) ? ' 面板不发起链上转账，请先在钱包里转账再记录。' : ''}
+        <form id="withdrawal-pay" className={css.stack} onSubmit={(e) => e.preventDefault()} noValidate>
+          <div className={local.pay}>
+            <div>
+              <span className={local.method}>付给 {withdrawal.email}</span>
+              <span className={local.payAmount}>
+                {formatMoney(withdrawal.amount)}
+                <CopyButton value={(withdrawal.amount / 100).toFixed(2)} label="复制金额" />
+              </span>
+            </div>
+            <div>
+              <span className={local.method}>{payout!.method}</span>
+              <span className={local.accountLine}>
+                <span className={local.accountText}>{payout!.account || '未填收款信息'}</span>
+                {payout!.account && <CopyButton value={payout!.account} label="复制收款账号" />}
+              </span>
+            </div>
           </div>
+          <div className={css.muted}>面板不会代你转账：先转好，再填流水号。记录后从账本扣出，不能撤销。</div>
           <Input
             label={payoutReferenceHint(withdrawal.method)}
             mono

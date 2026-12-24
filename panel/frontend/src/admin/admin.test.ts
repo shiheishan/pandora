@@ -56,9 +56,12 @@ describe('resolveRoute', () => {
   })
 
   it('旧地址自动改写到挪过位置的页签，后面的路径段保留', () => {
-    expect(resolveRoute('/marketing/commission/review')).toEqual({ module: 'payment', tab: 'commission', rest: ['review'], canonical: '/payment/commission/review' })
-    expect(resolveRoute('/marketing/commission').canonical).toBe('/payment/commission')
-    expect(resolveRoute('/billing/commission/withdraw').canonical).toBe('/payment/commission/withdraw')
+    expect(resolveRoute('/marketing/commission/review')).toEqual({ module: 'payment', tab: 'review', rest: [], canonical: '/payment/review' })
+    expect(resolveRoute('/marketing/commission').canonical).toBe('/payment/review')
+    expect(resolveRoute('/payment/commission').canonical).toBe('/payment/review')
+    expect(resolveRoute('/payment/commission/withdraw').canonical).toBe('/payment/withdraw')
+    expect(resolveRoute('/payment/commission/settings').canonical).toBe('/payment/rules')
+    expect(resolveRoute('/billing/commission/withdraw').canonical).toBe('/payment/withdraw')
     expect(resolveRoute('/billing/providers').canonical).toBe('/payment/providers')
     expect(resolveRoute('/security/signup').canonical).toBe('/users/signup')
     expect(resolveRoute('/marketing/protect').canonical).toBe('/users/signup')
@@ -151,7 +154,7 @@ describe('resolveRoute', () => {
     expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['nodes', 'pools', 'routing', 'chain'])
     expect(MODULES.servers.tabs).toBeUndefined()
     expect(MODULES.subscription.tabs!.map(([k]) => k)).toEqual(['delivery', 'templates', 'cover', 'import'])
-    expect(MODULES.payment.tabs!.map(([k]) => k)).toEqual(['providers', 'commission'])
+    expect(MODULES.payment.tabs!.map(([k]) => k)).toEqual(['providers', 'withdraw', 'review', 'rules'])
     expect(MODULES.users.tabs!.map(([k]) => k)).toEqual(['list', 'groups', 'signup', 'bulk'])
   })
 
@@ -253,7 +256,7 @@ describe('paletteGroups', () => {
     // 注册类设置按任务归到「用户 › 注册与邀请」
     expect(flat('邮箱验证').map((i) => [i.module, i.tab, i.focus])).toContainEqual(['users', 'signup', 'registration'])
     expect(flat('数据保留').map((i) => [i.module, i.tab, i.focus])).toContainEqual(['system', 'retention', 'retention'])
-    expect(flat('佣金比例').map((i) => [i.module, i.tab, i.focus])).toContainEqual(['payment', 'commission', 'commission'])
+    expect(flat('佣金比例').map((i) => [i.module, i.tab, i.focus])).toContainEqual(['payment', 'rules', 'commission'])
     // 每个设置项候选都带 focus 锚，kind 是「设置项」
     expect(flat('SMTP').filter((i) => i.kind === '设置项').every((i) => typeof i.focus === 'string' && i.focus.length > 0)).toBe(true)
   })
@@ -399,7 +402,7 @@ describe('dashboard/tasks', () => {
     const tabs = tabBadges(items)
     expect(tabs).toEqual({
       'billing:orders': { count: 2, label: '超时未支付订单 2 个：下单超过 60 分钟还没到账' },
-      'payment:commission': { count: 3, label: '提现待审核 3 笔' },
+      'payment:withdraw': { count: 3, label: '提现待审核 3 笔' },
       'nodes:nodes': { count: 1, label: '离线节点 1 个' },
       'reseller:applications': { count: 2, label: '待审核分销申请 2 条' },
     })
@@ -407,7 +410,7 @@ describe('dashboard/tasks', () => {
     // 页签上的数就是所在模块侧栏徽标的数
     const nav = navBadges(items)
     expect(tabs['billing:orders']!.count).toBe(nav.billing!.count)
-    expect(tabs['payment:commission']!.count).toBe(nav.payment!.count)
+    expect(tabs['payment:withdraw']!.count).toBe(nav.payment!.count)
     expect(tabs['nodes:nodes']!.count).toBe(nav.nodes!.count)
     const zero = tasksSchema.parse({ as_of: '2026-09-24T08:00:00Z', items: [{ kind: 'withdrawals_pending', count: 0, amount: 0 }] }).items
     expect(tabBadges(zero)).toEqual({})

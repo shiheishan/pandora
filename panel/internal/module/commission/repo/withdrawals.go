@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 
 	"github.com/aegispanel/aegis/internal/module/commission/model"
 )
@@ -81,13 +82,15 @@ func (r *Repo) ReviewWithdrawal(ctx context.Context, id uuid.UUID, to string, re
 	return res.RowsAffected == 1, nil
 }
 
-// MarkWithdrawalPaid 将已批准的提现标为已打款。
+// MarkWithdrawalPaid 将申请中或已批准的提现标为已打款；还没审核人的（申请中）记成打款人。
 func (r *Repo) MarkWithdrawalPaid(ctx context.Context, id uuid.UUID, reference string, paidUSDT *decimal.Decimal, payoutTxnID, by uuid.UUID, at time.Time) (bool, error) {
 	cols := map[string]any{
 		"status":           "paid",
 		"payout_reference": reference,
 		"payout_txn_id":    payoutTxnID,
 		"paid_by":          by,
+		"reviewed_by":      gorm.Expr("COALESCE(reviewed_by, ?)", by),
+		"reviewed_at":      gorm.Expr("COALESCE(reviewed_at, ?)", at),
 		"completed_at":     at,
 		"updated_at":       at,
 	}
@@ -95,7 +98,7 @@ func (r *Repo) MarkWithdrawalPaid(ctx context.Context, id uuid.UUID, reference s
 		cols["paid_usdt_amount"] = *paidUSDT
 	}
 	res := r.d.Conn(ctx).Model(&model.Withdrawal{}).
-		Where("id = ? AND status = ?", id, "approved").
+		Where("id = ? AND status IN ?", id, []string{"requested", "approved"}).
 		Updates(cols)
 	if res.Error != nil {
 		return false, mapErr(res.Error)

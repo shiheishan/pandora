@@ -366,7 +366,7 @@ export const marketing: MockModule = {
         if (!ref.trim()) return invalid({ payout_reference: '请填写转账流水号，日后对账要用' })
         const w = withdrawals.find((x) => x.id === ctx.params.id)
         if (!w) return notFound()
-        if (w.status !== 'approved') return err(409, 'conflict', '只有已批准的提现才能标记为已打款')
+        if (w.status !== 'requested' && w.status !== 'approved') return err(409, 'conflict', '这笔提现已打款或已驳回，不能再记录打款')
         const usdtErr = usdtPaidErrors(w.method, ref, body.paid_usdt_amount)
         if (usdtErr) return invalid(usdtErr)
         w.status = 'paid'

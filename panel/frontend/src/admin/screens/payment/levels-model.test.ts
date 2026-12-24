@@ -212,9 +212,9 @@ describe('commissionToggleBuild', () => {
   it('开关没变给 null', () => {
     expect(commissionToggleBuild(saved, saved)).toBeNull()
   })
-  it('只切开关时用已保存的数字发完整配置', () => {
-    const r = commissionToggleBuild({ ...saved, withdrawOn: false }, saved)
-    expect(r).toEqual({ body: expect.objectContaining({ withdraw_enabled: false, rate_percent: 10, freeze_days: 7 }) })
+  it('只发改了的开关，不带另一个开关与别的规则', () => {
+    expect(commissionToggleBuild({ ...saved, withdrawOn: false }, saved)).toEqual({ body: { withdraw_enabled: false } })
+    expect(commissionToggleBuild({ ...saved, distributionOn: true, l1: '50' }, { ...saved, l1: '50' })).toEqual({ body: { distribution_enabled: true } })
   })
   it('开启提现却没有提现方式时给错误、不发请求', () => {
     const off = { ...saved, withdrawOn: false, methods: [] }

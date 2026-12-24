@@ -166,11 +166,15 @@ export function overrideSummary(o: Pick<CommissionOverride, 'rate_percent' | 'sc
 }
 
 /**
- * 三级分销、开放提现两个开关选中即存：开关没变给 null；其余字段按已保存的值（候选表单由调用方拼好），
- * 请求体仍是完整配置（接口一次收全部字段）
+ * 三级分销、开放提现两个开关选中即存：开关没变给 null；其余字段按已保存的值校验（候选表单由调用方拼好），
+ * 请求体只带改了的开关（后端按给出的字段局部更新）：带上整份规则的话，前一次还没存完就切另一个，会把前一次写回旧值
  */
 export function commissionToggleBuild(form: SettingsForm, saved: SettingsForm): { body: Record<string, unknown> } | { errors: FieldErrors } | null {
   if (form.distributionOn === saved.distributionOn && form.withdrawOn === saved.withdrawOn) return null
   const built = buildSettingsConfig(form)
-  return built.ok ? { body: built.body } : { errors: built.errors }
+  if (!built.ok) return { errors: built.errors }
+  const body: Record<string, unknown> = {}
+  if (form.distributionOn !== saved.distributionOn) body.distribution_enabled = form.distributionOn
+  if (form.withdrawOn !== saved.withdrawOn) body.withdraw_enabled = form.withdrawOn
+  return { body }
 }

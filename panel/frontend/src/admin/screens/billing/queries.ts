@@ -105,6 +105,20 @@ export function useLatePayments(status: LateStatus | '', offset: number) {
   })
 }
 
+/** 「待处理到账」页签上的笔数（外框用）：只在订单模块里取，页签只在那里画 */
+export function useLateSuspenseCount(enabled: boolean): number {
+  const api = useApi()
+  return (
+    useQuery({
+      queryKey: [...BK, 'late-count'],
+      queryFn: ({ signal }) => api.get('v1/late-payments', latePaymentsSchema, { signal, query: { status: 'suspense', limit: 1, offset: 0 } }).then((r) => r.total),
+      meta: { topics: ['orders.changed'] },
+      refetchInterval: 60_000,
+      enabled,
+    }).data ?? 0
+  )
+}
+
 /** 渠道列表。人工开单的站点最低付款额改由 preview 的 min_payment 给，不再读它 */
 export function useProviders() {
   const api = useApi()

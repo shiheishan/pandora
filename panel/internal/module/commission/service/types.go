@@ -30,9 +30,9 @@ var entryTransitions = map[string][]string{
 	EntryPending: {EntryAvailable, EntryVoided},
 }
 
-// withdrawalTransitions 是提现的转换表：审批只在申请中做一次，打款只对已批准的做。
+// withdrawalTransitions 是提现的转换表：驳回只对申请中的做；打款对申请中的（通过与打款一步做完，xiaobai 12-24 定）和已批准的做。
 var withdrawalTransitions = map[string][]string{
-	WithdrawalRequested: {WithdrawalApproved, WithdrawalRejected},
+	WithdrawalRequested: {WithdrawalApproved, WithdrawalRejected, WithdrawalPaid},
 	WithdrawalApproved:  {WithdrawalPaid},
 }
 
@@ -121,7 +121,7 @@ var (
 	ErrWithdrawPending      = errs.Newf(errs.Conflict, "还有正在处理的提现申请")
 	ErrTransferInsufficient = errs.Newf(errs.Conflict, "可提现佣金不足。冻结期内的佣金要等解冻后才能转出，提现处理中的金额也不能再转")
 	ErrWithdrawalHandled    = errs.Newf(errs.Conflict, "该提现申请已被处理过")
-	ErrWithdrawalNotPayable = errs.Newf(errs.Conflict, "只有已批准的提现才能标记为已打款")
+	ErrWithdrawalNotPayable = errs.Newf(errs.Conflict, "这笔提现已打款或已驳回，不能再记录打款")
 	ErrWithdrawalNotFound   = errs.Newf(errs.NotFound, "提现申请不存在")
 	ErrEntryNotFound        = errs.Newf(errs.NotFound, "佣金条目不存在")
 	// ErrAccountDeleted 是佣金的受益人或提现的申请人已注销：注销时名下未打款的佣金与在途提现都已作废，不再出钱。

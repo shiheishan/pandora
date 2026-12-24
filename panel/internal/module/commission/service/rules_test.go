@@ -72,6 +72,8 @@ func TestTransitions(t *testing.T) {
 	ok := [][2]string{
 		{WithdrawalRequested, WithdrawalApproved},
 		{WithdrawalRequested, WithdrawalRejected},
+		// 通过与打款一步做完（xiaobai 12-24 定）
+		{WithdrawalRequested, WithdrawalPaid},
 		{WithdrawalApproved, WithdrawalPaid},
 	}
 	for _, p := range ok {
@@ -80,10 +82,10 @@ func TestTransitions(t *testing.T) {
 		}
 	}
 	bad := [][2]string{
-		{WithdrawalRequested, WithdrawalPaid},
 		{WithdrawalApproved, WithdrawalRejected},
 		{WithdrawalRejected, WithdrawalApproved},
 		{WithdrawalPaid, WithdrawalRejected},
+		{WithdrawalRejected, WithdrawalPaid},
 	}
 	for _, p := range bad {
 		if CanWithdrawalTransition(p[0], p[1]) {

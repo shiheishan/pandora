@@ -120,14 +120,14 @@ export const HIGH_RISK: Risk[] = [
   { op: '调整余额', call: 'post v1/users/:x/balance', confirmIn: ['screens/users/dialogs.tsx'] },
   { op: '标记订单已支付', call: 'post v1/orders/:x/mark-paid', confirmIn: ['screens/billing/OrderActions.tsx'], label: '按住标记已支付' },
   { op: '取消订单', call: 'post v1/orders/:x/cancel', confirmIn: ['screens/billing/OrderActions.tsx'] },
-  { op: '审核提现（通过 / 驳回）', call: 'post v1/withdrawals/:x/review', confirmIn: ['screens/payment/Commission.tsx'], label: '通过' },
-  { op: '提现标记已打款', call: 'post v1/withdrawals/:x/paid', confirmIn: ['screens/payment/Commission.tsx', 'screens/payment/WithdrawalDialogs.tsx'] },
+  { op: '驳回提现', call: 'post v1/withdrawals/:x/review', confirmIn: ['screens/payment/WithdrawalDialogs.tsx'], label: '按住驳回' },
+  { op: '提现标记已打款', call: 'post v1/withdrawals/:x/paid', confirmIn: ['screens/payment/WithdrawalDialogs.tsx'], label: '按住记录打款' },
   { op: '登记收入调整', call: 'post v1/revenue/adjustments', confirmIn: ['screens/billing/AdjustTab.tsx'], label: '登记' },
   { op: '冲销收入调整', call: 'post v1/revenue/adjustments/:x/reverse', confirmIn: ['screens/billing/AdjustTab.tsx'] },
   { op: '处理待处理到账（入余额 / 补单）', call: 'post v1/late-payments/:x/:x', confirmIn: ['screens/billing/ArrearsTab.tsx'] },
   { op: '一次性导出礼品卡码', call: 'raw v1/gift-cards/batches/:x/export', confirmIn: ['screens/marketing/Gifts.tsx'], label: '导出 CSV' },
   { op: '下架独立节点商品', call: 'post v1/node-products/:x/archive', confirmIn: ['screens/nodes/ProductsTab.tsx'] },
-  // 批量处理动钱操作（审核提现、提现打款、待处理到账）共用的长按确认组件：逐条调上面各项的单条接口，
+  // 批量处理动钱操作（提现打款、待处理到账）共用的长按确认组件：逐条调上面各项的单条接口，
   // 确认在这里长按一次处理整批。调用点（call）在各页面文件里，已分别登记在上面；这条只登记它是合法的长按所在。
   { op: '批量处理（提现、待处理到账）共用确认组件', confirmIn: ['BatchRunModal.tsx'] },
 ]

@@ -99,7 +99,7 @@ export function usdtPaidErrors(method: string, ref: string, paidUsdt: unknown): 
 
 export const withdrawals: Withdrawal[] = [
   withdrawal('chen.l@example.com', 42000, 'requested', '支付宝 · 138****2201', 0.1),
-  withdrawal('dora@mail.example.net', 128000, 'requested', 'USDT · TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV', 0.5, { method: 'usdt_trc20' }),
+  withdrawal('dora@mail.example.net', 128000, 'requested', 'TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV', 0.5, { method: 'usdt_trc20' }),
   withdrawal('m.chen@example.com', 30000, 'approved', '支付宝 · 186****0932', 1.2),
   withdrawal('yx_agent@example.org', 260000, 'paid', '银行卡 · 招商 **** 7781', 4, {
     completed_at: days(-3),

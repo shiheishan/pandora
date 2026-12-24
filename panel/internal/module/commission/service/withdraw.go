@@ -236,7 +236,8 @@ func (s *Service) ReviewWithdrawal(ctx context.Context, id uuid.UUID, approve bo
 	return to, nil
 }
 
-// MarkWithdrawalPaid 记录一笔已批准的提现已实际打款（后台）：锁行、记 commission_paid、改状态、写审计，同一事务。
+// MarkWithdrawalPaid 记录一笔提现已实际打款（后台）：锁行、记 commission_paid、改状态、写审计，同一事务。
+// 申请中的直接记打款等于通过并打款，审核人就是打款人（xiaobai 12-24 定合成一步）；已批准的保留原审核人。
 // 这是提现流程里唯一动账本的一步。USDT 方式的流水号是链上交易哈希，按链校验格式；实付 USDT 数量可选、仅记录；面板不发起链上转账。
 func (s *Service) MarkWithdrawalPaid(ctx context.Context, id uuid.UUID, reference string, paidUSDT *decimal.Decimal) error {
 	reference = strings.TrimSpace(reference)
@@ -298,6 +299,7 @@ func (s *Service) MarkWithdrawalPaid(ctx context.Context, id uuid.UUID, referenc
 			"reference":  reference,
 			"ledger_txn": txnID.String(),
 			"method":     w.Method,
+			"from":       w.Status,
 		}
 		if paidUSDT != nil {
 			data["paid_usdt_amount"] = paidUSDT.String()

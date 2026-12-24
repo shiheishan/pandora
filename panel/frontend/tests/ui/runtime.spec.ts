@@ -259,9 +259,9 @@ for (const [app, state] of [
 // 表格外的列表行长标题折行、不截断（design-spec 第 6 节「公共约定」）：手机没有悬停，截掉的看不到。
 // 佣金页待复核是「邮箱 ← 邮箱」加固定在右端的标签，12-06 复测 375 宽 4 行被截
 test('admin：列表行不截断（佣金页待复核，375 / 1280）', async ({ browser }) => {
-  const page = await openApp(browser, 'admin', { path: '/payment/commission', width: 375 })
+  const page = await openApp(browser, 'admin', { path: '/payment/review', width: 375 })
   for (const width of [375, 1280]) {
-    await visit(page, { path: '/payment/commission', width })
+    await visit(page, { path: '/payment/review', width })
     const cut = await page.evaluate(() =>
       [...document.querySelectorAll('main *')]
         .filter((e) => !e.closest('table') && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1)
@@ -269,6 +269,27 @@ test('admin：列表行不截断（佣金页待复核，375 / 1280）', async ({
     )
     expect(cut, `${width} 宽被截断的列表行文字`).toEqual([])
   }
+})
+
+// 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
+test('admin：打款弹窗里按回车不提交，长按才提交', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/payment/withdraw', width: 1280 })
+  const paid: string[] = []
+  // 只数请求、不放给假后端：别的用例还要用这几笔待处理的提现
+  await page.route('**/v1/withdrawals/*/paid', (route) => {
+    paid.push(route.request().url())
+    return route.fulfill({ json: { status: 'paid' } })
+  })
+  await page.getByRole('row', { name: /支付宝/ }).first().getByRole('button', { name: '记录打款' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('转账流水号').fill('TX-1')
+  await dialog.getByLabel('转账流水号').press('Enter')
+  await page.waitForTimeout(300)
+  expect(paid).toHaveLength(0)
+  await dialog.getByRole('button', { name: '按住记录打款' }).hover()
+  await page.mouse.down()
+  await expect.poll(() => paid.length).toBe(1)
+  await page.mouse.up()
 })
 
 // 工单列表的标题放不下就折到第二行，不截断（design-spec 第 6 节「公共约定」）。12-06 第七轮复测：「大」档下

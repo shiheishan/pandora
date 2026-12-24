@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { WITHDRAW_METHODS, isUSDTMethod, withdrawMethodLabel } from '../../../core/withdraw-methods'
 import { useApi } from '../../../shell/runtime'
 import { useAutoSave } from '../../kit'
-import { Button, Card, Checkbox, FilterTabs, Input, Switch, useToast } from '../../../ui'
+import { Button, Card, Checkbox, Input, Segmented, Switch, useToast } from '../../../ui'
 import { CommissionOverrides } from './CommissionOverrides'
 import {
   buildSettingsConfig,
@@ -32,7 +32,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
   const [manual, setForm] = useState<SettingsForm>(() => settingsToForm(overview))
   const [manualErrors, setErrors] = useState<FieldErrors>({})
 
-  // 三级分销、开放提现两个开关选中即存（其余数字按已保存值发完整配置）；比例、金额、方式仍用「保存设置」
+  // 三级分销、开放提现两个开关选中即存（只发改了的开关）；比例、金额、方式仍用「保存设置」，发整份规则，所以和开关不同时存
   const auto = useAutoSave({
     saved: () => settingsToForm(overview),
     build: commissionToggleBuild,
@@ -44,6 +44,20 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
   })
   const form: SettingsForm = { ...manual, distributionOn: auto.form.distributionOn, withdrawOn: auto.form.withdrawOn }
   const errors: FieldErrors = { ...manualErrors, ...auto.errors }
+
+  // 关掉开关，下面的输入就收起来：没保存的改动一起还原，免得看不见的错误挡住保存
+  const distribution = auto.toggle('distributionOn')
+  const withdraw = auto.toggle('withdrawOn')
+  const onDistribution: typeof distribution.onChange = (e) => {
+    const { l1, l2, l3 } = settingsToForm(overview)
+    if (!e.target.checked) setForm((f) => ({ ...f, l1, l2, l3 }))
+    distribution.onChange(e)
+  }
+  const onWithdraw: typeof withdraw.onChange = (e) => {
+    const { minWithdraw, methods } = settingsToForm(overview)
+    if (!e.target.checked) setForm((f) => ({ ...f, minWithdraw, methods }))
+    withdraw.onChange(e)
+  }
 
   const save = useMutation({
     mutationFn: (body: object) => api.post('v1/commission/config', okResponse, { body }),
@@ -75,7 +89,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
 
   const cardFooter = (
     <div className={local.sbar}>
-      <span className={css.faint}>只影响之后产生的佣金；两个开关选中即存，其余改完点保存</span>
+      <span className={css.faint}>只影响之后产生的佣金</span>
       <span className={local.spacer} />
       <Button
         type="submit"
@@ -83,6 +97,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
         variant="primary"
         size="sm"
         busy={save.isPending}
+        disabled={auto.isBusy('distributionOn') || auto.isBusy('withdrawOn')}
       >
         保存设置
       </Button>
@@ -112,14 +127,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
               />
               <div className={local.fl}>
                 <span>计佣范围</span>
-                <div className={local.scopeTabs}>
-                  <FilterTabs
-                    label="计佣范围"
-                    items={SCOPE_ITEMS}
-                    value={form.scope}
-                    onChange={(scope) => setForm({ ...form, scope })}
-                  />
-                </div>
+                <Segmented label="计佣范围" options={SCOPE_ITEMS} value={form.scope} onChange={(scope) => setForm({ ...form, scope })} />
               </div>
             </div>
           </div>
@@ -128,12 +136,10 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
           <div className={local.bhBt}>
             <h3 className={local.bhTitle}>三级分销</h3>
             <span className={local.spacer} />
-            <Switch
-              aria-label="三级分销"
-              {...auto.toggle('distributionOn')}
-            />
+            <span className={css.faint} role="status">{auto.statusOf('distributionOn')}</span>
+            <Switch aria-label="三级分销" {...distribution} disabled={distribution.disabled || save.isPending} onChange={onDistribution} />
           </div>
-          <div className={form.distributionOn ? local.cbody : local.cbodyOff}>
+          {form.distributionOn && <div className={local.cbody}>
             <div className={local.fg}>
               <Input
                 label="第一级" suffix="%"
@@ -141,7 +147,6 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 value={form.l1}
                 onChange={(e) => setForm({ ...form, l1: e.target.value })}
                 error={errors.distribution_l1}
-                disabled={!form.distributionOn}
               />
               <Input
                 label="第二级" suffix="%"
@@ -149,7 +154,6 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 value={form.l2}
                 onChange={(e) => setForm({ ...form, l2: e.target.value })}
                 error={errors.distribution_l2}
-                disabled={!form.distributionOn}
               />
               <Input
                 label="第三级" suffix="%"
@@ -157,23 +161,20 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 value={form.l3}
                 onChange={(e) => setForm({ ...form, l3: e.target.value })}
                 error={errors.distribution_l3}
-                disabled={!form.distributionOn}
               />
             </div>
             <small className={local.hint}>合计 {sum}%（不超过 100）</small>
-          </div>
+          </div>}
 
           {/* 段 3：开放提现 */}
           <div className={local.bhBt}>
             <h3 className={local.bhTitle}>开放提现</h3>
             <span className={local.bhSub}>关闭后佣金解冻即自动转入余额</span>
             <span className={local.spacer} />
-            <Switch
-              aria-label="开放提现"
-              {...auto.toggle('withdrawOn')}
-            />
+            <span className={css.faint} role="status">{auto.statusOf('withdrawOn')}</span>
+            <Switch aria-label="开放提现" {...withdraw} disabled={withdraw.disabled || save.isPending} onChange={onWithdraw} />
           </div>
-          <div className={form.withdrawOn ? local.cbody : local.cbodyOff}>
+          {form.withdrawOn && <div className={local.cbody}>
             <div className={local.fgSingle}>
               <Input
                 label="最低提现（¥）"
@@ -181,7 +182,6 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 value={form.minWithdraw}
                 onChange={(e) => setForm({ ...form, minWithdraw: e.target.value })}
                 error={errors.min_withdraw}
-                disabled={!form.withdrawOn}
               />
             </div>
             <div className={local.methodsWrap}>
@@ -193,7 +193,6 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                     label={withdrawMethodLabel(method)}
                     checked={form.methods.includes(method)}
                     onChange={() => toggleMethod(method)}
-                    disabled={!form.withdrawOn}
                   />
                 ))}
               </div>
@@ -204,7 +203,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 </div>
               )}
             </div>
-          </div>
+          </div>}
         </Card>
       </form>
 

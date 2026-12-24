@@ -27,10 +27,11 @@ import css from './Shell.module.css'
 import { applyScale, resolveScale, sidebarBoost, useScalePref } from './scale'
 import { Sidebar } from './Sidebar'
 import { useAdminSiteName } from './site'
+import { useLateSuspenseCount } from './screens/billing/queries'
 import { guardBadges } from './screens/guard/behavior-logic'
 import { useGuardAttention } from './screens/guard/behavior-queries'
 import { useAlertCount } from './screens/security/alerts-queries'
-import { tabBadges, useDashboardTasks } from './tasks'
+import { tabBadges, useDashboardTasks, type TabBadge } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
 import { TwoFactorDialog } from './TwoFactorDialog'
 import { Topbar } from './Topbar'
@@ -211,7 +212,12 @@ function ShellFrame() {
       applyScale(1)
     }
   }, [scalePref])
-  const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data, useAlertCount()).tabs }
+  const late = useLateSuspenseCount(route.module === 'billing')
+  const tabCounts: Record<string, TabBadge> = {
+    ...tabBadges(useDashboardTasks().data?.items),
+    ...guardBadges(useGuardAttention().data, useAlertCount()).tabs,
+    ...(late > 0 ? { 'billing:arrears': { count: late, label: `待处理到账 ${late} 笔` } } : {}),
+  }
 
   const detail = isDetailRoute(route.module, route.tab, route.rest)
   const bleed = isFullBleed(route.module)

@@ -79,7 +79,7 @@ func (h *Handler) reviewWithdrawal(c *gin.Context) {
 	httpx.OK(c, reviewResponse{Status: status})
 }
 
-// markWithdrawalPaid 记录一笔已批准的提现已实际打款（唯一动账本的一步）。USDT 方式的流水号是链上交易哈希，实付数量可选、仅记录。
+// markWithdrawalPaid 记录一笔申请中或已批准的提现已实际打款（唯一动账本的一步）。USDT 方式的流水号是链上交易哈希，实付数量可选、仅记录。
 func (h *Handler) markWithdrawalPaid(c *gin.Context) {
 	id, ok := pathID(c)
 	if !ok {

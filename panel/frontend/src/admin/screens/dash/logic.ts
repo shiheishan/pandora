@@ -166,7 +166,7 @@ const INTEGRITY_CHECKS: ReadonlyArray<{ code: string; label: string; target: Tar
   { code: 'payment_unsettled', label: '收款了订单却没付', target: { module: 'billing', tab: 'arrears' } },
   { code: 'order_paid_unfulfilled', label: '已付订单没落地', target: { module: 'billing', tab: 'orders' } },
   { code: 'order_reservation_mismatch', label: '订单预留没释放', target: { module: 'billing', tab: 'orders' } },
-  { code: 'commission_unpaid_order', label: '佣金挂在没付的订单上', target: { module: 'payment', tab: 'commission' } },
+  { code: 'commission_unpaid_order', label: '佣金挂在没付的订单上', target: { module: 'payment', tab: 'review' } },
   { code: 'giftcard_redemption_mismatch', label: '礼品卡兑换对不上', target: { module: 'marketing', tab: 'gifts' } },
   { code: 'subscription_expire_overdue', label: '订阅到期没停', target: { module: 'users', tab: 'list' } },
   { code: 'subscription_close_overdue', label: '过期订阅没关续费窗口', target: { module: 'users', tab: 'list' } },
@@ -270,7 +270,7 @@ export function todoBoard(items: readonly TaskItem[] | undefined): TodoBoard {
       title: '提现待审核',
       count: withdrawals?.count ?? 0,
       meta: withdrawalMeta(withdrawals),
-      target: { module: 'payment', tab: 'commission' },
+      target: { module: 'payment', tab: 'withdraw' },
       hot: false,
     },
     {

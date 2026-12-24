@@ -109,8 +109,8 @@ export function navBadges(items: readonly TaskItem[] | undefined): Partial<Recor
 
 /**
  * 页签上的数字：把侧栏徽标落到模块里对应的页签上，与侧栏的数相等。键是「模块:页签」，为 0 的不返回。
- * 订单 = 「订单」页签（超时未支付）；支付 = 「佣金与提现」页签（提现待审核）；节点 = 「节点」页签（离线）；分销 = 「申请审核」页签（待审申请）。
- * 「待处理到账」没有数字：它和侧栏徽标是两回事，也不进待办。
+ * 订单 = 「订单」页签（超时未支付）；支付 = 「提现」页签（提现待审核）；节点 = 「节点」页签（离线）；分销 = 「申请审核」页签（待审申请）。
+ * 「待处理到账」的笔数不在这里：它不进待办，和侧栏徽标是两回事，由外框另取 v1/late-payments 的总数（xiaobai 12-24 定要显示）。
  */
 export interface TabBadge {
   count: number
@@ -125,7 +125,7 @@ export function tabBadges(items: readonly TaskItem[] | undefined): Record<string
     out['billing:orders'] = { count: stale.count, label: `超时未支付订单 ${stale.count} 个：下单超过 ${Math.round(stale.threshold_seconds / 60)} 分钟还没到账` }
   }
   const withdrawals = taskCount(items, 'withdrawals_pending')
-  if (withdrawals > 0) out['payment:commission'] = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
+  if (withdrawals > 0) out['payment:withdraw'] = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
   const offline = taskCount(items, 'nodes_offline')
   if (offline > 0) out['nodes:nodes'] = { count: offline, label: `离线节点 ${offline} 个` }
   const applications = taskCount(items, 'reseller_applications')

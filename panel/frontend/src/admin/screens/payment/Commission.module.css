@@ -1,18 +1,94 @@
-.filterRow {
-  display: flex;
-  align-items: center;
-  padding: 0 0 var(--space-8);
+/* 提现、佣金复核两个页签 */
+.toolbar {
+  margin-bottom: var(--space-12);
 }
 
-/* 列表上方的「全选可处理的」一行 */
-.selectAllRow {
+.summary {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.bulkNote {
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* 手机上补在格里的副行（配全局 m-only） */
+.sub {
+  margin-top: var(--space-4);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+.amount {
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.time {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  white-space: nowrap;
+}
+
+.acts {
+  display: inline-flex;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+
+.sub .acts {
+  display: flex;
+  margin-top: var(--space-8);
+}
+
+.account {
+  display: block;
+  min-width: 0;
+}
+
+.method {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+.accountLine {
   display: flex;
   align-items: center;
-  padding: 0 var(--space-4) var(--space-8);
+  gap: var(--space-4);
+}
+
+.accountText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 打款弹窗顶上的核对区：金额最大，账号一键复制 */
+.pay {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.payAmount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text);
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .more {
   padding: var(--space-12) var(--space-16);
   border-top: 1px solid var(--border);
 }
-

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"testing"
+	"time"
 
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -88,9 +89,6 @@ func TestReviewAndPay(t *testing.T) {
 	if _, err := e.svc.ReviewWithdrawal(actx, id, true, "顺便说一句"); errCode(err) != errs.ValidationFailed {
 		t.Fatalf("批准带理由应 422: %v", err)
 	}
-	if err := e.svc.MarkWithdrawalPaid(actx, id, "TX-EARLY", nil); !errors.Is(err, ErrWithdrawalNotPayable) {
-		t.Fatalf("未批准就打款应拒绝: %v", err)
-	}
 	st, err := e.svc.ReviewWithdrawal(actx, id, true, "")
 	if err != nil || st != WithdrawalApproved {
 		t.Fatalf("批准: %s %v", st, err)
@@ -138,6 +136,88 @@ func TestReviewAndPay(t *testing.T) {
 	}
 	if len(mc.Withdrawals) != 1 || mc.Withdrawals[0].Status != WithdrawalPaid || mc.Withdrawals[0].CompletedAt == nil {
 		t.Fatalf("提现记录 %+v", mc.Withdrawals)
+	}
+}
+
+// 待审核的直接记打款（xiaobai 12-24 定「通过」与「记录打款」合成一步）：审核人与打款人都是他、只记一笔账、
+// 再打或再驳都拒绝；校验不过时整单原样，仍可驳回。
+func TestPayRequestedInOneStep(t *testing.T) {
+	e, ctx := newEnv(t)
+	admin := newUser(t, e, ctx)
+	setConfig(t, e, ctx, admin, 10, 0, "10.00", "every_order")
+	referrer, buyer := newUser(t, e, ctx), newUser(t, e, ctx)
+	accrueAvailable(t, e, ctx, referrer, buyer, "200.00")
+	id, err := e.svc.RequestWithdrawal(userCtx(ctx, referrer), referrer, dec2("15.00"), "alipay", "alipay a@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actx := adminCtx(ctx, admin)
+
+	if err := e.svc.MarkWithdrawalPaid(actx, id, " ", nil); errCode(err) != errs.ValidationFailed {
+		t.Fatalf("空流水号应 422: %v", err)
+	}
+	usdt := dec2("2.00")
+	if err := e.svc.MarkWithdrawalPaid(actx, id, "TX-1", &usdt); errCode(err) != errs.ValidationFailed {
+		t.Fatalf("非 USDT 带实付数量应 422: %v", err)
+	}
+	var status string
+	var reviewer, payer *uuid.UUID
+	var reviewedAt *time.Time
+	load := func() {
+		t.Helper()
+		if err := e.row(ctx, `SELECT status, reviewed_by, paid_by, reviewed_at FROM withdrawals WHERE id = ?`, id).
+			Scan(&status, &reviewer, &payer, &reviewedAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if load(); status != WithdrawalRequested || reviewer != nil || reviewedAt != nil {
+		t.Fatalf("校验不过应原样留在待审核: %s %v %v", status, reviewer, reviewedAt)
+	}
+
+	if err := e.svc.MarkWithdrawalPaid(actx, id, "TX-1", nil); err != nil {
+		t.Fatalf("待审核直接记打款: %v", err)
+	}
+	if load(); status != WithdrawalPaid || reviewer == nil || *reviewer != admin || payer == nil || *payer != admin || reviewedAt == nil {
+		t.Fatalf("打款后行不对: %s %v %v %v", status, reviewer, payer, reviewedAt)
+	}
+	if err := e.svc.MarkWithdrawalPaid(actx, id, "TX-2", nil); !errors.Is(err, ErrWithdrawalNotPayable) {
+		t.Fatalf("重复打款应拒绝: %v", err)
+	}
+	if _, err := e.svc.ReviewWithdrawal(actx, id, false, "改主意"); !errors.Is(err, ErrWithdrawalHandled) {
+		t.Fatalf("已打款再驳回应拒绝: %v", err)
+	}
+	if bal := accountBalance(t, e, ctx, referrer, ledgersvc.UserCommissionAvailable); !bal.Equal(dec2("5.00")) {
+		t.Fatalf("只该扣一次，可提现佣金科目 %s", bal)
+	}
+	var posts int
+	if err := e.row(ctx, `SELECT count(*) FROM ledger_transactions WHERE kind = 'commission_paid' AND source_id = ?`, id).Scan(&posts); err != nil || posts != 1 {
+		t.Fatalf("打款交易 %d 笔 err=%v", posts, err)
+	}
+}
+
+// 分两步时批准的人留着：先批准、后由另一个管理员打款，审核人不被打款人盖掉。
+func TestPayApprovedKeepsReviewer(t *testing.T) {
+	e, ctx := newEnv(t)
+	first, second := newUser(t, e, ctx), newUser(t, e, ctx)
+	setConfig(t, e, ctx, first, 10, 0, "10.00", "every_order")
+	referrer, buyer := newUser(t, e, ctx), newUser(t, e, ctx)
+	accrueAvailable(t, e, ctx, referrer, buyer, "200.00")
+	id, err := e.svc.RequestWithdrawal(userCtx(ctx, referrer), referrer, dec2("15.00"), "alipay", "alipay a@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.ReviewWithdrawal(adminCtx(ctx, first), id, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.MarkWithdrawalPaid(adminCtx(ctx, second), id, "TX-1", nil); err != nil {
+		t.Fatal(err)
+	}
+	var reviewer, payer uuid.UUID
+	if err := e.row(ctx, `SELECT reviewed_by, paid_by FROM withdrawals WHERE id = ?`, id).Scan(&reviewer, &payer); err != nil {
+		t.Fatal(err)
+	}
+	if reviewer != first || payer != second {
+		t.Fatalf("审核人 %s 打款人 %s，应为 %s / %s", reviewer, payer, first, second)
 	}
 }
 

@@ -2,8 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Empty, Modal, QueryView, Tag, TextArea, useToast } from '../../../ui'
-import { Row, RowList } from '../../kit'
+import { Button, Empty, Modal, QueryView, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
 import local from './Commission.module.css'
 import { approveReasonError, freezeLabel, freezeShort, reviewTag, voidReasonError } from './commission-model'
 import { formatShortDateTime, type FieldErrors } from '../marketing/logic'
@@ -26,12 +25,8 @@ export function ReviewEntries() {
         empty={<Empty bare title="没有待复核的佣金" />}
       >
         {(rows) => (
-          <Card flush>
-            <RowList label="待复核佣金">
-              {rows.map((e) => (
-                <ReviewEntryRow key={e.id} entry={e} onDialog={setDialog} />
-              ))}
-            </RowList>
+          <>
+            <Table label="待复核佣金" boxed fixedLayout rows={rows} rowKey={(e) => e.id} columns={reviewColumns(setDialog)} />
             {q.hasNextPage && (
               <div className={local.more}>
                 <Button size="xs" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
@@ -39,7 +34,7 @@ export function ReviewEntries() {
                 </Button>
               </div>
             )}
-          </Card>
+          </>
         )}
       </QueryView>
       <ApproveDialog entry={dialog?.kind === 'approve' ? dialog.entry : null} onClose={() => setDialog(null)} />
@@ -48,37 +43,61 @@ export function ReviewEntries() {
   )
 }
 
-function ReviewEntryRow({ entry: e, onDialog }: { entry: ReviewEntry; onDialog: (d: Dialog) => void }) {
-  const freeze = freezeShort(e, new Date())
-  // 12-06：两行——推荐人 ← 购买人 + 一个短标签（完整原因悬停看）/ 订单 · 时间 · 冻结
+function ReasonTag({ entry: e }: { entry: ReviewEntry }) {
   return (
-    <Row
-      title={
-        // 标签固定在这一行右端（12-06 xiaobai：「疑似同源」跟在长短不一的邮箱后面，各行位置不一）；邮箱过长折行，不截断
-        <span className="tag-end">
-          <span>{`${e.referrer_email} ← ${e.referee_email}`}</span>
-          <Tag tone="warn" title={e.review_reason}>
-            {reviewTag(e.review_source)}
-          </Tag>
-        </span>
-      }
-      meta={`订单 ${e.order_no} · ${formatShortDateTime(e.created_at)}${freeze ? ` · ${freeze}` : ''}`}
-      value={formatMoney(e.amount)}
-      actions={
-        <>
-          {e.review_source !== 'account_deleted' && e.review_source !== 'order_refunded' && (
-            <Button size="sm" onClick={() => onDialog({ kind: 'approve', entry: e })}>
-              通过
-            </Button>
-          )}
-          {/* 作废的后果在确认框里说；行上和「通过」同一种按钮，不再比「通过」更抢眼 */}
-          <Button size="sm" onClick={() => onDialog({ kind: 'void', entry: e })}>
-            作废
-          </Button>
-        </>
-      }
-    />
+    <Tag tone="warn" title={e.review_reason}>
+      {reviewTag(e.review_source)}
+    </Tag>
   )
+}
+
+// 复核原因单独一列，各行位置固定（12-06 xiaobai：跟在长短不一的邮箱后面，各行位置不一）；完整原因悬停看，邮箱过长折行不截断
+function reviewColumns(onDialog: (d: Dialog) => void): TableColumn<ReviewEntry>[] {
+  const actions = (e: ReviewEntry) => (
+    <span className={local.acts}>
+      {e.review_source !== 'account_deleted' && e.review_source !== 'order_refunded' && (
+        <Button size="sm" onClick={() => onDialog({ kind: 'approve', entry: e })}>
+          通过
+        </Button>
+      )}
+      {/* 作废的后果在确认框里说；行上和「通过」同一种按钮，不再比「通过」更抢眼 */}
+      <Button size="sm" onClick={() => onDialog({ kind: 'void', entry: e })}>
+        作废
+      </Button>
+    </span>
+  )
+  return [
+    {
+      key: 'who',
+      header: '推荐人 ← 购买人',
+      render: (e) => {
+        const freeze = freezeShort(e, new Date())
+        return (
+          <>
+            <span className={local.wrap}>{`${e.referrer_email} ← ${e.referee_email}`}</span>
+            <div className={local.sub}>{`订单 ${e.order_no} · ${formatShortDateTime(e.created_at)}${freeze ? ` · ${freeze}` : ''}`}</div>
+            <div className={`${local.sub} m-only`}>{actions(e)}</div>
+          </>
+        )
+      },
+    },
+    { key: 'reason', header: '复核原因', width: '136px', hideOnMobile: true, render: (e) => <ReasonTag entry={e} /> },
+    {
+      key: 'amount',
+      header: '金额',
+      width: '128px',
+      align: 'right',
+      render: (e) => (
+        <>
+          <span className={local.amount}>{formatMoney(e.amount)}</span>
+          <div className={`${local.sub} m-only`}>
+            <ReasonTag entry={e} />
+          </div>
+        </>
+      ),
+    },
+    { key: 'acts', header: '', width: '148px', align: 'right', hideOnMobile: true, render: actions },
+  ]
 }
 
 // 通过后冻结期已过的条目一小时内就进可提现，之后不能再作废：先确认一次，可选填通过原因（只进审计）

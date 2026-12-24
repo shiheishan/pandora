@@ -107,7 +107,9 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     group: '系统管理',
     tabs: [
       ['providers', '支付渠道'],
-      ['commission', '佣金与提现'],
+      ['withdraw', '提现'],
+      ['review', '佣金复核'],
+      ['rules', '佣金规则'],
     ],
   },
   system: {
@@ -161,8 +163,19 @@ const LEGACY_TABS: Readonly<Record<string, string>> = {
   'nodes/servers': 'servers',
   'nodes/subscription': 'subscription',
   'billing/providers': 'payment/providers',
-  'billing/commission': 'payment/commission',
-  'marketing/commission': 'payment/commission',
+  // 12-24 佣金与提现拆成三个页签；11-10 之前它先后在 marketing 与 billing 下
+  'payment/commission': 'payment/review',
+  'payment/commission/review': 'payment/review',
+  'payment/commission/withdraw': 'payment/withdraw',
+  'payment/commission/settings': 'payment/rules',
+  'billing/commission': 'payment/review',
+  'billing/commission/review': 'payment/review',
+  'billing/commission/withdraw': 'payment/withdraw',
+  'billing/commission/settings': 'payment/rules',
+  'marketing/commission': 'payment/review',
+  'marketing/commission/review': 'payment/review',
+  'marketing/commission/withdraw': 'payment/withdraw',
+  'marketing/commission/settings': 'payment/rules',
   'marketing/signup': 'users/signup',
   'marketing/protect': 'users/signup',
   'security/signup': 'users/signup',
@@ -282,7 +295,7 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, 
   ['plans', null, '新建套餐 / 价格 / 线路 / 版本'],
   ['billing', 'orders', '人工开单 / 标记已支付'],
   ['billing', 'adjust', '收入调整登记与冲销'],
-  ['payment', 'commission', '提现审核 / 打款'],
+  ['payment', 'withdraw', '提现审核 / 打款'],
   ['nodes', 'nodes', 'REALITY 密钥 / 吊销身份'],
   ['servers', null, '安装命令 / 安装令牌'],
   ['subscription', 'delivery', '信息节点 / 协议前缀 / 拉取上限 / 分流规则'],
@@ -305,7 +318,7 @@ export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null,
   ['users', 'signup', '人机验证（验证码）', '人机验证 验证码 captcha 滑块 hcaptcha turnstile', 'captcha'],
   ['users', 'signup', '注册邮箱后缀白名单', '邮箱后缀 后缀白名单 允许的邮箱 gmail 别名 注册邮箱域名', 'email_suffix'],
   ['users', 'signup', '注册 IP 与邀请码限制', '注册 ip 限额 邀请码 邀请码上限 注册限制 ip 限制', 'signup_limit'],
-  ['payment', 'commission', '佣金比例与提现方式', '佣金 佣金比例 分销比例 提现方式 返利比例', 'commission', 'settings'],
+  ['payment', 'rules', '佣金比例与提现方式', '佣金 佣金比例 分销比例 提现方式 返利比例', 'commission'],
   ['system', 'site', '订阅域名（域名分工）', '订阅域名 订阅地址 下发域名 面板域名 host 域名 域名分工', 'domains'],
   ['system', 'retention', '数据保留期', '数据保留 日志保留 保留期 清理周期 保留天数', 'retention'],
   ['system', 'site', '站点名与时区', '站点名 站点名称 时区 首页 下载页 品牌名', 'site'],
@@ -391,7 +404,7 @@ export interface PaletteItem {
   tab: string | null
   /** 设置项候选：跳到页后要定位并高亮的那一项的锚（外框 focus-param.ts 处理 ?focus=） */
   focus?: string
-  /** 页签之后的路径段（如佣金页的「规则设置」是 /payment/commission/settings） */
+  /** 页签之后的路径段（目前没有设置项用到） */
   rest?: string
   /** 页内视图（地址里的 ?view=，如「防御 › 设置」的降级开关） */
   view?: string

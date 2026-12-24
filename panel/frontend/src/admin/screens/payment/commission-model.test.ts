@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approveReasonError, commissionStats, freezeLabel, freezeShort, reviewTag, voidReasonError, withdrawalState } from './commission-model'
+import { approveReasonError, commissionStats, freezeLabel, freezeShort, payoutParts, reviewTag, sharedReferenceMethod, voidReasonError, withdrawalOutcome, withdrawalState } from './commission-model'
 import { entryReviewResponse, overviewSchema, reviewEntriesResponse, type CommissionOverview } from '../marketing/schemas'
 
 describe('commission', () => {
@@ -23,12 +23,35 @@ describe('commission', () => {
     withdraw_methods: ['alipay'],
   })
 
-  it('maps withdrawal statuses; only approved can be paid', () => {
-    expect(withdrawalState('requested')).toMatchObject({ label: '待审核', canReview: true, canPay: false })
-    expect(withdrawalState('approved')).toMatchObject({ label: '待打款', canReview: false, canPay: true })
-    expect(withdrawalState('paid')).toMatchObject({ label: '已打款', canReview: false, canPay: false })
-    expect(withdrawalState('rejected')).toMatchObject({ label: '已驳回', canReview: false, canPay: false })
-    expect(withdrawalState('other')).toMatchObject({ label: 'other', canReview: false, canPay: false })
+  it('maps withdrawal statuses; requested can be paid in one step or rejected, approved can only be paid', () => {
+    expect(withdrawalState('requested')).toMatchObject({ label: '待审核', tone: 'warn', canReject: true, canPay: true })
+    expect(withdrawalState('approved')).toMatchObject({ label: '待打款', tone: 'warn', canReject: false, canPay: true })
+    expect(withdrawalState('paid')).toMatchObject({ label: '已打款', tone: 'ok', canReject: false, canPay: false })
+    expect(withdrawalState('rejected')).toMatchObject({ label: '已驳回', canReject: false, canPay: false })
+    expect(withdrawalState('other')).toMatchObject({ label: 'other', canReject: false, canPay: false })
+  })
+
+  it('shows the payout account once and leaves other text alone', () => {
+    expect(payoutParts({ method: 'alipay', payout_detail: '支付宝 · 138****2201' })).toEqual({ method: '支付宝', account: '138****2201' })
+    expect(payoutParts({ method: 'alipay', payout_detail: ' 支付宝实名 张三 138 ' })).toEqual({ method: '支付宝', account: '支付宝实名 张三 138' })
+    expect(payoutParts({ method: 'bank', payout_detail: '' })).toEqual({ method: '银行卡', account: '' })
+  })
+
+  it('only lets a batch share one reference when it fits every row', () => {
+    const of = (...methods: string[]) => sharedReferenceMethod(methods.map((method) => ({ method })))
+    expect(of('alipay', 'bank', 'other')).toBe('')
+    expect(of('usdt_trc20', 'usdt_trc20')).toBe('usdt_trc20')
+    expect(of('usdt_erc20', 'usdt_bep20')).toBeNull()
+    expect(of('alipay', 'usdt_trc20')).toBeNull()
+  })
+
+  it('sums up what happened to a handled withdrawal', () => {
+    const base = { reject_reason: '', payout_reference: '', paid_usdt_amount: null }
+    expect(withdrawalOutcome({ ...base, status: 'requested' })).toBe('')
+    expect(withdrawalOutcome({ ...base, status: 'paid', payout_reference: 'TX-1' })).toBe('流水号 TX-1')
+    expect(withdrawalOutcome({ ...base, status: 'paid', payout_reference: 'ab', paid_usdt_amount: '88.5' })).toBe('流水号 ab · 实付 88.5 USDT')
+    expect(withdrawalOutcome({ ...base, status: 'rejected', reject_reason: 'account_deleted' })).toBe('账号已注销')
+    expect(withdrawalOutcome({ ...base, status: 'rejected', reject_reason: '账号有误' })).toBe('账号有误')
   })
 
   it('formats the four overview stats', () => {

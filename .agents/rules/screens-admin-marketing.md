@@ -6,8 +6,8 @@ globs:
 
 # 后台 · 营销
 
-- 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`、`/marketing/commission/<review|withdraw|settings>?status=open|done|all`、`/marketing/signup`。「注册试用与邀请」直接挂 users 模块的 `SignupGrowth`（无 props，样式自带），本模块不改 users/ 下的文件。
-- 佣金与提现的页面（`Commission*.tsx`、`ReviewEntries.tsx`）与 `commission-model.ts`、`levels-model.ts` 在 `screens/payment/`（侧栏「支付」模块），共用本目录的 `logic.ts`、`queries.ts`、`schemas.ts`。
+- 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`、`/marketing/signup`。「注册试用与邀请」直接挂 users 模块的 `SignupGrowth`（无 props，样式自带），本模块不改 users/ 下的文件。
+- 佣金与提现的页面（`Withdrawals.tsx`、`WithdrawalDialogs.tsx`、`ReviewEntries.tsx`、`Commission*.tsx`）与 `commission-model.ts`、`levels-model.ts` 在 `screens/payment/`（侧栏「支付」模块），共用本目录的 `logic.ts`、`queries.ts`、`schemas.ts`。
 - 文件分工：`logic.ts` 放输入换算与优惠券，`gift-model.ts` 放礼品卡，`commission-model.ts` 放提现与复核，`levels-model.ts` 放佣金规则表单与单独设置；各配单测（`marketing.test.ts` / `gifts.test.ts` / `commission-model.test.ts` / `levels-model.test.ts`）。
 - 只有人民币：券、礼品卡、佣金、提现都没有币种，`formatMoney` 单参。
 - 优惠券：「新建」「批量生成」在页头 `PageActions`，都在弹窗里（`CouponFormModal`）；列表是 ui `Table boxed`，只有一页时没有表尾、超过一页是 `<Pager inline>`；手机上适用套餐 / 使用 / 有效期三列 `hideOnMobile`，使用与有效期挪到优惠码下一行（全局类 `m-only`），不可切换的券（已过期、已用完）整行淡显、灰标签（`rowClassName`）；详情（规则 + 最近 200 条兑换）也是弹窗。有开始时间 `valid_from`（空 = 创建即生效）；没有「限定时长」（后端没有 `applicable_intervals`）。批量上限前端 500（`COUPON_BATCH_MAX`），后端 1000，保持现状。
@@ -17,8 +17,12 @@ globs:
 - 礼品卡模板：逐行列表，没有编辑入口；只能新建（`TemplateModal`）与行内暂停 / 恢复。暂停恢复是把整份模板原样重发 `POST v1/gift-cards`（`templateStatusBody`，只改 status，别的字段原样带回）。新建只填名称、类型、奖励、仅新用户 / 仅付费用户、每人限兑次数。没有说明、主题色、需邀请、限定套餐、冷却小时（迁移 00066 连库删），不要加回。盲盒建模板时就填奖品（2–50 个）。套餐卡：订阅套餐必须选一档在售周期价，一次性套餐自动取它唯一的在售价；价格后来下架的模板行标「价格已下架」，这时暂停恢复会被后端 422 拒（要重建模板）。
 - 后端恒回的字段在 schema 里必填、不写降级分支：`gift-cards/stats` 的 `balance_issued`，模板的 `price_archived`，`commission/overview` 的 `total_earned` / `invited_users` / `scope`（后端缺设置时已兜底 `every_order`）。
 - 前端校验的错误键与后端 422 `fields` 同名（各 model 文件的表单构建），改字段名两边一起改。
-- 佣金与提现的二级切换是带计数的 `FilterTabs`：待复核佣金（count = `need_review`）、提现申请（count = `waiting_withdrawals`）、规则设置。待复核与提现都是 `Card flush` + kit `RowList`；待复核行第二行是复核原因，第三行只写订单号、时间与冻结日期（`freezeShort`），各类的处理办法（`freezeLabel`）只在「通过」确认框里说；「通过」「作废」同一种次按钮，作废的后果在它的确认框里说。规则设置是一张 Card 三段（返佣规则 / 三级分销 / 开放提现）+ 底栏保存。
-- 提现筛选「处理中 / 已完成 / 全部」：处理中 = `requested,approved`，已完成 = `paid,rejected`，全部不带 status（`queries.ts` 的 `WITHDRAWAL_FILTER_STATUS`，后端 status 收逗号分隔多状态）。提现只有这四态（`withdrawalState`）。「通过」先弹确认框；驳回必填理由（用户可见）。提现被拒两端都叫「已驳回」（按钮「驳回」、理由「驳回理由」），与注销时「驳回提现」同一说法。
+- 佣金与提现是「支付」模块的三个页签（xiaobai 12-24 同意拆开），页里不再有第二排切换；旧地址 `/payment/commission/…`、`/billing/commission/…`、`/marketing/commission/…` 由 `modules.ts` 的 `LEGACY_TABS` 改写到原来那一块：
+  - 「提现」`/payment/withdraw?status=done|all`（`Withdrawals.tsx`）：表格，默认只列待处理的，状态筛选是右侧下拉；收款账号单独一列带复制（`payoutParts` 去掉重复的方式名）。只有「待处理」能勾选，表头全选就是全部待处理的，勾选后批量条顶替筛选条。一批共用一个流水号，USDT 不和别的方式、别的链混着批（`sharedReferenceMethod`），混了主操作不可点并说明。
+  - 「佣金复核」`/payment/review`（`ReviewEntries.tsx`）：表格，复核原因单独一列；邮箱下第二行写订单号、时间与冻结日期（`freezeShort`），各类的处理办法（`freezeLabel`）只在「通过」确认框里说；「通过」「作废」同一种次按钮，作废的后果在它的确认框里说。
+  - 「佣金规则」`/payment/rules`（`CommissionRules.tsx`）：四个统计 + 一张 Card 三段（返佣规则 / 三级分销 / 开放提现）+ 底栏保存 + 单独佣金设置。两个开关选中即存（只发改了的那个，和「保存设置」不同时存）、旁边显示「已保存」，关着时不画下面的输入；开关存完不重挂表单，别处没保存的输入留着。
+- 提现筛选「待处理 / 已处理 / 全部」：待处理 = `requested,approved`，已处理 = `paid,rejected`，全部不带 status（`queries.ts` 的 `WITHDRAWAL_FILTER_STATUS`，后端 status 收逗号分隔多状态）。提现只有这四态（`withdrawalState`，待审核、待打款橙，已打款绿，已驳回灰）。
+- **通过与打款是一步**（xiaobai 12-24 定）：页面没有单独的「通过」，待审核的直接「记录打款」——弹窗里核对金额、复制账号、填流水号，长按提交（弹窗里按回车不提交），只发一次 `POST v1/withdrawals/:id/paid`，后端在一个事务里通过、记账、改成已打款。「待打款」只剩以前分两步批过的，只能打款、不能驳回。驳回必填理由（用户可见），也是长按。提现被拒两端都叫「已驳回」（按钮「驳回」、理由「驳回理由」），与注销时「驳回提现」同一说法。
 - 佣金规则合成一张表单（`CommissionSettings.tsx`，`levels-model.ts` 的 `settingsToForm` / `buildSettingsConfig`）：返佣比例、冻结期、计佣范围、三级分销开关与三级比例、开放提现开关、最低提现、提现方式，一次 `POST v1/commission/config` 发全部 10 个字段。三级之和与开启全 0 的错误都挂 `distribution_l1`；提现方式开关两种状态都至少选一种（关着时留着的方式在重新开放时直接生效）。关闭提现 = 佣金解冻即自动转入余额。文件名 `levels-model.ts` 不要和组件文件只差大小写。
 - 单独佣金设置（`CommissionOverrides.tsx`，放在规则设置页签表单下面）：按邮箱设，比例或范围留空 = 跟全局，再保存整行覆盖；增删都不带幂等键。
 - 打 USDT 提现的款：流水号填链上交易哈希（前端只看形状），实付 USDT 数量可选、十进制字符串；面板不发起链上转账，文案不要暗示会自动打款。
