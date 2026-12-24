@@ -217,6 +217,7 @@ const TEMPLATE_NAME: Readonly<Record<string, string>> = {
   'subscription.expiring': '订阅即将到期',
   'subscription.expired': '订阅已到期',
   'subscription.recall': '过期召回',
+  'subscription.recall_survey': '过期召回（第 7 天，问没续原因）',
   'subscription.ending': '订阅即将到期（不能续费）',
   'subscription.ended': '订阅已到期（不能续费）',
   'subscription.inactive_warning': '长期未用即将暂停',
@@ -229,6 +230,17 @@ const TEMPLATE_NAME: Readonly<Record<string, string>> = {
   'order.late_applied': '迟到付款转入余额',
   'admin.broadcast': '群发邮件',
   'auth.email_verify': '注册验证码',
+  'auth.login_link': '邮件登录链接',
+  'auth.password_reset': '重置密码验证码',
+  'node.grant_refunded': '单买线路下线退款',
+  'admin.order_paid': '管理员：收款通知',
+  'admin.ticket_opened': '管理员：新工单',
+  'admin.ticket_replied': '管理员：工单有新回复',
+  'admin.late_applied': '管理员：迟到付款转入余额',
+  'admin.late_held': '管理员：到账待处理',
+  'admin.daily_report': '管理员：日报',
+  'admin.integrity_alert': '管理员：数据巡检告警',
+  'admin.defense_alert': '管理员：节点防御告警',
 }
 
 export function templateName(code: string): string {
