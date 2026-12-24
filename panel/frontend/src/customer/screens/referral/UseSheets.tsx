@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { cn } from '@/lib/utils'
 import { ApiError } from '../../../core/api-error'
 import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
@@ -8,12 +9,12 @@ import { Btn, Num, Sheet } from '../../kit'
 import type { Commission } from '../../queries'
 import { useLastPayout, useRequestWithdrawal, useTransferCommission } from './queries'
 import { endsIntent, useIntentKey } from '../common/intent'
+import { SHEET_END } from '../common/PayMethodPicker'
 import { parseWithdrawAmount, payoutError, payoutPrefill, withdrawBlock, yuanText } from './logic'
 import type { LastPayout } from './schemas'
-import css from './Referral.module.css'
 
 // ---------------------------------------------------------------------------
-// 使用佣金的两个弹层（样稿 #sh-transfer / #sh-withdraw）：转入余额与申请提现用同一个可用额
+// 使用佣金的两个弹层：转入余额与申请提现用同一个可用额
 // 幂等键：断网与 5xx 保留键（重试要拿回同一结果）；成功或 4xx 业务拒绝即动作结束、丢弃键
 // ---------------------------------------------------------------------------
 
@@ -62,16 +63,14 @@ export function TransferSheet({ open, onClose, summary }: { open: boolean; onClo
         </>
       }
     >
-      <div className={css.amtShow}>
-        <span className={css.cur}>¥</span>
-        <Num>{yuanText(summary.available)}</Num>
+      <div data-slot="commission-transfer" className="text-center text-foreground">
+        <div className="flex items-baseline justify-center gap-1">
+          <span className="text-title">¥</span>
+          <Num className="text-figure-lg">{yuanText(summary.available)}</Num>
+        </div>
+        <p className="mt-2 text-label text-muted-foreground">马上到账，可以买套餐和续费；转入后不能再提现</p>
+        {error && <ErrorText className="mt-2">{error}</ErrorText>}
       </div>
-      <p className={css.shP}>全部可用佣金即时到账。转入后不能再提现，余额可以买套餐和续费。</p>
-      {error && (
-        <p className={css.error} role="alert">
-          {error}
-        </p>
-      )}
     </Sheet>
   )
 }
@@ -86,16 +85,24 @@ export function WithdrawSheet({ open, onClose, summary }: { open: boolean; onClo
   return (
     <Sheet open={open} onClose={onClose} title="申请提现" dismissible={!withdraw.isPending}>
       {block ? (
-        <>
-          <p className={css.shP}>{block}</p>
-          <Btn tone="soft" full className={css.submit} onClick={onClose}>
+        <div data-slot="withdraw-blocked" className={cn('flex flex-col gap-6 text-center text-foreground', SHEET_END)}>
+          <p className="text-body">{block}</p>
+          <Btn tone="soft" full onClick={onClose}>
             知道了
           </Btn>
-        </>
+        </div>
       ) : (
         <WithdrawForm summary={summary} withdraw={withdraw} withdrawKey={withdrawKey} onDone={onClose} />
       )}
     </Sheet>
+  )
+}
+
+function ErrorText({ children, className }: { children: string; className?: string }) {
+  return (
+    <p className={cn('text-label text-destructive', className)} role="alert">
+      {children}
+    </p>
   )
 }
 
@@ -107,7 +114,7 @@ function WithdrawForm({ summary, withdraw, withdrawKey, onDone }: {
   onDone: () => void
 }) {
   const toast = useToast()
-  const amountId = useId()
+  const noteId = useId()
   // 预填上一次申请用的方式与账号，预填后可改（xiaobai 12-24 定）。只认第一次取到的：
   // 填到一半后台又刷新出别的账号时，框里的内容不能自己变
   const fetched = useLastPayout().data
@@ -169,40 +176,70 @@ function WithdrawForm({ summary, withdraw, withdrawKey, onDone }: {
   }
 
   return (
-    <>
-      <div className={css.fldHead}>
-        <label htmlFor={amountId}>金额（元）</label>
-        <Btn tone="text" size="sm" onClick={() => setAmount(yuanText(summary.available).replaceAll(',', ''))}>
-          全部 {formatMoney(summary.available)}
+    <div data-slot="withdraw" className={cn('flex flex-col gap-5 text-foreground', SHEET_END)}>
+      <div className="text-center">
+        {/* 直接在大数字上填；底下的线一直在，看得出能填 */}
+        <label className="inline-flex items-baseline gap-1 border-b-2 border-border-strong transition-colors focus-within:border-primary">
+          <span aria-hidden="true" className="text-title">
+            ¥
+          </span>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={10}
+            placeholder="0"
+            aria-label="提现金额（元）"
+            aria-invalid={errors.amount !== undefined || undefined}
+            aria-describedby={noteId}
+            className="border-0 bg-transparent p-0 text-center text-figure-lg text-foreground tabular-nums outline-none placeholder:text-muted-foreground"
+            // 小数点比数字窄，少算半格，「¥」才贴着数字
+            style={{ width: `${Math.max(amount.length - (amount.includes('.') ? 0.5 : 0), 1.5)}ch` }}
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value.replace(/[^\d.]/g, ''))
+              setErrors((old) => ({ ...old, amount: undefined }))
+            }}
+          />
+        </label>
+        <p id={noteId} role={errors.amount ? 'alert' : undefined} className={cn('mt-2 text-label', errors.amount ? 'text-destructive' : 'text-muted-foreground')}>
+          {errors.amount ?? `最低 ${formatMoney(summary.min_withdraw)}，审核通过后打款`}
+        </p>
+        <Btn
+          tone="text"
+          size="sm"
+          onClick={() => {
+            setAmount(yuanText(summary.available).replaceAll(',', ''))
+            setErrors((old) => ({ ...old, amount: undefined }))
+          }}
+        >
+          全部提现 {formatMoney(summary.available)}
         </Btn>
       </div>
-      <Input
-        id={amountId}
-        mono
-        inputMode="decimal"
-        aria-label="提现金额"
-        value={amount}
-        error={errors.amount}
-        onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
-      />
-      <p className={css.faint}>最低 {formatMoney(summary.min_withdraw)}，审核通过后打款。同一时间只能有一笔在处理。</p>
-      <div className={css.shLbl}>收到哪里</div>
-      {summary.withdraw_methods.length > 1 ? (
-        <div className={css.methods} role="radiogroup" aria-label="收到哪里">
-          {summary.withdraw_methods.map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={m === activeMethod} className={css.am} onClick={() => pickMethod(m)}>
-              {withdrawMethodLabel(m)}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className={css.oneMethod}>{withdrawMethodLabel(activeMethod)}</p>
-      )}
-      {errors.method && (
-        <p className={css.error} role="alert">
-          {errors.method}
-        </p>
-      )}
+      <div>
+        <div className="mb-2 text-label text-muted-foreground">收到哪里</div>
+        {summary.withdraw_methods.length > 1 ? (
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="收到哪里">
+            {summary.withdraw_methods.map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={m === activeMethod}
+                className={cn(
+                  'h-11 flex-auto cursor-pointer rounded-xl border bg-card px-3 text-label font-medium text-foreground outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50',
+                  m === activeMethod ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-border-strong',
+                )}
+                onClick={() => pickMethod(m)}
+              >
+                {withdrawMethodLabel(m)}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-body font-semibold">{withdrawMethodLabel(activeMethod)}</p>
+        )}
+        {errors.method && <ErrorText className="mt-2">{errors.method}</ErrorText>}
+      </div>
       <Input
         label="收款账号"
         mono={isUSDTMethod(activeMethod)}
@@ -218,15 +255,11 @@ function WithdrawForm({ summary, withdraw, withdrawKey, onDone }: {
           setTyped({ method: activeMethod, payout_detail: e.target.value })
         }}
       />
-      {isUSDTMethod(activeMethod) && <p className={css.faint}>USDT 按地址所在链打款，请确认链与地址一致，填错无法追回</p>}
-      {errors.form && (
-        <p className={css.error} role="alert">
-          {errors.form}
-        </p>
-      )}
-      <Btn tone="hot" full busy={withdraw.isPending} className={css.submit} onClick={submitWithdraw}>
+      {isUSDTMethod(activeMethod) && <p className="text-label text-warn">链和地址要一致，填错追不回来</p>}
+      {errors.form && <ErrorText>{errors.form}</ErrorText>}
+      <Btn tone="hot" full busy={withdraw.isPending} onClick={submitWithdraw}>
         申请提现{cents !== null && <> <Num>{formatMoney(cents)}</Num></>}
       </Btn>
-    </>
+    </div>
   )
 }

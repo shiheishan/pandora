@@ -6,7 +6,7 @@ import {
   canCreateCode,
   codeStatusLabel,
   commissionRecords,
-  headlineParts,
+  headline,
   inviteLink,
   inviteUsage,
   parseWithdrawAmount,
@@ -159,9 +159,9 @@ describe('邀请横幅', () => {
   })
 
   it('横幅比例与首单展示；费率为 0 不提佣金', () => {
-    expect(headlineParts(2000, 'every_order')).toEqual({ rate: '20', text: '好友每次付款，你都拿这么多佣金' })
-    expect(headlineParts(495, 'first_order')).toEqual({ rate: '4.95', text: '好友首单付款，你拿这么多佣金' })
-    expect(headlineParts(0, 'first_order')).toEqual({ rate: null, text: '邀请好友注册' })
+    expect(headline({ direct_rate_bp: 2000, scope: 'every_order' })).toBe('好友每次付款，你拿 20%')
+    expect(headline({ direct_rate_bp: 495, scope: 'first_order' })).toBe('好友首单付款，你拿 4.95%')
+    expect(headline({ direct_rate_bp: 0, scope: 'first_order' })).toBe('邀请好友注册')
   })
 
   it('yuanText 去掉符号给大号数字用', () => {
@@ -183,7 +183,7 @@ describe('邀请横幅', () => {
     expect(inviteUsage(invite({ invited: 3, max_uses: 10 }))).toEqual({ text: '这个邀请码已有 3 人注册，还能再邀请 7 人。', exhausted: false })
     expect(inviteUsage(invite({ invited: 6, max_uses: 6 }))?.exhausted).toBe(true)
     expect(inviteUsage({ invite: { ...base, invited: 0, max_uses: null }, single_use: true })).toEqual({
-      text: '每个邀请码只能邀请 1 人：一个链接只发给一位朋友，有人用它注册后，这里会换成新的邀请码。',
+      text: '一个链接只能邀请 1 位朋友，有人用它注册后，这里会换成新的。',
       exhausted: false,
     })
   })

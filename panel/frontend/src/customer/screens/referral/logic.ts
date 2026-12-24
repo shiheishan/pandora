@@ -6,6 +6,7 @@ import {
   payoutAccountHint,
   withdrawMethodLabel,
 } from '../../../core/withdraw-methods'
+import type { StatusTagTone } from '../../../ui'
 import type { Commission } from '../../queries'
 import { shortDate } from '../common/traffic'
 import type { Invite, InviteCode } from './queries'
@@ -24,13 +25,12 @@ export function ratePercentText(bp: number): string {
 }
 
 /**
- * 邀请卡标题（样稿 .inv-h）：大号比例 + 一句话，按计佣范围写（R81 / R114），first_order 才说「首单」；
- * 费率为 0 时不提佣金，rate 为 null、只写「邀请好友注册」
+ * 邀请卡标题：按计佣范围写能拿多少（R81 / R114），first_order 才说「首单」；
+ * 费率为 0、或佣金概况没取到时不提佣金
  */
-export function headlineParts(directRateBP: number, scope: Commission['summary']['scope']): { rate: string | null; text: string } {
-  if (directRateBP <= 0) return { rate: null, text: '邀请好友注册' }
-  const rate = ratePercentText(directRateBP)
-  return { rate, text: scope === 'first_order' ? '好友首单付款，你拿这么多佣金' : '好友每次付款，你都拿这么多佣金' }
+export function headline(summary: Pick<Commission['summary'], 'direct_rate_bp' | 'scope'> | undefined): string {
+  if (!summary || summary.direct_rate_bp <= 0) return '邀请好友注册'
+  return `${summary.scope === 'first_order' ? '好友首单付款' : '好友每次付款'}，你拿 ${ratePercentText(summary.direct_rate_bp)}%`
 }
 
 /** 金额去掉 ¥ 符号，给大号数字用（符号单独做小字）；只用于非负金额 */
@@ -65,7 +65,7 @@ export function codeStatusLabel(status: InviteCode['status']): string {
 export function inviteUsage(data: Pick<Invite, 'invite' | 'single_use'>): { text: string; exhausted: boolean } | null {
   const { invite } = data
   if (data.single_use) {
-    return { text: '每个邀请码只能邀请 1 人：一个链接只发给一位朋友，有人用它注册后，这里会换成新的邀请码。', exhausted: false }
+    return { text: '一个链接只能邀请 1 位朋友，有人用它注册后，这里会换成新的。', exhausted: false }
   }
   if (invite.max_uses === null) return null
   const exhausted = invite.invited >= invite.max_uses
@@ -142,19 +142,21 @@ export function withdrawBlock(summary: Commission['summary']): string | null {
 // ---------------------------------------------------------------------------
 /** plus 入账；minus 出账；void 没有生效（作废、驳回），金额划掉 */
 type RecordTone = 'plus' | 'minus' | 'void'
-/** 行首图标（样稿 .rec .ico）：返佣 gift、转入余额 wallet、提现 out */
+/** 行首图标：返佣 gift、转入余额 wallet、提现 out */
 type RecordIcon = 'gift' | 'wallet' | 'out'
 
 export interface CommissionRecord {
   key: string
   title: string
-  /** 佣金对应的订单号；与标题分开，窄屏换行时整段不拆 */
+  /** 佣金对应的订单号，提现的方式 */
   ref?: string
   /** 日期，驳回时附原因 */
   meta: string
   /** 带符号的金额（分） */
   amount: number
   status: string
+  /** 状态标签的颜色；已经落定、没什么要说的（可用的返佣、转入余额）不画标签 */
+  tag?: StatusTagTone
   tone: RecordTone
   icon: RecordIcon
   at: string
@@ -167,29 +169,31 @@ export interface CommissionRecord {
 type Entry = Commission['entries'][number]
 type Withdrawal = Commission['withdrawals'][number]
 
-function entryStatus(e: Entry, now: Date): { status: string; tone: RecordTone } {
+type RecordStatus = Pick<CommissionRecord, 'status' | 'tag' | 'tone'>
+
+function entryStatus(e: Entry, now: Date): RecordStatus {
   switch (e.status) {
     case 'pending':
       if (e.under_review) {
-        return { status: '审核中', tone: 'plus' }
+        return { status: '审核中', tag: 'info', tone: 'plus' }
       }
       // 冻结期已过、每小时一次的解冻任务还没跑到时，不写一个已经过去的日期
       if (new Date(e.frozen_until).getTime() <= now.getTime()) {
-        return { status: '即将解冻', tone: 'plus' }
+        return { status: '即将解冻', tag: 'info', tone: 'plus' }
       }
-      return { status: `冻结至 ${shortDate(e.frozen_until)}`, tone: 'plus' }
+      return { status: `冻结至 ${shortDate(e.frozen_until)}`, tag: 'info', tone: 'plus' }
     case 'available':
       return { status: '可用', tone: 'plus' }
     case 'voided':
-      return { status: '已作废', tone: 'void' }
+      return { status: '已作废', tag: 'neutral', tone: 'void' }
   }
 }
 
-const WITHDRAWAL_STATUS: Readonly<Record<Withdrawal['status'], { status: string; tone: RecordTone }>> = {
-  requested: { status: '审核中', tone: 'minus' },
-  approved: { status: '打款中', tone: 'minus' },
-  paid: { status: '已打款', tone: 'minus' },
-  rejected: { status: '已驳回', tone: 'void' },
+const WITHDRAWAL_STATUS: Readonly<Record<Withdrawal['status'], RecordStatus>> = {
+  requested: { status: '审核中', tag: 'info', tone: 'minus' },
+  approved: { status: '打款中', tag: 'info', tone: 'minus' },
+  paid: { status: '已打款', tag: 'ok', tone: 'minus' },
+  rejected: { status: '已驳回', tag: 'danger', tone: 'void' },
 }
 
 /** USDT 交易哈希的区块浏览器地址（只拼公开浏览器的地址，不请求它们）；方式不是 USDT 或哈希形状不对返回 null */
