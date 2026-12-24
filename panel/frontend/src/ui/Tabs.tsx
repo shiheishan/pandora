@@ -7,6 +7,11 @@ export interface TabItem<T extends string> {
   label: ReactNode
   /** 标签后的计数，如待处理数 */
   badge?: ReactNode
+  /**
+   * 计数占着位置但不显示。给「选中的页签不带数」的页签栏用（后台外框）：选中的那个照样传 badge 并标上它，
+   * 换页签时数字只是显示或隐藏，其余页签不横移；选中下划线只压在标签文字下面，不伸到空出来的那一格
+   */
+  badgeHidden?: boolean
 }
 
 export interface TabsProps<T extends string> {
@@ -106,8 +111,12 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
             className={cx(css.tab, on && css.on)}
             onClick={() => onChange(t.value)}
           >
-            {t.label}
-            {t.badge != null && <span className={css.badge}>{t.badge}</span>}
+            <span className={css.label}>{t.label}</span>
+            {t.badge != null && (
+              <span className={css.badge} data-hidden={t.badgeHidden || undefined}>
+                {t.badge}
+              </span>
+            )}
           </button>
         )
       })}

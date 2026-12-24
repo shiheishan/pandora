@@ -333,7 +333,30 @@ test('admin：弹窗里切换选项、测试连通后不变高（1280）', async
   expect(Math.abs((await height()) - provider), '渠道测试连通').toBeLessThan(1)
 })
 
-// 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
+// 当前页签不带数，别的页签带：数字的位置一直留着，换页签时其余页签不能横移，否则连点两个页签会点偏。
+// 12-24 之前数字跟着当前页签出现、消失，每换一次后面的页签横移 12px
+test('admin：换页签时其余页签不横移（订单、支付、节点，1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
+  for (const path of ['/billing/orders', '/payment/channels', '/nodes/nodes']) {
+    await visit(page, { path, width: 1280 })
+    const bar = page.getByRole('tablist').first()
+    // 每个页签标签文字的左缘（数字不算）
+    const lefts = () => bar.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => tab.firstElementChild!.getBoundingClientRect().left))
+    const count = await bar.getByRole('tab').count()
+    let badged = 0
+    for (let i = 0; i < count; i++) {
+      const before = await lefts()
+      await bar.getByRole('tab').nth(i).click()
+      await expect(bar.getByRole('tab').nth(i)).toHaveAttribute('aria-selected', 'true')
+      const after = await lefts()
+      const moved = Math.max(...after.map((x, n) => Math.abs(x - before[n]!)))
+      expect(moved, `${path} 点第 ${i + 1} 个页签后其余页签的横向位移`).toBeLessThan(1)
+      badged += await bar.getByRole('tab').nth(i).locator('[data-hidden]').count()
+    }
+    expect(badged, `${path} 假后端里至少有一个带数的页签（否则这条量不出东西）`).toBeGreaterThan(0)
+  }
+})
+
 test('customer：分销中心换筛选、换时间段、选套餐，旁边的东西不挪位（1280 与 375）', async ({ browser }) => {
   const page = await openApp(browser, 'customer', { path: '/reseller', width: 1280 })
   const box = async (name: string, locator: ReturnType<Page['locator']>) => {
@@ -371,6 +394,7 @@ test('customer：分销中心换筛选、换时间段、选套餐，旁边的东
   }
 })
 
+// 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
 test('admin：打款弹窗里按回车不提交，长按才提交', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/payment/withdraw', width: 1280 })
   const paid: string[] = []

@@ -264,9 +264,10 @@ function ShellFrame() {
                   className={css.tabs}
                   label={def.title}
                   items={tabs.map(([value, label]) => {
-                    // 当前页签不带数：侧栏徽标和页里的筛选（如「离线 N」）已经说了，每件事只说一次（设计规范第 6 节）
-                    const b = value === route.tab ? undefined : tabCounts[`${route.module}:${value}`]
-                    return { value, label, ...(b ? { badge: <span aria-hidden="true" title={b.label}>{b.count}</span> } : {}) }
+                    // 当前页签不带数：侧栏徽标和页里的筛选（如「离线 N」）已经说了，每件事只说一次（设计规范第 6 节）。
+                    // 数字的位置照样留着（badgeHidden）：换页签时其余页签不横移
+                    const b = tabCounts[`${route.module}:${value}`]
+                    return { value, label, ...(b ? { badge: <span aria-hidden="true" title={b.label}>{b.count}</span>, badgeHidden: value === route.tab } : {}) }
                   })}
                   value={route.tab}
                   // 已在这个页签的列表上再点它不跳：跳到规范地址会丢掉搜索词与筛选；在详情页上点仍回列表

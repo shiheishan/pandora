@@ -45,13 +45,17 @@
   font-weight: var(--tab-on-weight);
 }
 
-/* 选中下划线：品牌色，左右缩进 10px，压在容器下边线上 */
-.on::after {
+/* 选中下划线：品牌色，只压在标签文字下面（计数不算），落在容器下边线上 */
+.label {
+  position: relative;
+}
+
+.on > .label::after {
   content: '';
   position: absolute;
-  left: var(--tab-pad-inline);
-  right: var(--tab-pad-inline);
-  bottom: -1px;
+  left: 0;
+  right: 0;
+  bottom: calc(-1 * var(--space-12) - 1px);
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--accent);
@@ -69,6 +73,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 占着位置但不显示（选中的页签不带数时）：换页签只是显示或隐藏，其余页签不横移 */
+.badge[data-hidden] {
+  visibility: hidden;
+}
+
 /* 子页导航（页签下面一级）：字号同页签、没有下划线，比上一级弱；选中加粗，其余灰字 */
 .section {
   gap: var(--space-16);
@@ -84,6 +93,6 @@
   font-weight: var(--fw-semibold);
 }
 
-.section .on::after {
+.section .on > .label::after {
   content: none;
 }

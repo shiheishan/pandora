@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { cx } from './cx'
 import css from './Reveal.module.css'
 
 export interface RevealProps {
   /** 里面的内容显不显示 */
   open: boolean
   children?: ReactNode
-  /** 包在内容外面那一层的 className（内容自己的排版、间距写在这里） */
+  /** 包在内容外面那一层的 className（内容自己的排版、内边距写在这里；收起时连内边距一起压到 0） */
   className?: string
   /** 收起时内容仍然挂着（只是看不见、点不到）：里面有没保存的草稿、进行中的任务时用 */
   keepMounted?: boolean
@@ -83,7 +82,10 @@ export function Reveal({ open, children, className, keepMounted = false }: Revea
       data-closed={phase === 'closed' || undefined}
       inert={!shown || undefined}
     >
-      <div className={cx(css.inner, className)}>{open || keepMounted ? children : kept}</div>
+      {/* 两层：外面这层被压扁并裁切，className 落在里面那层——内边距写在被压扁的那层上是压不掉的 */}
+      <div className={css.inner}>
+        <div className={className}>{open || keepMounted ? children : kept}</div>
+      </div>
     </div>
   )
 }
