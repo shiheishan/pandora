@@ -64,9 +64,16 @@ var (
 //     用户端 57347 → 73759，仍在 135000 内。
 //   - 后台 JS 414500 → 415000：Base UI 的 CSPProvider 包在两端的根上（关掉它运行时注入 <style>，入口 CSP 是 style-src 'self'），
 //     +275 字节，去掉它正好回到 414238。实测：后台 414513，用户端 456361（仍在 456500 内）。
+//   - 用户端 JS 456500 → 476500：页面开始用 motion 的动效组件（xiaobai 当天要求「在适当的位置加上动效」；选购页的页签滑块、
+//     卡片进场、价格换档）。页面只用轻量的 m.*（motion/react-m），动画引擎 domMax 由外框交给 LazyMotion
+//     （lib/motion-features.ts，约 105KB，在登录后才下载的外框分包里，不在首屏）。入口仍多 19802 字节（451095 → 470897，gzip 138.9KB → 145.9KB）：
+//     motion 15 把 setFeatureDefinitions（首屏的 AnimatePresence 要调）和 VisualElement 类写在 motion-dom 的同一个模块文件里，
+//     全站只要有一处用到动效组件，这个类连同它引的 MotionValue、帧调度就跟着那个模块留在入口包，打包器拆不开一个模块。
+//     直接用 motion.*（不经 LazyMotion）时入口是同一个数、引擎还要挤进页面分包，所以用 LazyMotion。后台还没用动效组件，不受影响。
+//     实测：用户端 476187。
 var firstScreenBudget = map[string]struct{ js, css int64 }{
 	"admin":    {js: 415_000, css: 90_000},
-	"customer": {js: 456_500, css: 135_000},
+	"customer": {js: 476_500, css: 135_000},
 }
 
 func TestEmbeddedAppsHaveEntryForTheirDomain(t *testing.T) {

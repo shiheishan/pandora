@@ -36,6 +36,7 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 - 工具类的来源：每端一份全局样式，后台的入口是 `src/admin/tailwind.css`、用户端是 `src/customer/home.css`，各扫共用目录加自己的页面。类名只写在 `.ts`、`.tsx` 里才扫得到；`src/components/ui/` 整个目录都扫，装进来的组件不管有没有页面在用都进两端首屏的 CSS（首屏上限在 `panel/web/app_test.go`）。
 - 尺寸：用户端 1rem = 16px，shadcn 组件是原尺寸；后台 1rem = 14px（`html` 的字号取 `--body-size`），同一个组件在后台是 87.5% 大，`text-sm` 只有 12.25px。后台用新组件时字号写 `text-[13px]` 这类定值，或先把后台根字号改回 16px（`RequestLookup.module.css`、`downloads.module.css` 各有一处 rem 要先换成 px）。
 - 加依赖不用问：UI 原语、动效（`motion` 整套可用）、图表、表单库都可以装，版本精确锁定。只有两种不能装：要 `eval` / `new Function` 的，运行时往页面注入 `<style>` 又关不掉的（见 `panel/frontend/AGENTS.md`「CSP」）。Base UI 的 `ScrollArea`、`Select`、`PasswordField` 缺省会注入 `<style>`，已由 `shell/runtime.tsx` 的 `CSPProvider disableStyleElements` 关掉，它们要的规则在 `tailwind.css` 末尾；升级 `@base-ui/react` 时对一遍。
+- 动效（用户端页面）：动效组件写 `import * as m from 'motion/react-m'` 的 `m.div`、`m.span`，不写 `motion.div`。动画引擎（约 105KB）由 `customer/Shell.tsx` 交给 `LazyMotion`（`strict`），跟着登录后才下载的外框分包走；`motion.*` 会把引擎带进用到它的那个包（登录页会用到的组件就是首屏），`strict` 下一渲染就报错。引擎不要改成异步取：进场的初始状态是透明，引擎晚到或取不到时内容看不见。时长、曲线、位移、错峰间隔取 `src/lib/motion.ts`（与动效令牌同值）。数字或文字换内容时用 `key` 重挂触发进场，不用 `AnimatePresence mode="popLayout"`（它往页面注入 `<style>`）。后台还没有 `LazyMotion`，要用动效时照用户端在外框包一层。
 - 不必先做 HTML 原型：直接用真实组件做，把假后端的预览地址和改前改后截图发给用户。方向拿不准时做两个版本让用户挑。
 
 ## 3. 颜色
@@ -64,14 +65,14 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 ## 5. 同类的东西长得一样
 
 - 同一种对象在各页用同一个展示组件：套餐、独立节点、订单、订阅各有一种卡片或行，选购页、我的套餐、确认页看到的是同一个东西。
-- 同一页里并列的页签用同一种容器：不能一个页签是卡片网格、另一个是无框列表。
+- 同一页里并列的页签用同一种容器：不能一个页签是卡片网格、另一个是无框列表。页签、筛选、时长这类「一组里选一个」用 `components/ui/segmented.tsx` 的 `Segmented`（radiogroup，选中块滑动）。
 - 同一种动作用同一种入口：「续费」不在这页是按钮、那页是整行可点、另一页是文字链接。
 - 发现不一致就在这次改动里收掉，或在结尾说明里列出来，不新增第三种样子。
 
 ## 6. 公共约定
 
 - 页面状态（页签、筛选、选中项、分页）写进地址，切页签时别的筛选保留。
-- 加载、出错、空状态经 `ui/QueryView`（或同样三态的新组件）：首次加载画骨架，出错给重试，空数据写「一句现状 + 一句能做什么」。
+- 加载、出错、空状态经 `ui/QueryView`（或同样三态的新组件）：首次加载画骨架，出错给重试，空数据写「一句现状 + 一句能做什么」。新做的页面骨架用 `components/ui/skeleton-of.tsx` 的 `SkeletonOf`：把加载完会出现的组件用样例数据放进去（里面的进场动效关掉），它量出每行字、每个控件的位置画灰条，数据回来页面不跳；例子是选购页的 `PlansSkeleton`。
 - 列表行在手机上不截断长标题（没有悬停，截掉就看不到），放不下就折行。
 - 每个能点的东西有无障碍名称，键盘走得完主流程，`prefers-reduced-motion: reduce` 下关掉位移与回弹。浏览器用例按角色和可见文字找元素，名称同时是测试入口。
 

@@ -704,7 +704,7 @@ describe('独立节点（00183 单独计流量）', () => {
       ],
     }).items[0]!
     expect(nodeShopView(item)).toEqual({ status: null, action: { label: '购买', href: '#/checkout?node=p1' }, note: null })
-    expect(nodePriceTag(item)).toEqual({ amount: '¥15', per: '/ 1 个月 起' })
+    expect(nodePriceTag(item)).toEqual({ amount: '¥15', per: '/ 月 起' })
     expect(nodeTrafficText(item.traffic_bytes)).toBe('每月 100G 流量，按购买日清零，不占订阅的流量')
     expect(nodeShopView({ ...item, held: true, held_until: '2026-04-30T16:30:00Z', can_buy: false, can_renew: true }, 'Asia/Shanghai')).toMatchObject({ status: '用到 2026-05-01', action: { label: '续费' } })
     expect(nodeShopView({ ...item, held: true, held_until: null, can_buy: false })).toMatchObject({ status: '长期有效', action: null })

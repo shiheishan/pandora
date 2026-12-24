@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { SUBSCRIPTIONS_KEY } from '../../queries'
-import { gb } from './catalog'
+import { gb, periodOf, periodUnit } from './catalog'
 import { moneyShort, periodLabel } from './purchase'
 import { formatDate } from './traffic'
 
@@ -98,12 +98,13 @@ export function nodeTrafficText(bytes: number | null): string {
   return bytes === null ? '流量记在放它的那份订阅上' : `每月 ${gb(bytes)} 流量，按购买日清零，不占订阅的流量`
 }
 
-/** 价签：有 1 个月就标它，没有标最便宜的那档；不止一档时写「起」 */
+/** 价签：有 1 个月就标它，没有标最便宜的那档；不止一档时写「起」。单位与套餐卡同一种写法（「/ 月」「/ 季」） */
 export function nodePriceTag(item: Pick<NodeShopItem, 'prices'>): { amount: string; per: string } | null {
   const month = item.prices.find((p) => p.interval === 'month' && p.interval_count === 1)
   const pick = month ?? [...item.prices].sort((a, b) => a.amount - b.amount)[0]
   if (!pick) return null
-  return { amount: moneyShort(pick.amount), per: `/ ${periodLabel(pick.interval, pick.interval_count)}${item.prices.length > 1 ? ' 起' : ''}` }
+  const unit = periodUnit(periodOf({ billing_interval: pick.interval, interval_count: pick.interval_count })) || `/ ${periodLabel(pick.interval, pick.interval_count)}`
+  return { amount: moneyShort(pick.amount), per: `${unit}${item.prices.length > 1 ? ' 起' : ''}` }
 }
 
 export interface NodeShopView {

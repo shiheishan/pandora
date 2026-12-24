@@ -1,11 +1,12 @@
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { devicesText, headlinePrice, usePlans, type Plan } from '../common/catalog'
 import { Callout, flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
+import { OfferAction, OfferGrid, SampleOffers } from '../common/OfferCard'
 import { PlanCard } from '../common/PlanCard'
 import { addPeriod, day, endAfter } from '../common/purchase'
 import type { Subscription } from '../common/subscriptions'
@@ -38,9 +39,9 @@ function NewPlanCard({ plan, held }: { plan: Plan; held: readonly Subscription[]
       plan={plan}
       badge={badge}
       action={
-        <Btn href={href('/checkout', { new: plan.id })} tone={plan.recommended ? 'primary' : 'soft'} full id={`btn-new-${plan.id}`}>
+        <OfferAction href={href('/checkout', { new: plan.id })} primary={plan.recommended} id={`btn-new-${plan.id}`}>
           购买
-        </Btn>
+        </OfferAction>
       }
       note={note}
     />
@@ -57,7 +58,12 @@ export function NewPick() {
   const plans = usePlans()
   const { actions, sheets } = useSheets(h)
   const { query } = useHashLocation()
-  if (h.subs.isPending || plans.isPending) return <Skeleton height={240} />
+  if (h.subs.isPending || plans.isPending)
+    return (
+      <SkeletonOf label="套餐加载中">
+        <SampleOffers />
+      </SkeletonOf>
+    )
   const failed = h.subs.isError ? h.subs : plans.isError ? plans : null
   if (failed) return <LoadError error={failed.error} onRetry={() => void failed.refetch()} what="套餐" />
   // 说的是用户在我的套餐里正看着的那份（入口带 ?c=）
@@ -81,11 +87,11 @@ export function NewPick() {
       {buyable.length === 0 ? (
         <Empty title="暂时没有可买的套餐" description="新套餐上架后会出现在这里。" />
       ) : (
-        <div className={css.plans}>
+        <OfferGrid>
           {buyable.map((p) => (
             <NewPlanCard key={p.id} plan={p} held={h.held} />
           ))}
-        </div>
+        </OfferGrid>
       )}
       {sheets}
     </div>

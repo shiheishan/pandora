@@ -97,13 +97,6 @@
   font-weight: var(--fw-semibold);
 }
 
-/* 再买一份的套餐卡网格（照选购页 .plans；手机不隐藏，收成一列） */
-.plans {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-24);
-}
-
 /* 节点与每天用量两块 */
 .grid {
   display: grid;
@@ -185,9 +178,6 @@
     align-items: stretch;
   }
 
-  .plans {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
   .grid {
     grid-template-columns: minmax(0, 1fr);
