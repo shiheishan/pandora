@@ -460,6 +460,33 @@ for (const [app, first, next] of [
   })
 }
 
+// 手机上弹窗不能比屏幕宽。弹窗里有一条不换行的长内容（登录链接）时，遮罩的网格列被它撑宽，
+// 「在新设备上登录」在 375 宽的手机上有 592 宽，右半边在屏幕外（12-24）。
+test('customer：手机上弹窗不比屏幕宽', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: baseURL('customer'), viewport: { width: 375, height: 812 }, colorScheme: 'light' })
+  const page = await context.newPage()
+  await page.goto('/#/login')
+  const status = await page.evaluate(async ({ email, password }) => {
+    const r = await fetch('v1/auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+    if (r.ok) localStorage.setItem('pandora-customer-session', '1')
+    return r.status
+  }, MOCK_ACCOUNTS.customer)
+  expect(status, '假后端登录失败').toBe(200)
+  await page.goto('/#/account')
+  await page.reload()
+  await page.getByRole('button', { name: '在新设备上登录' }).click()
+  const dialog = page.getByRole('dialog', { name: '在新设备上登录' })
+  await dialog.getByText('复制').waitFor()
+  // role=dialog 是铺满屏幕的遮罩，量它里面的面板
+  const box = await dialog.evaluate((d) => {
+    const r = d.firstElementChild!.getBoundingClientRect()
+    return { left: r.left, right: r.right, viewport: document.documentElement.clientWidth }
+  })
+  expect(box.left, '弹窗左边在屏幕外').toBeGreaterThanOrEqual(0)
+  expect(box.right, '弹窗右边在屏幕外').toBeLessThanOrEqual(box.viewport)
+  await context.close()
+})
+
 // 浏览器整页翻译（Chrome 自带翻译、翻译插件）把每个文本节点从原处拿掉、换成 <font> 包着的译文，React 记着的还是原节点。
 // 这之后 React 往这类文本前面插新节点（按钮进行中的转圈插在「登录」前面）就抛 NotFoundError: insertBefore，整页崩掉。
 // 12-10 生产上 Windows Chrome 的用户每次登录失败都报这一条（err-ae573a7d2edf）

@@ -15,6 +15,8 @@
 
 .overlay[open] {
   display: grid;
+  /* 列宽写死成「不超过遮罩」：缺省的 auto 列会被弹窗里一条不换行的长内容（登录链接）撑宽，手机上弹窗比屏幕还宽 */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
 }
 
