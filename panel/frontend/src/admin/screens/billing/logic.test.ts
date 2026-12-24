@@ -41,7 +41,7 @@ import {
   reasonProblem,
   referenceProblem,
 } from './logic'
-import { adjustBody, adjustmentView, adjustProblems, emptyAdjust, reverseReason, todayLocal } from './adjust'
+import { adjustBody, adjustEffect, adjustmentView, adjustProblems, emptyAdjust, reverseReason, todayLocal } from './adjust'
 import {
   belowMinimumText,
   emptyManual,
@@ -377,6 +377,10 @@ describe('write forms', () => {
     expect(adjustBody({ ...f, effectiveOn: '2026-09-01' })).toHaveProperty('effective_on', '2026-09-01')
     expect(adjustProblems({ ...f, amount: '20000000000.01' }, today)).toHaveProperty('amount')
     expect(todayLocal(new Date(2026, 0, 5))).toBe('2026-01-05')
+    // 金额下面的一句要说对方向：正负号填反是这张表单最容易犯的错
+    expect(adjustEffect('312.4')).toBe('收入增加 ¥312.40')
+    expect(adjustEffect('-12')).toBe('收入减少 ¥12.00')
+    expect(adjustEffect('')).toBe('减少收入填负数，如 -12')
   })
 })
 

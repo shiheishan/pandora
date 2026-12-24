@@ -9,7 +9,7 @@ const NOTE_MAX = 200
 
 export const APPLICATION_STATUS: Readonly<Record<Application['status'], { label: string; tone: 'warn' | 'ok' | 'neutral' }>> = {
   pending: { label: '待审核', tone: 'warn' },
-  approved: { label: '已通过', tone: 'neutral' },
+  approved: { label: '已通过', tone: 'ok' },
   rejected: { label: '已驳回', tone: 'neutral' },
 }
 
@@ -61,10 +61,16 @@ export function aboveUnified(own: number | null, unified: number | undefined): b
   return own !== null && unified !== undefined && own > unified
 }
 
-/** 列表里一位分销商的折扣（生效值）：设了专属折扣写「专属」，没设写跟的统一值 */
-export function memberDiscountText(own: number | null, unified: number | undefined): string {
-  if (own !== null) return `${discountText(own)}（专属）`
-  return unified === undefined ? '跟统一折扣' : `${discountText(unified)}（统一）`
+/** 列表里的一项条件：生效值，与它从哪来（专属 / 统一） */
+export interface MemberTerm {
+  value: string
+  from: string
+}
+
+/** 列表里一位分销商的折扣（生效值）；专属比统一更优惠的在来源里写明（用户 12-01 定要提示） */
+export function memberDiscount(own: number | null, unified: number | undefined): MemberTerm {
+  if (own !== null) return { value: discountText(own), from: aboveUnified(own, unified) ? '专属，比统一更优惠' : '专属' }
+  return { value: unified === undefined ? '—' : discountText(unified), from: '统一' }
 }
 
 /**
@@ -104,10 +110,10 @@ export function ownDailyLimitBody(text: string): { body: { daily_limit: number |
   return { body: { daily_limit: n } }
 }
 
-/** 列表里一位分销商的每天上限：设了写「专属」，没设写跟的统一值 */
-export function memberDailyLimitText(own: number | null, unified: number | undefined): string {
-  if (own !== null) return `每天 ${own} 份（专属）`
-  return unified === undefined ? '跟统一上限' : `每天 ${unified} 份（统一）`
+/** 列表里一位分销商的每天上限（生效值） */
+export function memberDailyLimit(own: number | null, unified: number | undefined): MemberTerm {
+  if (own !== null) return { value: `${own} 份`, from: '专属' }
+  return { value: unified === undefined ? '—' : `${unified} 份`, from: '统一' }
 }
 
 export interface ApproveBody {

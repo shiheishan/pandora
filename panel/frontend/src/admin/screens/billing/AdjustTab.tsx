@@ -3,12 +3,12 @@ import { useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Empty, HoldButton, Input, Modal, QueryView, Table, TextArea, useToast, type TableColumn } from '../../../ui'
+import { Button, Empty, HoldButton, Input, Modal, QueryView, Table, TextArea, useToast, type TableColumn } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { parseYuan } from '../users/logic'
+import { PageActions } from '../../kit'
 import { adjustmentSchema, useAdjustments, useInvalidateBilling, type Adjustment } from './queries'
 import css from './Billing.module.css'
-import { adjustBody, adjustmentView, adjustProblems, emptyAdjust, reverseReason, todayLocal, type AdjustForm } from './adjust'
+import { adjustBody, adjustEffect, adjustmentView, adjustProblems, emptyAdjust, reverseReason, todayLocal, type AdjustForm } from './adjust'
 import { reasonProblem } from './logic'
 
 export function AdjustTab() {
@@ -70,19 +70,17 @@ export function AdjustTab() {
   ]
 
   return (
-    <Card
-      title="收入调整"
-      extra={
-        <Button size="sm" icon={PlusSignIcon} aria-expanded={formOpen} onClick={() => setFormOpen((v) => !v)}>
+    <div className={css.page}>
+      <PageActions>
+        <Button variant="primary" icon={PlusSignIcon} onClick={() => setFormOpen(true)}>
           登记调整
         </Button>
-      }
-      flush
-    >
-      {formOpen && <AdjustFormRow onClose={() => setFormOpen(false)} />}
+      </PageActions>
+      {formOpen && <AdjustDialog onClose={() => setFormOpen(false)} />}
       <QueryView
         query={list}
         rows={3}
+        shape="table"
         isEmpty={(d) => d.length === 0}
         empty={
           <Empty
@@ -96,6 +94,7 @@ export function AdjustTab() {
           <Table
             label="收入调整列表"
             columns={columns}
+            boxed
             rows={rows}
             rowKey={(a) => a.id}
             rowClassName={(a) => (adjustmentView(a).state === 'reversed' ? css.faded : undefined)}
@@ -103,12 +102,12 @@ export function AdjustTab() {
         )}
       </QueryView>
       {reversing && <ReverseDialog key={reversing.id} a={reversing} onClose={() => setReversing(null)} />}
-    </Card>
+    </div>
   )
 }
 
-/** 设计稿的行内表单：金额、原因 + 契约补的生效日；提交前再确认一次（登记后不能改，只能冲销） */
-function AdjustFormRow({ onClose }: { onClose: () => void }) {
+/** 登记收入调整：一个弹窗填完，长按登记（登记后不能改，只能冲销）。金额下面随填随写「收入增加 / 减少多少」，正负号填反当场看得出来 */
+function AdjustDialog({ onClose }: { onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -116,54 +115,68 @@ function AdjustFormRow({ onClose }: { onClose: () => void }) {
   const invalidate = useInvalidateBilling()
   const [form, setForm] = useState<AdjustForm>(emptyAdjust)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
   const today = todayLocal()
   const set = <K extends keyof AdjustForm>(key: K, value: AdjustForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
     setErrors((e) => ({ ...e, [key === 'effectiveOn' ? 'effective_on' : key]: '' }))
   }
-  const check = () => {
-    const problems = adjustProblems(form, today)
-    if (Object.keys(problems).length) return setErrors(problems)
-    setConfirming(true)
-  }
   const submit = async () => {
+    const problems = adjustProblems(form, today)
+    if (Object.keys(problems).length) {
+      setErrors(problems)
+      throw new Error('invalid adjustment')
+    }
     const body = adjustBody(form)
+    setBusy(true)
     try {
       await api.post('v1/revenue/adjustments', adjustmentSchema, { body, idempotencyKey: intent.keyFor(body) })
       intent.reset()
       toast('已登记收入调整')
-      setConfirming(false)
       onClose()
     } catch (e) {
-      setConfirming(false)
       fail(e, { fields: setErrors, intent })
+      // 抛出让长按键复原，可以改了再按（HoldButton：resolve 才算完成）
+      throw e
     } finally {
+      setBusy(false)
       void invalidate()
     }
   }
-  const cents = parseYuan(form.amount) ?? 0
   return (
-    <div className={css.adjForm}>
-      <Input size="sm" fieldClassName={css.adjAmount} aria-label="调整金额" suffix="元" placeholder="金额，可为负" inputMode="decimal" value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} autoFocus />
-      <Input size="sm" fieldClassName={css.adjReason} aria-label="调整原因" placeholder="原因（必填，写入审计）" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
-      <Input size="sm" fieldClassName={css.adjDate} type="date" aria-label="生效日（默认今天）" title="生效日，留空为今天" max={today} value={form.effectiveOn} onChange={(e) => set('effectiveOn', e.target.value)} error={errors.effective_on} />
-      <Button size="sm" onClick={onClose}>
-        取消
-      </Button>
-      <Button size="sm" variant="primary" onClick={check}>
-        登记
-      </Button>
-      <ConfirmModal
-        open={confirming}
-        title="登记收入调整"
-        body={`${cents > 0 ? '+' : '−'}${formatMoney(Math.abs(cents))} · ${form.reason.trim()}，生效日 ${form.effectiveOn || '今天'}。登记后不能修改，只能冲销。`}
-        confirmLabel="登记"
-        tone="danger"
-        onCancel={() => setConfirming(false)}
-        onConfirm={submit}
-      />
-    </div>
+    <Modal
+      open
+      onClose={onClose}
+      dismissible={!busy}
+      title="登记收入调整"
+      actions={
+        <>
+          <Button size="dialog" onClick={onClose} disabled={busy}>
+            取消
+          </Button>
+          {/* 动报表、改不了：长按确认（xiaobai 12-06 定） */}
+          <HoldButton size="dialog" variant="primary" busy={busy} onConfirm={submit}>
+            按住登记
+          </HoldButton>
+        </>
+      }
+    >
+      <div className={css.dialogBody}>
+        <p className={css.dialogText}>只计入收入报表，不动用户余额。登记后不能修改，只能冲销。</p>
+        <Input
+          label="金额"
+          suffix="元"
+          inputMode="decimal"
+          value={form.amount}
+          onChange={(e) => set('amount', e.target.value)}
+          error={errors.amount}
+          hint={adjustEffect(form.amount)}
+          data-autofocus=""
+        />
+        <TextArea label="原因（写入审计）" rows={2} value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
+        <Input label="生效日" type="date" max={today} value={form.effectiveOn} onChange={(e) => set('effectiveOn', e.target.value)} error={errors.effective_on} hint="留空为今天" />
+      </div>
+    </Modal>
   )
 }
 

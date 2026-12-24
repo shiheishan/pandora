@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../core/api-error'
-import { aboveUnified, aboveUnifiedText, approveBody, discountText, memberDailyLimitText, memberDiscountText, noteProblem, ownDailyLimitBody, ownDiscountBody, parseFilter, rejectReasonProblem, resellerRowEntries, settingsBody, settingsToForm, unifiedFromConflict } from './logic'
+import { aboveUnified, aboveUnifiedText, approveBody, discountText, memberDailyLimit, memberDiscount, noteProblem, ownDailyLimitBody, ownDiscountBody, parseFilter, rejectReasonProblem, resellerRowEntries, settingsBody, settingsToForm, unifiedFromConflict } from './logic'
 
 describe('分销设置表单', () => {
   it('万分比与百分数互转；折扣说法', () => {
@@ -49,10 +49,10 @@ describe('专属折扣', () => {
   })
 
   it('列表说法：专属照专属算，比统一更优惠的另加提示；等于统一或统一没读到不提示', () => {
-    expect(memberDiscountText(1500, 2000)).toBe('打 8.5 折（专属）')
-    expect(memberDiscountText(3000, 2000)).toBe('打 7 折（专属）')
-    expect(memberDiscountText(null, 2000)).toBe('打 8 折（统一）')
-    expect(memberDiscountText(null, undefined)).toBe('跟统一折扣')
+    expect(memberDiscount(1500, 2000)).toEqual({ value: '打 8.5 折', from: '专属' })
+    expect(memberDiscount(3000, 2000)).toEqual({ value: '打 7 折', from: '专属，比统一更优惠' })
+    expect(memberDiscount(null, 2000)).toEqual({ value: '打 8 折', from: '统一' })
+    expect(memberDiscount(null, undefined)).toEqual({ value: '—', from: '统一' })
     // 统一折扣调低到 1000 后，原来不比统一优惠的 1500 也出现提示
     expect(aboveUnified(1500, 2000)).toBe(false)
     expect(aboveUnified(1500, 1000)).toBe(true)
@@ -96,9 +96,9 @@ describe('通过申请时的条件', () => {
     expect(ownDailyLimitBody('')).toEqual({ body: { daily_limit: null } })
     expect(ownDailyLimitBody(' 80 ')).toEqual({ body: { daily_limit: 80 } })
     expect(ownDailyLimitBody('2001')).toMatchObject({ error: expect.any(String) })
-    expect(memberDailyLimitText(50, 200)).toBe('每天 50 份（专属）')
-    expect(memberDailyLimitText(null, 200)).toBe('每天 200 份（统一）')
-    expect(memberDailyLimitText(null, undefined)).toBe('跟统一上限')
+    expect(memberDailyLimit(50, 200)).toEqual({ value: '50 份', from: '专属' })
+    expect(memberDailyLimit(null, 200)).toEqual({ value: '200 份', from: '统一' })
+    expect(memberDailyLimit(null, undefined)).toEqual({ value: '—', from: '统一' })
   })
 })
 
