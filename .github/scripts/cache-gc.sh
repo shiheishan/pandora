@@ -27,7 +27,7 @@ writers() {
 plan() {
   jq -r --argjson writers "$(writers)" '
     def prefix_of:
-      if test("^go-.+-go[0-9][^-]*-[0-9a-f]+$") then capture("^(?<p>go-.+-go)[0-9]").p
+      if test("^go-.+-go[0-9][^-]*-[0-9a-f]+(-[0-9a-f]{40})?$") then capture("^(?<p>go-.+-go)[0-9]").p
       elif test("^gomod-.+-[0-9a-f]{16}$") then capture("^(?<p>gomod-.+-)[0-9a-f]{16}$").p
       elif test("^npm-.+-[0-9a-f]{64}$") then capture("^(?<p>npm-.+-)[0-9a-f]{64}$").p
       elif test("^playwright-.+-[0-9]+(\\.[0-9]+)*$") then capture("^(?<p>playwright-.+-)[0-9]+(\\.[0-9]+)*$").p

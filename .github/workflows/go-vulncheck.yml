@@ -110,3 +110,5 @@ jobs:
           # 经 replace 跟随 pdnd；不 tidy 时这里会扫描出错，提示去该目录 go mod tidy
           scan subscription-e2e-tools tests/subscription-e2e/tools full ./...
           exit 0
+      # vulncheck 只有这个 job 用，由它存
+      - uses: ./.github/actions/go-cache/save

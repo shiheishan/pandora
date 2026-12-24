@@ -96,8 +96,8 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 与面板其他非 race 构建共用（panel-newstack、panel-deploy、panel-smoke 同名）：同名缓存谁先跑完谁写，
-      # 所以这几个 job 一律用同一组参数编 pandora（CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
+      # 只读 panel-build（panel-newstack.yml 的 node-e2e 存）：读它的 job 一律用同一组参数编 pandora
+      # （CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
       - uses: ./.github/actions/go-cache
         with:
           name: panel-build

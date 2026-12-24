@@ -111,3 +111,5 @@ jobs:
             ${{ runner.temp }}/sube2e/e2e/*.mihomo.yaml
             ${{ runner.temp }}/sube2e/e2e/*.mihomo.log
           if-no-files-found: warn
+      # subscription-e2e 只有这个 job 用，由它存
+      - uses: ./.github/actions/go-cache/save

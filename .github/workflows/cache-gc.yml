@@ -4,7 +4,7 @@ name: Cache GC
 #
 # 谁写缓存：只有 .github/actions/branch-cache/writers 里列的分支，各写它列出的种类（go、npm、playwright）。
 # 现在是 dev 写全套、main 不写，理由写在 writers 里。
-# Go 的缓存经 go-cache 存，其余经 branch-cache 存，两者用同一个判断脚本 is-writer.sh；golangci-lint-action 按 go-cache 的 write 输出设 skip-save-cache；
+# Go 的缓存经 go-cache 存（构建缓存由各缓存名指定的那个 job 在最后一步调 go-cache/save，键带提交、每次推送都可能重存一份），其余经 branch-cache 存，两者用同一个判断脚本 is-writer.sh；golangci-lint-action 按 go-cache 的 write 输出设 skip-save-cache；
 # 别的分支（含 main）、PR 与标签只读。所以正常情况下表外的 ref 下、表里的分支上不归它写的种类都不该有缓存，有的都是以前留下的。本脚本也读同一张表。
 #
 # 删什么：
@@ -20,8 +20,9 @@ name: Cache GC
 #   3. 写缓存的分支上认不出前缀的键一律不动。新加缓存键要照下面的格式起名，否则这里不清它。
 #
 # 前缀 = 键去掉最后会变的那一段，和各处 restore-keys 用的前缀一致。认得的格式（大小写照写）：
-#   go-<OS>-<ARCH>-<名字>-go<Go 版本>-<依赖哈希>   前缀 go-<OS>-<ARCH>-<名字>-go（go-cache 的 restore-keys）。
-#       Go 版本也算会变的一段：升 Go 以后旧版本那份删掉。名字互为前缀的不混：
+#   go-<OS>-<ARCH>-<名字>-go<Go 版本>-<依赖哈希>-<提交 40 位>   前缀 go-<OS>-<ARCH>-<名字>-go（go-cache 的 restore-keys）。
+#       Go 版本、依赖哈希、提交都算会变的一段：新提交那份写出来以后，上一份在下一次清理时删掉，升 Go 以后旧版本那份也删掉；
+#       12-24 以前不带提交的旧键同样认得，与带提交的同组。名字互为前缀的不混：
 #       go-Linux-X64-pdnd-go1.26.11-… 的前缀是 go-Linux-X64-pdnd-go，go-Linux-X64-pdnd-lint-go1.26.11-… 的是 go-Linux-X64-pdnd-lint-go。
 #   gomod-<OS>-<ARCH>-<模块组合>-<16 位 hex>         前缀去掉哈希，如 gomod-Linux-X64-panel_pdnd-（go-cache 的模块缓存，按模块组合各一份；
 #       组合互为前缀的不混：panel 与 panel_pdnd 的前缀分别是 gomod-Linux-X64-panel- 与 gomod-Linux-X64-panel_pdnd-）
@@ -34,6 +35,9 @@ name: Cache GC
 # 跑完把清理前后的总用量与各 ref 的大小写进 job summary；清理后仍超过 8 GB 时发一条 warning 注解。
 #
 # 触发：
+#   - dev 上 Panel new stack 跑完（不论红绿）就清一次：面板的几份构建缓存每次推送都可能重存（合计几百 MB 到 1 GB 多），
+#     等每天那一次的话几次推送就超配额，GitHub 会按最久没读的先淘汰，被挤掉的是难得跑一次的 pdnd 那几份。
+#     workflow_run 同样只认 main 上的这个文件，检出的也是 main。
 #   - schedule 与 workflow_dispatch 只认默认分支（main）上的这个文件：合进 dev 以后，要等进了 main 才会每天跑、才能在 Actions 页面手动触发。
 #     在那之前，正式清理在本地用有 actions 写权限的 gh 跑：bash .github/scripts/cache-gc.sh run（先加 --dry-run 看计划）；
 #     dry_run 的 Actions 记录由改了本文件或脚本的 PR 自己的运行给出。
@@ -43,6 +47,10 @@ name: Cache GC
 on:
   schedule:
     - cron: "23 3 * * *"
+  workflow_run:
+    workflows: ["Panel new stack"]
+    types: [completed]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -72,6 +80,8 @@ defaults:
 jobs:
   gc:
     name: Delete stale caches
+    # workflow_run 的 branches 按分支名比，fork 里叫 dev 的分支开的 PR 也会命中：只认推送触发的那些
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -81,7 +91,7 @@ jobs:
       - name: Clean up
         env:
           GH_TOKEN: ${{ github.token }}
-          # 只有定时触发与 dry_run=false 的手动触发真删
+          # 定时触发、面板门禁跑完的触发与 dry_run=false 的手动触发真删
           DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         run: |
           if [ "${DRY_RUN}" = true ]; then
