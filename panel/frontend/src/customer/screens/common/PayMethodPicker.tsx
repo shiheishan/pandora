@@ -1,6 +1,9 @@
 // 付款方式：单选列表、方式标记、改用余额（从 PayFlow.tsx 拆出）
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import * as m from 'motion/react-m'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { DUR, EASE, SHIFT } from '@/lib/motion'
+import { cn } from '@/lib/utils'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { useBalance } from '../../queries'
@@ -23,7 +26,7 @@ export function pickMethod(list: readonly PaymentMethod[] | undefined, key: stri
   return usable.find((m) => (!amount || m.total !== undefined) && (key ? methodKey(m) === key : !isChain(m))) ?? null
 }
 
-export type PickerView = '选择 USDT 网络' | '更换通道' | null
+export type PickerView = '选择 USDT 网络' | '换条线路' | null
 
 function moveRadio(e: KeyboardEvent<HTMLDivElement>) {
   if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return
@@ -53,11 +56,11 @@ function ChannelChoices({ channels, selected, onSelect, close }: {
   const choice = draft && channels.find((m) => methodKey(m) === methodKey(draft) && m.total === draft.total)
   return (
     <div className={css.sheetBody} ref={group} onKeyDown={moveRadio}>
-      <ChoiceList label="支付通道" selected={choice ? methodKey(choice) : null}
+      <ChoiceList label="付款线路" selected={choice ? methodKey(choice) : null}
         onSelect={(key) => setDraft(channels.find((m) => methodKey(m) === key) ?? null)}
         items={channels.map((m, i) => ({ key: methodKey(m), label: m.provider_name, badge: i === 0 ? '推荐' : undefined, desc: `实付 ${formatMoney(m.total!)}` }))} />
       {!choice && <p role="alert">报价已更新，请重新选择。</p>}
-      <Btn full disabled={!choice} onClick={() => { if (choice) { onSelect(choice); close() } }}>确认通道</Btn>
+      <Btn full disabled={!choice} onClick={() => choice && onSelect(choice)}>用这条线路</Btn>
       <Btn full tone="text" onClick={close}>取消</Btn>
     </div>
   )
@@ -92,12 +95,20 @@ export function MethodMark({ method }: { method: string | undefined }) {
   )
 }
 
-/** 样稿 .sh-lbl + .pays：付款方式单选行（钱包充值、订单页去支付共用） */
+const ROW = 'flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-body text-foreground outline-none transition-colors hover:bg-sunken focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset'
+
+function RadioDot({ on }: { on: boolean }) {
+  return <span aria-hidden="true" className={cn('size-[18px] flex-none rounded-full transition-[border-width] duration-150', on ? 'border-[5px] border-primary' : 'border-[1.5px] border-muted-foreground')} />
+}
+
+/**
+ * 付款方式（确认页、订单页去支付、钱包充值共用）：平时只有一行「当前方式 更换」，点开才列出全部，选完收回一行。
+ * 还没选上（只剩要先选网络的方式，或选过的不可用了）时直接展开。实付只在和应付不一样时写。
+ */
 export function PayMethodPicker({
   methods,
   selected,
   onSelect,
-  label = '支付方式',
   /** 这单应付（分，不含手续费），给了就把低于最低额的方式置灰 */
   amount,
   sheet,
@@ -105,47 +116,57 @@ export function PayMethodPicker({
   methods: MethodsQuery
   selected: PaymentMethod | null
   onSelect: (m: PaymentMethod) => void
-  label?: string
   amount?: number
   sheet?: { view: PickerView; setView: (view: PickerView) => void }
 }) {
-  const labelId = useId()
   const [localView, setLocalView] = useState<PickerView>(null)
   const { view, setView } = sheet ?? { view: localView, setView: setLocalView }
+  // null = 用户还没动过：首次渲染不播展开动画、不抢焦点
+  const [opened, setOpened] = useState<boolean | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const open = opened === true || selected === null
   const close = () => setView(null)
   const data = methods.data ?? []
   const channels = selected && ['wxpay', 'wechat', 'alipay'].includes(selected.method)
-    ? usableMethods(data, amount).filter((m) => m.method === selected.method && m.total !== undefined) : []
-  const rows = methodRows(data.filter((m) => !amount || m.total !== undefined || belowMethodMinimum(m, amount) || isChain(m)), amount)
+    ? usableMethods(data, amount).filter((x) => x.method === selected.method && x.total !== undefined) : []
+  const rows = methodRows(data.filter((x) => !amount || x.total !== undefined || belowMethodMinimum(x, amount) || isChain(x)), amount)
   const chains = rows.filter(isChain)
-  const list = rows.filter((m) => !isChain(m)).map((m) => selected && selected.method && selected.method === m.method ? selected : m)
-  const chainsBody = (
+  const list = rows.filter((x) => !isChain(x)).map((x) => selected && selected.method && selected.method === x.method ? selected : x)
+  const paid = (x: PaymentMethod) => (x.total !== undefined && x.total !== amount ? `实付 ${formatMoney(x.total)}` : '')
+
+  // 展开、收起会换掉刚点的那个按钮：把焦点接到展开后选中的那行，或收起后的「更换」
+  useLayoutEffect(() => {
+    if (opened === null) return
+    box.current?.querySelector<HTMLElement>(opened ? '[role="radio"][tabindex="0"]' : '[aria-expanded]')?.focus({ preventScroll: true })
+    // 手机上展开后下半截会落到固定的付款按钮下面：滚到整张列表都看得见（留白是 scroll-mb）
+    if (opened) box.current?.scrollIntoView({ block: 'nearest' })
+  }, [opened])
+
+  const choose = (x: PaymentMethod) => {
+    onSelect(x)
+    close()
+    setOpened(false)
+  }
+  const body = view === '换条线路' ? <ChannelChoices channels={channels} selected={selected} onSelect={choose} close={close} /> : (
     <div className={css.sheetBody}>
       <p>请选择与转出钱包一致的网络，选错链可能无法到账。</p>
-      {chains.map((m) => (
-        <Btn key={methodKey(m)} full tone="soft" disabled={belowMethodMinimum(m, amount) || m.total === undefined}
-          onClick={() => { onSelect(m); close() }}>
-          {m.label} · {belowMethodMinimum(m, amount) ? minLine(m) : m.total !== undefined ? `实付 ${formatMoney(m.total)}` : '等待报价'}
+      {chains.map((x) => (
+        <Btn key={methodKey(x)} full tone="soft" disabled={belowMethodMinimum(x, amount) || x.total === undefined} onClick={() => choose(x)}>
+          {x.label} · {belowMethodMinimum(x, amount) ? minLine(x) : x.total !== undefined ? `实付 ${formatMoney(x.total)}` : '等待报价'}
         </Btn>
       ))}
       <Btn full tone="text" onClick={close}>返回付款方式</Btn>
     </div>
   )
-  const body = view === '更换通道' ? <ChannelChoices channels={channels} selected={selected} onSelect={onSelect} close={close} /> : chainsBody
   if (sheet && view) return body
 
-  const firstUsableIdx = list.findIndex((m) => !belowMethodMinimum(m, amount))
+  const firstUsable = list.find((x) => !belowMethodMinimum(x, amount))
+  const enter = { initial: opened === null ? (false as const) : { opacity: 0, y: -SHIFT }, animate: { opacity: 1, y: 0 }, transition: { duration: DUR.base, ease: EASE.out } }
 
   return (
-    <div className={css.picker}>
-      <div className={css.pickLabel}>
-        <span id={labelId}>{label}</span>
-        {!methods.isPending && !methods.isError && channels.length > 1 && (
-          <Btn tone="text" size="sm" aria-haspopup="dialog" onClick={() => setView('更换通道')}>更换通道</Btn>
-        )}
-      </div>
+    <div data-slot="pay-method" ref={box} className="max-[959px]:scroll-mb-28">
       {methods.isPending ? (
-        <Skeleton height={56} radius="14px" />
+        <Skeleton height={56} radius="12px" />
       ) : methods.isError ? (
         <div className={css.error} role="alert">
           支付方式读取失败，
@@ -154,46 +175,68 @@ export function PayMethodPicker({
           </button>
         </div>
       ) : rows.length === 0 ? (
-        <div className={css.hint}>暂无可用的支付方式，请稍后再试。</div>
+        <div className="text-label text-muted-foreground">暂无可用的支付方式，请稍后再试。</div>
+      ) : !open ? (
+        <m.div key="row" {...enter}>
+          <button type="button" aria-expanded={false} aria-label={`付款方式：${selected.label}，更换`} className={cn(ROW, 'rounded-xl border border-border')} onClick={() => setOpened(true)}>
+            <MethodMark method={isChain(selected) ? 'usdt' : selected.method} />
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {selected.label}
+              {/* 换过线路的写明是哪条：付不了的那条不会被当成还在用 */}
+              {[channels.length > 1 && channels[0] !== selected ? selected.provider_name : '', paid(selected)].filter(Boolean).map((t) => (
+                <small key={t} className="block text-label text-muted-foreground tabular-nums">{t}</small>
+              ))}
+            </span>
+            <span className="flex-none text-label font-medium text-brand">更换</span>
+          </button>
+        </m.div>
       ) : (
-        <div className={css.pays} role="radiogroup" aria-labelledby={labelId} onKeyDown={moveRadio}>
-          {list.map((m, i) => {
-            const off = belowMethodMinimum(m, amount)
-            const on = !off && selected !== null && methodKey(m) === methodKey(selected)
-            const line = off ? minLine(m) : m.total !== undefined ? `实付 ${formatMoney(m.total)}` : ''
-            const tab = on || (selected === null && i === firstUsableIdx) ? 0 : -1
-            return (
-              <button
-                key={methodKey(m)}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-disabled={off ? 'true' : undefined}
-                disabled={off}
-                tabIndex={tab}
-                className={cx(css.pay, on && css.payOn, off && css.payOff)}
-                onClick={() => !off && onSelect(m)}
-              >
-                <MethodMark method={m.method} />
-                <span className={css.pt}>
-                  {m.label}
-                  {line && <small>{on && channels.length > 1 && `${m.provider_name} · `}{line}</small>}
+        <m.div key="list" {...enter}>
+          <div role="radiogroup" aria-label="付款方式" onKeyDown={moveRadio} className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+            {list.map((x) => {
+              const off = belowMethodMinimum(x, amount)
+              const on = !off && selected !== null && methodKey(x) === methodKey(selected)
+              const line = off ? minLine(x) : paid(x)
+              return (
+                <button
+                  key={methodKey(x)}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={off}
+                  tabIndex={on || (selected === null && x === firstUsable) ? 0 : -1}
+                  className={cn(ROW, off && 'cursor-not-allowed opacity-55 hover:bg-transparent')}
+                  // 点选完收起；方向键换项（合成的点击，detail 为 0）时不收，让人接着往下选
+                  onClick={(e) => {
+                    onSelect(x)
+                    setOpened(e.detail === 0)
+                  }}
+                >
+                  <MethodMark method={x.method} />
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {x.label}
+                    {line && <small className="block text-label text-muted-foreground tabular-nums">{line}</small>}
+                  </span>
+                  <RadioDot on={on} />
+                </button>
+              )
+            })}
+            {chains.length > 0 && (
+              <button type="button" role="radio" aria-checked={!!selected && isChain(selected)} aria-haspopup="dialog" tabIndex={(selected && isChain(selected)) || (!selected && !firstUsable) ? 0 : -1} className={ROW} onClick={() => setView('选择 USDT 网络')}>
+                <MethodMark method="usdt" />
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  {selected && isChain(selected) ? <>{selected.label}<small className="block text-label text-muted-foreground">更换网络</small></> : 'USDT · 选择网络'}
                 </span>
-                <span className={css.dot} aria-hidden="true" />
+                <RadioDot on={!!selected && isChain(selected)} />
               </button>
-            )
-          })}
-          {chains.length > 0 && (
-            <button type="button" role="radio" aria-checked={!!selected && isChain(selected)} aria-haspopup="dialog"
-              className={cx(css.pay, selected && isChain(selected) && css.payOn)} onClick={() => setView('选择 USDT 网络')}>
-              <MethodMark method="usdt" />
-              <span className={css.pt}>
-                {selected && isChain(selected) ? <>{selected.label}<small>实付 {formatMoney(selected.total!)} · 更换网络</small></> : 'USDT · 选择网络'}
-              </span>
-              <span className={css.dot} aria-hidden="true" />
+            )}
+          </div>
+          {channels.length > 1 && (
+            <button type="button" aria-haspopup="dialog" className="mt-3 cursor-pointer rounded-sm text-label font-medium text-brand outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => setView('换条线路')}>
+              付不了？换条线路
             </button>
           )}
-        </div>
+        </m.div>
       )}
       {!sheet && <Sheet open={!!view} title={view ?? ''} onClose={close}>{body}</Sheet>}
     </div>

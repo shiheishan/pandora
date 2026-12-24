@@ -35,7 +35,7 @@ for (const [id, balance, applied, payable, kept] of [
     await step(page, id, async () => {
       await card(page, std.name).getByRole('link', { name: /^续费/ }).click()
       await expect(page.getByRole('heading', { level: 1, name: '续费' })).toBeVisible()
-      const sum = await seen(page, `余额抵 ¥${applied}，还需支付 ¥${payable}`)
+      const sum = `${await seen(page, `已用余额 ¥${applied}`)}，${await seen(page, `要付 ¥${payable}`)}`
       const note = id === 'B2' ? await seen(page, `最低要付 ¥1.00，所以这次余额只用 ¥${applied}，剩下 ¥${kept} 还在余额里`) : ''
       await narrowShot(page, `${id}-confirm`)
       await submit(page, page.getByRole('button', { name: `续费，付 ¥${payable}` }))
@@ -73,27 +73,20 @@ test('B3：换贵的', async ({ browser, world }) => {
   const before = await tailOf(card(page, std.name))
 
   await step(page, 'B3', async () => {
-    // 只有一份可换，也要先选替换再核对，不能默认替换。
+    // 只有一份可换，也要自己点替换那一项，不能默认替换。
     await nav(page, '选购')
     await planCard(page, pro.name).getByRole('link', { name: `购买${pro.name}`, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: `买${pro.name}` })).toBeVisible()
-    const choices = page.getByRole('radiogroup', { name: '购买方式' })
-    // 落点选项要等 /v1/me/checkout/landings 回来才渲染（之前是骨架屏，h1 已经在了）。radiogroup 还没出来时
-    // 「选中的 0 个」立刻成立、allInnerTexts 也不等待，会读到空表：先等到「另开一份」，再看预选、读全部选项。
-    await expect(choices.getByRole('radio', { name: /^另开一份/ })).toBeVisible()
-    await expect(choices.getByRole('radio', { checked: true })).toHaveCount(0)
-    const options = (await choices.getByRole('radio').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+    const choices = page.getByRole('list', { name: '购买方式' })
+    // 落点选项要等 /v1/me/checkout/landings 回来才渲染（之前是骨架屏，h1 已经在了）。allInnerTexts 不等待，会读到空表：先等到「另开一份」，再读全部选项。
+    await expect(choices.getByRole('link', { name: /^另开一份/ })).toBeVisible()
+    const options = (await choices.getByRole('link').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
     await narrowShot(page, 'B3-landing')
-    const next = page.getByRole('button', { name: '下一步，核对订单' })
-    await expect(next).toBeDisabled()
-    await choices.getByRole('radio', { name: /^替换现有套餐/ }).click()
-    await expect(choices.getByText(std.name, { exact: true })).toBeVisible()
-    await expect(choices.getByText(pro.name, { exact: true })).toBeVisible()
-    await next.click()
+    await choices.getByRole('link', { name: `把你的${std.name}换成${pro.name}` }).click()
     await expect(page.getByRole('heading', { level: 1, name: `换成${pro.name}` })).toBeVisible()
     const row = options.join(' / ')
-    const formula = await seen(page, /^¥42\.00 − 原套餐没用完的 ¥[\d.]+ = 今天付 ¥[\d.]+$/)
-    const [, credit = '', pay = ''] = /没用完的 ¥([\d.]+) = 今天付 ¥([\d.]+)/.exec(formula) ?? []
+    const credit = (await seen(page, /^−¥[\d.]+$/)).replace('−¥', '')
+    const pay = (await seen(page, /^要付 ¥[\d.]+$/)).replace('要付 ¥', '')
     expect(yuan(credit), '刚买的一份几乎没用：抵扣接近 ¥30').toBeGreaterThan(2900)
     expect(yuan(credit)).toBeLessThanOrEqual(3000)
     expect(4200 - yuan(credit), '算式自洽').toBe(yuan(pay))
@@ -105,7 +98,7 @@ test('B3：换贵的', async ({ browser, world }) => {
     await backToSubs(page)
     const after = await tailOf(card(page, pro.name))
     expect(after, '换套餐链接不变').toBe(before)
-    return `选购页买${pro.name}先选落点「${row}」；确认页「${formula}」；${paid}；完成页「${lines[0]}」；链接 ····${before} → ····${after}`
+    return `选购页买${pro.name}先选落点「${row}」；确认页抵 ¥${credit}、要付 ¥${pay}；${paid}；完成页「${lines[0]}」；链接 ····${before} → ····${after}`
   })
 })
 
@@ -118,20 +111,20 @@ test('B3a：从两份里改选要替换的套餐', async ({ browser, world }) =>
   await step(page, 'B3a', async () => {
     await nav(page, '选购')
     await planCard(page, pro.name).getByRole('link', { name: `购买${pro.name}`, exact: true }).click()
-    await page.getByRole('radio', { name: /^替换现有套餐/ }).click()
-    const next = page.getByRole('button', { name: '下一步，核对订单' })
-    await expect(next).toBeDisabled()
-    const pick = page.getByRole('combobox', { name: '选择要替换的套餐' })
-    const before = await next.boundingBox()
-    await pick.click()
-    await expect(page.getByRole('option')).toHaveCount(2)
-    expect(await next.boundingBox()).toEqual(before)
-    await page.getByRole('option').filter({ hasText: mini.name }).click()
-    await expect(pick).toContainText(mini.name)
-    await pick.click()
-    await page.getByRole('option').filter({ hasText: std.name }).click()
-    await expect(pick).toContainText(std.name)
-    return `改选后：${await text(pick)}，换成${pro.name}`
+    const fold = page.getByRole('button', { name: /^替换现有套餐/ })
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await fold.click()
+    const picks = page.getByRole('list', { name: '选择要替换的套餐' }).getByRole('link')
+    await expect(picks).toHaveCount(2)
+    await picks.filter({ hasText: mini.name }).click()
+    await expect(page.getByRole('heading', { level: 1, name: `换成${pro.name}` })).toBeVisible()
+    // 退回来改选另一份：确认页跟着换成那一份
+    await page.goBack()
+    await fold.click()
+    await picks.filter({ hasText: std.name }).click()
+    const swap = await text(page.locator('[data-screen="confirm-change"]').getByText('现在', { exact: true }).locator('xpath=..'))
+    expect(swap).toContain(std.name)
+    return `改选后：${swap}，换成${pro.name}`
   })
 })
 

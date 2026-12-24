@@ -1,111 +1,105 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { cn } from '@/lib/utils'
 import { href, navigate } from '../../../core/router'
 import { isApiError } from '../../../core/api-error'
-import { IconChevronDown, Select, Skeleton } from '../../../ui'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn } from '../../kit'
+import { Btn, Icon } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import type { Plan } from '../common/catalog'
-import { ChoiceList } from '../common/Flow'
 import type { Holdings } from '../common/holdings'
 import { useLandings, type Landing } from './landings'
 import { isLive, type Subscription } from '../common/subscriptions'
 import { compactBytes, pickTrafficQuota, trafficSummary } from '../common/traffic'
-import css from './Checkout.module.css'
 import { landingChoice, landingHref } from './logic'
 
-/** 买这个套餐前选「放到哪里」：不预选；只有一个可选项且没有置灰项时自动跳转；新开一份到了每人份数上限时置灰写原因 */
+/** 买这个套餐前选「放到哪里」：点一项就进确认页，不预选；只有一个可选项且没有置灰项时自动跳转；新开一份到了每人份数上限时置灰写原因 */
 export function LandingChooser({ planId, plan, h, price }: { planId: string; plan: Plan; h: Holdings; price: string | null }) {
   const landings = useLandings(planId)
   usePageHead(`买${plan.name}`, '/plans')
 
-  if (landings.isPending) {
-    return (
-      <div className={css.land} aria-busy="true">
-        <Skeleton width={220} height={18} />
-        <Skeleton height={160} />
-      </div>
-    )
-  }
-
+  if (landings.isPending) return <LandingSkeleton />
   if (landings.isError) {
     const err = landings.error
-    const business = isApiError(err) && err.status === 409
-    if (business) {
-      return (
-        <div className={css.card}>
-          <p>{err.message}</p>
-          <Btn href={href('/plans')} tone="soft">去选购</Btn>
-        </div>
-      )
+    if (isApiError(err) && err.status === 409) {
+      return <Empty bare title="现在不能买这个套餐" description={err.message} action={<Btn href={href('/plans')} tone="soft">去选购</Btn>} />
     }
-    return (
-      <div className={css.card}>
-        <LoadError error={err} onRetry={() => void landings.refetch()} what="可选项" />
-      </div>
-    )
+    return <LoadError error={err} onRetry={() => void landings.refetch()} what="可选项" />
   }
 
   const options = (landings.data ?? []).filter((l) => l.mode === 'new' || h.held.some((s) => s.id === l.subscription_id))
   const choice = landingChoice(options)
-
-  if (choice.auto) {
-    return <AutoLanding option={choice.auto} planId={planId} price={price} />
-  }
-
-  return <PurchaseChoices key={planId} options={options} plan={plan} h={h} go={(l) => goToCheckout(planId, l, price, false)} />
+  if (choice.auto) return <AutoLanding option={choice.auto} planId={planId} price={price} />
+  return <PurchaseChoices options={options} plan={plan} h={h} to={(l) => landingHref(planId, l, price)} />
 }
 
-function PurchaseChoices({ options, plan, h, go }: { options: Landing[]; plan: Plan; h: Holdings; go: (l: Landing) => void }) {
-  const [selected, setSelected] = useState<string | null>(null)
-  const [source, setSource] = useState('')
+const LIST = 'max-w-[560px] divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card'
+const ROW = 'flex w-full items-center gap-4 px-5 py-4 text-left outline-none'
+const ROW_ON = 'cursor-pointer transition-colors hover:bg-sunken focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset'
+
+function RowText({ label, desc }: { label: ReactNode; desc: ReactNode }) {
+  return (
+    <span className="min-w-0 flex-1 wrap-anywhere">
+      <span className="block text-body font-semibold text-foreground">{label}</span>
+      {desc && <span className="mt-0.5 block text-label text-muted-foreground">{desc}</span>}
+    </span>
+  )
+}
+
+function PurchaseChoices({ options, plan, h, to }: { options: Landing[]; plan: Plan; h: Holdings; to: (l: Landing) => string }) {
+  const [expanded, setExpanded] = useState(false)
   const { usable } = landingChoice(options)
   const changes = usable.filter((l) => l.mode === 'change')
-  const changing = selected === 'change' && changes.length > 0
-  // 只在用户点替换时带入唯一的一份。刷新后旧选择失效，不能悄悄改换另一份。
-  const target = changing ? changes.find((l) => l.subscription_id === source) : usable.find((l) => optionKey(l) === selected)
-  const items = options.filter((l) => l.mode !== 'change' || l.disabled_reason).map((l) => ({
-    key: optionKey(l), label: optionLabel(l, plan, h), desc: l.disabled_reason ?? optionDesc(l, plan, h), disabled: !!l.disabled_reason,
-  }))
-  const subs = h.held.filter((s) => changes.some((l) => l.subscription_id === s.id))
-    .sort((a, b) => Number(isLive(b)) - Number(isLive(a)))
+  // 能换的不止一份时收成一行，点开再选换哪一份；只有一份就和别的选项一样直接进确认页
+  const folded = changes.length > 1
+  const rows = folded ? options.filter((l) => !changes.includes(l)) : options
+  const subs = h.held.filter((s) => changes.some((l) => l.subscription_id === s.id)).sort((a, b) => Number(isLive(b)) - Number(isLive(a)))
 
   return (
-    <div className={css.land} data-screen="checkout-landing">
-      <p className={css.landQ}>{usable.length === 0 ? `${plan.name}现在不能再开一份` : '你想如何购买？'}</p>
-      <ChoiceList
-        label="购买方式"
-        selected={selected}
-        onSelect={(key) => {
-          if (key === 'change' && changes.length === 1) setSource(changes[0]!.subscription_id!)
-          setSelected(key === 'change' && changing ? null : key)
-        }}
-        items={changes.length === 0 ? items : [...items, {
-          key: 'change',
-          label: <>替换现有套餐<IconChevronDown size={16} className={css.chevron} /></>,
-          desc: changing && target ? optionDesc(target, plan, h) : '沿用原来的订阅链接，其他套餐不变。',
-          detail: changing && (
-            <div className={css.picker}>
-              {subs.length === 1 && target ? <Source sub={subs[0]!} h={h} /> : (
-                <Select
-                  aria-label="选择要替换的套餐"
-                  placeholder="选择要替换的套餐"
-                  className={css.sourceControl}
-                  value={target?.subscription_id ?? ''}
-                  onChange={(e) => setSource(e.target.value)}
-                  options={subs.map((s) => ({ value: s.id, label: h.naming.dn(s), content: <Source sub={s} h={h} /> }))}
-                />
-              )}
-              <div className={css.destination}><span>↓ 换成</span><b>{plan.name}</b></div>
-            </div>
-          ),
-        }]}
-      />
-      <div className={css.landAct}>
-        {usable.length === 0 ? <Btn href={href('/subs')} tone="soft">去我的套餐</Btn> : (
-          <Btn full disabled={!target} onClick={() => target && go(target)}>下一步，核对订单</Btn>
+    <div data-screen="checkout-landing">
+      <h2 className="mb-3 text-body font-semibold">{usable.length === 0 ? `${plan.name}现在不能再开一份` : '你想如何购买？'}</h2>
+      <ul role="list" aria-label="购买方式" className={LIST}>
+        {rows.map((l) => (
+          <li key={`${l.mode}:${l.subscription_id ?? ''}`}>
+            {l.disabled_reason ? (
+              <div className={cn(ROW, 'opacity-55')} aria-disabled="true">
+                <RowText label={optionLabel(l, plan, h)} desc={l.disabled_reason} />
+              </div>
+            ) : (
+              <a className={cn(ROW, ROW_ON)} href={to(l)}>
+                <RowText label={optionLabel(l, plan, h)} desc={optionDesc(l, plan, h)} />
+                <Icon name="chev" size={18} className="flex-none text-muted-foreground" />
+              </a>
+            )}
+          </li>
+        ))}
+        {folded && (
+          <li>
+            <button type="button" className={cn(ROW, ROW_ON)} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              <RowText label="替换现有套餐" desc="链接不变，原套餐没用完的部分抵钱" />
+              <Icon name="chev" size={18} className={cn('flex-none text-muted-foreground transition-transform', expanded ? '-rotate-90' : 'rotate-90')} />
+            </button>
+            {expanded && (
+              <ul role="list" aria-label="选择要替换的套餐" className="divide-y divide-border border-t border-border bg-sunken">
+                {subs.map((s) => (
+                  <li key={s.id}>
+                    <a className={cn(ROW, ROW_ON, 'hover:bg-sunken-2')} href={to(changes.find((l) => l.subscription_id === s.id)!)}>
+                      <Source sub={s} h={h} />
+                      <Icon name="chev" size={18} className="flex-none text-muted-foreground" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
         )}
-      </div>
+      </ul>
+      {usable.length === 0 && (
+        <div className="mt-4">
+          <Btn href={href('/subs')} tone="soft">去我的套餐</Btn>
+        </div>
+      )}
     </div>
   )
 }
@@ -115,16 +109,22 @@ function Source({ sub, h }: { sub: Subscription; h: Holdings }) {
   const desc = sub.label ? sub.plan_name : tail && `链接尾号 ${tail}`
   const remaining = trafficSummary(pickTrafficQuota(sub.quotas))?.remaining
   const state = !isLive(sub) ? '已过期' : remaining === null ? '流量不限' : remaining !== undefined ? `剩余 ${compactBytes(remaining)}` : ''
-  return (
-    <span className={css.source}>
-      <span><b>{sub.label || sub.plan_name}</b>{desc && <small>{desc}</small>}</span>
-      <small>{state}</small>
-    </span>
-  )
+  return <RowText label={sub.label || sub.plan_name} desc={[desc, state].filter(Boolean).join(' · ')} />
 }
 
-function optionKey(l: Landing): string {
-  return l.mode === 'new' ? 'new' : `${l.mode}:${l.subscription_id}`
+function LandingSkeleton() {
+  return (
+    <SkeletonOf label="可选项加载中">
+      <div className="mb-3 text-body font-semibold">你想如何购买？</div>
+      <div className={LIST}>
+        {['a', 'b', 'c'].map((k) => (
+          <div key={k} className={ROW}>
+            <RowText label="另开一份" desc="新链接，现有套餐不受影响" />
+          </div>
+        ))}
+      </div>
+    </SkeletonOf>
+  )
 }
 
 function optionLabel(l: Landing, plan: Plan, h: Holdings): string {
@@ -146,35 +146,25 @@ function optionDesc(l: Landing, plan: Plan, h: Holdings): string {
   const expired = s !== undefined && !isLive(s)
   switch (l.mode) {
     case 'new':
-      return '获得新链接，现有套餐不受影响。'
+      return '新链接，现有套餐不受影响'
     case 'renew':
-      return expired ? '已过期，续上马上恢复 · 链接不变' : '链接不变，到期日往后延'
+      return expired ? '已过期，续上马上恢复，链接不变' : '链接不变，到期日往后延'
     case 'stack': {
       const once = plan.kind === 'one_time'
       const days = plan.prices[0]?.validity_days ?? null
-      if (once && (s?.permanent || days === null)) return '总流量加上 · 链接不变'
-      return '总流量加上，天数顺延 · 链接不变'
+      if (once && (s?.permanent || days === null)) return '总流量加上，链接不变'
+      return '总流量加上，天数顺延，链接不变'
     }
     case 'change':
-      return expired ? '已过期，替换后立即恢复，链接不变。' : '链接不变，原套餐没用完的部分按比例抵钱。'
+      return expired ? '已过期，换完马上恢复，链接不变' : '链接不变，原套餐没用完的部分抵钱'
   }
 }
 
-function goToCheckout(planId: string, l: Landing, price: string | null, replace: boolean) {
-  const full = landingHref(planId, l, price)
-  const hash = full.startsWith('#') ? full.slice(1) : full
-  const [path, search] = hash.split('?')
-  const query = search ? Object.fromEntries(new URLSearchParams(search)) : undefined
-  navigate(path ?? '', { query, replace })
-}
-
+/** 只有一个去处：直接换成确认页的地址，不留一条历史 */
 function AutoLanding({ option, planId, price }: { option: Landing; planId: string; price: string | null }) {
   useEffect(() => {
-    goToCheckout(planId, option, price, true)
+    const [path, search] = landingHref(planId, option, price).slice(1).split('?')
+    navigate(path ?? '', { query: Object.fromEntries(new URLSearchParams(search)), replace: true })
   }, [option, planId, price])
-  return (
-    <div className={css.land} aria-busy="true">
-      <Skeleton height={200} />
-    </div>
-  )
+  return <LandingSkeleton />
 }

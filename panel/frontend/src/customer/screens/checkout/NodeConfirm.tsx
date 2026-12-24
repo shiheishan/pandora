@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { href, navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Empty, Skeleton } from '../../../ui'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn, Sticker } from '../../kit'
+import { Btn } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { methodRows, paymentQuery, usableMethods, usePaymentMethods } from '../common/catalog'
-import { Callout, ChoiceList } from '../common/Flow'
+import { ChoiceList } from '../common/Flow'
 import { useHoldings, type Holdings } from '../common/holdings'
 import { endsIntent, recallPayable, useIntentKey } from '../common/intent'
 import { useNodeShop, type NodeShopItem } from '../common/node-shop'
@@ -17,11 +17,11 @@ import { money, periodLabel } from '../common/purchase'
 import { pickMethod } from '../common/PayMethodPicker'
 import { balanceSplit, expectation, purchaseRefusal, refusalOf, sortTiers, useQuote, type Quote, type QuoteRow, type RefusalInfo } from '../common/quote'
 import type { Subscription } from '../common/subscriptions'
-import { Bill, NoteLine, Refusal, type Updated } from './Bill'
-import css from './Checkout.module.css'
+import { Bill, Refusal, type Updated } from './Bill'
 import { payCopy } from './copy'
 import { intentOf, placedOrders } from './logic'
 import { nodeConfirmCopy } from './node-copy'
+import { CheckoutSkeleton, ItemCard, LAYOUT, Notes, SECTION_TITLE, TierPicker } from './Parts'
 import { doneQuery } from './result-copy'
 import { ReportNotice } from '../../../shell/ReportNotice'
 
@@ -42,21 +42,12 @@ export function NodeConfirm({ productId, requested }: { productId: string; reque
   usePageHead(renewal ? '续费独立节点' : '买独立节点', '/plans')
 
   if (quote.isPending || shop.isPending || h.subs.isPending) {
-    return (
-      <div className={css.ck} aria-busy="true">
-        <Skeleton height={320} />
-        <Skeleton height={320} />
-      </div>
-    )
+    return <CheckoutSkeleton />
   }
   if (quote.isError) {
     const e = quote.error
     if (purchaseRefusal(e) === 'order_pending') {
-      return (
-        <div className={css.page}>
-          <Refusal refusal={refusalOf(e, 'order_pending')} onCleared={() => void quote.refetch()} />
-        </div>
-      )
+      return <Refusal refusal={refusalOf(e, 'order_pending')} onCleared={() => void quote.refetch()} />
     }
     // 没有生效的订阅（fields.reason = need_subscription）与其他不能买的情形：原话显示
     if (isApiError(e, 'conflict')) {
@@ -177,77 +168,31 @@ function NodePriced({
     }
   }
 
-  // 买多久是 radiogroup：方向键换档（与买套餐的确认页同样的键盘操作）
-  const onTierKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
-    if (step === 0) return
-    e.preventDefault()
-    const cur = Math.max(0, tiers.findIndex((r) => r.price_id === row.price_id))
-    const next = (cur + step + tiers.length) % tiers.length
-    setPriceId(tiers[next]!.price_id)
-    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
-  }
-
   return (
-    <div className={css.page} data-screen="confirm-node">
-      <div className={css.ck}>
-        <div className={css.left}>
-          <div className={css.item}>
-            <Sticker size="md">{copy.item!.name}</Sticker>
-            <small className={css.facts}>{copy.item!.facts}</small>
-            {copy.item!.pill && <span className={css.pill2}>{copy.item!.pill}</span>}
-          </div>
-          <Callout id="what-happens">
-            {copy.callout.map((line, i) => (
-              <p key={i} className={css.line}>
-                {line}
-              </p>
-            ))}
-          </Callout>
+    <div data-screen="confirm-node">
+      <div className={LAYOUT}>
+        <div className="min-w-0 space-y-6">
+          <ItemCard item={copy.item!} />
           {choosing && options.length > 1 && (
-            <>
-              <h3 className={css.h3}>放进哪一份订阅</h3>
+            <section>
+              <h2 className={SECTION_TITLE}>放进哪一份订阅</h2>
               <ChoiceList
                 label="放进哪一份订阅"
                 selected={place?.id ?? null}
                 onSelect={setPlaceChoice}
                 items={options.map((s) => ({ key: s.id, label: h.naming.dn(s), desc: s.plan_name }))}
               />
-            </>
+            </section>
           )}
           {tiers.length > 1 && (
-            <>
-              <h3 className={css.h3}>买多久</h3>
-              <div className={css.tiers} role="radiogroup" aria-label="买多久" onKeyDown={onTierKeyDown}>
-                {tiers.map((r) => {
-                  const on = r.price_id === row.price_id
-                  return (
-                    <button
-                      key={r.price_id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      tabIndex={on ? 0 : -1}
-                      className={css.tier}
-                      onClick={() => setPriceId(r.price_id)}
-                      id={`period-${r.price_id}`}
-                    >
-                      <b>{periodLabel(r.interval, r.interval_count)}</b>
-                      <small />
-                      <span className={css.tierPrice}>{money(r.subtotal)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </>
+            <TierPicker
+              label="买多久"
+              value={row.price_id}
+              onChange={setPriceId}
+              options={tiers.map((r) => ({ key: r.price_id ?? '', label: periodLabel(r.interval, r.interval_count), price: money(r.subtotal) }))}
+            />
           )}
-          <ul className={css.notes}>
-            {copy.notes.map((n, i) => (
-              <li key={i} className={i === 0 && row.renewal_needs_plan ? css.warn : undefined}>
-                <NoteLine note={n} />
-              </li>
-            ))}
-          </ul>
+          <Notes notes={copy.notes} isWarn={(_, i) => i === 0 && Boolean(row.renewal_needs_plan && row.renewal_needs_plan_reason)} />
         </div>
         <Bill
           copy={copy}

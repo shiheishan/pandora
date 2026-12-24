@@ -9,7 +9,7 @@ import { Bill } from '../checkout/Bill'
 
 it('Bill 按钮显示含费实付', () => {
   const html = renderToStaticMarkup(createElement(Bill, {
-    copy: { title: '', rows: [], notes: [], verb: '续费', callout: [] },
+    copy: { title: '', rows: [], notes: [], verb: '续费' },
     pay: { balanceLine: null, sum: { text: '要付 ', strong: '¥20.00' }, needsMethod: true, button: '续费，付 ¥20.00', tooSmall: false },
     methods: { data: [method({ fee: 55, total: 2055 })], isError: false, isPending: false, refetch: () => {} },
     amount: 2000, coupon: null, methodChoice: null, refusal: null, updated: null, busy: false, blocked: null,
@@ -72,7 +72,7 @@ describe('聚合与已确认报价', () => {
   const backup = method({ provider: 'second', total: 500 })
   const tron = method({ method: 'usdt.tron', total: 500 })
   const bsc = method({ method: 'usdt.bsc', total: 500 })
-  const render = (data: PaymentMethod[], selected: PaymentMethod) => renderToStaticMarkup(createElement(PayMethodPicker, {
+  const render = (data: PaymentMethod[], selected: PaymentMethod | null) => renderToStaticMarkup(createElement(PayMethodPicker, {
     methods: { data, isPending: false, isError: false, refetch: () => {} }, selected, amount: 500, onSelect: () => {},
   }))
 
@@ -83,11 +83,12 @@ describe('聚合与已确认报价', () => {
     expect(pickMethod([a, b], key, 500)).toBe(b)
     expect(pickMethod([a], key, 500)).toBeNull()
     expect(pickMethod([a, { ...b, total: undefined }], key, 500)).toBeNull()
+    // 收起的一行：换过线路的写明是哪条，用默认线路的不写渠道名；别的线路的价钱不出现
     const html = render([a, b], b)
-    expect(html).toContain('更换通道')
+    expect(html).toContain('更换')
     expect(html).toContain('备用')
-    expect(html).toContain('aria-checked="true"')
     expect(html).not.toContain('¥5.10')
+    expect(render([a, b], a)).not.toContain('易支付')
     const query = new URLSearchParams(paymentQuery(b))
     expect(confirmedMethod([a, b], query, 500)).toBe(b)
     expect(confirmedMethod([a, { ...b, total: 510 }], query, 500)).toBeUndefined()
@@ -95,8 +96,13 @@ describe('聚合与已确认报价', () => {
   it('缺报价、门槛不够、其他方式与链上网络都不算备用通道', () => {
     const list = [method({ provider: 'missing' }), { ...backup, min_amount: 501 }, first, tron, bsc]
     expect(pickMethod(list, '', 500)).toBe(first)
-    expect(render(list, first)).not.toContain('更换通道')
-    expect(render([first, backup, tron, { ...tron, provider: 'other' }], tron)).not.toContain('更换通道')
+    expect(alternate(list, first, 500)).toBeUndefined()
+  })
+  it('还没选上时直接列出全部；实付和应付一样就不写', () => {
+    const html = render([method({ total: 500 }), method({ method: 'btcpay', label: 'BTCPay', total: 505 }), tron], null)
+    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('实付 ¥5.05')
+    expect(html).not.toContain('实付 ¥5.00')
   })
   it('取第一个能付的，备用不跨方式、不合并空代号', () => {
     const a = method({ method: '' })

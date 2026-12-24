@@ -16,10 +16,6 @@
   box-shadow: var(--lift), 0 0 0 1px var(--border);
 }
 
-.heroOff .sticker {
-  color: var(--text-2);
-}
-
 .heroEmpty {
   background: var(--surface);
 }
@@ -49,30 +45,6 @@
   font-size: var(--fs-body);
   color: var(--text);
   line-height: 1;
-}
-
-/* 档位贴纸 sticker */
-.stickerRow {
-  display: block;
-}
-
-/* 档位名：最少样式版只是一行加粗标题，不再是白底贴纸 */
-.sticker {
-  display: inline-block;
-  font-family: var(--font-ui);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh-heading);
-  color: var(--text);
-}
-
-.stickerLg {
-  font-size: var(--fs-h1);
-  margin: var(--space-8) 0 0;
-}
-
-.stickerMd {
-  font-size: var(--fs-body);
-  margin: 0;
 }
 
 /* 大数字 */
@@ -237,18 +209,8 @@
   }
 }
 
-/* 补回：stickerLong、withPill（对应 TSX 里补回的结构，默认界面也用） */
+/* 补回：withPill（对应 TSX 里补回的结构，默认界面也用） */
 /* 右上有角标（「N 天后到期」）时给它让出位置：长套餐名折行时不压在角标下面（11-09 真站手机） */
 .withPill .eyebrow {
   padding-right: 110px; /* 几何：给右上角标让位 */
-}
-
-/* 套餐名很长（「IEPL-Plus-企业专线套餐（不可叠加流量）」）：缩小字号，别撑成四行 */
-.stickerLg.stickerLong {
-  font-size: var(--fs-body);
-  line-height: var(--lh-heading);
-}
-
-.stickerMd.stickerLong {
-  line-height: var(--lh-heading);
 }

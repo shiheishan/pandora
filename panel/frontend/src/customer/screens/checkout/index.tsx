@@ -1,17 +1,17 @@
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
 import { Btn } from '../../kit'
 import type { CustomerScreenProps } from '../index'
 import { LoadError } from '../common/Blocks'
 import { usePlans } from '../common/catalog'
 import { useHoldings } from '../common/holdings'
-import css from './Checkout.module.css'
 import { ConfirmForm } from './Confirm'
 import { Done } from './Done'
 import { LandingChooser } from './Landing'
 import { parseTarget, type Problem as ProblemKind } from './logic'
 import { NodeConfirm } from './NodeConfirm'
+import { CheckoutSkeleton } from './Parts'
 import { Pay } from './Pay'
 import { ReportNotice } from '../../../shell/ReportNotice'
 
@@ -20,9 +20,13 @@ import { ReportNotice } from '../../../shell/ReportNotice'
 // ---------------------------------------------------------------------------
 export default function Checkout({ rest }: CustomerScreenProps) {
   const [step, orderId] = rest
-  if (step === 'pay' && orderId) return <Pay orderId={orderId} />
   if (step === 'done' && orderId) return <Done orderId={orderId} />
-  return <Confirm />
+  // data-immersive：手机上确认与付款两步藏起底部标签栏（Shell.module.css），确认页的付款按钮固定在那个位置
+  return (
+    <div data-slot="checkout" data-immersive>
+      {step === 'pay' && orderId ? <Pay orderId={orderId} /> : <Confirm />}
+    </div>
+  )
 }
 
 function Confirm() {
@@ -33,26 +37,22 @@ function Confirm() {
   return <PlanConfirm />
 }
 
+/** 套餐目录还没到，标题说不准；「返回」先给上，免得数据回来时页面往下跳一行 */
+function Loading() {
+  const { query } = useHashLocation()
+  usePageHead('确认', query.has('new') || query.has('plan') ? '/plans' : '/subs')
+  return <CheckoutSkeleton />
+}
+
 function PlanConfirm() {
   const { query } = useHashLocation()
   const h = useHoldings()
   const plans = usePlans()
   const queries = [h.subs, plans]
-  if (queries.some((q) => q.isPending)) {
-    return (
-      <div className={css.ck} aria-busy="true">
-        <Skeleton height={320} />
-        <Skeleton height={320} />
-      </div>
-    )
-  }
+  if (queries.some((q) => q.isPending)) return <Loading />
   const failed = queries.find((q) => q.isError)
   if (failed) {
-    return (
-      <div className={css.card}>
-        <LoadError error={failed.error} onRetry={() => queries.forEach((q) => void q.refetch())} what="价格" />
-      </div>
-    )
+    return <LoadError error={failed.error} onRetry={() => queries.forEach((q) => void q.refetch())} what="价格" />
   }
   const parsed = parseTarget(query, h.held, plans.data!)
   if ('problem' in parsed) return <Problem kind={parsed.problem} />

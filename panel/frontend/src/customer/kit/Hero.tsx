@@ -47,30 +47,6 @@ export function Eyebrow({ children, className }: EyebrowProps) {
   return <div className={cx(css.eyebrow, className)}>{children}</div>
 }
 
-export interface StickerProps {
-  children: ReactNode
-  as?: 'div' | 'h2' | 'h3' | 'span'
-  size?: 'lg' | 'md'
-  className?: string
-}
-
-/** 对应样稿 .tag */
-export function Sticker({
-  children,
-  as = 'div',
-  size = 'lg',
-  className,
-}: StickerProps) {
-  const Component = as
-  return (
-    <div className={css.stickerRow}>
-      <Component className={cx(css.sticker, size === 'md' ? css.stickerMd : css.stickerLg, typeof children === 'string' && children.length > 10 && css.stickerLong, className)}>
-        {children}
-      </Component>
-    </div>
-  )
-}
-
 export interface BigNumberProps {
   value: ReactNode
   unit?: ReactNode

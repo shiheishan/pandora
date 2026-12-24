@@ -5,7 +5,7 @@ import { makeNaming } from '../common/purchase'
 import { rebuyQuery } from '../common/orders'
 import { balanceSplit } from '../common/quote'
 import { BASIC, GIB, link, ONCE, PLANS as BASE_PLANS, quote, row, split, STD, sub } from '../common/testing'
-import { changeFormula, confirmCopy, payCopy, tierNote } from './copy'
+import { confirmCopy, payCopy, tierNote } from './copy'
 import { sameLengthTier } from '../common/quote'
 import { couponLonger, defaultTier, intentOf, landingChoice, landingHref, orderRequest, parseTarget, quoteRequest, sortTiers } from './logic'
 import { doneLines, doneQuery, doneSub, paidText, readDone } from './result-copy'
@@ -186,8 +186,8 @@ describe('确认页的钱（原型 S7 / S7b / S7c 与最低额）', () => {
     const r = row({ with_balance: split({ applied: 1200, payable: 1800 }), without_balance: split({ payable: 3000 }) })
     const qt = quote([r], { balance: 1200 })
     const on = payCopy(qt, r, r.with_balance, true, '续费', methods)
-    expect(on.balanceLine).toEqual({ on: true, locked: false, strong: '已用余额 ¥12.00', text: '（可关掉）' })
-    expect(on.sum).toEqual({ text: '余额抵 ¥12.00，还需支付 ', strong: '¥18.00' })
+    expect(on.balanceLine).toEqual({ on: true, locked: false, strong: '已用余额 ¥12.00', text: '' })
+    expect(on.sum).toEqual({ text: '要付 ', strong: '¥18.00' })
     expect(on.button).toBe('续费，付 ¥18.00')
   })
 
@@ -207,7 +207,7 @@ describe('确认页的文字', () => {
   // 不限流量的订阅套餐只看剩余付费时间（Go proration.go）：流量两项为 0
   const credit = { paid: 3000, days_left: 24, days_total: 30, traffic_left: 0, traffic_total: 0, ratio_ppm: 800000, estimated: false, legacy_paid: false, legacy_chain: false, worth: 0 }
 
-  it('换便宜：算式与明细', () => {
+  it('换便宜：明细里抵多少、退多少，两格对着写流量、设备、到期日', () => {
     const r = row({
       plan_id: 'basic',
       price_id: 'basic1',
@@ -220,16 +220,20 @@ describe('确认页的文字', () => {
       previous_end: '2026-11-01T12:00:00Z',
     })
     const c = confirmCopy({ target: { kind: 'change', subId: s4.id, planId: 'basic' }, sub: s4, plan: BASIC, oldPlan: STD, row: r, naming, held: [s4], now: NOW })
-    expect(c.formula).toBe('¥15.00 − 原套餐没用完的 ¥24.00 = 今天不用付，退 ¥9.00 到钱包余额')
+    expect(c.rows.find((x) => x.k === '原套餐没用完的部分')?.v).toBe('−¥24.00')
+    expect(c.rows.find((x) => x.k === '多出的退回余额')?.v).toBe('+¥9.00')
     expect(c.rows.find((x) => x.k === '原套餐没用完的部分')?.calc).toBe(
       '标准版这期付了 ¥30.00。还剩 24/30 天（80%），¥30.00 × 80% = ¥24.00。按下单那一刻算；送的天数不算钱。',
     )
-    expect(c.notes[0]).toEqual({ b: '标准版这期没用完的 24 天，已经按 ¥24.00 算给你了', rest: expect.stringMatching(/^（先抵基础版的 ¥15\.00，多的 ¥9\.00 退到钱包）/) })
-    expect(c.callout[0]).toMatch(/每期流量 100G → 50G、设备 /)
-    expect(c.swap?.from.name).toBe('标准版')
-    expect(c.swap?.to.name).toBe('基础版')
-    expect(tierNote({ kind: 'change', subId: 'x', planId: 'basic' }, r)).toEqual(['¥15 − ¥24', '= 退 ¥9'])
-    expect(changeFormula(row({ subtotal: 4500, credit: 2400, total: 2100 }))).toBe('¥45.00 − 原套餐没用完的 ¥24.00 = 今天付 ¥21.00')
+    expect(c.notes).toEqual(['退回的 ¥9.00 在钱包里，可以用来续费、买套餐，不能提现。'])
+    expect(c.swap).toEqual({
+      from: { name: '标准版', facts: '每期 100G · 3 台设备 · 到 11月1日' },
+      to: { name: '基础版', facts: expect.stringMatching(/^每期 50G · .+ · 到 11月7日$/) },
+    })
+    const at = { kind: 'change', subId: 'x', planId: 'basic' } as const
+    expect(tierNote(at, r)).toBe('退 ¥9')
+    expect(tierNote(at, row({ subtotal: 4500, credit: 2400, total: 2100 }))).toBe('抵完付 ¥21')
+    expect(tierNote({ kind: 'new', planId: 'basic' }, r)).toBe('')
   })
 
   it('换套餐：订阅原份也看流量，本期按少的；按月重置的说本月这段取少、后面按天数', () => {
@@ -240,7 +244,6 @@ describe('确认页的文字', () => {
     expect(cycle.rows.find((x) => x.k === '原套餐没用完的部分')?.calc).toBe(
       '标准版这期付了 ¥30.00。还剩 24/30 天（80%），本期流量还剩 10G/100G（10%），按少的那项算：¥30.00 × 10% = ¥3.00。按下单那一刻算；送的天数和流量不算钱。',
     )
-    expect(cycle.notes[0]).toMatchObject({ b: '标准版这期没用完的 24 天和剩下的 10G，已经按 ¥3.00 算给你了' })
     expect(cycle.notes.some((n) => typeof n === 'string' && n.startsWith('你的流量用得比天数快'))).toBe(true)
     const monthly = copyFor({ ...STD, traffic_reset: 'month' as const })
     expect(monthly.rows.find((x) => x.k === '原套餐没用完的部分')?.calc).toContain("本月流量还剩 10G/100G（10%），本月这段按天数和流量里少的那项算、后面的月份按天数算：")
@@ -294,15 +297,6 @@ describe('确认页的文字', () => {
     expect(c.notes.some((n) => typeof n !== 'string' && n.rest.includes('加在新到期日'))).toBe(false)
   })
 
-  it('换套餐的流量一句：两边都按月重置说「每月流量」，口径不同不拼成同一句', () => {
-    const r = row({ plan_id: 'basic', price_id: 'basic1', subtotal: 1500, credit: 2400, credit_detail: credit, total: 0, refund: 900, period_end: '2026-11-07T12:00:00Z', previous_end: '2026-11-01T12:00:00Z' })
-    const monthly = (p: typeof STD) => ({ ...p, traffic_reset: 'month' as const })
-    const callout = (plan: typeof BASIC, oldPlan: typeof STD) =>
-      confirmCopy({ target: { kind: 'change', subId: s4.id, planId: 'basic' }, sub: s4, plan, oldPlan, row: r, naming, held: [s4], now: NOW }).callout[0]
-    expect(callout(monthly(BASIC), monthly(STD))).toMatch(/每月流量 100G → 50G、设备 /)
-    expect(callout(monthly(BASIC), STD)).toMatch(/流量 每期 100G → 每月 50G、设备 /)
-  })
-
   it('换套餐：一次性原份取天数与流量里少的；永久的只看流量；流量用得快时提醒', () => {
     const once = sub({ id: 'o1', plan_id: 'once', plan_name: '流量版', plan_kind: 'one_time', usedGiB: 60, current_period_end: '2026-10-22T12:00:00Z' })
     const r = (detail: typeof credit, c: number) => row({ plan_id: 'std', price_id: 'std1', subtotal: 3000, credit: c, credit_detail: detail, total: 3000 - c })
@@ -348,7 +342,7 @@ describe('确认页的文字', () => {
   it('续费：剩的流量到期不累加', () => {
     const one = sub({ usedGiB: 92 })
     const c = confirmCopy({ target: { kind: 'renew', subId: one.id, fromPlans: true }, sub: one, plan: STD, row: row(), naming: makeNaming([one], undefined), held: [one], now: NOW })
-    expect(c.notes[0]).toMatch(/^现在剩的 8G 用到 10月\d+日，到时不累加；10月\d+日 起新的一期，每期 100G。$/)
+    expect(c.notes[0]).toMatch(/^剩下的 8G 用到 10月\d+日，不累加到下一期。$/)
     expect(c.alt?.href).toBe(`#/checkout?new=${one.plan_id}`)
   })
 
@@ -361,7 +355,7 @@ describe('确认页的文字', () => {
   it('续费：提前续过一次后，本期流量按清零日（next_reset_at）写，不按已往后延的到期日', () => {
     const early = sub({ usedGiB: 92, current_period_end: '2026-11-19T12:00:00Z', next_reset_at: '2026-10-19T12:00:00Z' })
     const c = confirmCopy({ target: { kind: 'renew', subId: early.id, fromPlans: false }, sub: early, plan: STD, row: row(), naming: makeNaming([early], undefined), held: [early], now: NOW })
-    expect(c.notes[0]).toBe('现在剩的 8G 用到 10月19日，到时不累加；10月19日 起新的一期，每期 100G。')
+    expect(c.notes[0]).toBe('剩下的 8G 用到 10月19日，不累加到下一期。')
   })
 })
 

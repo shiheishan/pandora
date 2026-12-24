@@ -1,13 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Empty, Input, Skeleton } from '../../../ui'
+import { Empty, Input } from '../../../ui'
 import { usePageHead } from '../../head'
-import { Btn, Icon, Sticker } from '../../kit'
+import { Btn } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { methodRows, paymentQuery, usableMethods, usePaymentMethods, type Plan } from '../common/catalog'
-import { Callout } from '../common/Flow'
 import type { Holdings } from '../common/holdings'
 import { endsIntent, recallPayable, useIntentKey } from '../common/intent'
 import { orderCreatedSchema, useOrderPayable } from '../common/orders'
@@ -15,9 +14,9 @@ import { daysLeft, defaultCopyName, gb, money, nameIdeas, NEW_COPY_IDEAS, period
 import { pickMethod } from '../common/PayMethodPicker'
 import { balanceSplit, isSubscriptionLimit, purchaseRefusal, refusalOf, sameLengthTier, useQuote, type Quote, type QuoteRow, type RefusalInfo } from '../common/quote'
 import { isLive, type Subscription } from '../common/subscriptions'
-import { Bill, CouponBox, NoteLine, Refusal, type Updated } from './Bill'
-import css from './Checkout.module.css'
-import { confirmCopy, payCopy, tierNote, type ConfirmItem, type Note } from './copy'
+import { Bill, CouponBox, Refusal, type Updated } from './Bill'
+import { confirmCopy, payCopy, tierNote, type Note } from './copy'
+import { CheckoutSkeleton, ItemCard, LAYOUT, Notes, SwapCard, TierPicker } from './Parts'
 import { doneQuery } from './result-copy'
 import { couponLonger, defaultTier, intentOf, orderRequest, placedOrders, quoteRequest, sortTiers, type Target } from './logic'
 import { ReportNotice } from '../../../shell/ReportNotice'
@@ -46,10 +45,9 @@ function titleOf(t: Target, h: Holdings, plans: readonly Plan[]): string {
 }
 
 /**
- * 确认页（原型 scrConfirm）：会发生什么 → 买多久（换套餐每档写算式）→ 明细 → 提示 → 余额（默认打开）
- * → 付款方式 → 主按钮 → 退路。金额全取报价接口；建单带 as_of + expect，金额变了（409 quote_changed）
- * 就重新报价、在金额旁标「已更新」，让用户再点一次；所选价格下架了（409 price_gone）就重新取这一份与报价、
- * 改选在售的同样时长那档、标「原价格已调整」。
+ * 确认页：左边买的是什么（换套餐是「现在 → 换成」）、买多久、会让人选错的提醒，右边账单与付款（Bill.tsx）。
+ * 金额全取报价接口；建单带 as_of + expect，金额变了（409 quote_changed）就重新报价、在金额旁标「已更新」，让用户再点一次；
+ * 所选价格下架了（409 price_gone）就重新取这一份与报价、改选在售的同样时长那档、标「原价格已调整」。
  */
 export function ConfirmForm({ target, h, plans, requested }: { target: Target; h: Holdings; plans: readonly Plan[]; requested: string | null }) {
   const { query } = useHashLocation()
@@ -75,12 +73,9 @@ export function ConfirmForm({ target, h, plans, requested }: { target: Target; h
   const plan = target.kind === 'change' || target.kind === 'new' ? plans.find((p) => p.id === target.planId) : sub ? plans.find((p) => p.id === sub.plan_id) : undefined
 
   return (
-    <div className={css.page} data-screen={`confirm-${target.kind}`}>
+    <div data-screen={`confirm-${target.kind}`}>
       {quote.isPending ? (
-        <div className={css.ck}>
-          <Skeleton height={320} />
-          <Skeleton height={320} />
-        </div>
+        <CheckoutSkeleton />
       ) : quote.isError && purchaseRefusal(quote.error) === 'order_pending' ? (
         // 同款已有一张没付的新购单：报价阶段就拦（建单也拦），这里直接给「取消它 / 去付款」，不当加载失败
         <Refusal refusal={refusalOf(quote.error, 'order_pending')} onCleared={() => void quote.refetch()} />
@@ -133,37 +128,7 @@ export function ConfirmForm({ target, h, plans, requested }: { target: Target; h
   )
 }
 
-function isWarn(n: Note) {
-  return typeof n === 'string' && n.startsWith('你的流量用得比天数快')
-}
-
-function Item({ item }: { item: ConfirmItem }) {
-  return (
-    <div className={css.item}>
-      <Sticker size="md">{item.name}</Sticker>
-      <small className={css.facts}>{item.facts}</small>
-      {item.pill && <span className={css.pill2}>{item.pill}</span>}
-    </div>
-  )
-}
-
-function Swap({ swap }: { swap: { from: ConfirmItem; to: ConfirmItem } }) {
-  return (
-    <div className={css.swap}>
-      <div>
-        <span className={css.k}>现在</span>
-        <b>{swap.from.name}</b>
-        <small>{swap.from.facts}</small>
-      </div>
-      <Icon name="chev" size={18} />
-      <div className={css.to}>
-        <span className={css.k}>换成</span>
-        <b>{swap.to.name}</b>
-        <small>{swap.to.facts}</small>
-      </div>
-    </div>
-  )
-}
+const isWarn = (n: Note) => typeof n === 'string' && n.startsWith('你的流量用得比天数快')
 
 /** 另买同款：上方提示「只想延长它？改成续费 →」，和底部主按钮拉开距离 */
 function SamePlanTip({ plan, h }: { plan: Plan; h: Holdings }) {
@@ -172,14 +137,12 @@ function SamePlanTip({ plan, h }: { plan: Plan; h: Holdings }) {
   const left = daysLeft(holder.current_period_end)
   const state = left === null ? '长期有效' : left <= 0 ? '已过期' : `还剩 ${left} 天`
   return (
-    <div className={css.tip}>
+    <div className="rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-label text-warn">
       你已经有一份{plan.name}（{h.naming.multi ? `「${h.naming.sn(holder)}」，` : ''}
       {state}）。
-      <div>
-        <a href={href('/checkout', { renew: holder.id })} id="btn-switch-renew">
-          只想延长它？改成续费 →
-        </a>
-      </div>
+      <a className="font-semibold whitespace-nowrap text-warn underline underline-offset-4" href={href('/checkout', { renew: holder.id })} id="btn-switch-renew">
+        只想延长它？改成续费 →
+      </a>
     </div>
   )
 }
@@ -324,22 +287,6 @@ function Priced({
     }
   }
 
-  const onTierKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (tiers.length === 0) return
-    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
-    const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-    if (!vertical && !horizontal) return
-    e.preventDefault()
-    const idx = tiers.findIndex((r) => keyOf(r) === keyOf(row))
-    const cur = idx >= 0 ? idx : 0
-    const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (cur + 1) % tiers.length : (cur - 1 + tiers.length) % tiers.length
-    const r = tiers[next]
-    if (!r) return
-    setPriceId(keyOf(r))
-    const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-    buttons[next]?.focus()
-  }
-
   const longer = couponLonger(row, tiers)
   const couponNode = couponAllowed ? (
     <CouponBox
@@ -355,63 +302,29 @@ function Priced({
   ) : null
 
   return (
-    <div className={css.ck}>
-      <div className={css.left}>
+    <div className={LAYOUT}>
+      <div className="min-w-0 space-y-6">
         {target.kind === 'new' && plan && <SamePlanTip plan={plan} h={h} />}
-        {copy.swap ? <Swap swap={copy.swap} /> : copy.item ? <Item item={copy.item} /> : null}
-        <Callout id="what-happens">
-          {copy.callout.map((line, i) => (
-            <p key={i} className={css.line}>
-              {line}
-            </p>
-          ))}
-        </Callout>
+        {copy.swap ? <SwapCard swap={copy.swap} /> : copy.item ? <ItemCard item={copy.item} /> : null}
         {periods && (
-          <>
-            <h3 className={css.h3}>{boosting ? '加多少' : '买多久'}</h3>
-            <div className={css.tiers} role="radiogroup" aria-label={boosting ? '加多少' : '买多久'} onKeyDown={onTierKeyDown}>
-              {tiers.map((r) => {
-                const on = keyOf(r) === keyOf(row)
-                const [a, b] = tierNote(target, r)
-                return (
-                  <button
-                    key={keyOf(r)}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    tabIndex={on ? 0 : -1}
-                    className={css.tier}
-                    onClick={() => setPriceId(keyOf(r))}
-                    id={`period-${keyOf(r)}`}
-                  >
-                    <b>{boosting ? `+${gb(r.boost_bytes ?? 0)}` : periodLabel(r.interval, r.interval_count)}</b>
-                    <small>{a}{b && ` ${b}`}</small>
-                    <span className={css.tierPrice}>{money(r.subtotal)}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </>
-        )}
-        {copy.formula && (
-          <p className={css.formula} id="change-formula">
-            {copy.formula}
-          </p>
+          <TierPicker
+            label={boosting ? '加多少' : '买多久'}
+            value={keyOf(row)}
+            onChange={setPriceId}
+            options={tiers.map((r) => ({
+              key: keyOf(r) ?? '',
+              label: boosting ? `+${gb(r.boost_bytes ?? 0)}` : periodLabel(r.interval, r.interval_count),
+              price: money(r.subtotal),
+              note: tierNote(target, r),
+            }))}
+          />
         )}
         {target.kind === 'new' && h.held.length > 0 && plan && <NameField fallback={fallbackName} name={name} onName={setName} plan={plan} h={h} />}
-        {copy.notes.length > 0 && (
-          <ul className={css.notes}>
-            {copy.notes.map((n, i) => (
-              <li key={i} className={isWarn(n) ? css.warn : undefined}>
-                <NoteLine note={n} />
-              </li>
-            ))}
-          </ul>
-        )}
+        <Notes notes={copy.notes} isWarn={isWarn} />
         {copy.alt && (
-          <p className={css.alt}>
-            <a href={copy.alt.href}>{copy.alt.text} ›</a>
-          </p>
+          <a className="inline-block text-label font-medium text-brand hover:underline" href={copy.alt.href}>
+            {copy.alt.text} ›
+          </a>
         )}
       </div>
       <Bill
@@ -440,12 +353,12 @@ function Priced({
  */
 function NameField({ fallback, name, onName, plan, h }: { fallback: string; name: string; onName: (v: string) => void; plan: Plan; h: Holdings }) {
   return (
-    <div className={css.name}>
-      <label className={css.nameLabel} htmlFor="name-input-new">
-        给它起个名字 <small>选填</small>
+    <div className="space-y-2">
+      <label className="block text-body font-semibold" htmlFor="name-input-new">
+        给它起个名字 <span className="text-label font-normal text-muted-foreground">选填</span>
       </label>
       <Input id="name-input-new" maxLength={16} value={name} placeholder={fallback || '例如：妈妈的 iPad'} onChange={(e) => onName(e.target.value)} />
-      <div className={css.ideas}>
+      <div className="flex flex-wrap gap-2">
         {nameIdeas(h.held, null, NEW_COPY_IDEAS)
           .slice(0, 3)
           .map((v) => (
@@ -454,7 +367,7 @@ function NameField({ fallback, name, onName, plan, h }: { fallback: string; name
             </Btn>
           ))}
       </div>
-      <p className={css.nameHint}>App 里会显示成「{profileName(h.site, name.trim() || fallback, plan.name)}」</p>
+      <p className="text-label text-muted-foreground">App 里会显示成「{profileName(h.site, name.trim() || fallback, plan.name)}」</p>
     </div>
   )
 }

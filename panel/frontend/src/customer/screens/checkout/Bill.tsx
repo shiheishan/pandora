@@ -1,4 +1,7 @@
+import * as m from 'motion/react-m'
 import type { ReactNode } from 'react'
+import { DUR, EASE, SHIFT } from '@/lib/motion'
+import { cn } from '@/lib/utils'
 import { href } from '../../../core/router'
 import { Input, Switch, useToast } from '../../../ui'
 import { Btn } from '../../kit'
@@ -7,11 +10,12 @@ import { PayMethodPicker, pickMethod } from '../common/PayMethodPicker'
 import { money } from '../common/purchase'
 import { useCancelOrder } from '../common/orders'
 import type { QuoteRow, RefusalInfo } from '../common/quote'
-import type { ConfirmCopy, Note, PayCopy } from './copy'
-import billCss from './Bill.module.css'
+import type { ConfirmCopy, PayCopy } from './copy'
+import { CARD } from './Parts'
 
 // ---------------------------------------------------------------------------
-// 确认页右栏账单卡（样稿 .bill）
+// 确认页右栏账单卡：明细 → 优惠码 → 余额 → 要付多少 → 付款方式 → 主按钮。
+// 手机上主按钮连同它的提示固定在屏幕底部，改时长、换付款方式时金额一直看得到。
 // ---------------------------------------------------------------------------
 
 export interface BillProps {
@@ -41,6 +45,54 @@ export interface BillProps {
 /** 建单被拒后自动重新报价的原因：金额变了（quote_changed）、所选价格下架换了档（price_gone） */
 export type Updated = 'amount' | 'price' | null
 
+const UPDATED_TEXT: Readonly<Record<NonNullable<Updated>, string>> = {
+  amount: '金额刚变了，已按最新的算好，再点一次就行。',
+  price: '你选的那档价格已经调整，已换成现在的价格，看一眼再点一次就行。',
+}
+
+const LINK = 'cursor-pointer rounded-sm font-medium text-brand outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+
+function Row({ row }: { row: ConfirmCopy['rows'][number] }) {
+  return (
+    <div className="py-2">
+      <div className="flex justify-between gap-4">
+        <span className="flex-none text-muted-foreground">{row.k}</span>
+        <span className={cn('text-right tabular-nums', row.ok && 'font-semibold')}>{row.v}</span>
+      </div>
+      {row.calc && (
+        <details className="mt-1">
+          <summary className={cn(LINK, 'w-fit list-none [&::-webkit-details-marker]:hidden')}>怎么算的</summary>
+          <p className="mt-2 rounded-xl bg-sunken px-4 py-3 text-muted-foreground">{row.calc}</p>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** 要付多少：在线要付钱时金额是这一屏最大的字，数字变了自下淡入；不用在线付的是一句话 */
+function Due({ sum, total, updated }: { sum: PayCopy['sum']; total: number | undefined; updated: Updated }) {
+  const amount = total !== undefined ? money(total) : sum.strong
+  const big = Boolean(sum.strong) && !sum.after
+  return (
+    <p id="pay-summary" className={cn('text-label', big && 'flex items-baseline justify-between gap-4')}>
+      {sum.text}
+      {amount && (
+        <m.b
+          key={amount}
+          className={cn('inline-block tabular-nums', big ? 'text-figure' : 'text-heading')}
+          initial={{ opacity: 0, y: SHIFT }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: DUR.base, ease: EASE.out }}
+        >
+          {amount}
+        </m.b>
+      )}
+      {sum.after}
+      {updated && <span className="ml-2 inline-block rounded-full bg-warn-soft px-2 text-label text-warn">{updated === 'price' ? '原价格已调整' : '已更新'}</span>}
+    </p>
+  )
+}
+
 export function Bill({
   copy,
   pay,
@@ -61,83 +113,61 @@ export function Bill({
   const total = pay.needsMethod ? method?.total : undefined
 
   return (
-    <aside className={billCss.bill} aria-label="账单">
-      <h2 className={billCss.billTitle}>账单</h2>
-      {copy.rows.map((r, i) =>
-        r.calc ? (
-          <div key={i} className={billCss.blCalc}>
-            <div className={billCss.blRow}>
-              <span>{r.k}</span>
-              <span className={r.ok ? billCss.blOkVal : undefined}>{r.v}</span>
-            </div>
-            <details>
-              <summary>怎么算的</summary>
-              <p>{r.calc}</p>
-            </details>
+    <aside data-slot="bill" aria-label="账单" className={cn(CARD, 'pt-3 text-label min-[960px]:sticky min-[960px]:top-10 min-[960px]:p-6 min-[960px]:pt-4')}>
+      {copy.rows.map((r) => (
+        <Row key={r.k} row={r} />
+      ))}
+      {coupon !== null && <div className="py-2">{coupon}</div>}
+
+      <div className="mt-2 space-y-4 border-t border-border pt-4">
+        {pay.balanceLine && (
+          <div id="balance-row" className="flex items-center justify-between gap-4">
+            <span>
+              {pay.balanceLine.strong}
+              {pay.balanceLine.text}
+            </span>
+            <Switch
+              aria-label="用余额"
+              checked={pay.balanceLine.on}
+              disabled={pay.balanceLine.locked}
+              onChange={(e) => onUseBalance(e.target.checked)}
+              id="switch-balance"
+            />
           </div>
-        ) : (
-          <div key={i} className={billCss.bl}>
-            <span>{r.k}</span>
-            <span className={r.ok ? billCss.blOkVal : undefined}>{r.v}</span>
-          </div>
-        ),
-      )}
-      {coupon !== null && <div className={billCss.cpn}>{coupon}</div>}
-      {pay.balanceLine && (
-        <div className={billCss.bal} id="balance-row">
-          <span>
-            {pay.balanceLine.strong && <b>{pay.balanceLine.strong}</b>}
-            {pay.balanceLine.text}
-          </span>
-          <Switch
-            aria-label="用余额"
-            checked={pay.balanceLine.on}
-            disabled={pay.balanceLine.locked}
-            onChange={(e) => onUseBalance(e.target.checked)}
-            id="switch-balance"
-          />
+        )}
+        <Due sum={pay.sum} total={total} updated={updated} />
+        {pay.keptNote && (
+          <p id="min-pay-note" className="text-muted-foreground">
+            {pay.keptNote}
+          </p>
+        )}
+        {pay.needsMethod && <PayMethodPicker methods={methods} selected={method} onSelect={(x) => onMethodChoice(methodKey(x))} amount={amount} />}
+      </div>
+
+      <div className="max-[959px]:fixed max-[959px]:inset-x-0 max-[959px]:bottom-0 max-[959px]:z-20 max-[959px]:border-t max-[959px]:border-border max-[959px]:bg-card max-[959px]:px-4 max-[959px]:pt-3 max-[959px]:pb-[calc(12px+env(safe-area-inset-bottom))] min-[960px]:mt-4">
+        <div className="mx-auto max-w-[560px] space-y-3">
+          {refusal && <Refusal refusal={refusal} onCleared={onRefusalCleared} />}
+          {updated && (
+            <p role="status" className="text-warn">
+              {UPDATED_TEXT[updated]}
+            </p>
+          )}
+          <Btn tone="hot" full busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
+            {blocked ?? (total !== undefined ? `${copy.verb}，付 ${money(total)}` : pay.button)}
+          </Btn>
+          {pay.tooSmall && (
+            <a className={cn(LINK, 'block text-center')} href={href('/wallet')}>
+              去钱包充值（充 ¥1 就够），充完回来再点 →
+            </a>
+          )}
         </div>
-      )}
-      <p className={billCss.due} id="pay-summary">
-        {pay.sum.text}
-        {pay.sum.strong && <b>{total !== undefined ? money(total) : pay.sum.strong}</b>}
-        {pay.sum.after}
-        {updated && <span className={billCss.updated}>{updated === 'price' ? '原价格已调整' : '已更新'}</span>}
-      </p>
-      {updated === 'amount' && <p className={billCss.dueN}>金额刚变了，已按最新的算好，再点一次就行。</p>}
-      {updated === 'price' && <p className={billCss.dueN}>你选的那档价格已经调整，已换成现在的价格，看一眼再点一次就行。</p>}
-      {pay.keptNote && (
-        <p className={billCss.dueN} id="min-pay-note">
-          {pay.keptNote}
-        </p>
-      )}
-      {pay.needsMethod && (
-        <>
-          <PayMethodPicker
-            methods={methods}
-            selected={method}
-            onSelect={(m) => onMethodChoice(methodKey(m))}
-            label="付款方式"
-            amount={amount}
-          />
-        </>
-      )}
-      {refusal && <Refusal refusal={refusal} onCleared={onRefusalCleared} />}
-      <Btn tone="hot" full className={billCss.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
-        {blocked ?? (total !== undefined ? `${copy.verb}，付 ${money(total)}` : pay.button)}
-      </Btn>
-      {pay.tooSmall && (
-        <a className={billCss.walletLink} href={href('/wallet')}>
-          去钱包充值（充 ¥1 就够），充完回来再点 →
-        </a>
-      )}
-      {copy.change && <p className={billCss.again}>↺ {copy.change}</p>}
+      </div>
     </aside>
   )
 }
 
 // ---------------------------------------------------------------------------
-// 优惠码（在 .cpn 里由 Bill 包一层）
+// 优惠码
 // ---------------------------------------------------------------------------
 
 export function CouponBox({
@@ -163,14 +193,14 @@ export function CouponBox({
 }) {
   if (!open && !applied) {
     return (
-      <button type="button" className={billCss.cpnToggle} onClick={onOpen}>
+      <button type="button" className={LINK} onClick={onOpen}>
         有优惠码？
       </button>
     )
   }
   return (
-    <div className={billCss.cpnBody}>
-      <div className={billCss.cpnRow}>
+    <div className="space-y-2">
+      <div className="flex gap-2">
         <Input
           mono
           aria-label="优惠码"
@@ -178,8 +208,7 @@ export function CouponBox({
           value={input}
           onChange={(e) => onInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onApply(input.trim().toUpperCase())}
-          fieldClassName={billCss.cpnGrow}
-          className={billCss.upper}
+          fieldClassName="min-w-0 flex-1 [&_input]:uppercase"
         />
         {applied ? (
           <Btn
@@ -197,11 +226,11 @@ export function CouponBox({
           </Btn>
         )}
       </div>
-      {applied && row && (row.coupon_error ? <p className={billCss.bad}>{row.coupon_error}</p> : row.discount > 0 ? <p className={billCss.good}>已用优惠码 {applied}，省 {money(row.discount)}</p> : null)}
+      {applied && (row.coupon_error ? <p className="text-destructive">{row.coupon_error}</p> : row.discount > 0 ? <p className="text-success">已用优惠码 {applied}，省 {money(row.discount)}</p> : null)}
       {applied && longer && (
-        <Btn tone="text" size="sm" onClick={longer.onPick}>
+        <button type="button" className={LINK} onClick={longer.onPick}>
           改选 {longer.label} 就能用，省 {money(longer.discount)} ›
-        </Btn>
+        </button>
       )}
     </div>
   )
@@ -220,10 +249,10 @@ export function Refusal({ refusal, onCleared }: { refusal: RefusalInfo; onCleare
   const cancel = useCancelOrder()
   const lapsed = refusal.lapsed
   return (
-    <div className={billCss.refuse} role="alert">
+    <div className="rounded-xl border border-destructive-line bg-destructive-soft px-4 py-3 text-label text-destructive" role="alert">
       {refusal.text}
       {refusal.kind === 'order_pending' && refusal.orderId && (
-        <div className={billCss.refuseActions}>
+        <div className="mt-3 flex gap-2">
           <Btn
             tone="soft"
             size="sm"
@@ -250,16 +279,5 @@ export function Refusal({ refusal, onCleared }: { refusal: RefusalInfo; onCleare
         </div>
       )}
     </div>
-  )
-}
-
-export function NoteLine({ note }: { note: Note }) {
-  return typeof note === 'string' ? (
-    <>{note}</>
-  ) : (
-    <>
-      <b>{note.b}</b>
-      {note.rest}
-    </>
   )
 }

@@ -45,15 +45,12 @@ test('D：一次性新购、叠加、换成按时间的套餐', async ({ browser
     await expect(kindTab(page, '一次性')).toHaveAttribute('aria-checked', 'true')
     await planCard(page, once.name).getByRole('link', { name: `再买一份${once.name}`, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: `买${once.name}` })).toBeVisible()
-    const choices = page.getByRole('radiogroup', { name: '购买方式' })
-    // 落点选项要等 /v1/me/checkout/landings 回来才渲染（之前是骨架屏，h1 已经在了）。radiogroup 还没出来时
-    // 「选中的 0 个」立刻成立、allInnerTexts 也不等待，会读到空表：先等到「另开一份」，再看预选、读全部选项。
-    await expect(choices.getByRole('radio', { name: /^另开一份/ })).toBeVisible()
-    await expect(choices.getByRole('radio', { checked: true })).toHaveCount(0)
-    const options = (await choices.getByRole('radio').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+    const choices = page.getByRole('list', { name: '购买方式' })
+    // 落点选项要等 /v1/me/checkout/landings 回来才渲染（之前是骨架屏，h1 已经在了）。allInnerTexts 不等待，会读到空表：先等到「另开一份」，再读全部选项。
+    await expect(choices.getByRole('link', { name: /^另开一份/ })).toBeVisible()
+    const options = (await choices.getByRole('link').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
     await narrowShot(page, 'D2-landing')
-    await choices.getByRole('radio', { name: new RegExp(`^叠加到你的${once.name}`) }).click()
-    await page.getByRole('button', { name: '下一步，核对订单' }).click()
+    await choices.getByRole('link', { name: new RegExp(`^叠加到你的${once.name}`) }).click()
     await expect(page.getByRole('heading', { level: 1, name: '叠加' })).toBeVisible()
     const traffic = await seen(page, '剩 20G → 加完 40G')
     await submit(page, page.getByRole('button', { name: '叠加，付 ¥5.00' }))
@@ -65,7 +62,7 @@ test('D：一次性新购、叠加、换成按时间的套餐', async ({ browser
     const c = card(page, once.name)
     await expect(c).toContainText(/剩余流量\s*40\s*GB\s*剩余 100%\s*已用 0 GB\s*共 40 GB/)
     expect(await tailOf(c), '叠加链接不变').toBe(tail)
-    return `选项 ${options.map((o) => `「${o}」`).join('')} 不预选；选叠加后「${traffic}」；${paid}；完成页「${lines[0]}」；卡片「共 40 GB」，链接 ····${tail} 不变`
+    return `选项 ${options.map((o) => `「${o}」`).join('')}；点叠加后「${traffic}」；${paid}；完成页「${lines[0]}」；卡片「共 40 GB」，链接 ····${tail} 不变`
   })
 
   await step(page, 'D3', async () => {
@@ -75,19 +72,19 @@ test('D：一次性新购、叠加、换成按时间的套餐', async ({ browser
     const row = await text(link.locator('xpath=..'))
     await link.click()
     await expect(page.getByRole('heading', { level: 1, name: `换成${std.name}` })).toBeVisible()
-    const formula = await seen(page, /^¥[\d.]+ − 原套餐没用完的 ¥[\d.]+ = 今天付 ¥[\d.]+$/)
-    const [, price = '', credit = '', pay = ''] = /^¥([\d.]+) − 原套餐没用完的 ¥([\d.]+) = 今天付 ¥([\d.]+)$/.exec(formula) ?? []
+    const credit = (await seen(page, /^−¥[\d.]+$/)).replace('−¥', '')
+    const pay = (await seen(page, /^要付 ¥[\d.]+$/)).replace('要付 ¥', '')
     // 新购与叠加各付 ¥5.00、几乎没用：按剩余流量与天数里少的那个比例抵扣，不超过付过的 ¥10.00
     expect(yuan(credit), '一次性没用完的部分算进价钱').toBeGreaterThan(400)
     expect(yuan(credit)).toBeLessThanOrEqual(1000)
-    expect(yuan(price) - yuan(credit), '算式自洽').toBe(yuan(pay))
+    expect(3000 - yuan(credit), '算式自洽').toBe(yuan(pay))
     await submit(page, page.getByRole('button', { name: `换成${std.name}，付 ¥${pay}` }))
     const paid = await payByCashier(page, world, pay)
     await expect(page.getByRole('heading', { name: `已换成${std.name}` })).toBeVisible({ timeout: 20_000 })
     const lines = await happened(page)
     await backToSubs(page)
     expect(await tailOf(card(page, std.name)), '换套餐链接不变').toBe(tail)
-    return `换个套餐页「${row}」；确认页「${formula}」；${paid}；完成页「${lines[0]}」；链接 ····${tail} 不变`
+    return `换个套餐页「${row}」；确认页抵 ¥${credit}、要付 ¥${pay}；${paid}；完成页「${lines[0]}」；链接 ····${tail} 不变`
   })
 })
 

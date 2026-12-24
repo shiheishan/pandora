@@ -1,7 +1,7 @@
 import type { Request } from '@playwright/test'
 import { registerBuyer, verifyPurchase } from './purchase.ts'
 import { expireOrderSql, newUser, setBalance, sql } from './api.ts'
-import { appArticles, backToSubs, card, expect, go, openCard, happened, monthsLater, nav, narrowShot, openCustomer, payByCashier, planCard, step, tailOf, test, text, submit } from './fixtures.ts'
+import { appArticles, backToSubs, card, expect, go, openCard, happened, monthsLater, nav, narrowShot, openCustomer, payByCashier, planCard, seen, step, tailOf, test, text, submit } from './fixtures.ts'
 
 // ============================================================================
 //  用户端 A 组（A0–A4）：新购走渠道付、另买一份（不起名被拦、同款提示续费、起名）、
@@ -101,8 +101,8 @@ test('A：新购、另买一份、续费', async ({ browser, world }) => {
     await page.reload()
     await (await openCard(page, std.name)).getByRole('link', { name: /^续费/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: '续费' })).toBeVisible()
-    const callout = await text(page.getByText(/^到期日 .+ → .+。链接不变/))
-    const [, from = '', to = ''] = /到期日 (.+?) → (.+?)。/.exec(callout) ?? []
+    const dates = await seen(page, /^\S+日 → \S+日$/)
+    const [from = '', to = ''] = dates.split(' → ')
     expect(monthsLater(from, to, 1), `到期日 ${from} → ${to} 是一个月`).toBe(true)
     await expect(page.getByText('余额够付，¥30.00 全部用余额')).toBeVisible()
     await narrowShot(page, 'A4-confirm')
@@ -113,7 +113,7 @@ test('A：新购、另买一份、续费', async ({ browser, world }) => {
     // 到期日会自动重试：页面先渲染、数据随后到齐时不读早
     await expect(page.getByRole('heading', { name: '发生了什么' }).locator('xpath=following-sibling::ul[1]').getByRole('listitem').first()).toContainText(`用到 ${to}（原来 ${from}）`)
     const lines = await happened(page)
-    return `确认页「${callout}」「余额够付，¥30.00 全部用余额」；完成页「${lines[0]}」「${lines[1]}」`
+    return `确认页到期日「${dates}」「余额够付，¥30.00 全部用余额」；完成页「${lines[0]}」「${lines[1]}」`
   })
 })
 

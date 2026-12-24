@@ -125,8 +125,8 @@ test('C3：后台待支付，用户在用户端付', async ({ browser, world }) 
     const row = await text(pending)
     await pending.getByRole('button', { name: '去支付' }).click()
     const modal = customer.getByRole('dialog')
-    // 10-16 起付款方式是单选行，选好再点「去支付 ¥…」
-    await modal.getByRole('radio', { name: /^支付宝/ }).click()
+    // 付款方式缺省是支付宝，收成一行；直接点「去支付 ¥…」
+    await expect(modal.getByRole('button', { name: '付款方式：支付宝，更换' })).toBeVisible()
     await submit(customer, modal.getByRole('button', { name: /^去支付/ }))
     const paid = await payByCashier(modal, world, '30.00')
     await expect(modal.getByText(/已开通，有效期至/)).toBeVisible({ timeout: 20_000 })
