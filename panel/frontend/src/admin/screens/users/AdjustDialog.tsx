@@ -162,7 +162,7 @@ export function AdjustDialog({
               options={[{ value: s.plan_id, label: `${s.plan_name}（现在）` }, ...candidates.map((p) => ({ value: p.id, label: p.name }))]}
               value={form.plan}
               onChange={(e) => set('plan', e.target.value, 'plan_id')}
-              hint={plans.isPending ? '正在读取套餐…' : '只换套餐，到期与流量不变'}
+              hint={plans.isPending ? '正在读取套餐…' : candidates.length === 0 ? '没有同类型的在售套餐可换' : '只换套餐，到期与流量不变'}
               error={errors.plan_id}
             />
             <Select

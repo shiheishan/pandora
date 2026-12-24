@@ -1,9 +1,9 @@
 // 用户详情「流量」页签：一份订阅经节点的流量历史（近 31 天按日、近 72 小时按小时），只读。
 // 数据是节点流量入账的每小时汇总；「已用」按配额口径（乘过节点倍率），明细里更早带入的用量没有记录。
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { formatBytes } from '../../../core/format'
 import { Empty, QueryView, Segmented, StatStrip, Table } from '../../../ui'
-import { Callout, SectionTitle } from '../../kit'
+import { HelpTip } from '../../../components/ui/help-tip'
 import { useSubscriptionTraffic, type UserDetail } from './queries'
 import css from './Detail.module.css'
 import { currentSubscription, subName, trafficQuota } from './logic'
@@ -16,7 +16,6 @@ export function TrafficTab({ d }: { d: UserDetail }) {
   if (subs.length === 0) {
     return (
       <section>
-        <SectionTitle>流量</SectionTitle>
         <Empty bare title="还没有订阅" description="用户有了订阅，经节点的流量会按日和按小时记在这里。" />
       </section>
     )
@@ -24,28 +23,34 @@ export function TrafficTab({ d }: { d: UserDetail }) {
   const sub = subs.find((s) => s.id === subId) ?? subs[0]!
   return (
     <section>
-      <SectionTitle hint="按日按北京时间切天 · 按小时显示本机时区 · 每小时汇总入账，最新一小时可能还没有数">流量</SectionTitle>
-      {subs.length > 1 && (
-        <div className={css.accessBar}>
-          <Segmented size="sm" label="订阅" options={subs.map((s) => ({ value: s.id, label: subName(s) }))} value={sub.id} onChange={setSubId} />
-        </div>
-      )}
-      <TrafficBody key={sub.id} subId={sub.id} used={trafficQuota(sub.quotas)?.consumed ?? null} />
+      <TrafficBody
+        key={sub.id}
+        subId={sub.id}
+        used={trafficQuota(sub.quotas)?.consumed ?? null}
+        picker={subs.length > 1 && <Segmented size="sm" label="订阅" options={subs.map((s) => ({ value: s.id, label: subName(s) }))} value={sub.id} onChange={setSubId} />}
+      />
     </section>
   )
 }
 
-function TrafficBody({ subId, used }: { subId: string; used: number | null }) {
+function TrafficBody({ subId, used, picker }: { subId: string; used: number | null; picker: ReactNode }) {
   const [view, setView] = useState<TrafficView>('day')
   const q = useSubscriptionTraffic(subId)
   return (
     <>
       <div className={css.accessBar}>
+        {picker}
         <Segmented size="sm" label="统计方式" options={TRAFFIC_VIEWS} value={view} onChange={setView} />
+        <HelpTip title="流量怎么算">
+          <p>扣量是乘过节点倍率、实际扣进配额的流量；上传、下载是节点上的实际字节。</p>
+          <p>本期已用按配额算，明细只含节点入账之后的记录，两边可能对不上。</p>
+          <p>按日按北京时间切天，按小时用你本机的时区；每小时入账一次，最新一小时可能还没有数。</p>
+        </HelpTip>
       </div>
       <QueryView
         query={q}
-        rows={4}
+        rows={6}
+        shape="table"
         isEmpty={() => false}
         empty={null}
       >
@@ -54,7 +59,7 @@ function TrafficBody({ subId, used }: { subId: string; used: number | null }) {
           const total = trafficTotals(rows)
           const span = view === 'day' ? '近 31 天' : '近 72 小时'
           return (
-            <>
+            <div className={css.blocks}>
               <StatStrip
                 label="流量合计"
                 items={[
@@ -64,7 +69,6 @@ function TrafficBody({ subId, used }: { subId: string; used: number | null }) {
                   { label: `${span}上传`, value: formatBytes(total.upload) },
                 ]}
               />
-              <Callout>「扣量」是乘过节点倍率、实际扣进配额的流量；上传、下载是节点上的实际字节。本期已用是配额口径，可能与下面的明细不一致：明细只含节点入账之后的记录，本期也不一定正好落在这个窗口里。</Callout>
               <Table<TrafficRow>
                 boxed
                 label="流量历史"
@@ -79,7 +83,7 @@ function TrafficBody({ subId, used }: { subId: string; used: number | null }) {
                   { key: 'billed', header: '扣量', align: 'right', width: '110px', render: (r) => <span className={bar.num}>{formatBytes(r.billed)}</span> },
                 ]}
               />
-            </>
+            </div>
           )
         }}
       </QueryView>

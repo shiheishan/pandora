@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatMoney, relativeTime } from '../../../core/format'
+import { formatBytes, formatMoney, relativeTime } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { useMutation } from '@tanstack/react-query'
 import { noContent } from '../../../core/api'
@@ -7,8 +7,8 @@ import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, Menu, Table, Tag, useToast, type MenuEntry } from '../../../ui'
 import { useFailure } from '../../actions'
 import { pausedByText, resumedSchema } from '../subscription/inactivity-model'
-import { Callout, Row, RowList, SectionTitle } from '../../kit'
-import { subActions, type SubActionKey } from './detail'
+import { Row, RowList, SectionTitle } from '../../kit'
+import { SUB_DIRECT, subActions, type SubAction, type SubActionKey } from './detail'
 import { ADJUST_SHORTCUTS, isAdjustShortcut, type AdjustKey } from './adjust'
 import { AdjustDialog } from './AdjustDialog'
 import { BalanceEntries } from './BalanceEntries'
@@ -24,8 +24,8 @@ import {
   SUB_STATUS_VIEW,
   subExpiryView,
   subName,
+  quotaTraffic,
   trafficQuota,
-  trafficView,
 } from './logic'
 import { ORDER_STATUS_VIEW, orderWhat } from '../billing/order-view'
 import { QuotaLimitDialog, ResetTrafficDialog } from './SubEditDialogs'
@@ -39,11 +39,13 @@ type RowAction = {
   focus?: AdjustKey
 }
 
-export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
+/** 订阅：每份一行，常做的三件事直接是按钮。currentOnly 用在概览：只画当前那一份，多份时给「查看全部」 */
+export function SubscriptionsTab({ d, now, currentOnly = false, onViewAll }: { d: UserDetail; now: Date; currentOnly?: boolean; onViewAll?: () => void }) {
   const invalidate = useInvalidateUsers()
   const [action, setAction] = useState<RowAction | null>(null)
   const current = currentSubscription(d.subscriptions)
   const ordered = current ? [current, ...d.subscriptions.filter((s) => s !== current)] : d.subscriptions
+  const shown = currentOnly ? ordered.slice(0, 1) : ordered
   const close = () => setAction(null)
   const done = () => void invalidate()
   const notDeleted = d.status !== 'deleted'
@@ -63,19 +65,21 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
     setAction({ kind: key, id: s.id })
   }
 
-  // 每行的「操作」菜单：项与灰着的原因都来自 subActions；「调整」与单项之间、订阅链接相关的两项（复制、换发）前面、终止前面各插一条分隔线
-  const menuEntries = (s: SubscriptionRow): MenuEntry[] =>
-    subActions(s, d.subscriptions, now).flatMap((a) => [
-      ...(a.key === 'extend' || a.key === 'reveal' || a.key === 'terminate' ? [{ kind: 'separator' as const, key: `sep-${a.key}` }] : []),
-      {
-        kind: 'item' as const,
-        key: a.key,
-        label: a.label,
-        disabled: a.reason !== null,
-        hint: a.reason ?? undefined,
-        onSelect: () => run(a.key, s),
-      },
-    ] as MenuEntry[]).concat(pause.entries(s))
+  const item = (a: SubAction, s: SubscriptionRow): MenuEntry => ({
+    key: a.key,
+    label: a.label,
+    disabled: a.reason !== null,
+    hint: a.reason ?? undefined,
+    danger: a.key === 'terminate',
+    onSelect: () => run(a.key, s),
+  })
+  // 「更多」菜单：续费与调整、改单项、订阅链接（复制、换发、暂停、豁免）、终止，四组之间各一条分隔线；灰着的原因来自 subActions
+  const menuEntries = (s: SubscriptionRow, actions: readonly SubAction[]): MenuEntry[] =>
+    actions.flatMap((a): MenuEntry[] => [
+      ...(a.key === 'terminate' ? pause.entries(s) : []),
+      ...(a.key === 'period' || a.key === 'reveal' || a.key === 'terminate' ? [{ kind: 'separator' as const, key: `sep-${a.key}` }] : []),
+      item(a, s),
+    ])
 
   // 每份一行：表格里的弹出菜单会被 Table 的横向滚动裁掉，所以用 kit 的 RowList（不裁切）装进带框盒子
   const subRow = (s: SubscriptionRow) => {
@@ -86,6 +90,8 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
     const src = deviceLimitLabel(s).source
     const tone = (t: string) => (t === 'warn' ? css.toneWarn : t === 'danger' ? css.toneDanger : undefined)
     const st = SUB_STATUS_VIEW[s.status]
+    const actions = subActions(s, d.subscriptions, now)
+    const traffic = quota ? quotaTraffic(quota) : null
     return (
       <Row
         key={s.id}
@@ -117,11 +123,17 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
           </>
         }
         extra={
+          <>
           <span className={css.subFacts}>
-            {quota ? (
-              <span>
-                <span className={css.num}>{trafficView(quota.limit, quota.consumed).text}</span>
-                <span className={css.dim}>{oneTime ? ' 总量 · 不清零' : ' 本期 · 新周期清零'}</span>
+            {traffic ? (
+              <span className={css.subTraffic}>
+                {quota?.limit !== null && (
+                  <span className={css.bar} aria-hidden="true">
+                    <i className={traffic.tone === 'warn' ? css.barWarn : traffic.tone === 'danger' ? css.barDanger : undefined} style={{ width: `${traffic.percent}%` }} />
+                  </span>
+                )}
+                <span className={`${css.num} ${tone(traffic.tone) ?? ''}`}>{traffic.text}</span>
+                <span className={css.dim}>{oneTime ? '总量，不清零' : '本期'}{traffic.bonus > 0 && `，含送的 ${formatBytes(traffic.bonus)}`}</span>
               </span>
             ) : (
               <span className={css.dim}>没有流量配额</span>
@@ -131,37 +143,57 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
               <span className={`${css.num} ${tone(dv.tone) ?? ''}`}>{dv.text}</span>
             </span>
           </span>
+          {notDeleted && (
+            <span className={css.subActs}>
+              {actions
+                .filter((a) => SUB_DIRECT.has(a.key))
+                .map((a) => (
+                  <Button key={a.key} size="xs" disabled={a.reason !== null} title={a.reason ?? undefined} onClick={() => run(a.key, s)}>
+                    {a.label}
+                  </Button>
+                ))}
+              <Menu
+                label={`${subName(s)}的更多操作`}
+                triggerLabel={`${subName(s)}的更多操作`}
+                triggerClassName={css.menuTrigger}
+                trigger="更多 ▾"
+                align="start"
+                entries={menuEntries(
+                  s,
+                  actions.filter((a) => !SUB_DIRECT.has(a.key)),
+                )}
+              />
+            </span>
+          )}
+          </>
         }
         value={<Tag tone={st.tone}>{st.label}</Tag>}
-        actions={
-          notDeleted ? (
-            <Menu
-              label={`${subName(s)}的操作`}
-              triggerLabel={`${subName(s)}的操作`}
-              triggerClassName={css.menuTrigger}
-              trigger="操作"
-              align="end"
-              entries={menuEntries(s)}
-            />
-          ) : undefined
-        }
+        align="start"
       />
     )
   }
 
   return (
     <>
-      <Callout>
-        订阅地址默认仅用户本人可见；管理员可在那一份的「操作」里复制，每次复制都记入审计。疑似泄露时，在「操作」里换发订阅链接，旧地址立即失效，再让用户到用户端重新复制；不再让用户使用时，用「终止订阅」，订阅立即失效且不可恢复，记录保留。
-      </Callout>
-
       <section>
-        <SectionTitle>订阅</SectionTitle>
+        {currentOnly && (
+          <SectionTitle
+            action={
+              ordered.length > 1 ? (
+                <Button size="xs" variant="text" onClick={onViewAll}>
+                  查看全部 {ordered.length} 份
+                </Button>
+              ) : undefined
+            }
+          >
+            当前套餐
+          </SectionTitle>
+        )}
         {ordered.length === 0 ? (
           <Empty bare title="还没有订阅" description="用户在用户端下单，或在订单页人工开单后，这里会出现订阅。" />
         ) : (
           <div className={css.subBox}>
-            <RowList label="订阅">{ordered.map(subRow)}</RowList>
+            <RowList label="订阅">{shown.map(subRow)}</RowList>
           </div>
         )}
       </section>
@@ -324,7 +356,7 @@ export function OrdersTab({
   )
 }
 
-/** 订阅链接暂停 / 恢复与不活跃豁免（12-08）：菜单末尾三项；暂停、恢复先确认，豁免直接切换 */
+/** 订阅链接暂停 / 恢复与不活跃豁免（12-08）：在菜单的订阅链接那一组；暂停、恢复先确认，豁免直接切换 */
 function usePauseActions(done: () => void) {
   const api = useApi()
   const toast = useToast()
@@ -342,7 +374,6 @@ function usePauseActions(done: () => void) {
   const entries = (s: SubscriptionRow): MenuEntry[] => {
     const live = s.status === 'active'
     return [
-      { kind: 'separator', key: 'sep-pause' },
       s.paused_by
         ? { kind: 'item', key: 'resume', label: '恢复订阅链接', onSelect: () => setConfirm({ s, kind: 'resume' }) }
         : {

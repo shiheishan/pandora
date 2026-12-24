@@ -1,13 +1,12 @@
-import { CalendarAdd01Icon, ChartHistogramIcon, Wallet01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { CalendarAdd01Icon, Wallet01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Button, QueryView, Tag } from '../../../ui'
+import { Button, QueryView, Tabs, Tag } from '../../../ui'
 import { Avatar, Callout, CopyButton, DetailPage, StatusBanner, Status } from '../../kit'
-import { useInvalidateUsers, useUser, useUserLegacyOrders, type UserDetail as UserDetailData } from './queries'
+import { useUser, useUserLegacyOrders, type UserDetail as UserDetailData } from './queries'
 import css from './Detail.module.css'
-import { dotTone, headerTarget, visibleDetailTabs, type DetailTab } from './detail'
-import { GrantTrafficDialog } from './GrantTrafficDialog'
+import { detailNav, dotTone, headerTarget, WIDE_TABS, type DetailTab } from './detail'
 import { LegacyOrdersTab } from './LegacyOrdersTab'
 import { ProfileTab } from './ProfileTab'
 import { NodeAccessTab } from './NodeAccessTab'
@@ -44,7 +43,7 @@ export function UserDetail({ id, tab, onTab, backHref, stacked, now }: DetailPro
   if (!d) {
     return (
       <DetailPage back={back} title="用户详情">
-        <QueryView query={q} rows={6} isEmpty={() => false} empty={null}>{() => null}</QueryView>
+        <QueryView query={q} rows={6} shape="detail" isEmpty={() => false} empty={null}>{() => null}</QueryView>
       </DetailPage>
     )
   }
@@ -52,9 +51,7 @@ export function UserDetail({ id, tab, onTab, backHref, stacked, now }: DetailPro
 }
 
 function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: DetailTab; onTab: (t: DetailTab) => void; back?: { href: string; label: string }; stacked?: boolean; now: Date }) {
-  const [grantOpen, setGrantOpen] = useState(false)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
-  const invalidate = useInvalidateUsers()
   const { setStatus, confirm: statusConfirm } = useSetStatus()
   // 第一页同时用来判断这个人有没有迁入的旧站订单（页签里翻到第一页时不再多发请求）
   const legacy = useUserLegacyOrders(d.id, 0)
@@ -63,7 +60,8 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
   const { target, renewLabel, reason } = headerTarget(d.subscriptions)
 
   const banner = userBanner(d, now)
-  const bannerAction = banner.action
+  const bannerAction = banner?.action
+  const nav = detailNav(legacy.data?.total, tab)
   const runBanner = () => {
     if (!bannerAction) return
     // 启用点了就做，Toast 带「撤销」
@@ -73,7 +71,7 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
     navigate('/billing/orders', { query: { new: d.id } })
   }
 
-  // 页头、右栏、「订单与余额」与「更多操作」都打开同一个调整余额弹窗，不切页签
+  // 页头、「订单与余额」与「更多操作」都打开同一个调整余额弹窗，不切页签
   const adjustBalance = () => setDialog('balance')
 
   // 「更多操作」选了哪一项：停用 / 封禁先长按确认、启用直接做，要弹对话框的挂对话框，其余是跳转（订单、流量与设备就是本页的页签）
@@ -109,9 +107,6 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
                 <Button size="sm" icon={CalendarAdd01Icon} disabled={!target} title={reason ?? undefined} onClick={() => target && navigate('/billing/orders', { query: { new: d.id, sub: target.id } })}>
                   {renewLabel}
                 </Button>
-                <Button size="sm" icon={ChartHistogramIcon} disabled={!target} title={reason ?? undefined} onClick={() => setGrantOpen(true)}>
-                  加流量
-                </Button>
                 <Button size="sm" icon={Wallet01Icon} onClick={adjustBalance}>
                   调整余额
                 </Button>
@@ -126,22 +121,25 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
               </>
             )
         }
-        tabs={{ label: '用户详情', items: visibleDetailTabs(legacy.data?.total, tab), value: tab, onChange: onTab }}
-        side={<UserSide d={d} now={now} onAdjustBalance={adjustBalance} />}
+        tabs={{ label: '用户详情', items: nav.groups, value: nav.value, onChange: onTab }}
+        side={WIDE_TABS.has(tab) ? undefined : <UserSide d={d} now={now} />}
       >
+        {nav.sections.length > 0 && <Tabs variant="section" label="页内分类" items={nav.sections} value={tab} onChange={onTab} />}
+        {banner && (
         <StatusBanner
           tone={banner.tone}
           title={banner.title}
           body={deleted && d.deleted_at ? `已于 ${formatDateTime(d.deleted_at).slice(0, 10)} 注销，资料已匿名化；订单与账本保留，没有任何写操作。` : banner.body}
           action={bannerAction ? { label: bannerAction.label, onClick: runBanner } : null}
         />
+        )}
         {d.admin_note && <Callout>备注：{d.admin_note}</Callout>}
         {d.purged_before.map((p) => (
           <Callout key={p.purged_user_id}>
             该邮箱曾于 {formatDateTime(p.purged_at).slice(0, 10)} 被彻底删除（原因：{p.reason}），这是同一个邮箱再次注册的新账号。
           </Callout>
         ))}
-        {tab === 'profile' && <ProfileTab d={d} now={now} onViewOrders={() => onTab('orders')} />}
+        {tab === 'profile' && <ProfileTab d={d} now={now} onTab={onTab} />}
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'traffic' && <TrafficTab d={d} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} onBalanceOpen={adjustBalance} />}
@@ -155,7 +153,6 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
       </DetailPage>
       <UserDialogs d={d} dialog={dialog} onClose={() => setDialog(null)} />
       {statusConfirm}
-      <GrantTrafficDialog user={d} subscription={grantOpen ? target ?? null : null} onClose={() => setGrantOpen(false)} onDone={() => void invalidate()} />
     </>
   )
 }

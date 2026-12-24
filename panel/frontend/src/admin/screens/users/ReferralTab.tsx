@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href } from '../../../core/router'
 import { withdrawMethodLabel } from '../../../core/withdraw-methods'
-import { Empty, Pager, QueryView, StatStrip, Table } from '../../../ui'
+import { Pager, QueryView, StatStrip, Table } from '../../../ui'
 import { KvList, KvRow, SectionTitle } from '../../kit'
 import { INVITEES_PAGE, useUserCommission, useUserInvitees, type CommissionEntry, type UserCommission, type UserDetail } from './queries'
 import { USER_STATUS_VIEW, userLabel } from './logic'
@@ -48,7 +48,7 @@ function InviteesSection({ d }: { d: UserDetail }) {
         query={q}
         rows={3}
         isEmpty={(p) => p.total === 0}
-        empty={<Empty bare title="还没有邀请过人" description="别人用 TA 的邀请链接注册后，会列在这里。" />}
+        empty={<p className={css.none}>还没有邀请过人</p>}
       >
         {(page) => (
           <Table
@@ -89,7 +89,7 @@ function EntriesSection({ entries, now }: { entries: ReadonlyArray<CommissionEnt
     <section>
       <SectionTitle hint="最近 100 条；点订单号看那张订单">佣金明细</SectionTitle>
       {entries.length === 0 ? (
-        <Empty bare title="还没有佣金" description="TA 邀请的人付款后，按佣金设置计提，先冻结一段时间再变成可提现。" />
+        <p className={css.none}>还没有佣金</p>
       ) : (
         <Table
           boxed
@@ -125,9 +125,9 @@ function EntriesSection({ entries, now }: { entries: ReadonlyArray<CommissionEnt
 function PayoutsSection({ c }: { c: UserCommission }) {
   return (
     <section>
-      <SectionTitle hint="提现是申请后由管理员审核打款；转入余额是用户自己把可提现佣金转进钱包">提现与转入余额</SectionTitle>
+      <SectionTitle>提现与转入余额</SectionTitle>
       {c.withdrawals.length === 0 && c.transfers.length === 0 ? (
-        <Empty bare title="没有提现和转入余额" description="用户申请提现或把佣金转进余额后，会列在这里。" />
+        <p className={css.none}>还没有提现和转入余额</p>
       ) : (
         <Table
           boxed

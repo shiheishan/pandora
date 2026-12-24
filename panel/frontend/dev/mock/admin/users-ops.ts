@@ -506,7 +506,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       })
     },
     // 加流量：幂等 subscription_admin_traffic_grant；
-    // 送的量订阅套餐加到本周期上限、一次性加到总量上；回执里的 bonus_bytes 是加完后这一份本期送的量合计
+    // 送的量单独记、不动上限（剩余 = 上限 + 送的 − 已用）；回执里的 bonus_bytes 是加完后这一份本期送的量合计
     'POST /v1/subscriptions/:id/traffic-pack': async (ctx) => {
       const body = await ctx.body()
       await ctx.idempotent('subscription_admin_traffic_grant', () => {
@@ -523,9 +523,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         const sub = owner?.subs.find((s) => s.id === ctx.params.id)
         if (!owner || !sub) return err(404, 'not_found', '资源不存在或无权访问')
         if (sub.status !== 'active') return err(422, 'validation_failed', '这一份订阅不在生效中')
-        if (sub.traffic_limit !== null) {
-          sub.traffic_limit += bytes
-        }
         sub.bonus_bytes = (sub.bonus_bytes ?? 0) + bytes
         return {
           status: 200,

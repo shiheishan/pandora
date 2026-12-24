@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { formatBytes, formatDateTime, relativeTime } from '../../../core/format'
 import { Button, Empty, Pager, QueryView, Segmented, Table } from '../../../ui'
 import { useFailure } from '../../actions'
-import { IpLink, SectionTitle } from '../../kit'
+import { HelpTip } from '../../../components/ui/help-tip'
+import { IpLink } from '../../kit'
 import { RequestNumber } from '../security/RequestNumber'
 import { useTraceReveal } from '../security/queries'
 import { fetchResultLabel } from '../security/trace'
@@ -33,9 +34,6 @@ export function SubFetchTab({ d, now }: { d: UserDetail; now: Date }) {
 
   return (
     <section>
-      <SectionTitle hint="每次在客户端更新订阅都记一条 · 按 UTC 日期筛选 · 每次查询都会写入审计 · 被拦截名单挡掉的请求不在这里，看「安全 › 日志」">
-        订阅记录
-      </SectionTitle>
       <div className={css.accessBar}>
         <Segmented
           size="sm"
@@ -47,10 +45,16 @@ export function SubFetchTab({ d, now }: { d: UserDetail; now: Date }) {
             setOffset(0)
           }}
         />
+        <span className={css.muted}>按 UTC 日期筛选，每次查询都记审计</span>
+        <HelpTip title="订阅记录">
+          <p>用户每次在客户端更新订阅都记一条。</p>
+          <p>被拦截名单挡掉的请求不在这里，到「安全 › 日志」看。</p>
+        </HelpTip>
       </div>
       <QueryView
         query={q}
         rows={6}
+        shape="table"
         isEmpty={(p) => p.total === 0}
         empty={<Empty bare title="这段时间没有拉取" description="用户在客户端更新订阅后，每一次都会记在这里。换个更长的时间范围试试。" />}
       >

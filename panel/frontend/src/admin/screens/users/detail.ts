@@ -9,7 +9,6 @@ import {
   planKind,
   rotatableSubscriptions,
   SUB_STATUS_VIEW,
-  subExpiryView,
   trafficQuota,
   USER_STATUS_VIEW,
   type Tone,
@@ -85,7 +84,10 @@ export interface SubAction {
 
 type SubFull = Pick<SubscriptionRow, 'id' | 'status' | 'current_period_end' | 'permanent' | 'quotas'>
 
-/** 一份订阅的全部操作，顺序即菜单顺序；all 是这个用户的全部订阅（换发链接的候选要看全体） */
+/** 常做的三件事：直接画成订阅上的按钮，不进菜单 */
+export const SUB_DIRECT: ReadonlySet<SubActionKey> = new Set(['extend', 'traffic', 'plan'])
+
+/** 一份订阅的全部操作，顺序即显示顺序；all 是这个用户的全部订阅（换发链接的候选要看全体） */
 export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubAction[] {
   const perm = isPermanent(s)
   const active = s.status === 'active'
@@ -94,47 +96,31 @@ export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubA
   const rotatable = rotatableSubscriptions(all).some((r) => r.id === s.id)
   const oneTime = planKind(s) === 'one_time'
   return [
+    // 前三项直接画成订阅上的按钮（SUB_DIRECT），其余进「更多」
+    { key: 'extend', label: '加时长', reason: extendable ? null : perm ? '永久有效' : '已过期满 30 天' },
+    { key: 'traffic', label: '加流量', reason: isLive(s.status) ? null : '不在使用中' },
+    // 换套餐：只换套餐，到期、流量、已用、设备都不变；同类型才能换，由后端判
+    { key: 'plan', label: '换套餐', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
+    { key: 'order', label: oneTime ? '给这份开单' : '续费这一份', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
     // 调整：一屏改套餐、流量、已用、到期、限速、设备数与后台备注（AdjustDialog），逐项预览后一次提交
     { key: 'adjust', label: '调整', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
-    {
-      key: 'extend',
-      label: '加时长',
-      reason: extendable ? null : perm ? '永久有效' : '已过期满 30 天',
-    },
     { key: 'period', label: '改到期', reason: perm ? '永久有效' : active ? null : '不在生效中' },
-    { key: 'traffic', label: '加流量', reason: isLive(s.status) ? null : '不在使用中' },
     { key: 'reset', label: '重置流量', reason: active ? null : '不在生效中' },
     { key: 'quota', label: '改流量上限', reason: !active ? '不在生效中' : quota ? null : '没有流量配额' },
-    { key: 'devices', label: '改设备上限', reason: null },
     // 长期覆盖（迁移 00135）：每期流量只给订阅套餐（一次性的总量用「改流量上限」），限速都能设；新周期、续费后照样有效
     {
       key: 'cycleTraffic',
       label: '改每期流量',
       reason: oneTime ? '一次性套餐用「改流量上限」' : !isOrderTarget(s, now) ? '已过期满 30 天' : quota ? null : '没有流量配额',
     },
+    { key: 'devices', label: '改设备上限', reason: null },
     { key: 'speed', label: '改限速', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
-    // 换套餐：只换套餐，到期、流量、已用、设备都不变；同类型才能换，由后端判
-    { key: 'plan', label: '换套餐', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
-    {
-      key: 'order',
-      label: oneTime ? '给这份开单' : '续费这一份',
-      reason: isOrderTarget(s, now) ? null : '已过期满 30 天',
-    },
     // 复制订阅地址：行上没有凭据状态，吊销了的由后端回 404，对话框里提示先换发
     { key: 'reveal', label: '复制订阅地址', reason: null },
     { key: 'rotate', label: '换发订阅链接', reason: rotatable ? null : '先换发生效中的那份' },
     // 终止：立即到期、关续费、吊销链接；已终止（窗口已关）的由后端回 409
     { key: 'terminate', label: '终止订阅', reason: isOrderTarget(s, now) ? null : '已终止或已过期满 30 天' },
   ]
-}
-
-// ===========================================================================
-// 资料页「当前套餐」卡的副行
-// ===========================================================================
-/** 「订阅套餐 · 新周期清零 · 27 天后到期」/「一次性套餐 · 不清零，用完即止 · 永久有效」 */
-export function planMetaLine(s: Pick<SubscriptionRow, 'quotas' | 'current_period_end' | 'permanent'>, now: Date): string {
-  const kind = planKind(s) === 'one_time' ? '一次性套餐 · 不清零，用完即止' : '订阅套餐 · 新周期清零'
-  return `${kind} · ${subExpiryView(s, now).text}`
 }
 
 // ===========================================================================
@@ -154,15 +140,15 @@ export function isDetailTab(v: string | null | undefined): v is DetailTab {
 }
 
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
-  { value: 'profile', label: '资料' },
+  { value: 'profile', label: '概览' },
   { value: 'sub', label: '订阅与设备' },
   { value: 'traffic', label: '流量' },
+  { value: 'grants', label: '独立节点' },
   { value: 'orders', label: '订单与余额' },
   { value: 'legacy', label: '历史订单' },
   { value: 'referral', label: '邀请与佣金' },
   { value: 'timeline', label: '操作记录' },
   { value: 'risk', label: '风控' },
-  { value: 'grants', label: '独立节点' },
   { value: 'access', label: '节点访问' },
   { value: 'fetches', label: '订阅记录' },
 ]
@@ -173,6 +159,32 @@ export function visibleDetailTabs(legacyTotal: number | undefined, current: Deta
   if (current === 'legacy' || (legacyTotal ?? 0) > 0) return DETAIL_TABS
   return DETAIL_TABS.filter((t) => t.value !== 'legacy')
 }
+
+/** 一级页签：把上面的分页按「要办什么事」归成五组，组内再用一排小页签切换。地址仍写分页（/users/list/<id>/<分页>），旧链接照样能用 */
+const DETAIL_GROUPS: ReadonlyArray<{ label: string; tabs: readonly DetailTab[] }> = [
+  { label: '概览', tabs: ['profile'] },
+  { label: '订阅与流量', tabs: ['sub', 'traffic', 'grants'] },
+  { label: '订单与佣金', tabs: ['orders', 'legacy', 'referral'] },
+  { label: '安全', tabs: ['risk', 'access', 'fetches'] },
+  { label: '操作记录', tabs: ['timeline'] },
+]
+
+/** 两级页签：groups 是一级（值取组里第一个分页，点它就进那一页），value 是当前组；sections 是当前组里的分页，只有一个时为空 */
+export function detailNav(
+  legacyTotal: number | undefined,
+  current: DetailTab,
+): { groups: ReadonlyArray<{ value: DetailTab; label: string }>; value: DetailTab; sections: ReadonlyArray<{ value: DetailTab; label: string }> } {
+  const group = DETAIL_GROUPS.find((g) => g.tabs.includes(current)) ?? DETAIL_GROUPS[0]!
+  const sections = visibleDetailTabs(legacyTotal, current).filter((t) => group.tabs.includes(t.value))
+  return {
+    groups: DETAIL_GROUPS.map((g) => ({ value: g.tabs[0]!, label: g.label })),
+    value: group.tabs[0]!,
+    sections: sections.length > 1 ? sections : [],
+  }
+}
+
+/** 列多的记录表：整页宽给表格，不放右侧资料栏 */
+export const WIDE_TABS: ReadonlySet<DetailTab> = new Set(['timeline', 'access', 'fetches'])
 
 /** 「换套餐」的候选（与 subscription service/admin_plan.go 同口径）：已发布（status active）、不是现在这个、
  *  与现在的套餐同类型且同流量重置方式；现在的套餐在目录里找不到时没有候选 */

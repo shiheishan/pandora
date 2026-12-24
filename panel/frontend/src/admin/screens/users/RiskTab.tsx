@@ -57,7 +57,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                 <KvRow label="共享 IP 聚类">
                   {shared ? (
                     <span className={css.sharedWrap}>
-                      <span className={css.danger}>与 {p.related.length} 个账号共用</span>
+                      <span className={risk.tone === 'danger' ? css.danger : css.warn}>与 {p.related.length} 个账号共用</span>
                       <span className={css.sharedList}>
                         {p.related.map((r) => (
                           <a key={r.id} className={css.link} href={href(`/users/list/${encodeURIComponent(r.id)}/risk`)}>

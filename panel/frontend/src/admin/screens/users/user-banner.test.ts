@@ -52,7 +52,7 @@ describe('userBanner', () => {
 
   it('7 天内到期：提醒续费；8 天以上不提醒', () => {
     expect(userBanner(user({}, [sub({ current_period_end: days(3) })]), NOW)).toMatchObject({ tone: 'warn', title: '套餐 3 天后到期', action: { kind: 'renew' } })
-    expect(userBanner(user({}, [sub({ current_period_end: days(8) })]), NOW).tone).toBe('ok')
+    expect(userBanner(user({}, [sub({ current_period_end: days(8) })]), NOW)).toBeNull()
   })
 
   it('流量用到 90% 提醒，没有下一步', () => {
@@ -60,26 +60,27 @@ describe('userBanner', () => {
     expect(userBanner(d, NOW)).toMatchObject({ tone: 'warn', title: '本期流量已用 95%', action: null })
   })
 
-  it('不限量的订阅不会提示流量', () => {
-    const d = user({}, [sub({ quotas: [{ metric: 'traffic.bytes', period: 'cycle', limit: null, consumed: 999 * GiB, remaining: null }] })])
-    expect(userBanner(d, NOW).tone).toBe('ok')
+  it('送过流量的按上限加送的算：用了 95 / 100 GB、又送 50 GB 就不提醒', () => {
+    const boosted = [{ ...quota(95 * GiB)[0]!, remaining: 55 * GiB }]
+    expect(userBanner(user({}, [sub({ quotas: boosted })]), NOW)).toBeNull()
   })
 
-  it('一切正常：绿色，写套餐、到期与流量', () => {
-    const b = userBanner(user(), NOW)
-    expect(b).toMatchObject({ tone: 'ok', title: '账号正常', action: null })
-    expect(b.body).toContain('月付100G')
-    expect(b.body).toContain('10 天后到期')
-    expect(b.body).toContain('流量')
+  it('不限量的订阅不会提示流量', () => {
+    const d = user({}, [sub({ quotas: [{ metric: 'traffic.bytes', period: 'cycle', limit: null, consumed: 999 * GiB, remaining: null }] })])
+    expect(userBanner(d, NOW)).toBeNull()
+  })
+
+  it('一切正常：没有横幅，套餐与流量看概览里的那一份', () => {
+    expect(userBanner(user(), NOW)).toBeNull()
   })
 
   it('横幅与订阅页签同一个称呼：同款没备注的带编号，有备注名的写备注名', () => {
-    expect(userBanner(user({}, [sub({ ordinal: 2 })]), NOW).body).toContain('「月付100G (2)」')
-    expect(userBanner(user({}, [sub({ current_period_end: days(3), label: '公司' })]), NOW).body).toBe('「公司」月付100G到期后订阅连接会停止。')
+    expect(userBanner(user({}, [sub({ current_period_end: days(3), ordinal: 2 })]), NOW)?.body).toContain('「月付100G (2)」')
+    expect(userBanner(user({}, [sub({ current_period_end: days(3), label: '公司' })]), NOW)?.body).toBe('「公司」月付100G到期后订阅连接会停止。')
   })
 
   it('优先级：停用压过过期，过期压过快到期', () => {
-    expect(userBanner(user({ status: 'banned' }, [sub({ status: 'expired', current_period_end: days(-1) })]), NOW).title).toBe('账号已封禁')
-    expect(userBanner(user({}, [sub({ status: 'expired', current_period_end: days(-1), quotas: quota(99 * GiB) })]), NOW).title).toBe('套餐已过期')
+    expect(userBanner(user({ status: 'banned' }, [sub({ status: 'expired', current_period_end: days(-1) })]), NOW)?.title).toBe('账号已封禁')
+    expect(userBanner(user({}, [sub({ status: 'expired', current_period_end: days(-1), quotas: quota(99 * GiB) })]), NOW)?.title).toBe('套餐已过期')
   })
 })

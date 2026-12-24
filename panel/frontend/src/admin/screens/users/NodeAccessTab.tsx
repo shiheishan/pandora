@@ -7,7 +7,7 @@ import { Callout, SectionTitle } from '../../kit'
 import { useTraceReveal } from '../security/queries'
 import { NODE_ACCESS_PAGE, useNodeAccess, useUserAuditHits, type UserDetail } from './queries'
 import css from './Detail.module.css'
-import { ACCESS_RANGES, accessRange, activeText, accessSourceText, accessTarget, gapLines, type AccessRange } from './node-access'
+import { ACCESS_RANGES, accessRange, activeText, accessSourceText, accessTarget, gapLines, spanText, type AccessRange } from './node-access'
 
 export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
   const [days, setDays] = useState<AccessRange>('7')
@@ -41,8 +41,8 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
   }
 
   return (
+    <>
     <section>
-      <SectionTitle hint="按 UTC 日汇总 · 每次查询都会写入审计（只记账号和范围，不记目标）">节点访问</SectionTitle>
       <div className={css.accessBar}>
         <Segmented
           size="sm"
@@ -55,17 +55,19 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
           }}
         />
         <SearchField aria-label="按目标搜索" placeholder="目标域名或地址（包含匹配）" value={dstText} onChange={setDstText} />
+        <span className={css.muted}>按 UTC 日汇总，每次查询都记审计</span>
       </div>
       <QueryView
         query={q}
-        rows={4}
+        rows={6}
+        shape="table"
         isEmpty={(p) => p.total === 0 && p.gaps.length === 0}
         empty={<Empty bare title="这段时间没有记录" description="节点访问留证默认关闭；打开后，用户经节点访问的目标会按天汇总在这里。" />}
       >
         {(page) => {
           const lines = gapLines(page.gaps)
           return (
-            <>
+            <div className={css.blocks}>
               {lines.length > 0 && (
                 <Callout>
                   这段时间的记录不完整，下面的数字可能偏少：
@@ -83,11 +85,12 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
                 rows={page.items}
                 empty={<Empty bare title="没有匹配的记录" description="换个时间范围或去掉目标筛选试试。" />}
                 columns={[
-                  { key: 'day', header: '日期', width: '100px', render: (r) => <span className={css.muted}>{r.day}</span> },
+                  { key: 'day', header: '日期', width: '96px', render: (r) => <span className={css.muted}>{r.day}</span> },
                   { key: 'dst', header: '目标', mono: true, render: (r) => accessTarget(r) },
                   {
                     key: 'src',
                     header: '来源',
+                    width: '310px',
                     mono: true,
                     hideOnMobile: true,
                     render: (r) => {
@@ -104,11 +107,11 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
                       )
                     },
                   },
-                  { key: 'conns', header: '连接', width: '80px', align: 'right', render: (r) => formatCount(r.conns) },
+                  { key: 'conns', header: '连接', width: '64px', align: 'right', render: (r) => formatCount(r.conns) },
                   {
                     key: 'fail',
                     header: '失败',
-                    width: '70px',
+                    width: '60px',
                     align: 'right',
                     hideOnMobile: true,
                     render: (r) => (r.fail > 0 ? <span className={css.warn}>{formatCount(r.fail)}</span> : '0'),
@@ -116,11 +119,10 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
                   {
                     key: 'active',
                     header: '活跃时段',
-                    width: '190px',
+                    width: '172px',
                     hideOnMobile: true,
                     render: (r) => {
-                      const t = activeText(r.day, r.active)
-                      return <span className={css.muted}>{t || `${formatDateTime(r.first_at)} – ${formatDateTime(r.last_at)}`}</span>
+                      return <span className={css.muted}>{activeText(r.day, r.active) || spanText(r.day, formatDateTime(r.first_at), formatDateTime(r.last_at))}</span>
                     },
                   },
                 ]}
@@ -130,10 +132,12 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
                   ) : undefined
                 }
               />
-            </>
+            </div>
           )
         }}
       </QueryView>
+    </section>
+    <section>
       <SectionTitle hint="分流规则填了审计名才统计 · 只有次数，不记访问内容">规则审计</SectionTitle>
       <QueryView query={audit} rows={2} isEmpty={(p) => p.items.length === 0} empty={<Empty bare title="这段时间没有命中" description="这个账号没有命中带审计名的分流规则。" />}>
         {(p) => (
@@ -151,5 +155,6 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
         )}
       </QueryView>
     </section>
+    </>
   )
 }

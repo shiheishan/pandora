@@ -39,69 +39,6 @@
   text-underline-offset: 3px;
 }
 
-/* --- 资料页：当前套餐卡（样稿 .plan） ------------------------------------- */
-.plan {
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.planTitle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  font-weight: var(--fw-regular);
-  overflow-wrap: anywhere;
-}
-
-.planSpacer {
-  flex: 1;
-}
-
-.planMeta {
-  margin-top: var(--space-2);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-/* 流量细条（样稿 .traf / .bar）：底 --surface-3，填充墨色，接近上限转警示色 */
-.traf {
-  min-width: 140px;
-  margin-top: var(--space-12);
-}
-
-.traf .mono {
-  color: var(--text-2);
-}
-
-.bar {
-  height: 3px;
-  margin-top: var(--space-8);
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--surface-3);
-}
-
-.bar i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--text-2);
-}
-
-.barWarn {
-  background: var(--warn);
-}
-
-.barDanger {
-  background: var(--danger);
-}
-
-.planEmpty {
-  margin: 0;
-  color: var(--text-2);
-}
-
 /* 订单号 + 人工标签 */
 .oid {
   display: inline-flex;
@@ -221,7 +158,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
-  margin-bottom: var(--space-12);
+  margin-bottom: var(--space-16);
+}
+
+/* 统计、提示与表格上下排 */
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
 }
 
 /* 操作记录：一格两行，主行是做了什么，小字是对象与原因 */

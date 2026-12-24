@@ -156,7 +156,7 @@ describe('mock api · admin users ops', () => {
     expect(long.status).toBe(422)
     expect(await long.json()).toMatchObject({ error: { fields: { reason: expect.any(String) } } })
 
-    const initialLimit = mine!.quotas[0]!.limit ?? 0
+    const before = mine!.quotas[0]!
     const addBytes = 10 * 1024 ** 3
     const granted = trafficGrantedSchema.parse(await (await send('POST', `/v1/subscriptions/${sub}/traffic-pack`, { bytes: addBytes, reason: '补偿线路故障' }, 'tp-1')).json())
     expect(granted).toMatchObject({
@@ -170,11 +170,10 @@ describe('mock api · admin users ops', () => {
     const replay = trafficGrantedSchema.parse(await (await send('POST', `/v1/subscriptions/${sub}/traffic-pack`, { bytes: addBytes, reason: '补偿线路故障' }, 'tp-1')).json())
     expect(replay).toEqual(granted)
 
-    // 详情里该订阅流量配额的 limit 变大，bonus_bytes 累加；另一份的未动
+    // 与后端同口径：送的量不动上限，只让剩余变多；另一份的未动
     const after = await subsOf(SEED_USER)
-    expect(after.find((x) => x.id === sub)!.quotas[0]!.limit).toBe(initialLimit + addBytes)
-    const otherInitialLimit = other!.quotas[0]!.limit ?? 0
-    expect(after.find((x) => x.id === other!.id)!.quotas[0]!.limit).toBe(otherInitialLimit)
+    expect(after.find((x) => x.id === sub)!.quotas[0]).toMatchObject({ limit: before.limit, remaining: before.remaining! + addBytes })
+    expect(after.find((x) => x.id === other!.id)!.quotas[0]).toEqual(other!.quotas[0])
 
     // 再加一次，bonus_bytes 累加
     const grantedSecond = trafficGrantedSchema.parse(await (await send('POST', `/v1/subscriptions/${sub}/traffic-pack`, { bytes: 5 * 1024 ** 3, reason: '再次补偿线路故障' }, 'tp-1b')).json())

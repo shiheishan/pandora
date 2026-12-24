@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { Empty, Pager, QueryView, Segmented, Table, Tag, type TableColumn } from '../../../ui'
-import { IpLink, SectionTitle } from '../../kit'
+import { IpLink } from '../../kit'
 import { AuditDetailView } from '../security/AuditTab'
 import { OUTCOME_LABEL, OUTCOME_TONE } from '../security/logic'
 import type { AuditEvent } from '../security/schemas'
@@ -28,7 +28,7 @@ const columns: TableColumn<AuditEvent>[] = [
   },
   { key: 'who', header: '谁做的', width: '22%', hideOnMobile: true, render: (e) => timelineWho(e) },
   { key: 'ip', header: '来源 IP', width: '130px', mono: true, hideOnMobile: true, render: (e) => <span className={css.muted}><IpLink ip={e.source_ip} /></span> },
-  { key: 'outcome', header: '结果', width: '80px', align: 'right', render: (e) => <Tag tone={OUTCOME_TONE[e.outcome]}>{OUTCOME_LABEL[e.outcome]}</Tag> },
+  { key: 'outcome', header: '结果', width: '80px', align: 'right', render: (e) => (e.outcome === 'success' ? <span className={css.muted}>{OUTCOME_LABEL.success}</span> : <Tag tone={OUTCOME_TONE[e.outcome]}>{OUTCOME_LABEL[e.outcome]}</Tag>) },
 ]
 
 export function TimelineTab({ d }: { d: UserDetail }) {
@@ -46,7 +46,6 @@ export function TimelineTab({ d }: { d: UserDetail }) {
 
   return (
     <section>
-      <SectionTitle hint="登录、订单、订阅、工单、提现，以及管理员对这个账号做的操作 · 点一行看详情 · 订阅拉取与节点访问在各自的页签">操作记录</SectionTitle>
       <div className={css.accessBar}>
         <Segmented
           size="sm"
@@ -63,6 +62,7 @@ export function TimelineTab({ d }: { d: UserDetail }) {
       <QueryView
         query={q}
         rows={6}
+        shape="table"
         isEmpty={(p) => p.events.length === 0}
         empty={<Empty bare title="这一类没有记录" description="换一个类别，或看「全部」。审计日志有保留期，更早的记录已清理。" />}
       >

@@ -445,7 +445,7 @@ function detail(u: User) {
             period: s.kind === 'one_time' ? 'total' : 'cycle',
             limit: s.traffic_limit,
             consumed: s.traffic_used,
-            remaining: s.traffic_limit === null ? null : Math.max(0, s.traffic_limit - s.traffic_used),
+            remaining: s.traffic_limit === null ? null : s.traffic_limit + (s.bonus_bytes ?? 0) - s.traffic_used,
           },
         ],
         device_limit_override: s.device_limit_override,

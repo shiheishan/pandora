@@ -225,6 +225,12 @@ export function trafficView(limit: number | null, consumed: number): { text: str
   return { text: `${formatBytes(consumed)} / ${formatBytes(limit)}`, percent, tone: usageTone(consumed, limit) }
 }
 
+/** 一行流量配额：能用的总量是上限加本期送的（后端 remaining = limit + 送的 − consumed），送的单独给出来好写「含送」 */
+export function quotaTraffic(q: Quota): ReturnType<typeof trafficView> & { bonus: number } {
+  const total = q.remaining === null ? null : q.consumed + q.remaining
+  return { ...trafficView(total, q.consumed), bonus: total === null || q.limit === null ? 0 : Math.max(0, total - q.limit) }
+}
+
 /** 设备列：online / limit，limit 为 0 表示不限（契约）；警告按 usageTone */
 export function deviceView(online: number, limit: number): { text: string; tone: Tone } {
   if (limit === 0) return { text: `${online}/不限`, tone: 'neutral' }

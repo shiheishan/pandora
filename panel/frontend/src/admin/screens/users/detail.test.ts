@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changePlanCandidates, dotTone, headerTarget, isDetailTab, listStatusView, liveTarget, NO_LIVE_REASON, planMetaLine, recentIps, subActions, visibleDetailTabs, type SubActionKey } from './detail'
+import { changePlanCandidates, detailNav, dotTone, headerTarget, isDetailTab, listStatusView, liveTarget, NO_LIVE_REASON, recentIps, subActions, visibleDetailTabs, type SubActionKey } from './detail'
 
 const NOW = new Date('2026-10-16T12:00:00Z')
 const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000).toISOString()
@@ -51,9 +51,9 @@ describe('页头「续费这一份 / 加流量」的目标', () => {
 })
 
 describe('订阅行的操作菜单', () => {
-  it('十项一个不少，顺序固定；复制订阅地址在换发订阅链接之前，终止订阅在最后', () => {
+  it('一项不少，顺序固定：直接露出的三项在前，复制订阅地址在换发订阅链接之前，终止订阅在最后', () => {
     const s = sub('a', 'active', days(10))
-    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['adjust', 'extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'cycleTraffic', 'speed', 'plan', 'order', 'reveal', 'rotate', 'terminate'])
+    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'traffic', 'plan', 'order', 'adjust', 'period', 'reset', 'quota', 'cycleTraffic', 'devices', 'speed', 'reveal', 'rotate', 'terminate'])
   })
 
   it('复制订阅地址：任何状态的订阅都能点（吊销了的由后端回 404）', () => {
@@ -106,13 +106,7 @@ describe('订阅行的操作菜单', () => {
   })
 })
 
-describe('当前套餐副行与最近登录 IP', () => {
-  it('副行写类型、清零规则与到期', () => {
-    expect(planMetaLine({ quotas: cycle, current_period_end: days(27), permanent: false }, NOW)).toBe('订阅套餐 · 新周期清零 · 27 天后到期')
-    expect(planMetaLine({ quotas: total, current_period_end: days(3650 * 10), permanent: true }, NOW)).toBe('一次性套餐 · 不清零，用完即止 · 永久有效')
-    expect(planMetaLine({ quotas: cycle, current_period_end: days(-3), permanent: false }, NOW)).toBe('订阅套餐 · 新周期清零 · 已过期 3 天')
-  })
-
+describe('最近登录 IP', () => {
   it('IP 按最近一次出现倒序，不改原数组', () => {
     const ips = [
       { ip: '198.51.100.1', count: 1, first: days(-9), last: days(-8), accounts: 1 },
@@ -150,12 +144,31 @@ describe('changePlanCandidates', () => {
 describe('详情页签', () => {
   const values = (total: number | undefined, cur: Parameters<typeof visibleDetailTabs>[1] = 'profile') => visibleDetailTabs(total, cur).map((t) => t.value)
   it('「历史订单」只给有迁入订单的人显示，排在「订单与余额」后面', () => {
-    expect(values(2)).toEqual(['profile', 'sub', 'traffic', 'orders', 'legacy', 'referral', 'timeline', 'risk', 'grants', 'access', 'fetches'])
+    expect(values(2)).toEqual(['profile', 'sub', 'traffic', 'grants', 'orders', 'legacy', 'referral', 'timeline', 'risk', 'access', 'fetches'])
     expect(values(0)).not.toContain('legacy')
     expect(values(undefined)).not.toContain('legacy')
   })
   it('地址停在这个页签时照样显示（抽屉 ?u=legacy），且页签值都认得', () => {
     expect(values(0, 'legacy')).toContain('legacy')
     expect(values(2).every((v) => isDetailTab(v))).toBe(true)
+  })
+
+  it('每个分页都归在一个一级页签下，旧地址打开时一级与组内都选对', () => {
+    for (const t of visibleDetailTabs(2, 'profile')) {
+      const nav = detailNav(2, t.value)
+      expect(nav.groups.map((g) => g.label)).toEqual(['概览', '订阅与流量', '订单与佣金', '安全', '操作记录'])
+      expect(nav.groups.some((g) => g.value === nav.value)).toBe(true)
+      if (nav.sections.length > 0) expect(nav.sections.map((x) => x.value)).toContain(t.value)
+      else expect(nav.value).toBe(t.value)
+    }
+    expect(detailNav(0, 'fetches')).toMatchObject({ value: 'risk' })
+    expect(detailNav(0, 'grants')).toMatchObject({ value: 'sub' })
+  })
+
+  it('组内只有一个分页时不出现第二排；没有迁入订单的人看不到「历史订单」', () => {
+    expect(detailNav(0, 'profile').sections).toEqual([])
+    expect(detailNav(0, 'timeline').sections).toEqual([])
+    expect(detailNav(0, 'orders').sections.map((x) => x.value)).toEqual(['orders', 'referral'])
+    expect(detailNav(3, 'orders').sections.map((x) => x.value)).toEqual(['orders', 'legacy', 'referral'])
   })
 })

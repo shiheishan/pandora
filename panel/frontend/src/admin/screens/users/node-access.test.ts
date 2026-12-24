@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accessRange, accessSourceText, activeText, accessTarget, gapLines, gapReasonText } from './node-access'
+import { accessRange, accessSourceText, activeText, accessTarget, gapLines, gapReasonText, spanText } from './node-access'
 
 describe('节点访问页签的纯函数', () => {
   it('区间按 UTC 日算，含今天', () => {
@@ -41,5 +41,12 @@ describe('活跃时段', () => {
     expect(activeText('2026-11-05', [[185, 189], [1200, 1200]], 'UTC')).toBe('03:05–03:09、20:00')
     expect(activeText('2026-11-05', [[0, 0], [60, 60], [120, 120], [180, 180]], 'UTC')).toBe('00:00、01:00、02:00 等 4 段')
     expect(activeText('2026-11-05', [], 'UTC')).toBe('')
+  })
+})
+
+describe('首末时刻', () => {
+  it('同一天只写钟点，跨天的带上月日', () => {
+    expect(spanText('2026-12-24', '2026-12-24 03:00', '2026-12-24 20:00')).toBe('03:00 – 20:00')
+    expect(spanText('2026-12-24', '2026-12-24 03:00', '2026-12-25 07:30')).toBe('03:00 – 12-25 07:30')
   })
 })

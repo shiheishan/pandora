@@ -141,7 +141,7 @@ export function RotateDialog({
 
   return (
     <ActionModal open={open} title="更换订阅地址？" busy={busy} confirm="更换" tone="danger" disabled={!subId} holdButton={<HoldButton busy={busy} disabled={!subId} onConfirm={() => void submit()}>按住更换</HoldButton>} onCancel={close} onConfirm={() => void submit()}>
-      <p className={css.dialogText}>换发后旧链接和用户已导入的节点立即失效（节点密码一起换），用户所有设备都要到用户端重新复制地址、在客户端重新更新一次订阅。系统会通知用户。换发后要拿新地址，在这一行的「操作」里点「复制订阅地址」，每次复制都会写进审计。这次换发也会写进审计。</p>
+      <p className={css.dialogText}>换发后旧链接和用户已导入的节点立即失效（节点密码一起换），用户所有设备都要到用户端重新复制地址、在客户端重新更新一次订阅。系统会通知用户。换发后要拿新地址，在这一份的「更多」里点「复制订阅地址」，每次复制都会写进审计。这次换发也会写进审计。</p>
       {choices.length > 1 && (
         <Select label="订阅" options={choices.map((s) => ({ value: s.id, label: subLabel(s) }))} value={subId} onChange={(e) => setPicked(e.target.value)} />
       )}

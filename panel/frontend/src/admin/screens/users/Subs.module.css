@@ -1,5 +1,6 @@
-/* 订阅：每份一行（kit RowList）装进带框盒子；不设 overflow，免得裁掉「操作」菜单 */
+/* 订阅：每份一行（kit RowList）装进带框盒子；不设 overflow，免得裁掉「更多」菜单 */
 .subBox {
+  --row-pad-inline: var(--space-16);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -23,7 +24,46 @@
   font-size: var(--fs-body-sm);
 }
 
-/* 「操作」菜单的触发按钮：照次按钮的小号外观 */
+.subTraffic {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+
+/* 用量条：平时品牌色，接近上限橙，用满红 */
+.bar {
+  width: 96px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--brand);
+}
+
+.bar .barWarn {
+  background: var(--warn);
+}
+
+.bar .barDanger {
+  background: var(--danger);
+}
+
+/* 常做的操作排在这一份下面 */
+.subActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+
+/* 「更多」菜单的触发按钮：照次按钮的小号外观 */
 .menuTrigger {
   height: var(--h-control-xs);
   padding: 0 var(--space-8);
@@ -39,6 +79,12 @@
 }
 
 .dim {
+  color: var(--text-2);
+}
+
+/* 一块没有数据时只占一行 */
+.none {
+  margin: 0;
   color: var(--text-2);
 }
 

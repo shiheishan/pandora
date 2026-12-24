@@ -143,7 +143,7 @@ export function UserList({
       {picked.size > 0 ? (
         <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
           {(['disable', 'enable', 'group', 'delete'] as const).map((k) => (
-            <BulkAction key={k} onClick={() => setBulk(k)} disabled={bulkPlan(pickedRows, k).todo.length === 0}>
+            <BulkAction key={k} primary={k === 'group'} onClick={() => setBulk(k)} disabled={bulkPlan(pickedRows, k).todo.length === 0}>
               {BULK_BAR_LABEL[k]}
             </BulkAction>
           ))}

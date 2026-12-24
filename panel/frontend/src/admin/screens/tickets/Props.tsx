@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { formatMoney } from '../../../core/format'
 import { Button } from '../../../ui'
-import { currentSubscription, deviceView, isLive, subExpiryView, trafficQuota, trafficView, type Tone } from '../users/logic'
+import { currentSubscription, deviceView, isLive, quotaTraffic, subExpiryView, trafficQuota, type Tone } from '../users/logic'
 import { liveTarget } from '../users/detail'
 import { useUser } from '../users/queries'
 import type { TicketDetail } from './queries'
@@ -104,7 +104,7 @@ function UserLines({ userId, plan, now }: { userId: string; plan: string | undef
   }
   const expiry = subExpiryView(sub, now)
   const quota = trafficQuota(sub.quotas)
-  const traffic = quota && trafficView(quota.limit, quota.consumed)
+  const traffic = quota && quotaTraffic(quota)
   const devices = deviceView(sub.online_devices, sub.device_limit_override ?? sub.plan_max_devices ?? 0)
   return (
     <>

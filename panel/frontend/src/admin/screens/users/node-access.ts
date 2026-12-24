@@ -75,3 +75,9 @@ export function accessSourceText(it: Pick<NodeAccessItem, 'src_masked' | 'geo' |
   const extra = [it.geo, networkLabel(it.network_kind)].filter(Boolean).join(' · ')
   return extra ? `${it.src_masked}（${extra}）` : it.src_masked
 }
+
+/** 首末两个时刻（YYYY-MM-DD HH:mm）写成一段：和这一行同一天的省掉日期 */
+export function spanText(day: string, first: string, last: string): string {
+  const short = (t: string) => (t.startsWith(day) ? t.slice(11) : t.slice(5))
+  return `${short(first)} – ${short(last)}`
+}
