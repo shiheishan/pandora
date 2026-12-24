@@ -16,6 +16,21 @@ export function useModalDialog(open: boolean, onClose: () => void, dismissible: 
     if (!open && dialog.open) dialog.close()
   }, [open])
 
+  // 连按 Esc、中间没有别的操作时，浏览器会跳过 cancel 直接关掉 <dialog>，拦不住：
+  // 关掉了而调用方还以为开着，弹窗就再也打不开。能关的补报一次，不能关的（提交中、有没保存的内容）重新打开
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog || !open) return
+    const onNativeClose = (event: Event) => {
+      if (event.target !== dialog || dialog.open) return
+      if (dismissible) return onClose()
+      dialog.showModal()
+      dialog.querySelector<HTMLElement>('[data-dialog-panel]')?.focus()
+    }
+    dialog.addEventListener('close', onNativeClose)
+    return () => dialog.removeEventListener('close', onNativeClose)
+  }, [open, onClose, dismissible])
+
   // 卸载时如果还开着，关掉它，否则页面会一直处于 inert
   useEffect(() => {
     const dialog = ref.current
