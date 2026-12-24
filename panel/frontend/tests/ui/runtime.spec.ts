@@ -601,3 +601,46 @@ test('customer：整页翻译换掉文字后，登录失败照常提示、页面
   expect(errors, '翻译后提交登录时页面报错').toEqual([])
   await context.close()
 })
+
+// 验证框（Turnstile、reCAPTCHA v2）画在一个容器里；页面换一步会把容器卸掉再挂一个新的。只在组件第一次挂上时画的话，
+// 找回密码点「改邮箱或重发」、邮件链接登录的「重新发送」页上验证框就没了，令牌拿不到，发不出去（12-24 登录线程报、假脚本复现）
+test('customer：开了人机验证时，换一步以后验证框还在', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: baseURL('customer'), viewport: { width: 390, height: 812 }, colorScheme: 'light' })
+  const page = await context.newPage()
+  // 假的 Turnstile：render 时往容器里放一个按钮，点了就回调令牌
+  await page.route('**/turnstile/v0/api.js*', (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.turnstile = {
+        render(el, o) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '我是真人'; b.onclick = () => o.callback('fake-token'); el.appendChild(b); return String(Math.random()) },
+        reset() {}, remove() {} }`,
+    }),
+  )
+  await page.route('**/v1/signup-config', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...((await response.json()) as object), captcha: { provider: 'turnstile', site_key: 'fake-site-key' } } })
+  })
+  const widget = page.getByRole('button', { name: '我是真人' })
+
+  await page.goto('/#/login')
+  await page.getByText('忘记密码？').click()
+  await page.getByLabel('邮箱').fill('user@example.test')
+  await widget.click()
+  await page.getByRole('button', { name: '发送验证码' }).click()
+  await page.getByText('改邮箱或重发').click()
+  await expect(page.getByRole('button', { name: '发送验证码' })).toBeVisible()
+  await expect(widget, '找回密码点「改邮箱或重发」后验证框没了').toBeVisible()
+  // 令牌一次一个：没重新过验证就发，停在这一步并说明原因
+  await page.getByRole('button', { name: '发送验证码' }).click()
+  await expect(page.getByText('请先完成人机验证')).toBeVisible()
+
+  await page.goto('/#/login')
+  await page.reload()
+  await page.getByText('用邮件链接登录').click()
+  await page.getByLabel('邮箱').fill('user@example.test')
+  await widget.click()
+  await page.getByRole('button', { name: '发送登录链接' }).click()
+  await expect(page.getByText('去邮箱点开链接')).toBeVisible()
+  await expect(widget, '邮件链接登录发出后的「重新发送」页上没有验证框').toBeVisible()
+  await context.close()
+})

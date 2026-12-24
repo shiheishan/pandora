@@ -86,7 +86,9 @@ export function useCaptcha(config: CaptchaConfig | null): {
 } {
   const tokenRef = useRef('')
   const widgetIdRef = useRef<number | string | null>(null)
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  // 验证框画在哪个节点里。记成状态而不是 ref：页面换一步（发出后的「重新发送」、「改邮箱或重发」）会把容器卸掉再挂一个新的，
+  // 新节点里是空的，要跟着重画一次；只依赖 config 的话验证框就此消失，用户过不了人机验证
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
   // 记下加载失败的脚本地址，而不是一个布尔值：换了配置（地址不同）自然就不算失败，不用在 effect 里同步重置状态。
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const loadFailed = config !== null && config.provider !== 'recaptcha_v3' && failedSrc === captchaScriptUrl(config)
@@ -110,7 +112,7 @@ export function useCaptcha(config: CaptchaConfig | null): {
   }, [config, clearToken])
 
   useEffect(() => {
-    if (!config || config.provider === 'recaptcha_v3') return
+    if (!config || config.provider === 'recaptcha_v3' || !host) return
 
     let cancelled = false
     const src = captchaScriptUrl(config)
@@ -120,8 +122,6 @@ export function useCaptcha(config: CaptchaConfig | null): {
     void loadScript(src)
       .then(() => {
         if (cancelled) return
-        const el = containerRef.current
-        if (!el) return
 
         if (config.provider === 'turnstile') {
           const turnstile = win().turnstile
@@ -129,7 +129,7 @@ export function useCaptcha(config: CaptchaConfig | null): {
             setFailedSrc(src)
             return
           }
-          const id = turnstile.render(el, {
+          const id = turnstile.render(host, {
             sitekey: config.site_key,
             theme: currentTheme(),
             callback: (t: string) => {
@@ -149,8 +149,6 @@ export function useCaptcha(config: CaptchaConfig | null): {
         }
         grecaptcha.ready(() => {
           if (cancelled) return
-          const host = containerRef.current
-          if (!host) return
           const id = grecaptcha.render(host, {
             sitekey: config.site_key,
             theme: currentTheme(),
@@ -176,7 +174,7 @@ export function useCaptcha(config: CaptchaConfig | null): {
       widgetIdRef.current = null
       tokenRef.current = ''
     }
-  }, [config, clearToken])
+  }, [config, host, clearToken])
 
   const getToken = useCallback(
     async (action: string): Promise<string> => {
@@ -216,7 +214,7 @@ export function useCaptcha(config: CaptchaConfig | null): {
         {loadFailed ? (
           <p className={css.loadFail}>{LOAD_FAIL}</p>
         ) : (
-          <div ref={containerRef} />
+          <div ref={setHost} />
         )}
       </div>
     )
