@@ -24,7 +24,7 @@ job 清单以 `.github/workflows/` 为准，下表只写看 yaml 看不出的：
 | cache-gc.yml | 每天、以及 `dev` 上 Panel new stack 每次跑完各清一次 Actions 缓存：写缓存的分支上同一前缀只留最新创建的一份，其余 ref（`main`、PR、别的分支、标签）下与不归该分支写的种类全删；用量写进 job summary，超过 8 GB 发 warning。规则与前缀的约定在文件头。只有 `.github/actions/branch-cache/writers` 里的分支写缓存（`dev` 写全套，`main` 不写），PR 与工作分支只读 | 新加缓存要走 branch-cache，键照文件头的格式起名；定时与手动触发只认 `main` 上的文件，进 `main` 之前正式清理在本地跑 `bash .github/scripts/cache-gc.sh run` |
 | release.yml | 推 `v*` 标签时先过绿灯闸（`.github/scripts/release-gate.sh`：上一个已发布 Release 到标签提交之间 dev 的 CI 全绿、有覆盖它节点端代码的 ARM64 race；按区间里的改动与各 workflow 的触发条件算必跑清单（`.github/scripts/required-workflows.sh`），没启动的在标签上补跑，补不齐、查询失败都不出包），拿真正的上一个 Release 跑回滚兼容检查（结论写进包里，不拦发版），再构建两个架构的包、出来源证明、建 Release；手动触发是演练，只出 artifact | 发版与演练，见 release |
 
-Go 构建缓存（`.github/actions/go-cache`）：job 开头只恢复，每个缓存名只有一个 job 在最后一步调 `go-cache/save` 存（面板普通构建的 `panel-build` 由 panel-newstack.yml 的 node-e2e 存，四个测试分片各存各的：`panel-binary`（lint 也读它）与 `panel-race-<分片>`），键带提交、`dev` 上每次推送重存一份（新编的内容不到一成就不存），存之前裁掉没用到的条目。新加要编 Go 的 job：读现成的缓存名就只调 `go-cache`；起新缓存名的，在最后一步加 `go-cache/save`，否则这份缓存永远是空的。
+Go 构建缓存（`.github/actions/go-cache`）：job 开头只恢复，每个缓存名只有一个 job 在最后一步调 `go-cache/save` 存（面板普通构建的 `panel-build` 由 panel-newstack.yml 的 node-e2e 存，四个测试分片各存各的：`panel-binary`（lint 也读它）与 `panel-race-<分片>`），键带提交、`dev` 上每次推送重存一份（新编的内容不到一成就不存，除非恢复出来的那份裁掉了三成以上），存之前裁掉没用到的条目。新加要编 Go 的 job：读现成的缓存名就只调 `go-cache`；起新缓存名的，在最后一步加 `go-cache/save`，否则这份缓存永远是空的。
 
 新加不需要数据库和 root 的部署桩测试，补进 panel-deploy.yml 里两处 `tests=(...)` 清单；新加 e2e 脚本，补进 panel-newstack.yml 对应步骤的 `for s in …`。
 

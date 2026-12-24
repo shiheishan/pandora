@@ -11,6 +11,9 @@
 #
 # prune 还算出留下的内容里这次新写的占百分之几（mark 时记下了恢复出来的条目名），写进 <标记文件>.new-percent：
 # go-cache/save 拿它决定这次值不值得重存。什么都没恢复出来时是 100。
+# 还算出恢复出来的内容这次裁掉了百分之几，写进 <标记文件>.pruned-percent，是重存的另一个理由：只看新写占比时，
+# 虚胖的旧缓存永远等不到重存。12-24 dev 上看到的：pdnd-cross 恢复出 3182 MB、裁完 1354 MB、新写 0%，没存，下次还是下载那份大的。
+# 什么都没恢复出来时是 0。
 # 契约用例：.github/scripts/go-cache_test.sh。
 #
 # 用法：prune.sh mark  <GOCACHE> <标记文件>
@@ -34,6 +37,8 @@ case "$mode" in
   prune)
     [ -f "$marker" ] && [ -f "$marker.restored" ] || { echo "没有标记文件 $marker：先 mark 再 prune" >&2; exit 2; }
     before=$(du -sm "$dir" | cut -f1)
+    # 不比标记新的都是恢复出来、这次没用到的：先量大小再删
+    pruned_kb=$(entries ! -newer "$marker" | total_kb)
     entries ! -newer "$marker" -exec rm -rf {} +
     entries | sort > "$marker.kept"
     kept_kb=$(total_kb < "$marker.kept")
@@ -41,7 +46,12 @@ case "$mode" in
     percent=100
     if (( kept_kb > 0 )); then percent=$(( new_kb * 100 / kept_kb )); fi
     echo "$percent" > "$marker.new-percent"
-    echo "go-cache：裁掉这次没用到的条目，${before} MB → $(du -sm "$dir" | cut -f1) MB，留下 $(wc -l < "$marker.kept") 个条目，其中这次新写的占 ${percent}%"
+    # 恢复出来的 = 裁掉的 + 留下的里不是新写的
+    restored_kb=$(( pruned_kb + kept_kb - new_kb ))
+    pruned=0
+    if (( restored_kb > 0 )); then pruned=$(( pruned_kb * 100 / restored_kb )); fi
+    echo "$pruned" > "$marker.pruned-percent"
+    echo "go-cache：裁掉这次没用到的条目，${before} MB → $(du -sm "$dir" | cut -f1) MB（恢复出来的裁掉 ${pruned}%），留下 $(wc -l < "$marker.kept") 个条目，其中这次新写的占 ${percent}%"
     ;;
   *)
     echo "用法: $0 <mark|prune> <GOCACHE> <标记文件>" >&2; exit 2 ;;

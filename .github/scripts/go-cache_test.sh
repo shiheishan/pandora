@@ -4,6 +4,8 @@
 #   2. 之后用到的条目（这次编的 ./a 连同它依赖的标准库）prune 留下：裁完再编 ./a 一次编译器都不调（go build -x 的输出里没有 compile）；
 #   3. 没用到的条目（只有 ./b 用的）prune 删掉：裁完条目变少，再编 ./b 要重新调编译器；
 #   4. 「这次新写的占百分之几」（go-cache/save 拿它决定存不存）：什么都没重编时是 0，改了源码重编过大于 0，什么都没恢复出来时是 100。
+#   5. 「恢复出来的内容裁掉了百分之几」（go-cache/save 的另一个存的理由：旧缓存虚胖时重存一份瘦的）：裁掉了 ./b 独用的条目时大于 0，
+#      恢复出来的全用上了是 0，什么都没恢复出来时也是 0。
 # 它守的是 Go「用到缓存条目就刷新 mtime、不到 1 小时的不刷」这条行为：哪天 Go 改了，prune 会把用到的条目也删掉，
 # 缓存悄悄失效、CI 只是变慢不会红，所以由这里在升 Go 时报出来。panel-newstack.yml 的 lint job 跑它（已装好 go.mod 那一版 Go）。
 set -euo pipefail
@@ -40,6 +42,7 @@ kept=$(entries)
 (( $(cat "$T/marker.new-percent") == 0 )) || fail "什么都没重编，新写的占比却是 $(cat "$T/marker.new-percent")%"
 (( kept > 0 )) || fail "prune 把用到的条目也删光了"
 (( kept < all )) || fail "prune 没删掉没用到的条目（${all} → ${kept}）"
+(( $(cat "$T/marker.pruned-percent") > 0 )) || fail "裁掉了只有 ./b 用的条目，裁掉的占比却是 $(cat "$T/marker.pruned-percent")%"
 
 n=$(compiles a)
 (( n == 0 )) || fail "裁完再编 ./a 调了 ${n} 次编译器：用到的条目被 prune 删了（Go 刷新 mtime 的行为变了？）"
@@ -54,12 +57,19 @@ build a
 bash "$PRUNE" prune "$GOCACHE" "$T/marker" > /dev/null
 (( $(cat "$T/marker.new-percent") > 0 )) || fail "改了 lib 重编过，新写的占比却是 0"
 
+# 恢复出来的条目全用上了：裁掉的占比是 0（上面改 lib 那轮裁掉过旧的 lib 产物，这里原样再编一遍）
+bash "$PRUNE" mark "$GOCACHE" "$T/marker" > /dev/null
+build a
+bash "$PRUNE" prune "$GOCACHE" "$T/marker" > /dev/null
+(( $(cat "$T/marker.pruned-percent") == 0 )) || fail "恢复出来的条目全用上了，裁掉的占比却是 $(cat "$T/marker.pruned-percent")%"
+
 # 什么都没恢复出来（冷缓存）：全是新写的
 export GOCACHE="$T/cold"
 bash "$PRUNE" mark "$GOCACHE" "$T/marker-cold" > /dev/null
 build a
 bash "$PRUNE" prune "$GOCACHE" "$T/marker-cold" > /dev/null
 (( $(cat "$T/marker-cold.new-percent") == 100 )) || fail "冷缓存编完，新写的占比应当是 100，实际 $(cat "$T/marker-cold.new-percent")"
+(( $(cat "$T/marker-cold.pruned-percent") == 0 )) || fail "冷缓存没东西可裁，裁掉的占比应当是 0，实际 $(cat "$T/marker-cold.pruned-percent")"
 
 # 用法不对要报错
 if bash "$PRUNE" prune "$GOCACHE" "$T/no-such-marker" 2>/dev/null; then fail "没有标记文件时 prune 应当报错"; fi
