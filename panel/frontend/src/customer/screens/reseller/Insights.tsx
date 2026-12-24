@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { Segmented, Skeleton, useToast } from '../../../ui'
-import { Btn, Num } from '../../kit'
+import { Num } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { useEnsureAccounts, useResellerStats } from './queries'
 import { openedNote } from './logic'
@@ -127,14 +127,14 @@ export function AccountsBanner({ unlinked, active }: { unlinked: number; active:
   }
 
   return (
-    <div className={statsCss.banner} role="status">
+    <div data-slot="accounts-banner" className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-warn-soft px-4 py-2.5 text-label text-warn" role="status">
       <p title="账号是「你的邮箱名-编号」，密码随机，在「详情」里看、改；订阅仍在你名下">
-        <b>{unlinked}</b> 份订阅还没有客户账号
+        <b className="font-semibold">{unlinked}</b> 份订阅还没有客户账号
       </p>
       {active && (
-        <Btn size="sm" busy={busy} onClick={() => void run()}>
-          生成账号
-        </Btn>
+        <button type="button" disabled={busy} aria-busy={busy || undefined} className="flex-none cursor-pointer py-1 font-semibold underline underline-offset-4 disabled:cursor-progress disabled:opacity-60" onClick={() => void run()}>
+          {busy ? '生成中…' : '生成账号'}
+        </button>
       )}
     </div>
   )

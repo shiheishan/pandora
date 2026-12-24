@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../../core/api'
-import { fetchResellerItems, listQuery } from './queries'
+import { fetchResellerItems, filterFromUrl, filterToUrl, listQuery } from './queries'
 import {
   csvRows,
   destroyConsequence,
@@ -158,6 +158,17 @@ describe('reseller model', () => {
     expect(listQuery({ ...base, quick: 'soon' })).toEqual({ expiry: '3' })
     expect(listQuery({ ...base, quick: 'noacct' })).toEqual({ account: 'none' })
     expect(listQuery({ ...base, state: 'live', q: 'x', quick: 'shared', sort: 'expire' })).toEqual({ state: 'live', q: 'x', shared: '1', sort: 'expire' })
+  })
+
+  it('筛选与地址互转：缺省不写，不认识的值按缺省；搜索词（可能是订阅链接）不进地址', () => {
+    const from = (s: string) => filterFromUrl(new URLSearchParams(s))
+    expect(from('')).toEqual({ state: '', quick: '', sort: 'new', offset: 0 })
+    expect(from('state=expired&only=shared&sort=traffic&page=3')).toEqual({ state: 'expired', quick: 'shared', sort: 'traffic', offset: 100 })
+    expect(from('state=bogus&only=x&sort=&page=-2')).toEqual({ state: '', quick: '', sort: 'new', offset: 0 })
+    expect(filterToUrl({ state: 'paused', quick: '', sort: 'new', offset: 0 })).toEqual({ state: 'paused', only: '', sort: '', page: '' })
+    expect(filterToUrl({ state: '', quick: 'soon', sort: 'expire', offset: 50 })).toEqual({ state: '', only: 'soon', sort: 'expire', page: '2' })
+    const searched = { state: '' as const, quick: '' as const, sort: 'new' as const, offset: 0, q: 'https://sub.example.test/s/secret' }
+    expect(JSON.stringify(filterToUrl(searched))).not.toContain('secret')
   })
 
   it('导出取数：按筛选翻页取全；按 id 取时凑齐即停', async () => {

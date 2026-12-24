@@ -21,6 +21,7 @@ import {
   giftOpenedSchema,
   giftVoidedSchema,
   giftRevealedSchema,
+  RESELLER_STATES,
   type GiftStatus,
   type ResellerItem,
   type ListState,
@@ -57,6 +58,32 @@ export function listQuery(filter: Omit<ListFilter, 'offset'>): Record<string, st
   else if (filter.quick === 'noacct') q.account = 'none'
   else if (filter.quick === 'shared') q.shared = '1'
   return q
+}
+
+const LIST_STATES: readonly (ListState | '')[] = ['', ...RESELLER_STATES, 'paused']
+const QUICKS: readonly QuickFilter[] = ['', 'soon', 'noacct', 'shared']
+const SORTS: readonly ListSort[] = ['new', 'expire', 'traffic']
+const oneOf = <T extends string>(all: readonly T[], v: string | null, fallback: T): T => all.find((x) => x === v) ?? fallback
+
+/** 列表的筛选、排序、页码写在地址里；不认识的值按缺省。搜索词不写：分销商常贴整条订阅链接来搜，链接就是口令，不能留在浏览记录里 */
+export function filterFromUrl(query: URLSearchParams): Omit<ListFilter, 'q'> {
+  const page = Number(query.get('page') ?? '1')
+  return {
+    state: oneOf(LIST_STATES, query.get('state'), ''),
+    quick: oneOf(QUICKS, query.get('only'), ''),
+    sort: oneOf(SORTS, query.get('sort'), 'new'),
+    offset: Number.isInteger(page) && page > 1 ? (page - 1) * PAGE_SIZE : 0,
+  }
+}
+
+/** filterFromUrl 的反向；缺省值不写（空串由 core/router 的 href 丢掉） */
+export function filterToUrl(filter: Omit<ListFilter, 'q'>): Record<'state' | 'only' | 'sort' | 'page', string> {
+  return {
+    state: filter.state,
+    only: filter.quick,
+    sort: filter.sort === 'new' ? '' : filter.sort,
+    page: filter.offset > 0 ? String(filter.offset / PAGE_SIZE + 1) : '',
+  }
 }
 
 export function useResellerList(filter: ListFilter, enabled: boolean) {

@@ -1,27 +1,9 @@
-/* 分销中心的经营统计卡与补建账号提示条（从 Reseller.module.css 拆出） */
+/* 分销中心的经营统计卡（从 Reseller.module.css 拆出） */
 .figSub {
   display: block;
   margin-top: var(--space-2);
   font-size: var(--fs-body-sm);
   color: var(--text-2);
-}
-
-/* 补建账号提示条 */
-.banner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12) var(--space-16);
-  margin-top: var(--space-16);
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
-  border-radius: 14px;
-  background: var(--surface-2);
-}
-
-.banner p {
-  flex: 1;
-  margin: 0;
-  font-size: var(--fs-body-sm);
-  color: var(--text);
 }
 
 /* 经营统计卡 */

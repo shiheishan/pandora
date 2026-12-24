@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Empty, Input, Skeleton, Tabs, Tag, TextArea, useToast } from '../../../ui'
-import { BigNumber, Btn, Meta, Num, Rows, Row } from '../../kit'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { navigate, useHashLocation } from '../../../core/router'
+import { Empty, Input, Tabs, Tag, TextArea, useToast } from '../../../ui'
+import { Btn, Meta, Rows, Row } from '../../kit'
 import { useResellerMe, type ResellerMe } from '../../queries'
 import { LoadError } from '../common/Blocks'
 import { formatDate } from '../common/traffic'
@@ -11,21 +13,51 @@ import { discountText } from './logic'
 import css from './Reseller.module.css'
 import { LinksSheet, OpenSheet } from './OpenSheets'
 import { BrandSheet, CustomLinesSheet, TelegramSheet } from './SettingsSheets'
+import { Overview } from './Overview'
+import { SampleSubs } from './SubsList'
 import { SubsTab } from './SubsTab'
+import { loadView } from './view-pref'
 import { GiftTab } from './GiftTab'
 import { GiftOpenSheet, type RevealCard } from './GiftSheets'
 import { IntroSheet } from './SettingsSheets'
 
-// 分销中心（#/reseller）：还不是分销商时是申请；是分销商时是总览（余额、折扣、今天还能开几份、各状态份数）、
+// 分销中心（#/reseller）：还不是分销商时是申请；是分销商时是总览（余额、折扣、今天还能开几份）、
 // 批量开、按链接续费、名下分销订阅列表（勾选续费、详情弹窗、重置链接、先预估再销毁）。
 // 入口只在后台开了分销时显示（外框按 useResellerEntry 过滤）；直接打开地址时按总览接口的状态画。
 export default function Reseller() {
   const me = useResellerMe()
   if (me.isError) return <LoadError error={me.error} what="分销中心" onRetry={() => void me.refetch()} />
-  if (me.isPending) return <Skeleton height={180} radius="var(--radius-lg)" />
+  if (me.isPending) return <CenterSkeleton />
   const d = me.data
   if (d.status === '') return d.enabled ? <Apply me={d} /> : <Empty title="分销暂未开放" description="开放后会在这里提交申请。" />
   return <Center me={d} />
+}
+
+/** 首次加载的骨架：总览、页签与工具条、几份样例订阅，由 SkeletonOf 量出灰条 */
+function CenterSkeleton() {
+  return (
+    <SkeletonOf label="分销中心加载中">
+      <div className={css.page}>
+        <Overview
+          balance={10000}
+          discountBp={2000}
+          dailyLimit={200}
+          left={200}
+          actions={
+            <>
+              <Btn>开订阅</Btn>
+              <Btn tone="soft">按链接续费</Btn>
+              <Btn tone="soft">生成兑换码</Btn>
+            </>
+          }
+        />
+        <div className="mt-6 h-11 rounded-xl bg-foreground/[0.06] sm:w-80" />
+        <div className="mt-4 h-10 rounded-xl bg-foreground/[0.06]" />
+        <div className="mt-2 mb-3 h-10 rounded-xl bg-foreground/[0.06] sm:w-80" />
+        <SampleSubs view={loadView()} />
+      </div>
+    </SkeletonOf>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -99,14 +131,18 @@ function Apply({ me }: { me: ResellerMe }) {
 }
 
 // ---------------------------------------------------------------------------
-// 分销商的中心：顶上一张总览卡（余额、开、续），下面三个标签：订阅（默认，天天用）、统计、设置（品牌名、TG 群）
+// 分销商的中心：顶上一张总览卡（余额、开、续），下面的页签：订阅（默认，天天用）、兑换码、统计、设置。页签写在地址的 tab 里
 // ---------------------------------------------------------------------------
-type Tab = 'subs' | 'gift' | 'stats' | 'settings'
+const TABS = ['subs', 'gift', 'stats', 'settings'] as const
+type Tab = (typeof TABS)[number]
 
 function Center({ me }: { me: ResellerMe }) {
   const active = me.status === 'active'
   const canSell = active && me.enabled
-  const [tab, setTab] = useState<Tab>('subs')
+  const { query } = useHashLocation()
+  const tab = TABS.find((t) => t === query.get('tab')) ?? 'subs'
+  // 换页签时列表的筛选留在地址里，切回来还在
+  const setTab = (next: Tab) => navigate('/reseller', { query: { ...Object.fromEntries(query), tab: next === 'subs' ? '' : next }, replace: true })
   const [subscription, setSubscription] = useState('')
   const [sheet, setSheet] = useState<'open' | 'gift' | 'links' | 'brand' | 'tg' | 'lines' | 'intro' | null>(null)
   const [exporting, setExporting] = useState<ExportSource | null>(null)
@@ -129,55 +165,27 @@ function Center({ me }: { me: ResellerMe }) {
         </p>
       )}
 
-      <section className={css.over} aria-label="分销总览">
-        <div className={css.overMain}>
-          <div className={css.lbl}>余额</div>
-          <div className={css.balance}>
-            <BigNumber size="md" prefix="¥" value={(me.balance / 100).toFixed(2)} />
-            <a href="#/wallet" className={css.topup}>
-              充值
-            </a>
-          </div>
-        </div>
-        <div className={css.acts}>
-          <Btn tone="hot" disabled={!canSell} onClick={() => setSheet('open')}>
-            开订阅
-          </Btn>
-          <Btn tone="soft" disabled={!canSell} onClick={() => setSheet('links')}>
-            按链接续费
-          </Btn>
-          {(me.gift_released || me.gift_any) && (
-            <Btn tone="soft" disabled={!canSell || !me.gift_released} onClick={() => setSheet('gift')}>
-              生成兑换码
+      <Overview
+        balance={me.balance}
+        discountBp={me.discount_bp}
+        dailyLimit={me.daily_limit}
+        left={left}
+        actions={
+          <>
+            <Btn tone="hot" disabled={!canSell} onClick={() => setSheet('open')}>
+              开订阅
             </Btn>
-          )}
-        </div>
-        <dl className={css.facts}>
-          <div>
-            <dt>你的折扣</dt>
-            <dd>{discountText(me.discount_bp)}</dd>
-          </div>
-          <div>
-            <dt>今日剩余额度</dt>
-            <dd>
-              <Num>{left ?? '—'}</Num>
-              <small>/ {me.daily_limit} 份</small>
-            </dd>
-          </div>
-          <div>
-            <dt>使用中 / 待激活</dt>
-            <dd>
-              <Num>{me.counts.live}</Num> / <Num>{me.counts.pending}</Num>
-            </dd>
-          </div>
-          <div>
-            <dt>已过期 / 已停用</dt>
-            <dd>
-              <Num>{me.counts.expired}</Num> / <Num>{me.counts.ended}</Num>
-            </dd>
-          </div>
-        </dl>
-      </section>
+            <Btn tone="soft" disabled={!canSell} onClick={() => setSheet('links')}>
+              按链接续费
+            </Btn>
+            {(me.gift_released || me.gift_any) && (
+              <Btn tone="soft" disabled={!canSell || !me.gift_released} onClick={() => setSheet('gift')}>
+                生成兑换码
+              </Btn>
+            )}
+          </>
+        }
+      />
 
       <Tabs
         className={css.tabs}
@@ -194,8 +202,8 @@ function Center({ me }: { me: ResellerMe }) {
       />
 
       <div role="tabpanel" id={`reseller-${tab}`} aria-labelledby={`reseller-tab-${tab}`}>
-        {tab === 'subs' && <SubsTab me={me} total={total} onExport={setExporting} initialSearch={subscription} />}
-        {tab === 'gift' && <GiftTab me={me} fresh={freshGift} onFreshDone={() => setFreshGift(null)} onOpen={() => setSheet('gift')} onManage={(id) => { setSubscription(id); setTab('subs') }} />}
+        {tab === 'subs' && <SubsTab me={me} total={total} canSell={canSell} onOpen={() => setSheet('open')} onExport={setExporting} initialSearch={subscription} />}
+        {tab === 'gift' && <GiftTab me={me} fresh={freshGift} onFreshDone={() => setFreshGift(null)} onOpen={() => setSheet('gift')} onManage={(id) => { setSubscription(id); navigate('/reseller', { replace: true }) }} />}
         {tab === 'stats' && <StatsPanel />}
         {tab === 'settings' && (
           <Rows className={css.settings}>

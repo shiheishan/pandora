@@ -1,4 +1,5 @@
 import { formatMoney } from '../../../core/format'
+import type { StatusTagTone } from '../../../ui'
 import { gb } from '../common/catalog'
 import type { DestroyPreview, ResellerItem, ResellerState } from './schemas'
 
@@ -34,11 +35,11 @@ export const STATE_TEXT: Readonly<Record<ResellerState, string>> = {
   ended: '已停用',
 }
 
-// 正常状态不上色（规范 · 最少样式版），只有过期要处理
-export const STATE_TONE: Readonly<Record<ResellerState, 'warn' | 'neutral'>> = {
-  pending: 'neutral',
-  live: 'neutral',
-  expired: 'warn',
+// 状态颜色照 design-spec 第 3 节：使用中绿、待激活蓝（等客户第一次用）、已过期红（同「我的套餐」）、已停用灰
+export const STATE_TONE: Readonly<Record<ResellerState, StatusTagTone>> = {
+  pending: 'info',
+  live: 'ok',
+  expired: 'danger',
   ended: 'neutral',
 }
 
@@ -87,6 +88,11 @@ export function parseLinks(text: string): { links: string[] } | { error: string 
 /** 列表里一份的流量：「已用 3.2G / 100G」，不限写「已用 3.2G · 不限流量」 */
 export function trafficText(item: Pick<ResellerItem, 'traffic_limit' | 'traffic_used'>): string {
   return item.traffic_limit === null ? `已用 ${gb(item.traffic_used)} · 不限流量` : `已用 ${gb(item.traffic_used)} / ${gb(item.traffic_limit)}`
+}
+
+/** 列表里挨着流量条的短写法：「3.2G / 100G」 */
+export function trafficShort(item: Pick<ResellerItem, 'traffic_limit' | 'traffic_used'>): string {
+  return `${gb(item.traffic_used)} / ${item.traffic_limit === null ? '不限' : gb(item.traffic_limit)}`
 }
 
 /** 卡片上的剩余时间：待激活写「首次使用起算」；永久写「永久」；在用写剩几天（不到一天写不到 1 天）；过期写过期几天；停用写已停用 */

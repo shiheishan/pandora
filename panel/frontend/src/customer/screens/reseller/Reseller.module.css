@@ -37,8 +37,7 @@
   }
 }
 
-.card,
-.over {
+.card {
   padding: var(--space-24);
   border-radius: 24px;
   background: var(--surface);
@@ -86,93 +85,9 @@
   font-size: var(--fs-body-sm);
 }
 
-/* 总览卡：左边余额与条件，右边两个动作 */
-.over {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16) var(--space-24);
-}
-
-.overMain {
-  min-width: 0;
-}
-
-.lbl {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.balance {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-12);
-  margin-top: var(--space-4);
-}
-
-.topup {
-  color: var(--link);
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-  text-decoration: none;
-}
-
-.topup:hover {
-  color: var(--link-hover);
-}
-
+/* 申请页的条件一行 */
 .terms {
   margin-top: var(--space-8);
-}
-
-.acts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  min-width: 150px;
-}
-
-/* 总览卡底部的 2×2 格子：折扣、今天还能开、各状态份数（xiaobai 12-08 选），线贴到卡片两边 */
-.facts {
-  flex: 1 1 100%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: var(--space-8) calc(var(--space-24) * -1) calc(var(--space-24) * -1);
-  border-top: 1px solid var(--border);
-}
-
-.facts > div {
-  min-width: 0;
-  padding: var(--space-12) var(--space-24) var(--space-16);
-}
-
-.facts > div:nth-child(even) {
-  border-left: 1px solid var(--border);
-}
-
-.facts > div:nth-child(n + 3) {
-  border-top: 1px solid var(--border);
-}
-
-.facts dt {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.facts dd {
-  margin: var(--space-4) 0 0;
-  font-size: var(--fs-h1);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh-heading);
-  font-variant-numeric: tabular-nums;
-}
-
-.facts dd small {
-  margin-left: var(--space-4);
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-regular);
-  color: var(--text-2);
 }
 
 /* 我卖出的订阅 / 统计 / 设置：下划线标签，和下面的状态筛选分开层级 */
@@ -180,26 +95,8 @@
   margin-top: var(--space-24);
 }
 
-.tabNum {
-  margin-left: var(--space-2);
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-}
-
 .settings {
   margin-top: var(--space-16);
-}
-
-/* 卡片：客户账号一行，套餐 · 剩余一行，流量条一行 */
-.email {
-  margin-top: var(--space-8);
-  font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mono {
@@ -321,13 +218,6 @@
   contain: inline-size;
 }
 
-.rowRemain {
-  flex: none;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-}
-
 .bad {
   color: var(--danger);
 }
@@ -392,34 +282,13 @@
 
 /* 批量开：套餐与时长单选行（样稿 .pays 的样子） */
 @media (max-width: 959px) {
-  .card,
-  .over {
+  .card {
     padding: var(--space-16);
-  }
-
-  .facts {
-    margin: var(--space-8) calc(var(--space-16) * -1) calc(var(--space-16) * -1);
-  }
-
-  .facts > div {
-    padding: var(--space-12) var(--space-16) var(--space-16);
   }
 }
 
-/* 手机（约 390 宽）：列表一列，搜索框占满一行，列表标题的按钮换到下一行 */
+/* 手机：四个页签铺满一行 */
 @media (max-width: 639px) {
-
-  .acts {
-    flex-direction: row;
-    flex-wrap: wrap;
-    flex: 1 1 100%;
-  }
-
-  .acts > * {
-    flex: 1;
-    padding-inline: var(--space-8);
-  }
-
   .tabs > button {
     flex: 1;
     justify-content: center;
