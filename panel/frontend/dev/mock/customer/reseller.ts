@@ -304,6 +304,37 @@ export async function run(fn: () => { status: number; body?: unknown } | Promise
   }
 }
 
+/** 要续的几份与总价：报价与实续共用（同 Go priceRenewal） */
+function renewalOf(r: ResellerState, body: Record<string, unknown>): { subs: ResellerSub[]; total: number } {
+  const ids = (Array.isArray(body.subscription_ids) ? body.subscription_ids : []).filter((x): x is string => typeof x === 'string')
+  const links = (Array.isArray(body.links) ? body.links : []).map((l) => (typeof l === 'string' ? l.trim() : '')).filter((l) => l !== '')
+  const unknown: string[] = []
+  for (const l of links) {
+    const s = r.subs.find((x) => !x.ended && (linkUrl(x.token) === l || x.token === l))
+    if (s) ids.push(s.id)
+    else unknown.push(l)
+  }
+  if (unknown.length > 0) {
+    const tails = unknown.slice(0, 3).map((l) => (l.length > 8 ? `…${l.slice(-8)}` : l))
+    throw new Refuse(422, 'validation_failed', '请求参数校验未通过', {
+      links: `有 ${unknown.length} 条链接认不出来（不是你的分销订阅，或已换过链接、已销毁）：${tails.join('、')}${unknown.length > 3 ? ' 等' : ''}`,
+    })
+  }
+  const uniq = [...new Set(ids)]
+  if (uniq.length < 1 || uniq.length > BATCH_MAX) throw new Refuse(422, 'validation_failed', '请求参数校验未通过', { subscription_ids: `一次续 1–${BATCH_MAX} 份` })
+  const subs = uniq.map((id) => ownSub(r, id))
+  let total = 0
+  for (const s of subs) {
+    const plan = findPlan(s.planId)!
+    if (s.ended) throw new Refuse(409, 'conflict', '这份订阅已经停用，不能续费')
+    if (plan.kind === 'one_time') throw new Refuse(409, 'conflict', '一次性套餐不能续费')
+    total += unitPrice(findPrice(plan, s.priceId)!.unit_amount, r.discountBP)
+  }
+  return { subs, total }
+}
+
+const renewedEnd = (s: ResellerSub, now: number) => (s.periodEnd !== null && s.periodEnd > now ? s.periodEnd : now) + 30 * DAY_MS
+
 export const reseller: MockModule = {
   routes: {
     'GET /v1/me/reseller': async (ctx) => {
@@ -601,40 +632,36 @@ export const reseller: MockModule = {
           const state = customerState(ctx.user.userId)
           requireActive(r)
           if (!r.enabled) throw new Refuse(403, 'forbidden', DISABLED)
-          const ids = (Array.isArray(body.subscription_ids) ? body.subscription_ids : []).filter((x): x is string => typeof x === 'string')
-          const links = (Array.isArray(body.links) ? body.links : []).map((l) => (typeof l === 'string' ? l.trim() : '')).filter((l) => l !== '')
-          const unknown: string[] = []
-          for (const l of links) {
-            const s = r.subs.find((x) => !x.ended && (linkUrl(x.token) === l || x.token === l))
-            if (s) ids.push(s.id)
-            else unknown.push(l)
-          }
-          if (unknown.length > 0) {
-            const tails = unknown.slice(0, 3).map((l) => (l.length > 8 ? `…${l.slice(-8)}` : l))
-            throw new Refuse(422, 'validation_failed', '请求参数校验未通过', {
-              links: `有 ${unknown.length} 条链接认不出来（不是你的分销订阅，或已换过链接、已销毁）：${tails.join('、')}${unknown.length > 3 ? ' 等' : ''}`,
-            })
-          }
-          const uniq = [...new Set(ids)]
-          if (uniq.length < 1 || uniq.length > BATCH_MAX) throw new Refuse(422, 'validation_failed', '请求参数校验未通过', { subscription_ids: `一次续 1–${BATCH_MAX} 份` })
-          const subs = uniq.map((id) => ownSub(r, id))
-          let total = 0
-          for (const s of subs) {
-            const plan = findPlan(s.planId)!
-            if (s.ended) throw new Refuse(409, 'conflict', '这份订阅已经停用，不能续费')
-            if (plan.kind === 'one_time') throw new Refuse(409, 'conflict', '一次性套餐不能续费')
-            total += unitPrice(findPrice(plan, s.priceId)!.unit_amount, r.discountBP)
-          }
+          const { subs, total } = renewalOf(r, body)
           if (state.balance < total) throw new Refuse(409, 'conflict', '余额不够，请先充值')
           const now = mockNow()
           for (const s of subs) {
-            const base = s.periodEnd !== null && s.periodEnd > now ? s.periodEnd : now
-            if (!s.activationPending) s.periodEnd = base + 30 * DAY_MS
+            if (!s.activationPending) s.periodEnd = renewedEnd(s, now)
           }
           moveBalance(state, 'balance_hold', -total, `分销续费 ${subs.length} 份`)
           return { status: 200, body: { count: subs.length, total } }
         })
       }),
+
+    'POST /v1/me/reseller/renew/quote': async (ctx) => {
+      if (!(await gate(ctx))) return
+      const r = rs(ctx.user.userId)
+      const body = (await ctx.body()) ?? {}
+      try {
+        requireActive(r)
+        if (!r.enabled) throw new Refuse(403, 'forbidden', DISABLED)
+        const { subs, total } = renewalOf(r, body)
+        const ends = subs.filter((s) => !s.activationPending).map((s) => renewedEnd(s, mockNow()))
+        ctx.send(200, {
+          count: subs.length, total, balance: customerState(ctx.user.userId).balance, pending: subs.length - ends.length,
+          earliest_end: ends.length ? new Date(Math.min(...ends)).toISOString() : null,
+          latest_end: ends.length ? new Date(Math.max(...ends)).toISOString() : null,
+        })
+      } catch (e) {
+        if (!(e instanceof Refuse)) throw e
+        ctx.fail(e.status, e.code, e.message, e.fields)
+      }
+    },
 
     'GET /v1/me/reseller/subscriptions/:id/destroy-preview': async (ctx) => {
       if (!(await gate(ctx))) return

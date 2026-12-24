@@ -96,6 +96,7 @@ type Orders interface {
 	GiftQuote(ctx context.Context, owner, planID, priceID uuid.UUID, discountBP int, current bool) (ordersvc.GiftQuote, error)
 	OpenResellerBatch(ctx context.Context, in ordersvc.ResellerBatch) (ordersvc.ResellerOpened, error)
 	RenewResellerBatch(ctx context.Context, in ordersvc.ResellerRenewals) (ordersvc.ResellerRenewed, error)
+	QuoteResellerRenewal(ctx context.Context, in ordersvc.ResellerRenewals) (ordersvc.ResellerRenewalQuote, error)
 	DestroyReseller(ctx context.Context, userID, subID uuid.UUID, actor ordersvc.Actor) (decimal.Decimal, error)
 	PreviewResellerDestroy(ctx context.Context, userID, subID uuid.UUID) (ordersvc.ResellerDestroyPreview, error)
 	ResellerDaily(ctx context.Context, userID uuid.UUID, since time.Time, tz string) ([]ordersvc.ResellerDay, error)

@@ -93,6 +93,25 @@ describe('mock api · customer reseller center', () => {
     expect(((await (await call('GET', '/v1/me/reseller')).json()) as { balance: number }).balance).toBe(before)
   })
 
+  it('续费报价和实续对得上：总价、余额、到期日；报价不扣钱', async () => {
+    const id = (n: number) => `0193a000-0000-7000-8000-00000000d00${n}`
+    const body = { subscription_ids: [id(3), id(4), id(5)], links: [], price_id: null }
+    const balance = async () => ((await (await call('GET', '/v1/me/reseller')).json()) as { balance: number }).balance
+    const before = await balance()
+    const q = (await (await call('POST', '/v1/me/reseller/renew/quote', body)).json()) as { total: number; earliest_end: string; latest_end: string }
+    // 三份标准版月付，8 折 ¥23.20 一份；一份还没用过，过期的从今天起算，所以最早的是它
+    expect(q).toMatchObject({ count: 3, total: 6960, balance: before, pending: 1 })
+    expect(Date.parse(q.latest_end) - Date.parse(q.earliest_end)).toBeGreaterThan(17 * 86400_000)
+    expect(await balance()).toBe(before)
+    expect((await call('POST', '/v1/me/reseller/renew/quote', { ...body, subscription_ids: [id(1)] })).status).toBe(409)
+    // 余额不够付三份：照样报价，实续拒绝；只续过期的那份，扣的就是报的
+    expect((await call('POST', '/v1/me/reseller/renew', body, 'k-renew-quoted-3')).status).toBe(409)
+    const one = { ...body, subscription_ids: [id(5)] }
+    const q1 = (await (await call('POST', '/v1/me/reseller/renew/quote', one)).json()) as { total: number }
+    expect(await (await call('POST', '/v1/me/reseller/renew', one, 'k-renew-quoted-1')).json()).toEqual({ count: 1, total: q1.total })
+    expect(await balance()).toBe(before - q1.total)
+  })
+
   it('改客户账号密码按登录口令规则校验（与后端 validatePassword 同一套），空的重新随机', async () => {
     const path = '/v1/me/reseller/subscriptions/0193a000-0000-7000-8000-00000000d001/password'
     const letters = await call('POST', path, { password: 'abcdefgh' })

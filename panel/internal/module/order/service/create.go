@@ -342,39 +342,10 @@ type renewalDraft struct {
 
 // placeRenewal 在调用方事务里建一张续费单：订阅未停用、没有未完结的续费或变更单，价格档属于订阅的套餐。
 func (s *Service) placeRenewal(ctx context.Context, d renewalDraft) (Created, model.Order, error) {
-	now := s.clock()
 	sub := d.Sub
-	if !sub.StateAt(now).AcceptsChange() {
-		return Created{}, model.Order{}, subsvc.ErrRenewalWindowClosed
-	}
-	if err := s.openChangeConflict(ctx, sub.ID, now); err != nil {
-		return Created{}, model.Order{}, err
-	}
-	priceID := d.PriceID
-	if priceID == nil {
-		priceID = sub.Price.PriceID
-	}
-	if priceID == nil {
-		return Created{}, model.Order{}, errs.Newf(errs.Conflict, "这一份没有记录原来的价格，请选一个时长再续费")
-	}
-	uid := d.UserID
-	// 续费不锁套餐行（Lock: false）：价格行由冻结触发器钉死不可改，
-	// 锁了只会让同套餐的续费与新购在整段建单事务里排队，还多出一条与结算成环的路径，不值得。
-	// 不锁的代价只在后台恰好同时关掉「允许续费」或下架价格的那一瞬间：这张单按改之前的状态建成，可接受。
-	offer, err := s.catalog.Offer(ctx, *priceID, catalogsvc.OfferRequest{
-		Use:    catalogsvc.UseRenewal,
-		UserID: &uid,
-		PlanID: &sub.PlanID,
-		Manual: d.Manual != nil,
-		Lock:   false,
-		Now:    now,
-	})
+	offer, price, err := s.priceRenewal(ctx, d, s.clock())
 	if err != nil {
 		return Created{}, model.Order{}, err
-	}
-	price := offer.Price
-	if d.Reseller {
-		price.UnitAmount = resellerPrice(price.UnitAmount, d.DiscountBP)
 	}
 	// 版本用套餐当前版本：订阅套餐老用户下周期切到它，续的这期按它算
 	item, err := renewalOrderItem(sub, offer.Version, price, offer.Plan.Name)
@@ -396,9 +367,47 @@ func (s *Service) placeRenewal(ctx context.Context, d renewalDraft) (Created, mo
 		AuditAction:    d.Audit,
 		AuditData: map[string]any{
 			"subscription_id": sub.ID.String(),
-			"price_id":        (*priceID).String(),
+			"price_id":        price.ID.String(),
 		},
 	})
+}
+
+// priceRenewal 判一份现在能不能续、按哪个价（分销的已打折）：建续费单与分销续费报价共用，只读。
+func (s *Service) priceRenewal(ctx context.Context, d renewalDraft, now time.Time) (catalogsvc.Offer, catalogsvc.Price, error) {
+	sub := d.Sub
+	if !sub.StateAt(now).AcceptsChange() {
+		return catalogsvc.Offer{}, catalogsvc.Price{}, subsvc.ErrRenewalWindowClosed
+	}
+	if err := s.openChangeConflict(ctx, sub.ID, now); err != nil {
+		return catalogsvc.Offer{}, catalogsvc.Price{}, err
+	}
+	priceID := d.PriceID
+	if priceID == nil {
+		priceID = sub.Price.PriceID
+	}
+	if priceID == nil {
+		return catalogsvc.Offer{}, catalogsvc.Price{}, errs.Newf(errs.Conflict, "这一份没有记录原来的价格，请选一个时长再续费")
+	}
+	uid := d.UserID
+	// 续费不锁套餐行（Lock: false）：价格行由冻结触发器钉死不可改，
+	// 锁了只会让同套餐的续费与新购在整段建单事务里排队，还多出一条与结算成环的路径，不值得。
+	// 不锁的代价只在后台恰好同时关掉「允许续费」或下架价格的那一瞬间：这张单按改之前的状态建成，可接受。
+	offer, err := s.catalog.Offer(ctx, *priceID, catalogsvc.OfferRequest{
+		Use:    catalogsvc.UseRenewal,
+		UserID: &uid,
+		PlanID: &sub.PlanID,
+		Manual: d.Manual != nil,
+		Lock:   false,
+		Now:    now,
+	})
+	if err != nil {
+		return catalogsvc.Offer{}, catalogsvc.Price{}, err
+	}
+	price := offer.Price
+	if d.Reseller {
+		price.UnitAmount = resellerPrice(price.UnitAmount, d.DiscountBP)
+	}
+	return offer, price, nil
 }
 
 // CreateTopup 用户端充值。

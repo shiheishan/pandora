@@ -203,8 +203,8 @@ type ResellerRenewed struct {
 // 待激活的接在占位期末之后（客户第一次用时整体平移）。任一份失败（余额不够、不是自己的分销订阅、已停用、一次性套餐不能续）整批回滚。
 func (s *Service) RenewResellerBatch(ctx context.Context, in ResellerRenewals) (ResellerRenewed, error) {
 	ids := uniqueIDs(in.SubscriptionIDs)
-	if len(ids) < 1 || len(ids) > ResellerBatchMax {
-		return ResellerRenewed{}, errs.Invalid(map[string]string{"subscription_ids": "一次续 1–" + strconv.Itoa(ResellerBatchMax) + " 份"})
+	if err := checkRenewalCount(ids); err != nil {
+		return ResellerRenewed{}, err
 	}
 	var out ResellerRenewed
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
@@ -243,6 +243,77 @@ func (s *Service) RenewResellerBatch(ctx context.Context, in ResellerRenewals) (
 		return ResellerRenewed{}, err
 	}
 	return out, nil
+}
+
+// ResellerRenewalQuote 是一批续费提交前的报价。
+type ResellerRenewalQuote struct {
+	Count   int
+	Total   decimal.Decimal
+	Balance decimal.Decimal
+	// Pending 是其中客户还没用过的份数：到期日要等第一次用才定，不算进下面两个日期
+	Pending int
+	// EarliestEnd、LatestEnd 是用过的那些续完之后最早与最晚的到期日；全是没用过的为 nil
+	EarliestEnd, LatestEnd *time.Time
+}
+
+// QuoteResellerRenewal 只读报价：能不能续、每份的价与 RenewResellerBatch 同一个 priceRenewal，不加锁、不写库。
+// 余额不够不算错，照报数字，由页面写差多少。有一份续不了就整批报错，与实续一致。
+func (s *Service) QuoteResellerRenewal(ctx context.Context, in ResellerRenewals) (ResellerRenewalQuote, error) {
+	ids := uniqueIDs(in.SubscriptionIDs)
+	if err := checkRenewalCount(ids); err != nil {
+		return ResellerRenewalQuote{}, err
+	}
+	now := s.clock()
+	out := ResellerRenewalQuote{Count: len(ids), Total: decimal.Zero}
+	for _, id := range ids {
+		sub, err := s.resellerSub(ctx, in.UserID, id)
+		if err != nil {
+			return ResellerRenewalQuote{}, err
+		}
+		_, price, err := s.priceRenewal(ctx, renewalDraft{
+			Sub: sub, PriceID: in.PriceID, UserID: in.UserID, Reseller: true, DiscountBP: in.DiscountBP,
+		}, now)
+		if err != nil {
+			return ResellerRenewalQuote{}, err
+		}
+		out.Total = out.Total.Add(price.UnitAmount)
+		if sub.ActivationPending {
+			out.Pending++
+			continue
+		}
+		base, _ := subsvc.RenewalBase(sub.PeriodEnd, now, nil)
+		end := subsvc.PeriodEndFor(base, priceSnap(price))
+		if out.EarliestEnd == nil || end.Before(*out.EarliestEnd) {
+			out.EarliestEnd = &end
+		}
+		if out.LatestEnd == nil || end.After(*out.LatestEnd) {
+			out.LatestEnd = &end
+		}
+	}
+	var err error
+	out.Balance, err = s.ledger.Balance(ctx, in.UserID)
+	return out, err
+}
+
+// checkRenewalCount 是一批续费的份数上下限。
+func checkRenewalCount(ids []uuid.UUID) error {
+	if len(ids) < 1 || len(ids) > ResellerBatchMax {
+		return errs.Invalid(map[string]string{"subscription_ids": "一次续 1–" + strconv.Itoa(ResellerBatchMax) + " 份"})
+	}
+	return nil
+}
+
+// resellerSub 不加锁读 userID 名下的一份分销订阅（预估与报价用），归属口径同 LockReseller。
+// 带 owner 的 Get 只看零售订阅，所以读出来再核对。
+func (s *Service) resellerSub(ctx context.Context, userID, subID uuid.UUID) (subsvc.Subscription, error) {
+	sub, err := s.subs.Get(ctx, subID, nil)
+	if err != nil {
+		return subsvc.Subscription{}, err
+	}
+	if sub.UserID != userID || !sub.Reseller || sub.GiftCard {
+		return subsvc.Subscription{}, subsvc.ErrNotFound
+	}
+	return sub, nil
 }
 
 // DestroyReseller 销毁一份分销订阅并按 resellerDestroyRefund 退回余额（同一事务；锁序：订阅 → 平台收入与用户余额）。
@@ -321,13 +392,9 @@ type ResellerDestroyPreview struct {
 // PreviewResellerDestroy 只读预估销毁 owner 名下一份分销订阅会退多少：不加锁、不写库。
 // 不是自己的分销订阅回 NotFound，已销毁过的回 ErrAlreadyTerminated，挂着未完成的续费或变更单回 ErrOpenChange（与 DestroyReseller 一致）。
 func (s *Service) PreviewResellerDestroy(ctx context.Context, userID, subID uuid.UUID) (ResellerDestroyPreview, error) {
-	// 带 owner 的 Get 只看零售订阅；这里与 LockReseller 同口径：不加锁读，再核对是 userID 名下的分销订阅
-	sub, err := s.subs.Get(ctx, subID, nil)
+	sub, err := s.resellerSub(ctx, userID, subID)
 	if err != nil {
 		return ResellerDestroyPreview{}, err
-	}
-	if sub.UserID != userID || !sub.Reseller || sub.GiftCard {
-		return ResellerDestroyPreview{}, subsvc.ErrNotFound
 	}
 	if sub.Status == subsvc.StatusExpired && sub.RenewalClosedAt != nil {
 		return ResellerDestroyPreview{}, subsvc.ErrAlreadyTerminated

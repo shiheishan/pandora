@@ -40,6 +40,7 @@ type Service interface {
 	Subscriptions(ctx context.Context, f subsvc.ResellerFilter) (subsvc.ResellerPage, error)
 	Open(ctx context.Context, in service.OpenInput, reply func(service.Opened) (idemsvc.Response, error)) (service.Opened, error)
 	Renew(ctx context.Context, in service.RenewInput, reply func(service.Renewed) (idemsvc.Response, error)) (service.Renewed, error)
+	QuoteRenew(ctx context.Context, in service.RenewInput) (ordersvc.ResellerRenewalQuote, error)
 	Destroy(ctx context.Context, id uuid.UUID, reply func(decimal.Decimal) (idemsvc.Response, error)) (decimal.Decimal, error)
 	DestroyPreview(ctx context.Context, id uuid.UUID) (ordersvc.ResellerDestroyPreview, error)
 	Rotate(ctx context.Context, id uuid.UUID) (string, error)
@@ -124,6 +125,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/reseller/subscriptions", k.RequireAuth, h.subscriptions)
 	v1.POST("/me/reseller/open", k.RequireAuth, k.Idempotency(ScopeOpen), h.open)
 	v1.POST("/me/reseller/renew", k.RequireAuth, k.Idempotency(ScopeRenew), h.renew)
+	// 只读的 POST：要续的链接可能有几百条，放不进地址，链接也不该进访问日志
+	v1.POST("/me/reseller/renew/quote", k.RequireAuth, h.limit(ratelimit.Dimension{Rule: ratelimit.PerWindow("reseller_renew_quote", renewQuotePerMinute, time.Minute), Key: byAccount}), h.quoteRenew)
 	v1.GET("/me/reseller/subscriptions/:id/destroy-preview", k.RequireAuth, h.destroyPreview)
 	v1.POST("/me/reseller/subscriptions/:id/destroy", k.RequireAuth, k.Idempotency(ScopeDestroy), h.destroy)
 	v1.POST("/me/reseller/subscriptions/:id/rotate", k.RequireAuth, k.Idempotency(ScopeRotate), h.rotate)
@@ -429,50 +432,6 @@ func (h *Handler) open(c *gin.Context) {
 		return
 	}
 	httpx.Created(c, out)
-}
-
-type renewRequest struct {
-	SubscriptionIDs []uuid.UUID `json:"subscription_ids"`
-	Links           []string    `json:"links"`
-	PriceID         *uuid.UUID  `json:"price_id"`
-}
-
-type renewedResponse struct {
-	Count int   `json:"count"`
-	Total int64 `json:"total"`
-}
-
-func renewedFrom(r service.Renewed) (renewedResponse, error) {
-	var cc cents
-	out := renewedResponse{Count: r.Count, Total: cc.of(r.Total)}
-	return out, cc.err
-}
-
-func renewedReply(r service.Renewed) (idemsvc.Response, error) {
-	out, err := renewedFrom(r)
-	if err != nil {
-		return idemsvc.Response{}, err
-	}
-	return idemsvc.JSON(http.StatusOK, out)
-}
-
-func (h *Handler) renew(c *gin.Context) {
-	var req renewRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	got, err := h.svc.Renew(c.Request.Context(), service.RenewInput{SubscriptionIDs: req.SubscriptionIDs, Links: req.Links, PriceID: req.PriceID}, renewedReply)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	out, err := renewedFrom(got)
-	if err != nil {
-		httpx.Fail(c, errs.Wrap(errs.Internal, err))
-		return
-	}
-	httpx.OK(c, out)
 }
 
 type destroyedResponse struct {

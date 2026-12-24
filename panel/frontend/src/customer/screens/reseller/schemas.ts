@@ -74,6 +74,16 @@ export const passwordSchema = z.object({ password: z.string() })
 // 写接口的响应
 export const openedSchema = z.object({ subscription_ids: z.array(z.string()), unit_price: z.number().int(), total: z.number().int() })
 export const renewedSchema = z.object({ count: z.number().int(), total: z.number().int() })
+// POST …/renew/quote（renewQuoteResponse）：pending 是客户还没用过的份数；两个日期只算用过的，全是没用过的为 null
+export const renewQuoteSchema = z.object({
+  count: z.number().int(),
+  total: z.number().int(),
+  balance: z.number().int(),
+  pending: z.number().int(),
+  earliest_end: z.string().nullable(),
+  latest_end: z.string().nullable(),
+})
+export type RenewQuote = z.output<typeof renewQuoteSchema>
 export const destroyedSchema = z.object({ refund: z.number().int() })
 export const rotatedSchema = z.object({ link: z.string() })
 

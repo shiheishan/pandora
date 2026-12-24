@@ -1,22 +1,19 @@
-// 分销中心的批量开、按链接续费、续费勾选的弹层（从 index.tsx 拆出）
+// 分销中心的批量开弹层；续费的在 RenewSheets.tsx
 
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
-import { Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
+import { Input, Select, Skeleton, TextArea } from '../../../ui'
 import { Btn, Meta, Num, Sheet } from '../../kit'
 import type { ResellerMe } from '../../queries'
 import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { periodLabel } from '../common/purchase'
-import { useOpen, useRenew } from './queries'
+import { useOpen } from './queries'
 import { ExportPanel } from './Export'
-import { BATCH_MAX, parseLinks, parseOpen, resellerUnitPrice } from './logic'
+import { BATCH_MAX, parseOpen, resellerUnitPrice } from './logic'
 import css from './Reseller.module.css'
 import pick from './OpenSheets.module.css'
 
-// ---------------------------------------------------------------------------
-// 弹层：批量开、按链接续费、续费勾选的、品牌名、重置链接；销毁走长按确认
-// ---------------------------------------------------------------------------
 /** 开订阅：选好开通后，同一个弹层换成「开好了」，直接复制或存文件 */
 export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () => void; me: ResellerMe }) {
   const plans = usePlans()
@@ -172,131 +169,6 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
           </p>
         )}
       </div>
-    </Sheet>
-  )
-}
-
-export function LinksSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const toast = useToast()
-  const renew = useRenew()
-  const key = useIntentKey()
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  function close() {
-    setError(null)
-    onClose()
-  }
-
-  function submit() {
-    const parsed = parseLinks(text)
-    if ('error' in parsed) return setError(parsed.error)
-    setError(null)
-    const body = { subscription_ids: [], links: parsed.links, price_id: null }
-    renew.mutate(
-      { body, key: key.keyFor(body) },
-      {
-        onSuccess: (r) => {
-          key.reset()
-          toast(`已续 ${r.count} 份，扣了 ${formatMoney(r.total)}`)
-          setText('')
-          close()
-        },
-        onError: (e) => {
-          if (endsIntent(e)) key.reset()
-          const f = (e as { fields?: Record<string, string> }).fields
-          setError(f?.links ?? f?.subscription_ids ?? (e.message || '没续成，请稍后再试'))
-        },
-      },
-    )
-  }
-
-  return (
-    <Sheet
-      open={open}
-      onClose={close}
-      title="按链接续费"
-      size={480}
-      dismissible={!renew.isPending}
-      actions={
-        <>
-          <Btn tone="soft" onClick={close}>
-            再想想
-          </Btn>
-          <Btn tone="hot" busy={renew.isPending} onClick={submit}>
-            续费
-          </Btn>
-        </>
-      }
-    >
-      <div className={css.form}>
-        <TextArea
-          label="链接"
-          hint="每行一条，最多 500 条，按原来买的时长续；有一条认不出就整批不续、不扣钱"
-          rows={6}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          error={error ?? undefined}
-        />
-      </div>
-    </Sheet>
-  )
-}
-
-export function RenewSheet({ ids, onClose, onDone }: { ids: string[] | null; onClose: () => void; onDone: () => void }) {
-  const toast = useToast()
-  const renew = useRenew()
-  const key = useIntentKey()
-  const [error, setError] = useState<string | null>(null)
-
-  function close() {
-    setError(null)
-    onClose()
-  }
-
-  function submit() {
-    if (!ids) return
-    const body = { subscription_ids: ids, links: [], price_id: null }
-    renew.mutate(
-      { body, key: key.keyFor(body) },
-      {
-        onSuccess: (r) => {
-          key.reset()
-          toast(`已续 ${r.count} 份，扣了 ${formatMoney(r.total)}`)
-          setError(null)
-          onDone()
-        },
-        onError: (e) => {
-          if (endsIntent(e)) key.reset()
-          setError(e.message || '没续成，请稍后再试')
-        },
-      },
-    )
-  }
-
-  return (
-    <Sheet
-      open={ids !== null}
-      onClose={close}
-      title={ids && ids.length > 1 ? `续费 ${ids.length} 份` : '续费这一份'}
-      dismissible={!renew.isPending}
-      actions={
-        <>
-          <Btn tone="soft" onClick={close}>
-            再想想
-          </Btn>
-          <Btn tone="hot" busy={renew.isPending} onClick={submit}>
-            续费
-          </Btn>
-        </>
-      }
-    >
-      <p className={css.p}>按原来买的时长续，按你的折扣从余额扣。</p>
-      {error && (
-        <p className={css.error} role="alert">
-          {error}
-        </p>
-      )}
     </Sheet>
   )
 }

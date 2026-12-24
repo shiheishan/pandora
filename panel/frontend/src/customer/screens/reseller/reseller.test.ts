@@ -20,6 +20,7 @@ import {
   cardText,
   resellerUnitPrice,
   togglePick,
+  renewUntil,
   remainTone,
   shortId,
   pauseAction,
@@ -237,5 +238,15 @@ describe('订阅链接暂停（12-08）', () => {
     expect(pausedTag(item({}))).toBeNull()
     expect(pausedTag(item({ paused_by: 'system' }))).toContain('长期未用')
     expect(pausedTag(item({ paused_by: 'admin' }))).toBe('平台暂停')
+  })
+})
+
+describe('续费报价：续到哪天', () => {
+  const day = (iso: string) => iso.slice(0, 10)
+  const q = { count: 3, pending: 0, earliest_end: '2027-01-24T01:00:00Z', latest_end: '2027-01-24T09:00:00Z' }
+  it('同一天写一个日期，不同天写一段；没用过的另写一句；全没用过不编日期', () => {
+    expect(renewUntil(q, day)).toEqual({ main: '2027-01-24', more: undefined })
+    expect(renewUntil({ ...q, latest_end: '2027-02-11T00:00:00Z', pending: 1 }, day)).toEqual({ main: '2027-01-24 至 2027-02-11', more: '另有 1 份没用过，第一次用时起算' })
+    expect(renewUntil({ count: 2, pending: 2, earliest_end: null, latest_end: null }, day)).toEqual({ main: '加一期，第一次用时起算' })
   })
 })

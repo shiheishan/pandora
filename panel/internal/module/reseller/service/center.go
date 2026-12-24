@@ -222,30 +222,9 @@ func (s *Service) Renew(ctx context.Context, in RenewInput, reply func(Renewed) 
 	if !cfg.Enabled {
 		return Renewed{}, errDisabled
 	}
-	ids := append([]uuid.UUID{}, in.SubscriptionIDs...)
-	links := make([]string, 0, len(in.Links))
-	for _, l := range in.Links {
-		if l = strings.TrimSpace(l); l != "" {
-			links = append(links, l)
-		}
-	}
-	if len(links) > 0 {
-		found, err := s.subs.ResellerResolveLinks(ctx, p.UserID, links)
-		if err != nil {
-			return Renewed{}, err
-		}
-		var unknown []string
-		for _, l := range links {
-			id, ok := found[l]
-			if !ok {
-				unknown = append(unknown, l)
-				continue
-			}
-			ids = append(ids, id)
-		}
-		if len(unknown) > 0 {
-			return Renewed{}, errs.Invalid(map[string]string{"links": unknownLinksMsg(unknown)})
-		}
+	ids, err := s.renewalIDs(ctx, p.UserID, in)
+	if err != nil {
+		return Renewed{}, err
 	}
 	var out Renewed
 	err = s.withReply(ctx, func(ctx context.Context) error {
@@ -270,6 +249,58 @@ func (s *Service) Renew(ctx context.Context, in RenewInput, reply func(Renewed) 
 		return Renewed{}, err
 	}
 	return out, nil
+}
+
+// renewalIDs 把勾选的与按链接认出来的合成一批；有认不出的链接整批拒绝并列出前几条。
+func (s *Service) renewalIDs(ctx context.Context, userID uuid.UUID, in RenewInput) ([]uuid.UUID, error) {
+	ids := append([]uuid.UUID{}, in.SubscriptionIDs...)
+	links := make([]string, 0, len(in.Links))
+	for _, l := range in.Links {
+		if l = strings.TrimSpace(l); l != "" {
+			links = append(links, l)
+		}
+	}
+	if len(links) > 0 {
+		found, err := s.subs.ResellerResolveLinks(ctx, userID, links)
+		if err != nil {
+			return nil, err
+		}
+		var unknown []string
+		for _, l := range links {
+			id, ok := found[l]
+			if !ok {
+				unknown = append(unknown, l)
+				continue
+			}
+			ids = append(ids, id)
+		}
+		if len(unknown) > 0 {
+			return nil, errs.Invalid(map[string]string{"links": unknownLinksMsg(unknown)})
+		}
+	}
+	return ids, nil
+}
+
+// QuoteRenew 是提交续费前的只读报价；鉴权、总开关、归属、折扣与 Renew 相同。
+func (s *Service) QuoteRenew(ctx context.Context, in RenewInput) (ordersvc.ResellerRenewalQuote, error) {
+	p, m, err := s.requireActive(ctx)
+	if err != nil {
+		return ordersvc.ResellerRenewalQuote{}, err
+	}
+	cfg, err := s.settings.ResellerSettings(ctx)
+	if err != nil {
+		return ordersvc.ResellerRenewalQuote{}, err
+	}
+	if !cfg.Enabled {
+		return ordersvc.ResellerRenewalQuote{}, errDisabled
+	}
+	ids, err := s.renewalIDs(ctx, p.UserID, in)
+	if err != nil {
+		return ordersvc.ResellerRenewalQuote{}, err
+	}
+	return s.orders.QuoteResellerRenewal(ctx, ordersvc.ResellerRenewals{
+		UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discountOf(m, cfg),
+	})
 }
 
 // unknownLinksMsg 列出前 3 条认不出的链接（只露末尾 8 个字符，免得把整条链接写进错误日志）。

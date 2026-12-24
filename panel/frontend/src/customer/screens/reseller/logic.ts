@@ -1,7 +1,7 @@
 import { formatMoney } from '../../../core/format'
 import type { StatusTagTone } from '../../../ui'
 import { gb } from '../common/catalog'
-import type { DestroyPreview, ResellerItem, ResellerState } from './schemas'
+import type { DestroyPreview, RenewQuote, ResellerItem, ResellerState } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 分销中心的纯逻辑（数字口径照 Go，文案照用户端叫法：卖出去的叫「订阅」，地址叫「链接」）
@@ -83,6 +83,17 @@ export function parseLinks(text: string): { links: string[] } | { error: string 
   if (links.length === 0) return { error: '贴上要续费的链接，每行一条' }
   if (links.length > LINKS_MAX) return { error: `一次最多 ${LINKS_MAX} 条链接` }
   return { links }
+}
+
+/** 续到哪天：用过的写日期（各份不同写一段），没用过的从第一次用时起算 */
+export function renewUntil(q: Pick<RenewQuote, 'count' | 'pending' | 'earliest_end' | 'latest_end'>, day: (iso: string) => string): { main: string; more?: string } {
+  if (!q.earliest_end || !q.latest_end) return { main: '加一期，第一次用时起算' }
+  const from = day(q.earliest_end)
+  const to = day(q.latest_end)
+  return {
+    main: from === to ? from : `${from} 至 ${to}`,
+    more: q.pending > 0 ? `另有 ${q.pending} 份没用过，第一次用时起算` : undefined,
+  }
 }
 
 /** 列表里一份的流量：「已用 3.2G / 100G」，不限写「已用 3.2G · 不限流量」 */

@@ -199,6 +199,104 @@ func TestResellerRenewAndRetailCannotTouch(t *testing.T) {
 	e.assertNoDrift(t, ctx)
 }
 
+// 报价和随后的实续对得上：总价、余额、到期日；报价不动余额、不建单
+func TestResellerRenewalQuoteMatchesRenewal(t *testing.T) {
+	e, ctx := newEnv(t)
+	user, other := e.mkUser(t, ctx), e.mkUser(t, ctx)
+	planA, _, priceA := e.mkPlan(t, ctx, 3000, "month")
+	planB, _, priceB := e.mkPlan(t, ctx, 9999, "year")
+	e.giveBalance(t, ctx, user, 40000)
+	a, err := e.svc.OpenResellerBatch(ctx, resellerBatch(user, planA, priceA, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.svc.OpenResellerBatch(ctx, resellerBatch(user, planB, priceB, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a0 还没用过；a1 还剩 10 天；a2 过期 2 天；b0 还剩 5 天
+	use := func(id uuid.UUID, days int) {
+		e.mustExec(t, ctx, `UPDATE subscriptions SET activation_pending = false, current_period_start = now() - interval '40 days',
+			current_period_end = now() + make_interval(days => ?) WHERE id = ?`, days, id)
+	}
+	use(a.SubscriptionIDs[1], 10)
+	use(a.SubscriptionIDs[2], -2)
+	use(b.SubscriptionIDs[0], 5)
+	in := ResellerRenewals{UserID: user, SubscriptionIDs: append(append([]uuid.UUID{}, a.SubscriptionIDs...), b.SubscriptionIDs[0], a.SubscriptionIDs[0]),
+		DiscountBP: 2000, Actor: Actor{Kind: ActorUser, ID: &user}}
+
+	before := e.balanceOf(t, ctx, user)
+	q, err := e.svc.QuoteResellerRenewal(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3 份 24.00 加 1 份 79.99（99.99 打 8 折截断）；重复的那份只算一次
+	mustEq(t, "报价", q.Total, dec("151.99"))
+	mustEq(t, "报价里的余额", q.Balance, before)
+	mustEq(t, "报价不动余额", e.balanceOf(t, ctx, user), before)
+	if q.Count != 4 || q.Pending != 1 {
+		t.Fatalf("份数: %+v", q)
+	}
+
+	got, err := e.svc.RenewResellerBatch(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustEq(t, "实扣与报价", got.Total, q.Total)
+	end := func(id uuid.UUID) time.Time {
+		sub, err := e.subs.Get(ctx, id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sub.PeriodEnd
+	}
+	near := func(name string, got *time.Time, want time.Time) {
+		if got == nil || got.Sub(want).Abs() > time.Minute {
+			t.Fatalf("%s: 报 %v，实际 %s", name, got, want)
+		}
+	}
+	near("最早到期（过期的从现在起算）", q.EarliestEnd, end(a.SubscriptionIDs[2]))
+	near("最晚到期（年付接在原到期后）", q.LatestEnd, end(b.SubscriptionIDs[0]))
+
+	// 余额不够照报，不当成错误
+	in.SubscriptionIDs = a.SubscriptionIDs[:1]
+	e.giveBalance(t, ctx, other, 100)
+	spend := resellerBatch(user, planA, priceA, int(e.balanceOf(t, ctx, user).Div(dec("24")).IntPart()))
+	if _, err := e.svc.OpenResellerBatch(ctx, spend); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := e.svc.QuoteResellerRenewal(ctx, in); err != nil || !q.Balance.LessThan(q.Total) || q.EarliestEnd != nil {
+		t.Fatalf("余额不够仍应报价、没用过的不给到期日: %+v %v", q, err)
+	}
+
+	// 别人的、销毁了的、一次性的：和实续一样拒绝
+	in.UserID = other
+	if _, err := e.svc.QuoteResellerRenewal(ctx, in); !errors.Is(err, subsvc.ErrNotFound) {
+		t.Fatalf("别人的分销订阅应 not found，got %v", err)
+	}
+	in.UserID = user
+	if _, err := e.svc.DestroyReseller(ctx, user, a.SubscriptionIDs[1], in.Actor); err != nil {
+		t.Fatal(err)
+	}
+	in.SubscriptionIDs = a.SubscriptionIDs[:2]
+	if _, err := e.svc.QuoteResellerRenewal(ctx, in); !errors.Is(err, subsvc.ErrRenewalWindowClosed) {
+		t.Fatalf("有一份销毁了应整批拒绝，got %v", err)
+	}
+	oncePlan, _, oncePrice := e.mkOneTimePlan(t, ctx, 1000, 1<<30, nil)
+	e.giveBalance(t, ctx, user, 5000)
+	once, err := e.svc.OpenResellerBatch(ctx, resellerBatch(user, oncePlan, oncePrice, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.SubscriptionIDs = once.SubscriptionIDs
+	_, quoteErr := e.svc.QuoteResellerRenewal(ctx, in)
+	_, renewErr := e.svc.RenewResellerBatch(ctx, in)
+	if quoteErr == nil || renewErr == nil || quoteErr.Error() != renewErr.Error() {
+		t.Fatalf("一次性套餐：报价 %v，实续 %v，应是同一个拒绝", quoteErr, renewErr)
+	}
+	e.assertNoDrift(t, ctx)
+}
+
 func TestResellerDestroyRefund(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx)

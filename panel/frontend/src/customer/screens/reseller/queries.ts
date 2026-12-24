@@ -11,6 +11,7 @@ import {
   openedSchema,
   planChoicesSchema,
   renewedSchema,
+  renewQuoteSchema,
   resellerListSchema,
   rotatedSchema,
   statsSchema,
@@ -234,11 +235,25 @@ export function useOpen() {
   })
 }
 
+export type RenewBody = { subscription_ids: string[]; links: string[]; price_id: string | null }
+
+/** 续费前的只读报价；键在 RESELLER_KEY 下，余额或价格变了跟着重算 */
+export function useRenewQuote(body: RenewBody | null) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...RESELLER_KEY, 'renew-quote', body],
+    queryFn: ({ signal }) => api.post('v1/me/reseller/renew/quote', renewQuoteSchema, { body: body!, signal }),
+    enabled: body !== null,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
 export function useRenew() {
   const api = useApi()
   const after = useAfterMoney()
   return useMutation({
-    mutationFn: ({ body, key }: { body: { subscription_ids: string[]; links: string[]; price_id: string | null }; key: string }) =>
+    mutationFn: ({ body, key }: { body: RenewBody; key: string }) =>
       api.post('v1/me/reseller/renew', renewedSchema, { body, idempotencyKey: key }),
     onSettled: after,
   })

@@ -77,6 +77,7 @@ func (fakeUsers) IsDeleted(context.Context, uuid.UUID) (bool, error) { return fa
 type fakeOrders struct {
 	opened  []ordersvc.ResellerBatch
 	renewed []ordersvc.ResellerRenewals
+	quoted  []ordersvc.ResellerRenewals
 	openIDs []uuid.UUID // 设了就当开通结果返回
 	days    []ordersvc.ResellerDay
 }
@@ -93,6 +94,11 @@ func (f *fakeOrders) OpenResellerBatch(_ context.Context, in ordersvc.ResellerBa
 func (f *fakeOrders) RenewResellerBatch(_ context.Context, in ordersvc.ResellerRenewals) (ordersvc.ResellerRenewed, error) {
 	f.renewed = append(f.renewed, in)
 	return ordersvc.ResellerRenewed{Count: len(in.SubscriptionIDs)}, nil
+}
+
+func (f *fakeOrders) QuoteResellerRenewal(_ context.Context, in ordersvc.ResellerRenewals) (ordersvc.ResellerRenewalQuote, error) {
+	f.quoted = append(f.quoted, in)
+	return ordersvc.ResellerRenewalQuote{Count: len(in.SubscriptionIDs)}, nil
 }
 
 func (f *fakeOrders) DestroyReseller(context.Context, uuid.UUID, uuid.UUID, ordersvc.Actor) (decimal.Decimal, error) {
@@ -413,6 +419,25 @@ func TestRenewRejectsUnknownLinks(t *testing.T) {
 	got, err := e.svc.Renew(uctx, RenewInput{Links: []string{known}}, nil)
 	if err != nil || got.Count != 1 {
 		t.Fatalf("认得出的链接续费: %+v %v", got, err)
+	}
+
+	// 报价与实续同一套：认不出的整批 422，认得出的交给 order 的份与折扣相同；暂停后不给报
+	if _, err := e.svc.QuoteRenew(uctx, RenewInput{Links: []string{known, "https://sub.example.test/abc/UNKNOWNTOKEN01234567"}}); codeOf(err) != errs.ValidationFailed {
+		t.Fatalf("报价有认不出的链接应整批 422，got %v", err)
+	}
+	if _, err := e.svc.QuoteRenew(uctx, RenewInput{Links: []string{known}}); err != nil {
+		t.Fatal(err)
+	}
+	q, r := e.orders.quoted[0], e.orders.renewed[0]
+	if q.UserID != user || q.DiscountBP != r.DiscountBP || len(q.SubscriptionIDs) != 1 || q.SubscriptionIDs[0] != r.SubscriptionIDs[0] {
+		t.Fatalf("报价与实续不一致: %+v / %+v", q, r)
+	}
+	suspended := StatusSuspended
+	if err := e.svc.AdminUpdateReseller(actx, user, ResellerUpdate{Status: &suspended}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.QuoteRenew(uctx, RenewInput{Links: []string{known}}); codeOf(err) != errs.Forbidden {
+		t.Fatalf("暂停的分销商不该拿到报价，got %v", err)
 	}
 }
 
