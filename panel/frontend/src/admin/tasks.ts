@@ -33,7 +33,7 @@ const taskItemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('orders_pending_stale'), count, threshold_seconds: count }),
   z.object({ kind: z.literal('notifications_backlog'), queued: count, failed_total: count, backlog_state: z.enum(['clear', 'backlogged']) }),
   // 数据巡检：每项检查最近一次的违例数（code 是后端的检查代号，中文名见 dash/logic 的 INTEGRITY_CHECKS）；
-  // failing_since 是这一段违例的起点，acked_at 是管理员「已确认」的时刻（已确认的不算要处理），都可为 null
+  // failing_since 是这一段违例的起点，acked_at 是管理员「已确认」的时刻（已确认的不算要关注），都可为 null
   z.object({
     kind: z.literal('integrity'),
     checks: z.array(
@@ -47,7 +47,7 @@ export type TaskItem = z.output<typeof taskItemSchema>
 export const TASKS_QUERY_KEY = ['admin', 'dashboard', 'tasks'] as const
 
 /**
- * 写成功后失效本模块的查询，连同待办（侧栏徽标、页签计数、仪表盘「要处理」）一起。
+ * 写成功后失效本模块的查询，连同待办（侧栏徽标、页签计数、仪表盘）一起。
  * 提现审核、分销申请这两类待办没有实时事件，只靠 60 秒轮询；不在写后顺手失效，处理完了数字还要等一分钟才变。
  */
 export function invalidateWithTasks(client: QueryClient, key: QueryKey): Promise<void> {
@@ -60,7 +60,7 @@ export function useDashboardTasks() {
     queryKey: TASKS_QUERY_KEY,
     queryFn: ({ signal }) => api.get('v1/dashboard/tasks', tasksSchema, { signal }),
     meta: { topics: ['tickets.changed', 'orders.changed', 'nodes.changed'], persist: true },
-    // 冷启动先用上次的数字画侧栏徽标与「要处理」；快照按「很旧」交给查询缓存，挂载时立刻静默重取
+    // 冷启动先用上次的数字画侧栏徽标与仪表盘；快照按「很旧」交给查询缓存，挂载时立刻静默重取
     ...seedFor(TASKS_QUERY_KEY, tasksSchema),
     refetchInterval: 60_000,
   })
@@ -88,7 +88,7 @@ const staleLabel = (stale: Extract<TaskItem, { kind: 'orders_pending_stale' }>) 
 
 /**
  * 侧栏徽标：工单 = tickets_open（红）、订单 = orders_pending_stale、支付 = withdrawals_pending、节点 = nodes_offline；为 0 的不返回。
- * 证书异常只在仪表盘出卡，不进侧栏徽标。订单的数字与仪表盘「超时未支付订单」同口径，不含「待处理到账」（钱到了没对上订单，另一回事）。
+ * 角标只数有人在等的事和离线节点；节点证书与数据巡检只在仪表盘「系统状态」里，不进角标。订单的数字与仪表盘「超时未支付订单」同口径，不含「待处理到账」（钱到了没对上订单，另一回事）。
  * 11-10 起订单与支付是两个模块，提现待审核挂在「支付」上（以前合在「订单与收款」一个数里）。
  */
 export function navBadges(items: readonly TaskItem[] | undefined): Partial<Record<ModuleKey, NavBadge>> {

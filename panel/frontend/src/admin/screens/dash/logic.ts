@@ -75,10 +75,11 @@ export function greeting(now: Date, me: Pick<AdminMe, 'display_name'> | undefine
 }
 
 // ===========================================================================
-// 「要处理」
+// 「要处理」：只放有人在等管理员的事（工单、提现、订单、申请）。机器和程序的事只在「系统状态」里说，
+// 一件事只在一处出现（xiaobai 12-24 交主线程定）
 // ===========================================================================
 
-export type TodoKey = 'tickets_open' | 'withdrawals_pending' | 'orders_pending_stale' | 'node_certs' | 'integrity'
+export type TodoKey = 'tickets_open' | 'withdrawals_pending' | 'orders_pending_stale' | 'reseller_applications'
 
 export interface TodoCard {
   key: TodoKey
@@ -119,6 +120,14 @@ function staleOrderMeta(item: Extract<TaskItem, { kind: 'orders_pending_stale' }
   return `超过 ${Math.round(item.threshold_seconds / 60)} 分钟没到账，可能是支付平台的到账通知没送到`
 }
 
+/** 系统状态里由待办接口给出的一件事：几个、一句说明、去处、是否紧急 */
+export interface SystemProblem {
+  count: number
+  meta: string
+  target: Target
+  hot: boolean
+}
+
 function certMeta(item: Extract<TaskItem, { kind: 'node_certs' }>): string {
   const parts: string[] = []
   if (item.failing > 0) parts.push(`申请失败 ${item.failing} 个`)
@@ -137,6 +146,13 @@ function certTarget(item: Extract<TaskItem, { kind: 'node_certs' }>): Target {
     return { module: 'nodes', tab: 'nodes', id: item.sample[0].id }
   }
   return { module: 'nodes', tab: 'nodes', query: { f: 'cert' } }
+}
+
+/** 节点证书：申请失败算紧急，快到期只是要关注；没有异常回 null */
+export function certProblem(items: readonly TaskItem[] | undefined): SystemProblem | null {
+  const item = findItem(items, 'node_certs')
+  if (!item || item.count === 0) return null
+  return { count: item.count, meta: certMeta(item), target: certTarget(item), hot: item.failing > 0 }
 }
 
 // ---------------------------------------------------------------------------
@@ -207,6 +223,25 @@ function integrityMeta(failing: readonly IntegrityCheckRow[]): string {
   return shown.join(' · ') + (rest > 0 ? ` 等 ${failing.length} 项` : '')
 }
 
+/**
+ * 数据巡检：有违例或有项太久没更新才算问题，一律紧急；都好回 null。
+ * 数字是出问题的检查项数（各项违例的单位不同，不相加），去处是第一项有违例的检查对应的页
+ */
+export function integrityProblem(items: readonly TaskItem[] | undefined, asOf?: string): SystemProblem | null {
+  const item = findItem(items, 'integrity')
+  const failing = failingChecks(item)
+  const outdated = outdatedChecks(item, asOf)
+  const problems = new Set([...failing, ...outdated].map((c) => c.code))
+  if (problems.size === 0) return null
+  const meta = [failing.length > 0 ? integrityMeta(failing) : '', outdated.length > 0 ? `巡检没在跑：${outdated.length} 项超过 2 小时没更新` : '']
+  return {
+    count: problems.size,
+    meta: meta.filter(Boolean).join(' · '),
+    target: (failing[0] && integrityTarget(failing[0].code)) ?? { module: 'billing', tab: null },
+    hot: true,
+  }
+}
+
 function todoSummary(cards: readonly TodoCard[]): string {
   const pending = cards.filter((c) => c.count > 0).length
   if (pending === 0) return '没有待处理的事'
@@ -214,14 +249,11 @@ function todoSummary(cards: readonly TodoCard[]): string {
   return `${pending} 项` + (urgent > 0 ? ` · ${urgent} 项紧急` : '')
 }
 
-export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string): TodoBoard {
+export function todoBoard(items: readonly TaskItem[] | undefined): TodoBoard {
   const tickets = findItem(items, 'tickets_open')
   const withdrawals = findItem(items, 'withdrawals_pending')
   const stale = findItem(items, 'orders_pending_stale')
-  const nodeCerts = findItem(items, 'node_certs')
-  const integrity = findItem(items, 'integrity')
-  const failing = failingChecks(integrity)
-  const outdated = outdatedChecks(integrity, asOf)
+  const applications = findItem(items, 'reseller_applications')
 
   const cards: TodoCard[] = [
     {
@@ -249,37 +281,16 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       target: { module: 'billing', tab: 'orders', query: { s: 'stale' } },
       hot: false,
     },
+    {
+      // 侧栏「分销」的角标数的就是它：角标上有的，这里也要有
+      key: 'reseller_applications',
+      title: '分销申请待审核',
+      count: applications?.count ?? 0,
+      meta: '到「申请审核」通过或驳回',
+      target: { module: 'reseller', tab: 'applications' },
+      hot: false,
+    },
   ]
-
-  if (nodeCerts && nodeCerts.count > 0) {
-    cards.push({
-      key: 'node_certs',
-      title: '证书异常',
-      count: nodeCerts.count,
-      meta: certMeta(nodeCerts),
-      target: certTarget(nodeCerts),
-      hot: nodeCerts.failing > 0,
-    })
-  }
-
-  // 巡检有违例或有项太久没更新才多出一格，标红；数字是出问题的检查项数（各项违例的单位不同，不相加），
-  // 去处是第一项有违例的检查对应的页
-  const problems = new Set([...failing, ...outdated].map((c) => c.code))
-  if (problems.size > 0) {
-    const firstFailing = failing[0]
-    const meta = [
-      failing.length > 0 ? integrityMeta(failing) : '',
-      outdated.length > 0 ? `巡检没在跑：${outdated.length} 项超过 2 小时没更新` : '',
-    ]
-    cards.push({
-      key: 'integrity',
-      title: '数据巡检',
-      count: problems.size,
-      meta: meta.filter(Boolean).join(' · '),
-      target: (firstFailing && integrityTarget(firstFailing.code)) ?? { module: 'billing', tab: null },
-      hot: true,
-    })
-  }
 
   const shown = cards.filter((c) => c.count > 0).sort((a, b) => Number(b.hot) - Number(a.hot))
   return { cards, shown, summary: todoSummary(cards) }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { systemStatusSchema, type SystemStatus } from './queries'
-import { backupSummary, buildLabel, formatLatency, systemView } from './system'
+import type { TaskItem } from '../../tasks'
+import { backupSummary, buildLabel, formatLatency, systemView, taskRows } from './system'
 
 const STATUS_BASE: SystemStatus = {
   backup: {
@@ -94,9 +95,8 @@ describe('系统状态', () => {
     expect(view).toMatchObject({ label: '4 项需要关注', tone: 'warn' })
 
     const attentionKeys = view.rows.filter((r) => r.attention).map((r) => r.key)
-    expect(attentionKeys).toEqual(['node_fabric', 'mail', 'sse', 'backup'])
-    // 备份行排在所属组（要关注）的最后，后面才是正常的组件
-    expect(view.rows.map((r) => r.key).indexOf('backup')).toBe(3)
+    expect(attentionKeys).toEqual(['mail', 'node_fabric', 'backup', 'sse'])
+    // 紧急的最前，读不到的排在要关注的后面；备份行在同级的最后
 
     expect(view.rows.find((r) => r.key === 'node_fabric')).toMatchObject({
       tone: 'warn',
@@ -199,8 +199,8 @@ describe('修订 R52：down / unknown 时 metrics 字段可缺', () => {
     const view = systemView(parsed.data!)
     expect(view.rows.map((r) => [r.key, r.metric])).toEqual([
       ['postgres', '—'],
-      ['node_fabric', '—/44 在线'],
       ['mail', '— 排队'],
+      ['node_fabric', '—/44 在线'],
       ['sse', '2 ms'],
       ['backup', '5 小时前'],
     ])
@@ -340,6 +340,45 @@ describe('系统状态缺省只列要关注的项（12-06 减法）', () => {
     const view = systemView(STATUS_BASE)
     expect(view.shown).toEqual([])
     expect(view.rows.length).toBeGreaterThan(0)
+  })
+})
+
+describe('节点证书与数据巡检（12-24 从「要处理」挪来）', () => {
+  const at = '2026-12-24T08:00:00Z'
+  const check = (code: string, count: number, acked: string | null = null) => ({ code, count, checked_at: at, failing_since: null, acked_at: acked })
+  const tasks = (...items: TaskItem[]) => ({ items, as_of: at })
+
+  it('带数字和去处，算进「N 项需要关注」，紧急的排在前面', () => {
+    const extra = taskRows(
+      tasks({ kind: 'node_certs', count: 3, failing: 1, expiring: 2, sample: [{ id: 'n1', name: '东京 01' }] }, { kind: 'integrity', checks: [check('ledger_drift', 7), check('payment_unsettled', 0)] }),
+      false,
+    )
+    const status: SystemStatus = { ...STATUS_BASE, components: [{ key: 'geo_db', state: 'warn', metrics: { oldest_days: 100 } }, ...STATUS_BASE.components] }
+    const view = systemView(status, [], extra)
+    expect(view.label).toBe('3 项需要关注')
+    expect(view.shown.map((r) => [r.key, r.tone, r.metric])).toEqual([
+      ['node_certs', 'danger', '3 个异常'],
+      ['integrity', 'danger', '1 项有问题'],
+      ['geo_db', 'warn', '最旧 100 天'],
+    ])
+    expect(view.shown[0]!.action).toEqual({ kind: 'go', target: { module: 'nodes', tab: 'nodes', query: { f: 'cert' } } })
+    expect(view.shown[1]).toMatchObject({ why: '账本漂移 7', action: { kind: 'integrity' } })
+  })
+
+  it('只有快到期的是黄色；一个节点直接打开它', () => {
+    const [cert] = taskRows(tasks({ kind: 'node_certs', count: 1, failing: 0, expiring: 1, sample: [{ id: 'n1', name: '东京 01' }] }), false)
+    expect(cert).toMatchObject({ tone: 'warn', why: '快到期 1 个 · 东京 01', action: { kind: 'go', target: { module: 'nodes', tab: 'nodes', id: 'n1' } } })
+  })
+
+  it('都确认过的算正常但还能进明细；都没违例时没有去处', () => {
+    const find = (...checks: ReturnType<typeof check>[]) => taskRows(tasks({ kind: 'integrity', checks }), false).find((r) => r.key === 'integrity')
+    expect(find(check('ledger_drift', 2, at))).toMatchObject({ attention: false, metric: '1 项已确认', action: { kind: 'integrity' } })
+    expect(find(check('ledger_drift', 0))).toMatchObject({ attention: false, metric: '正常', action: undefined })
+  })
+
+  it('待办接口读不到时明说，不让「全部正常」盖住', () => {
+    expect(taskRows(undefined, false)).toEqual([])
+    expect(systemView(STATUS_BASE, [], taskRows(undefined, true))).toMatchObject({ label: '1 项需要关注' })
   })
 })
 

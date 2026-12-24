@@ -1,6 +1,7 @@
 import { formatCount } from '../../../core/format'
 import type { BackupStatus, ComponentState, SystemComponent, SystemStatus } from './queries'
-import type { Target } from './logic'
+import type { TaskItem } from '../../tasks'
+import { certProblem, integrityProblem, reportingChecks, type SystemProblem, type Target } from './logic'
 
 // 仪表盘「系统状态」卡与备份抽屉的纯函数：组件状态 → 行（圆点、说明、指标、去处）。
 
@@ -40,18 +41,18 @@ export function backupSummary(b: BackupStatus): BackupSummary {
 }
 
 export interface SystemRow {
-  key: SystemComponent['key']
-  name: string // 组件名，同 COMPONENT_NAMES
+  key: SystemComponent['key'] | 'node_certs' | 'integrity'
+  name: string // 组件名，同 COMPONENT_NAMES；节点证书与数据巡检来自待办接口（taskRows）
   tone: 'ok' | 'warn' | 'danger' | 'off' // state：ok→ok、warn→warn、down→danger、unknown→off
   attention: boolean // state !== 'ok'
   why: string // 说明
   metric: string // 指标
-  action?: { kind: 'go'; target: Target } | { kind: 'backup' } // node_fabric → nodes/nodes，有离线时带 f=offline；mail、telegram → system/notify；backup → { kind: 'backup' }；其余无
+  action?: { kind: 'go'; target: Target } | { kind: 'backup' } | { kind: 'integrity' } // node_fabric → nodes/nodes，有离线时带 f=offline；mail、telegram → system/notify；backup → { kind: 'backup' }；其余无
 }
 
 export interface SystemView {
   shown: SystemRow[] // 缺省只列要关注的行（12-06）；正常的点「显示正常的 N 项」再列
-  rows: SystemRow[] // 8 行；attention 的在前，其余在后；两组内部保持 components 的顺序，backup 行放在各自组的最后
+  rows: SystemRow[] // 要关注的在前（紧急 → 要关注 → 未知），正常的在后；同级保持 components 的顺序，backup 行放在同级的最后
   attention: number // attention 行数
   label: string // attention > 0 ? `${attention} 项需要关注` : '全部正常'
   tone: 'ok' | 'warn' // 有要关注的是 warn，全部正常是 ok
@@ -217,7 +218,37 @@ function computeMetric(c: SystemComponent): string {
   }
 }
 
-export function systemView(status: SystemStatus, offlineNames: readonly string[] = []): SystemView {
+/** 待办接口给的两行：节点证书、数据巡检（12-24 从「要处理」挪来）。还没取到时为空；取不到时明说，不让「全部正常」把它们盖住 */
+export function taskRows(tasks: { items: readonly TaskItem[]; as_of: string } | undefined, failed: boolean): SystemRow[] {
+  if (!tasks) {
+    return failed ? [{ key: 'integrity', name: '数据巡检与节点证书', tone: 'off', attention: true, why: '没读到，稍后会自动重试', metric: '—' }] : []
+  }
+  const row = (key: 'node_certs' | 'integrity', name: string, p: SystemProblem | null, unit: string): SystemRow => ({
+    key,
+    name,
+    tone: !p ? 'ok' : p.hot ? 'danger' : 'warn',
+    attention: p !== null,
+    why: p?.meta ?? '正常',
+    metric: p ? `${formatCount(p.count)} ${unit}` : '正常',
+    action: { kind: 'go', target: p?.target ?? { module: 'nodes', tab: 'nodes' } },
+  })
+  const out = [row('node_certs', '节点证书', certProblem(tasks.items), '个异常')]
+  const integrity = tasks.items.find((i): i is Extract<TaskItem, { kind: 'integrity' }> => i.kind === 'integrity')
+  if (integrity) {
+    const r = row('integrity', '数据巡检', integrityProblem(tasks.items, tasks.as_of), '项有问题')
+    // 有在报的（含已确认的）就打开明细，逐项有去处、能确认；只是没更新的直接去账务页
+    const reporting = reportingChecks(integrity).length
+    if (reporting > 0) r.action = { kind: 'integrity' }
+    else if (!r.attention) r.action = undefined
+    if (!r.attention && reporting > 0) r.metric = `${reporting} 项已确认`
+    out.push(r)
+  }
+  return out
+}
+
+const TONE_ORDER: Record<SystemRow['tone'], number> = { danger: 0, warn: 1, off: 2, ok: 3 }
+
+export function systemView(status: SystemStatus, offlineNames: readonly string[] = [], extra: readonly SystemRow[] = []): SystemView {
   const backupServer = status.components.find((c) => c.key === 'backup')
   const backupSummaryResult = backupSummary(status.backup)
   const backupState = backupServer ? backupServer.state : backupSummaryResult.state
@@ -249,15 +280,8 @@ export function systemView(status: SystemStatus, offlineNames: readonly string[]
     }
   })
 
-  const attentionOthers = otherRows.filter((r) => r.attention)
-  const healthyOthers = otherRows.filter((r) => !r.attention)
-
-  const rows: SystemRow[] = []
-  if (backupAttention) {
-    rows.push(...attentionOthers, backupRow, ...healthyOthers)
-  } else {
-    rows.push(...attentionOthers, ...healthyOthers, backupRow)
-  }
+  // sort 是稳定的：同级保持原顺序，备份排在同级最后
+  const rows = [...extra, ...otherRows, backupRow].sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone])
 
   const attentionCount = rows.filter((r) => r.attention).length
   const label = attentionCount > 0 ? `${attentionCount} 项需要关注` : '全部正常'
