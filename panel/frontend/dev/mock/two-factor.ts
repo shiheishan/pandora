@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { encodeQr } from '../../src/customer/screens/common/qr.ts'
 import type { AnonContext, MockApp, MockUser } from './types.ts'
 import { rgbPng } from './ticket-images.ts'
@@ -138,10 +138,14 @@ export function twoFactorStatus(userId: string) {
   }
 }
 
-/** POST me/two-factor/setup：已开启回 null（409） */
+/**
+ * POST me/two-factor/setup：已开启回 null（409）。
+ * 密钥由账号算出，同一账号每次都一样：开启弹层一打开就画二维码与密钥，随机的会让界面守卫的改前改后截图必然不同（12-24）。
+ * 真后端每次签发都换一把、旧的作废，这一点这里不演
+ */
 export function beginTwoFactor(userId: string, email: string, issuer: string) {
   if (twoFactorEnabled(userId)) return null
-  const secret = base32(randomBytes(20))
+  const secret = base32(createHash('sha1').update(`two-factor:${userId}`).digest())
   states.set(userId, { secret, enabledAt: null, lastStep: 0, recovery: new Map() })
   const label = encodeURIComponent(`${issuer}:${email}`)
   const url = `otpauth://totp/${label}?algorithm=SHA1&digits=6&issuer=${encodeURIComponent(issuer)}&period=30&secret=${secret}`
