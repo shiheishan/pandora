@@ -17,6 +17,8 @@ import {
   isFullBleed,
   MODULES,
   modulePath,
+  palettePath,
+  paletteQuery,
   resolveRoute,
   type ModuleKey,
 } from './modules'
@@ -279,7 +281,7 @@ function ShellFrame() {
         <CommandPalette
           open={palette}
           onClose={() => setPalette(false)}
-          onPick={(item) => navigate(`${modulePath(item.module, item.tab)}${item.rest ? `/${item.rest}` : ''}`, item.focus ? { query: { focus: item.focus } } : undefined)}
+          onPick={(item) => navigate(palettePath(item), paletteQuery(item))}
         />
         <ChangePasswordDialog open={password} onClose={() => setPassword(false)} />
         <TelegramBindDialog open={telegram} onClose={() => setTelegram(false)} />

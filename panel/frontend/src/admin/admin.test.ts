@@ -6,7 +6,7 @@ import { ApiError } from '../core/api-error'
 import { classifyFailure, conflictText, handleFailure } from './actions'
 import { createIntentKey } from '../core/intent'
 import { passwordStrength } from './ChangePasswordDialog'
-import { ADVANCED_PANES, advancedPaneOf, hasOwnHead, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_FOOT, NAV_GROUPS, PALETTE_SETTINGS, paletteGroups, resolveRoute, SUBPAGES, subPageOf } from './modules'
+import { ADVANCED_PANES, advancedPaneOf, hasOwnHead, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_FOOT, NAV_GROUPS, PALETTE_SETTINGS, paletteGroups, palettePath, paletteQuery, resolveRoute, SUBPAGES, subPageOf } from './modules'
 import { documentSiteName } from '../core/site-name'
 import { invalidateWithTasks, navBadges, offlineNodeNames, tabBadges, TASKS_QUERY_KEY, taskCount, tasksSchema } from './tasks'
 
@@ -263,6 +263,26 @@ describe('paletteGroups', () => {
       const pages: Array<readonly [string | null, string]> = def.tabs ? def.tabs.map(([tab, title]) => [tab, `${def.title} › ${title}`] as const) : [[null, def.title]]
       for (const [tab, title] of pages) expect(flat(title).some((i) => i.module === key && i.tab === tab), `${key}/${tab}`).toBe(true)
     }
+  })
+
+  it('页签里的分段子页、高级面与页内视图也搜得到，中间不用打分隔符', () => {
+    // 子页与高级面从 SUBPAGES、ADVANCED_PANES 来，选中后带着子页那一段
+    expect(flat('告警').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'logs', 'alerts'])
+    expect(flat('IP 归属').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'lists', 'geo'])
+    for (const [key, subs] of [...Object.entries(SUBPAGES), ...Object.entries(ADVANCED_PANES)]) {
+      const [module, tab] = key.split(':') as [keyof typeof MODULES, string]
+      const tabTitle = MODULES[module].tabs!.find(([k]) => k === tab)![1]
+      for (const [sub, title] of subs) expect(flat(`${tabTitle}${title}`).some((i) => i.module === module && i.tab === tab && i.rest === sub), `${key}/${sub}`).toBe(true)
+    }
+    // 「防御设置」连着打：标题是「安全 › 防御 › 设置」
+    expect(flat('防御设置').map((i) => [i.module, i.tab, i.rest, i.view])).toEqual([['security', 'protect', 'settings', undefined]])
+    // 降级开关是「防御 › 设置」里的一个视图，按「降级」「暂停」都能到，带着 view
+    for (const q of ['降级', '暂停', '只读']) expect(flat(q).map((i) => [i.module, i.tab, i.rest, i.view]), q).toContainEqual(['security', 'protect', 'settings', 'switches'])
+    const switches = flat('降级').find((i) => i.view === 'switches')!
+    expect([palettePath(switches), paletteQuery(switches)]).toEqual(['/security/protect/settings', { query: { view: 'switches' } }])
+    expect(paletteQuery(flat('告警').find((i) => i.rest === 'alerts')!)).toBeUndefined()
+    // 只打分隔符或空白等于没打
+    expect(paletteGroups(' › ').map((g) => g.label)).toEqual(['快速跳转'])
   })
 
   it('drops the tabs the 10-16 redesign removed', () => {

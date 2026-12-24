@@ -273,8 +273,9 @@ export const isFullBleed = (module: ModuleKey): boolean => MODULES[module].fullB
 /** 页面自己画页头的模块（见 ModuleDef.ownHead） */
 export const hasOwnHead = (module: ModuleKey): boolean => MODULES[module].ownHead === true
 
-// ⌘K 里的深链：[模块, 页签, 能在这一页做的事]，名称按后端真实能力（换发订阅链接而不是「更换订阅地址」）
-const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]> = [
+// ⌘K 里的深链：[模块, 页签, 能在这一页做的事, 子页（可选）, 页内视图 ?view=（可选）, 视图的名字（可选）]，
+// 名称按后端真实能力（换发订阅链接而不是「更换订阅地址」）。带视图的候选标题写视图的名字，不和它所在的子页重名
+const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, string?, string?, string?]> = [
   ['users', 'list', '重置密码 / 调整余额 / 换发订阅链接'],
   ['users', 'bulk', '批量生成用户 / 群发邮件 / 导出'],
   ['users', 'signup', '注册试用 / 邀请码上限 / 人机验证 / 邮箱后缀'],
@@ -289,6 +290,8 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]>
   ['subscription', 'cover', '伪装域名 / 替换映射 / DoH 密钥'],
   ['system', 'templates', '实发测试信'],
   ['security', 'todo', '共享 IP 聚类 / 设备策略'],
+  // 降级开关是「防御 › 设置」里的一个视图：页面挪位置或开关改叫法时，这一行跟着改
+  ['security', 'protect', '暂停注册 / 暂停下单 / 后台只读', 'settings', 'switches', '降级开关'],
   ['security', 'logs', 'IP 访问排行 / 订阅更新排行 / 账号综合排行 / 分流规则审计'],
 ]
 
@@ -297,7 +300,7 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]>
 // 对比实验测的 6 个设置项全在这里能搜到；注册类设置按任务归到「用户 › 注册与邀请」。
 export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null, string, string, string, string?]> = [
   ['system', 'notify', '发信（SMTP）', 'smtp 邮件 发信 发件 邮件服务器 邮件通道 smtp 服务器 发信服务器', 'mail'],
-  ['system', 'notify', 'Telegram 机器人通知', 'telegram tg 机器人 群通知 bot', 'telegram'],
+  ['system', 'notify', 'Telegram 机器人通知', 'telegram tg 机器人 群通知 告警 bot', 'telegram'],
   ['users', 'signup', '注册模式与邮箱验证', '邮箱验证 注册验证 验证邮箱 注册时验证邮箱 开放注册 注册模式 要不要验证邮箱', 'registration'],
   ['users', 'signup', '人机验证（验证码）', '人机验证 验证码 captcha 滑块 hcaptcha turnstile', 'captcha'],
   ['users', 'signup', '注册邮箱后缀白名单', '邮箱后缀 后缀白名单 允许的邮箱 gmail 别名 注册邮箱域名', 'email_suffix'],
@@ -390,6 +393,16 @@ export interface PaletteItem {
   focus?: string
   /** 页签之后的路径段（如佣金页的「规则设置」是 /payment/commission/settings） */
   rest?: string
+  /** 页内视图（地址里的 ?view=，如「防御 › 设置」的降级开关） */
+  view?: string
+}
+
+/** 选中候选后要去的地址与查询串（定位锚、页内视图） */
+export const palettePath = (item: PaletteItem): string => `${modulePath(item.module, item.tab)}${item.rest ? `/${item.rest}` : ''}`
+
+export function paletteQuery(item: PaletteItem): { query: Record<string, string> } | undefined {
+  const query = { ...(item.view ? { view: item.view } : {}), ...(item.focus ? { focus: item.focus } : {}) }
+  return Object.keys(query).length > 0 ? { query } : undefined
 }
 
 export interface PaletteGroup {
@@ -398,6 +411,23 @@ export interface PaletteGroup {
 }
 
 const PAGE_LIMIT = 8
+
+/** 比对用的文字：不分大小写，去掉空白与「›」「/」，「防御设置」才对得上「安全 › 防御 › 设置」 */
+const paletteText = (value: string): string => value.toLowerCase().replace(/[\s›/]+/g, '')
+
+/** 一个页签下能直接打开的子页：分段子页加「高级」折叠里的面 */
+const subPagesOf = (module: ModuleKey, tab: string): ReadonlyArray<readonly [string, string]> => [
+  ...(SUBPAGES[`${module}:${tab}`] ?? []),
+  ...(ADVANCED_PANES[`${module}:${tab}`] ?? []),
+]
+
+/** 「模块 › 页签 › 子页」，没有的那一段不写 */
+function pageTitle(module: ModuleKey, tab: string | null, sub?: string): string {
+  const def = MODULES[module]
+  const tabTitle = tab ? def.tabs?.find(([k]) => k === tab)?.[1] : undefined
+  const subTitle = tab && sub ? subPagesOf(module, tab).find(([k]) => k === sub)?.[1] : undefined
+  return [def.title, tabTitle, subTitle].filter(Boolean).join(' › ')
+}
 
 /**
  * ⌘K 候选，按组给出（设计稿：空查询只有「快速跳转」一组，列全部模块；
@@ -413,27 +443,27 @@ export function paletteGroups(query: string): PaletteGroup[] {
     module: key,
     tab: null,
   }))
-  const q = query.trim().toLowerCase()
+  const q = paletteText(query)
   if (!q) return [{ label: '快速跳转', items: modules }]
 
   const pages: PaletteItem[] = [...modules]
   for (const [key, def] of Object.entries(MODULES) as [ModuleKey, ModuleDef][]) {
     def.tabs?.forEach(([tab, title]) => pages.push({ key: `${key}/${tab}`, kind: '页面', title: `${def.title} › ${title}`, sub: def.group, module: key, tab }))
   }
-  PALETTE_EXTRAS.forEach(([module, tab, sub]) => {
-    const def = MODULES[module]
-    const tabTitle = tab ? def.tabs?.find(([k]) => k === tab)?.[1] : null
-    pages.push({ key: `x:${sub}`, kind: '页面', title: tabTitle ? `${def.title} › ${tabTitle}` : def.title, sub, module, tab })
+  PALETTE_EXTRAS.forEach(([module, tab, sub, rest, view, viewTitle]) => {
+    pages.push({ key: `x:${sub}`, kind: '页面', title: viewTitle ? `${pageTitle(module, tab)} › ${viewTitle}` : pageTitle(module, tab, rest), sub, module, tab, rest, view })
   })
-  const hits = pages.filter((item) => `${item.title} ${item.sub}`.toLowerCase().includes(q)).slice(0, PAGE_LIMIT)
+  // 页签里的分段子页与「高级」折叠里的面排在页签后面：同名时先给页签
+  for (const [key, def] of Object.entries(MODULES) as [ModuleKey, ModuleDef][]) {
+    def.tabs?.forEach(([tab]) =>
+      subPagesOf(key, tab).forEach(([sub]) => pages.push({ key: `${key}/${tab}/${sub}`, kind: '页面', title: pageTitle(key, tab, sub), sub: def.group, module: key, tab, rest: sub })),
+    )
+  }
+  const hits = pages.filter((item) => paletteText(`${item.title} ${item.sub}`).includes(q)).slice(0, PAGE_LIMIT)
 
   // 设置项：按显示名或别名匹配，跳过去带上 focus 锚（对比实验第 5 条：⌘K 要能搜设置项并定位）
-  const settings: PaletteItem[] = PALETTE_SETTINGS.filter(([, , title, aliases]) => `${title} ${aliases}`.toLowerCase().includes(q)).map(
-    ([module, tab, title, , focus, rest]) => {
-      const def = MODULES[module]
-      const tabTitle = tab ? def.tabs?.find(([k]) => k === tab)?.[1] : null
-      return { key: `s:${focus}`, kind: '设置项', title, sub: tabTitle ? `${def.title} › ${tabTitle}` : def.title, module, tab, focus, rest }
-    },
+  const settings: PaletteItem[] = PALETTE_SETTINGS.filter(([, , title, aliases]) => paletteText(`${title} ${aliases}`).includes(q)).map(
+    ([module, tab, title, , focus, rest]) => ({ key: `s:${focus}`, kind: '设置项', title, sub: pageTitle(module, tab), module, tab, focus, rest }),
   ).slice(0, PAGE_LIMIT)
 
   const groups: PaletteGroup[] = []
