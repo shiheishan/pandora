@@ -170,7 +170,14 @@ const CUSTOMER_STATES: OpenState[] = [
     shows: (p) => p.locator('article', { has: p.getByRole('heading', { name: '提交新工单' }) }),
     inline: true,
   },
-  { name: 'tickets-order-select', path: '/tickets', widths: BOTH, steps: [press('link', /提交新工单/), press('combobox', '关联订单（可选）')], shows: listbox },
+  // 先滚到位再点：下拉在外层滚动时自己收起，点的那一下顺带滚动会让列表刚开就关
+  {
+    name: 'tickets-order-select',
+    path: '/tickets',
+    widths: BOTH,
+    steps: [press('link', /提交新工单/), toTop('combobox', '关联订单（可选）'), press('combobox', '关联订单（可选）')],
+    shows: listbox,
+  },
   // 行尾「⋯」：卡片视图（宽屏缺省）叫「的更多操作」，紧凑视图（手机缺省）叫「的操作」
   // 设置页签是一组图标 + 标题 + 说明 + 右侧值的列表行（kit 的 Row），说明会折行
   { name: 'reseller-settings', path: '/reseller', widths: BOTH, steps: [press('tab', '设置')], shows: (p) => p.getByRole('tabpanel'), inline: true },
