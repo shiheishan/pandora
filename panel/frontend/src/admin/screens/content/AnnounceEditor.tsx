@@ -88,20 +88,20 @@ export function AnnounceEditor({ data, original, prefill, onCopy, onClose }: Pro
 
   const busy = save.isPending || withdraw.isPending
   const disabled = locked || busy
-  // 底部左提示：已撤回没有，已发布说明保存即生效，其余提醒两个留空的行为
-  const hint = locked ? null : actions.scheduleLocked ? '已发布，修改保存后用户端立即更新' : '定时发布留空即立即发布；自动下线留空则一直显示'
+  // 底部左提示：只有已发布的要说，保存即生效
+  const hint = !locked && actions.scheduleLocked ? '已发布，修改保存后用户端立即更新' : null
 
   return (
     <Modal
       open
-      size={640}
+      size={760}
       divided
       dismissible={!busy}
       onClose={onClose}
       title={
         <span className={css.headRow}>
           {/* 新建还没有状态，头部按草稿显示 */}
-          {original ? <Tag tone={ANN_STATUS[original.status].tone}>{ANN_STATUS[original.status].label}</Tag> : <Tag tone="warn">草稿</Tag>}
+          <Tag tone={ANN_STATUS[original?.status ?? 'draft'].tone}>{ANN_STATUS[original?.status ?? 'draft'].label}</Tag>
           <span className={css.headMeta}>{annMeta(original)}</span>
         </span>
       }
@@ -153,52 +153,35 @@ export function AnnounceEditor({ data, original, prefill, onCopy, onClose }: Pro
         </div>
       )}
 
-      <Input aria-label="公告标题" className={css.titleInput} value={form.title} placeholder="公告标题" error={errors.title} disabled={disabled} onChange={(e) => edit({ title: e.target.value })} />
-      <TextArea aria-label="公告正文" rows={9} value={form.body} placeholder="正文，支持 Markdown" error={errors.body} disabled={disabled} onChange={(e) => edit({ body: e.target.value })} />
-
-      <div className={css.fieldGrid}>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>级别</span>
-          <Select size="sm" value={form.severity} disabled={disabled} options={SEVERITY_OPTIONS} onChange={(e) => edit({ severity: e.target.value as Severity })} />
-        </label>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>可见范围</span>
-          <TargetPicker data={data} original={original} form={form} disabled={disabled} onChange={edit} />
-        </label>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>定时发布</span>
+      {/* 左边写，右边设：正文拿到大半个弹窗，设置一列从上往下看完 */}
+      <div className={css.columns}>
+        <div className={css.write}>
+          <Input aria-label="公告标题" className={css.titleInput} value={form.title} placeholder="公告标题" error={errors.title} disabled={disabled} onChange={(e) => edit({ title: e.target.value })} />
+          <TextArea aria-label="公告正文" rows={16} value={form.body} placeholder="正文，支持 Markdown" error={errors.body} disabled={disabled} onChange={(e) => edit({ body: e.target.value })} />
+        </div>
+        <div className={css.aside}>
+          <Select label="级别" size="sm" value={form.severity} disabled={disabled} options={SEVERITY_OPTIONS} onChange={(e) => edit({ severity: e.target.value as Severity })} />
+          <div className={css.field}>
+            <span className={css.fieldLabel}>可见范围</span>
+            <TargetPicker data={data} original={original} form={form} disabled={disabled} onChange={edit} />
+            {errors.targets && (
+              <span className={css.error} role="alert">
+                {errors.targets}
+              </span>
+            )}
+          </div>
           <Input
+            label="定时发布"
             type="datetime-local"
             size="sm"
-            className={css.timeInput}
             value={form.publishAt}
             disabled={disabled || actions.scheduleLocked}
-            title={status === 'published' ? '已发布的公告不能改发布时间' : undefined}
+            hint={actions.scheduleLocked ? '已发布，不能改' : '留空就立即发布'}
             onChange={(e) => edit({ publishAt: e.target.value })}
           />
-        </label>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>自动下线</span>
-          <Input type="datetime-local" size="sm" className={css.timeInput} value={form.expiresAt} disabled={disabled} onChange={(e) => edit({ expiresAt: e.target.value })} />
-        </label>
-      </div>
-      {(errors.expiresAt || errors.targets) && (
-        <div className={css.errorStack}>
-          {errors.expiresAt && (
-            <span className={css.error} role="alert">
-              {errors.expiresAt}
-            </span>
-          )}
-          {errors.targets && (
-            <span className={css.error} role="alert">
-              {errors.targets}
-            </span>
-          )}
+          <Input label="自动下线" type="datetime-local" size="sm" value={form.expiresAt} disabled={disabled} hint="留空就一直显示" error={errors.expiresAt} onChange={(e) => edit({ expiresAt: e.target.value })} />
+          <Switch label="置顶" checked={form.pinned} disabled={disabled} onChange={(e) => edit({ pinned: e.target.checked })} />
         </div>
-      )}
-
-      <div>
-        <Switch label="置顶" checked={form.pinned} disabled={disabled} onChange={(e) => edit({ pinned: e.target.checked })} />
       </div>
 
       <ConfirmModal

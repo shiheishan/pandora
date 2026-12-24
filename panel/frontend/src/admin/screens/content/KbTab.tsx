@@ -10,13 +10,11 @@ import { runBulk } from '../users/row-actions'
 import { kbArchivePlan, kbRowEntries, type KbRowKey } from './kb-actions'
 import { KbEditor } from './KbEditor'
 import css from './kb.module.css'
-import { articleRows, groupArticles, KIND_LABEL, knownCategories, PAGE_STATUS_LABEL, type Article } from './logic'
+import { articleRows, groupArticles, KIND_LABEL, knownCategories, PAGE_STATUS_LABEL, PAGE_STATUS_TONE, type Article } from './logic'
 import { useContentPage, useContentPages, useFailure, useInvalidateContent } from './queries'
 import { KINDS, pageArchived, type Kind } from './schemas'
 
 const LIST_PATH = '/content/kb'
-
-const STATUS_TONE = { draft: 'warn', published: 'neutral', archived: 'neutral' } as const
 
 function isKind(v: string | null): v is Kind {
   return v !== null && (KINDS as readonly string[]).includes(v)
@@ -158,7 +156,7 @@ export function KbTab({ rest }: { rest: string[] }) {
                     key: 'status',
                     header: '状态',
                     width: '72px',
-                    render: (a) => <Tag tone={STATUS_TONE[a.latest.status]}>{PAGE_STATUS_LABEL[a.latest.status]}</Tag>,
+                    render: (a) => <Tag tone={PAGE_STATUS_TONE[a.latest.status]}>{PAGE_STATUS_LABEL[a.latest.status]}</Tag>,
                   },
                   {
                     key: 'version',

@@ -118,10 +118,30 @@
   text-wrap: pretty;
 }
 
-.fieldGrid {
+/* 左写右设：右边一栏定宽，手机上接在正文下面 */
+.columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: var(--space-12) var(--space-16);
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: var(--space-24);
+}
+
+.write,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.slugText {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
 
 .field {
@@ -134,22 +154,6 @@
 .fieldLabel {
   color: var(--text-2);
   font-size: var(--fs-body-sm);
-}
-
-.slugInput {
-  height: 30px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-bottom: 1px solid var(--border-strong);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-mono);
-}
-
-.slugInput:focus {
-  border-bottom-color: var(--text);
-  outline: none;
 }
 
 .picker {
@@ -190,39 +194,27 @@
 
 .historyHead {
   padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--text);
+  border-bottom: 1px solid var(--border);
   font-weight: var(--fw-semibold);
 }
 
 .historyRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-12);
+  gap: var(--space-4) var(--space-8);
   padding: var(--space-8) 0;
   border-bottom: 1px solid var(--border);
 }
 
 .historyVer {
   flex: none;
-  width: 36px;
   font-family: var(--font-mono);
   font-weight: var(--fw-semibold);
 }
 
-.historyTag {
-  padding: var(--space-2) var(--space-8);
-  font-size: var(--fs-body-sm);
-}
-
 .historyMeta {
-  flex: 1;
-  min-width: 0;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-.historyEmpty {
-  padding: var(--space-12) 0;
+  flex-basis: 100%;
   color: var(--text-2);
   font-size: var(--fs-body-sm);
 }

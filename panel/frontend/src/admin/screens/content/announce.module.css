@@ -25,6 +25,21 @@
   white-space: nowrap;
 }
 
+/* 手机上标题折行：不折的话状态与「⋯」被挤到屏外 */
+@media (max-width: 639px) {
+  .annTitle {
+    flex-wrap: wrap;
+    row-gap: var(--space-4);
+  }
+
+  /* 「置顶」标签自己占一行，标题用满整列 */
+  .annTitleText {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* 已撤回的行整行淡显（样稿 tr.dimrow td） */
 .dimRow td {
   opacity: 0.5;
@@ -135,11 +150,25 @@
   outline: none;
 }
 
-/* 级别 / 可见范围 / 时间四格：auto-fit、窄时换行 */
-.fieldGrid {
+/* 左写右设：右边一栏定宽，手机上接在正文下面 */
+.columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: var(--space-12) var(--space-16);
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: var(--space-24);
+}
+
+.write,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .field {
@@ -152,22 +181,6 @@
 .fieldLabel {
   color: var(--text-2);
   font-size: var(--fs-body-sm);
-}
-
-/* datetime-local 输入照设计稿只有下边线 */
-.timeInput {
-  height: 30px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-bottom: 1px solid var(--border-strong);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-}
-
-.timeInput:focus {
-  border-bottom-color: var(--text);
-  outline: none;
 }
 
 /* 可见范围的触发按钮与菜单 */
@@ -212,12 +225,6 @@
 /* 撤回按钮：次按钮样式、文字危险色 */
 .dangerText {
   color: var(--danger);
-}
-
-.errorStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
 }
 
 .error {

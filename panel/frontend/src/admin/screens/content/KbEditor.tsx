@@ -3,9 +3,9 @@ import { useId, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, IconClose, Input, Menu, Modal, Select, Tag, TextArea, useToast, type MenuEntry } from '../../../ui'
+import { Button, ConfirmModal, IconClose, Input, Menu, Modal, Reveal, Select, Tag, TextArea, useToast, type MenuEntry } from '../../../ui'
 import css from './kb.module.css'
-import { audienceChanged, emptyKbForm, kbBody, kbFormFrom, PAGE_STATUS_LABEL, validateKb, VISIBILITY_LABEL, type Article, type KbBody, type KbForm } from './logic'
+import { audienceChanged, emptyKbForm, kbBody, kbFormFrom, PAGE_STATUS_LABEL, PAGE_STATUS_TONE, validateKb, VISIBILITY_LABEL, type Article, type KbBody, type KbForm } from './logic'
 import { useFailure, useIntentKey, useInvalidateContent, usePlanCatalog } from './queries'
 import { pageArchived, pageSaved, VISIBILITIES, type Kind, type Page, type Visibility } from './schemas'
 
@@ -19,8 +19,6 @@ interface Props {
   takenSlugs: readonly string[]
   onClose: () => void
 }
-
-const STATUS_TONE = { draft: 'warn', published: 'neutral', archived: 'neutral' } as const
 
 const same = (a: KbForm, b: KbForm) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -92,13 +90,13 @@ export function KbEditor({ article, page, kind, categories, takenSlugs, onClose 
   return (
     <Modal
       open
-      size={720}
+      size={760}
       divided
       dismissible={!busy}
       onClose={onClose}
       title={
         <span className={css.headRow}>
-          <Tag tone={STATUS_TONE[status]}>{PAGE_STATUS_LABEL[status]}</Tag>
+          <Tag tone={PAGE_STATUS_TONE[status]}>{PAGE_STATUS_LABEL[status]}</Tag>
           <span className={css.headMeta}>每次保存生成新版本 · 用户端展示最新发布的版本</span>
         </span>
       }
@@ -141,66 +139,54 @@ export function KbEditor({ article, page, kind, categories, takenSlugs, onClose 
         </div>
       )}
 
-      <Input aria-label="文章标题" className={css.titleInput} value={form.title} placeholder="文章标题" error={errors.title} disabled={busy} onChange={(e) => edit({ title: e.target.value })} />
-      <TextArea aria-label="文章正文" mono rows={9} value={form.body} placeholder="正文，支持 Markdown，至少 10 个字" error={errors.body} disabled={busy} onChange={(e) => edit({ body: e.target.value })} />
-      <p className={css.hint}>
-        变量：{'{{siteName}}'}、{'{{siteUrl}}'}、{'{{subscribeUrl}}'}；只给有效订阅看的写在 {'<!--access start-->'} 与 {'<!--access end-->'} 之间
-      </p>
-
-      <div className={css.fieldGrid}>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>标识</span>
+      <div className={css.columns}>
+        <div className={css.write}>
+          <Input aria-label="文章标题" className={css.titleInput} value={form.title} placeholder="文章标题" error={errors.title} disabled={busy} onChange={(e) => edit({ title: e.target.value })} />
+          <TextArea aria-label="文章正文" mono rows={16} value={form.body} placeholder="正文，支持 Markdown，至少 10 个字" error={errors.body} disabled={busy} onChange={(e) => edit({ body: e.target.value })} />
+          <p className={css.hint}>
+            变量：{'{{siteName}}'}、{'{{siteUrl}}'}、{'{{subscribeUrl}}'}；只给有效订阅看的写在 {'<!--access start-->'} 与 {'<!--access end-->'} 之间
+          </p>
+        </div>
+        <div className={css.aside}>
           {article ? (
-            <span className={css.slugInput}>{form.slug}</span>
+            <div className={css.field}>
+              <span className={css.fieldLabel}>标识</span>
+              <code className={css.slugText}>{form.slug}</code>
+            </div>
           ) : (
-            <Input size="sm" mono value={form.slug} placeholder="how-to-import" error={errors.slug} disabled={busy} onChange={(e) => edit({ slug: e.target.value })} />
+            <Input label="标识" size="sm" mono value={form.slug} placeholder="how-to-import" error={errors.slug} disabled={busy} onChange={(e) => edit({ slug: e.target.value })} />
           )}
-        </label>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>分类</span>
-          <Input size="sm" list={`${ids}-cats`} value={form.category} placeholder="未分类" error={errors.category} disabled={busy} onChange={(e) => edit({ category: e.target.value })} />
+          <Input label="分类" size="sm" list={`${ids}-cats`} value={form.category} placeholder="未分类" error={errors.category} disabled={busy} onChange={(e) => edit({ category: e.target.value })} />
           <datalist id={`${ids}-cats`}>
             {categories.map((c) => (
               <option key={c} value={c} />
             ))}
           </datalist>
-        </label>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>可见性</span>
-          <Select size="sm" value={form.visibility} disabled={busy} options={VISIBILITIES.map((v) => ({ value: v, label: VISIBILITY_LABEL[v] }))} onChange={(e) => edit({ visibility: e.target.value as Visibility })} />
-        </label>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>限定套餐</span>
-          <PlanPicker planIds={form.planIds} plans={catalog.data ?? []} planName={planName} disabled={busy} onChange={(planIds) => edit({ planIds })} />
-        </label>
-      </div>
-
-      {changedAudience && (
-        <div className={`${css.banner} ${css.bannerWarn}`}>
-          受众（限定套餐或可见性）和上一版不同：保存后上一版的发布内容不会被自动归档，两版会同时对各自的用户可见；不需要旧版时先把它归档。
+          <Select label="可见性" size="sm" value={form.visibility} disabled={busy} options={VISIBILITIES.map((v) => ({ value: v, label: VISIBILITY_LABEL[v] }))} onChange={(e) => edit({ visibility: e.target.value as Visibility })} />
+          <div className={css.field}>
+            <span className={css.fieldLabel}>限定套餐</span>
+            <PlanPicker planIds={form.planIds} plans={catalog.data ?? []} planName={planName} disabled={busy} onChange={(planIds) => edit({ planIds })} />
+            <Reveal open={changedAudience}>
+              <p className={`${css.banner} ${css.bannerWarn}`}>受众和上一版不同：上一版不会自动归档，两版会同时可见。不要旧版就先归档它。</p>
+            </Reveal>
+          </div>
+          {article && (
+            <div>
+              <div className={css.historyHead}>版本历史</div>
+              {article.rows.map((r) => (
+                <div key={r.id} className={css.historyRow}>
+                  <span className={css.historyVer}>v{r.version}</span>
+                  <Tag tone={PAGE_STATUS_TONE[r.status]}>
+                    {PAGE_STATUS_LABEL[r.status]}{r.id === article.latest.id ? ' · 当前' : ''}
+                  </Tag>
+                  <span className={css.historyMeta}>
+                    {r.created_by_name ?? '未知作者'} · {formatDateTime(r.created_at).slice(5, 10)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-
-      <div>
-        <div className={css.historyHead}>版本历史</div>
-        {article ? (
-          article.rows.map((r) => {
-            const isLatest = r.id === article.latest.id
-            return (
-              <div key={r.id} className={css.historyRow}>
-                <span className={css.historyVer}>v{r.version}</span>
-                <Tag tone={STATUS_TONE[r.status]} className={css.historyTag}>
-                  {PAGE_STATUS_LABEL[r.status]}{isLatest ? ' · 当前' : ''}
-                </Tag>
-                <span className={css.historyMeta}>
-                  {r.created_by_name ?? '未知作者'} · {formatDateTime(r.created_at).slice(5, 10)}
-                </span>
-              </div>
-            )
-          })
-        ) : (
-          <div className={css.historyEmpty}>保存后在这里看到每个版本。</div>
-        )}
       </div>
 
       <ConfirmModal

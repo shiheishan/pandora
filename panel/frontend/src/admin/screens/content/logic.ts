@@ -28,9 +28,9 @@ export function fromLocalInput(value: string, original?: string | null): string 
 // 公告 · 展示
 // ---------------------------------------------------------------------------
 export const ANN_STATUS: Record<AnnStatus, { label: string; tone: 'ok' | 'warn' | 'info' | 'neutral' }> = {
-  published: { label: '已发布', tone: 'neutral' },
-  draft: { label: '草稿', tone: 'warn' },
-  scheduled: { label: '定时', tone: 'neutral' },
+  published: { label: '已发布', tone: 'ok' },
+  draft: { label: '草稿', tone: 'neutral' },
+  scheduled: { label: '定时', tone: 'info' },
   withdrawn: { label: '已撤回', tone: 'neutral' },
 }
 
@@ -200,6 +200,8 @@ export function annActions(status: AnnStatus | 'new', publishAt: string, now: Da
 export const KIND_LABEL: Record<Kind, string> = { kb_article: '知识库', tutorial: '教程', page: '页面', legal: '法律条款' }
 export const VISIBILITY_LABEL: Record<Visibility, string> = { authenticated: '登录用户', internal: '仅后台' }
 export const PAGE_STATUS_LABEL = { draft: '草稿', published: '已发布', archived: '已归档' } as const
+/** 状态颜色照设计规范第 3 节：在用的绿，草稿与已归档灰 */
+export const PAGE_STATUS_TONE = { draft: 'neutral', published: 'ok', archived: 'neutral' } as const
 
 export interface Article {
   slug: string
