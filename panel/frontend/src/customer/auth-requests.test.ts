@@ -9,7 +9,7 @@ describe('刚设好密码后直接登录：没登上也不能当成密码没设�
     const post = vi.fn<(path: string, schema: unknown, init: { body: unknown }) => Promise<unknown>>(async () => reply())
     const set = vi.fn()
     const captcha = provider ? { provider, site_key: 'k' } : null
-    const left = signInAfterSet({ post } as unknown as ApiClient, { set } as unknown as TokenStore, captcha, async (action) => `tok-${action}`, 'a@example.test', 'new-pass-1')
+    const left = signInAfterSet({ post } as unknown as ApiClient, { set } as unknown as TokenStore, captcha, async (action) => `tok-${action}`, 'a@example.test', 'new-pass-1', new AbortController().signal)
     return { left, post, set }
   }
   const fails = (status: number, message: string, fields = {}) => () => {

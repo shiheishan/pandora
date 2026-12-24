@@ -100,7 +100,55 @@ test('S3：注册的回包丢了，再点一次直接登录', async ({ browser }
     expect(created, '服务器上账号已经建好').toBe(201)
 
     await register.click()
+    await expect(page.getByText('注册成功，欢迎使用')).toBeVisible()
     await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible()
     return '第一次注册服务器回 201、浏览器断线，页面提示检查网络后重试；再点一次直接登录，看到主导航'
+  })
+})
+
+// ============================================================================
+//  用户端 S4：注册后的自动登录还没回来，用户切去登录另一个账号。晚到的那次登录不能盖掉他刚登录的账号
+// ============================================================================
+
+test('S4：自动登录没回来就改登另一个账号，晚到的响应不顶替', async ({ browser }) => {
+  const other = await newUser('s4')
+  const page = await (await newContext(browser, PUB)).newPage()
+
+  await step(page, 'S4', async () => {
+    const mine = `late-${randomUUID()}@example.test`
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let held = () => {}
+    const reached = new Promise<void>((resolve) => (held = resolve))
+    let finished = Promise.resolve()
+    await page.route('**/v1/auth/login', async (route) => {
+      if ((route.request().postDataJSON() as { email: string }).email !== mine) return route.continue()
+      // 来源检查认 Sec-Fetch-Site，经 route.fetch 重发时它会丢
+      const response = await route.fetch({ headers: { ...(await route.request().allHeaders()), 'sec-fetch-site': 'same-origin' } })
+      expect(response.status(), '自动登录在服务器上成功了').toBe(200)
+      held()
+      // 页面已经取消这次请求时，补上响应会报错，正是想要的结果
+      finished = gate.then(() => route.fulfill({ response })).catch(() => undefined)
+      return finished
+    })
+    await page.goto('/#/register')
+    await page.getByLabel('邮箱').fill(mine)
+    await page.getByLabel('设置密码', { exact: true }).fill(`Late-${randomUUID()}`)
+    await page.getByRole('button', { name: '注册', exact: true }).click()
+    await reached
+
+    await page.getByRole('radio', { name: '登录', exact: true }).click()
+    await page.getByLabel('邮箱').fill(other.email)
+    await page.getByLabel('密码', { exact: true }).fill(other.password)
+    await page.getByRole('button', { name: '登录', exact: true }).click()
+    await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible()
+
+    release()
+    await finished
+    // 给晚到的响应落地的时间：没取消的话，这时 cookie 已被它换掉
+    await page.waitForTimeout(500)
+    const [me] = await Promise.all([page.waitForResponse((r) => r.url().endsWith('/v1/me') && r.ok()), page.reload()])
+    expect(((await me.json()) as { email: string }).email, '刷新后仍是刚登录的账号').toBe(other.email)
+    return '注册后的自动登录压着不回，切到登录页签登录另一个账号，再放行：刷新后仍是后登录的那个账号'
   })
 })

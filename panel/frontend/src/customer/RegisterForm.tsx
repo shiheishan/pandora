@@ -11,7 +11,7 @@ import { PasswordInput } from '../ui/PasswordInput'
 import { Reveal } from '../ui/Reveal'
 import { useToast } from '../ui/Toast'
 import { signInAfterSet, message, registerCompleteSchema, registerStartSchema } from './auth-requests'
-import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead } from './auth-ui'
+import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead, useLeaveSignal } from './auth-ui'
 import { CodeField } from './CodeField'
 import { emailSupport } from './email-suffix'
 import { EmailField } from './EmailField'
@@ -56,6 +56,7 @@ export default function RegisterForm({
   const { api, tokens } = useRuntime()
   const toast = useToast()
   const cap = useCaptcha(captcha)
+  const leaveSignal = useLeaveSignal()
   const inviteRequired = mode === 'invite_only'
   const [email, setEmail] = useState(initialEmail)
   const [inviteCode, setInviteCode] = useState(invite ?? '')
@@ -88,8 +89,10 @@ export default function RegisterForm({
   /** 账号已经建好：自动登录不成功也不能报「注册失败」，回登录页让他自己登 */
   const signInAfterRegister = async (registeredEmail: string) => {
     void landing().then((m) => m.clearLanding()).catch(() => {})
-    const left = await signInAfterSet(api, tokens, captcha, cap.getToken, registeredEmail, password)
+    const signal = leaveSignal()
+    const left = await signInAfterSet(api, tokens, captcha, cap.getToken, registeredEmail, password, signal)
     if (left === null) return toast('注册成功，欢迎使用')
+    if (signal.aborted) return
     // 刚注册的账号不会开着两步验证；真回了凭证也不在注册表单里接第二步，交给登录页
     onRegistered(registeredEmail, `注册成功，${typeof left === 'string' ? left : '请登录。'}`)
   }
@@ -108,7 +111,10 @@ export default function RegisterForm({
       else if (unanswered.current === address && isApiError(err, 'forbidden') && !err.intercepted) {
         // 上次的回包丢了、账号其实建好了，这次就会回「已过期」；重新获取也收不到验证码（已注册的邮箱不发），所以直接登录
         unanswered.current = ''
-        if ((await signInAfterSet(api, tokens, captcha, cap.getToken, address, password)) === null) return toast('注册成功，欢迎使用')
+        const signal = leaveSignal()
+        const left = await signInAfterSet(api, tokens, captcha, cap.getToken, address, password, signal)
+        if (left === null) return toast('注册成功，欢迎使用')
+        if (signal.aborted) return
         return onRegistered(address, '这个邮箱可能已经注册成功，请登录；登不上就点「忘记密码」。')
       }
       throw err

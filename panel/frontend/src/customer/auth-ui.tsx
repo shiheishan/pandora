@@ -1,5 +1,5 @@
 // 登录页各表单共用的小件：子页的返回与标题、行内文字按钮、整张表单的错误。只引具体文件，首屏体积有上限（panel/web/app_test.go）
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Icon } from './kit/Icon'
 
 const FOCUS = 'cursor-pointer rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
@@ -9,6 +9,17 @@ export const FORM = 'mt-4 flex flex-col gap-2'
 
 /** 字段下面那一行空着时的占位：报错写进同一行，下面的字段和按钮不挪（design-spec.md 第 16 节） */
 export const LINE = '\u00a0'
+
+/** 这张表单从页面上消失（换页签、返回、后退）时中止的信号，在事件里取 */
+export function useLeaveSignal(): () => AbortSignal {
+  const controller = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const mine = new AbortController()
+    controller.current = mine
+    return () => mine.abort()
+  }, [])
+  return () => controller.current!.signal
+}
 
 /** 行内文字按钮的样子；弹层的触发按钮这类不能直接用 LinkButton 的地方用它 */
 export const LINK = `${FOCUS} text-label font-semibold whitespace-nowrap text-(--link) transition-colors hover:text-foreground`

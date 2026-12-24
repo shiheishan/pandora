@@ -9,7 +9,7 @@ import { PasswordInput } from '../ui/PasswordInput'
 import { useCaptcha } from '../ui/Captcha'
 import { useToast } from '../ui/Toast'
 import { signInAfterSet } from './auth-requests'
-import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead } from './auth-ui'
+import { CaptchaSlot, FORM, FormError, LINE, LinkButton, SubpageHead, useLeaveSignal } from './auth-ui'
 import { CodeField } from './CodeField'
 import { Btn } from './kit/Btn'
 import { PasswordRules } from './PasswordRules'
@@ -48,6 +48,7 @@ export default function PasswordResetForm({
   const signup = useSignupConfig()
   const cap = useCaptcha(signup.data?.captcha ?? null)
   const [email, setEmail] = useState(initialEmail)
+  const leaveSignal = useLeaveSignal()
   const passwordRef = useRef<HTMLInputElement>(null)
   const [started, setStarted] = useState<z.output<typeof startSchema> | null>(null)
   const [code, setCode] = useState('')
@@ -114,9 +115,11 @@ export default function PasswordResetForm({
       })
       return
     }
-    const left = await signInAfterSet(api, tokens, signup.data?.captcha ?? null, cap.getToken, email.trim(), password)
-    if (left === null) toast('密码已重设，已登录')
-    else if (typeof left === 'string') onDone(email.trim(), `密码已重设，${left}`)
+    const signal = leaveSignal()
+    const left = await signInAfterSet(api, tokens, signup.data?.captcha ?? null, cap.getToken, email.trim(), password, signal)
+    if (left === null) return toast('密码已重设，已登录')
+    if (signal.aborted) return
+    if (typeof left === 'string') onDone(email.trim(), `密码已重设，${left}`)
     else onChallenge(email.trim(), left)
   }
 
