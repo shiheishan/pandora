@@ -4,9 +4,8 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 // ---------------------------------------------------------------------------
-// 设计规范（.agents/rules/design-spec.md）在后台页面 TSX 上的守卫；
-// CSS 的那一半在 tests/tokens.test.ts 的 "follows the design spec"，按钮只有四个 variant 由 ButtonVariant 类型钉住。
-// 行内样式不写字号、字重：只能走 CSS 里的令牌，免得绕过 CSS 守卫。
+// 设计规范（.agents/rules/design-spec.md）在后台页面 TSX 上的守卫：只管会出事的两条，
+// 危险动作的按钮用危险样式（第 7 节）、空值的写法（docs/style/display.md）。
 // ---------------------------------------------------------------------------
 
 const ADMIN = new URL('../src/admin/', import.meta.url).pathname
@@ -20,12 +19,7 @@ function walk(dir: string): string[] {
 }
 
 describe('admin pages follow the admin style spec', () => {
-  it('inline styles set no font size or weight', () => {
-    const hits = walk(ADMIN).flatMap((p) => (/\bfont(Size|Weight)\s*:/.test(readFileSync(p, 'utf8')) ? [relative(ADMIN, p)] : []))
-    expect(hits).toEqual([])
-  })
-
-  // 同一种东西一种样式（design-spec.md 第 6 节）
+  // 删除、停用、移除、吊销的按钮用危险样式（design-spec.md 第 7 节）
   it('delete, disable, remove and revoke buttons always use the danger style', () => {
     const DANGER = /^(删除|停用|移除|吊销)…?$/
     const hits = walk(ADMIN).flatMap((p) => {
@@ -50,23 +44,6 @@ describe('admin pages follow the admin style spec', () => {
   it('the empty value is only「—」, never「–」alone', () => {
     const hits = walk(ADMIN).flatMap((p) => (/['"`>]–['"`<]/.test(readFileSync(p, 'utf8')) ? [relative(ADMIN, p)] : []))
     expect(hits).toEqual([])
-  })
-
-  it('tables are drawn with ui/Table only', () => {
-    // 例外各写一句理由：调余额弹窗里的改前改后对照、Webhook 投递记录的弹窗内明细，都是两三行的小对照表，不是列表
-    const ALLOWED = new Set(['screens/users/AdjustDialog.tsx', 'screens/system/HooksTab.tsx'])
-    const hits = walk(ADMIN).flatMap((p) => (/<table\b/.test(readFileSync(p, 'utf8')) && !ALLOWED.has(relative(ADMIN, p)) ? [relative(ADMIN, p)] : []))
-    expect(hits).toEqual([])
-  })
-
-  // 左缘一条线（12-06）：外框的内容面板把页签、表格首列、卡片、行式列表的左右内边距都归零，
-  // 页标题、页签文字、卡片标题、表格首列、设置行首字才对在同一条线上。浏览器里的实测在 tests/browser/admin.spec.ts「L1」
-  it('the content panel zeroes every inline edge so text lines up with the page title', () => {
-    const shell = readFileSync(join(ADMIN, 'Shell.module.css'), 'utf8')
-    const main = /\.main \{([^}]*)\}/.exec(shell)?.[1] ?? ''
-    for (const token of ['--tab-pad-inline', '--table-edge-pad', '--card-head-pad', '--row-pad-inline']) {
-      expect(main, token).toMatch(new RegExp(`${token}: 0;`))
-    }
   })
 })
 

@@ -5,7 +5,7 @@ import { BODY_LEADING, TYPE_SCALE } from './design-tokens'
 
 # 字号
 
-令牌名两端相同（`--fs-<名>`），值随 `<html data-density>` 取：舒适是用户端，紧凑是管理后台。每端页面用哪几档见 `.agents/rules/design-spec.md` 第 2 节（「用在哪」一列与它同源）。
+令牌名两端相同（`--fs-<名>`），值随 `<html data-density>` 取：舒适是用户端，紧凑是管理后台。
 
 <table>
   <thead>
@@ -29,6 +29,6 @@ import { BODY_LEADING, TYPE_SCALE } from './design-tokens'
 ## 字体
 
 - 正文：两端都是 Geist 加系统中文字体（PingFang SC → 冬青黑 → Noto Sans SC → 微软雅黑），令牌 `--font-sans`，角色令牌 `--font-ui`。
-- 等宽：Geist Mono，令牌 `--font-mono`。用在哪见 `design-spec.md` 第 2 节。
+- 等宽：Geist Mono，令牌 `--font-mono`。
 
 <Typeset fontSizes={TYPE_SCALE.map((t) => `var(--fs-${t.name})`)} fontWeight={400} sampleText="订阅 38 天后到期 · 已用 148 GB / 200 GB" fontFamily="var(--font-sans)" />

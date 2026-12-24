@@ -19,7 +19,7 @@ const c = (group: TokenGroup, name: string, light: string, dark: string, use: st
 // ---------------------------------------------------------------------------
 // 颜色：10-16 起默认是用户端样稿 v5 的「森林绿」（另三套配色只记在 dev/prototype/PALETTES.md）。
 // 浅色取样稿 :root；样稿没画深色，深色按同一色相自配。两端同一套颜色（D1，11-30）：
-// 管理后台不再另有覆盖，品牌色只用在主按钮和选中态。
+// 管理后台不再另有覆盖。
 // --text-3 在 D1 加深了一档（浅 #6a706b → #636864，深 #8a948d → #8d9790），
 // 在所有浅底（含 --surface-3、各 -soft）上对比度 ≥ 4.5:1；内置主题的种子由迁移 00188 跟上。
 // 12-04 深色按展示稿定稿再调一次：底更深、三层面板拉开、线条与三级文字提亮，--lift 的边线 .04 → .07；
@@ -80,8 +80,8 @@ export const COLOR_TOKENS: readonly ColorToken[] = [
   c('supplement', '--sidebar-brand', '#e46e52', '#e46e52', '侧栏 Logo 点与当前菜单圆点'),
 ]
 
-// 图表分类色（设计规范第 10 节「图表」，12-06）：只给图表里并列的分类上色，按序号取，第 6 类起与「其他」用 --border-hover。
-// 色相避开品牌绿、--warn、--danger，免得读成「能点」或「出问题」；对 --surface 的对比度 ≥ 3（图形要求）。
+// 图表分类色（12-06）：图表里并列的分类按序号取，第 6 类起与「其他」用 --border-hover。
+// 色相避开品牌绿、--warn、--danger；对 --surface 的对比度 ≥ 3（图形要求）。
 // 红绿色弱（Machado 2009 的 protan / deutan）下与彼此、与 --danger / --warn 的 CIEDE2000 色差都 ≥ 10：
 // 蓝和紫在色弱下会并成一色，所以浅色的紫取深紫、靠明度和蓝分开（守卫：tests/tokens.test.ts「chart colours」）。
 // 不进主题（不在 COLOR_TOKENS、后端 DesignTokenKeys 里）：换主题不该让图例对不上。
@@ -105,8 +105,8 @@ export type Density = 'comfortable' | 'compact'
 export const DENSITIES: readonly Density[] = ['comfortable', 'compact']
 
 // ---------------------------------------------------------------------------
-// 字号：一条刻度 11 12 13 14 15 16 18 20 24 36，两种密度各取其中几级（规划第 9 节字号表，D1 定稿）。
-// 令牌名两端相同，值在 <html data-density> 上取：舒适（用户端）16 / 14 / 13 / 12，紧凑（管理后台）14 / 13 / 13 / 13（12-06 管理端规范：后台最小 13）。
+// 字号令牌（D1 定稿）。
+// 令牌名两端相同，值在 <html data-density> 上取：舒适（用户端）16 / 14 / 13 / 12，紧凑（管理后台）14 / 13 / 13 / 13。
 // display 与 h1 两种密度相同，写在 tokens.css 的 :root；其余写在两个密度块里。
 // ---------------------------------------------------------------------------
 interface TypeToken {
@@ -122,12 +122,12 @@ interface TypeToken {
 export const TYPE_SCALE: readonly TypeToken[] = [
   { name: 'display', comfortable: '36px', compact: '36px', weight: 600, tracking: '-0.025em', sample: '设计规范', use: '仅营销与空状态' },
   { name: 'h1', comfortable: '24px', compact: '24px', weight: 600, tracking: '-0.015em', sample: '我的订阅', use: '页标题（两端）；用户端档位名与大数字的「¥」、单位；后台仪表盘大数字' },
-  { name: 'h2', comfortable: '20px', compact: '20px', weight: 600, tracking: '-0.01em', sample: '订阅地址', use: '后台区块标题（用户端不用）' },
-  { name: 'h3', comfortable: '18px', compact: '16px', weight: 600, tracking: '0', sample: '标准版 · 月付', use: '后台卡片与弹窗标题（用户端不用）' },
+  { name: 'h2', comfortable: '20px', compact: '20px', weight: 600, tracking: '-0.01em', sample: '订阅地址', use: '后台区块标题' },
+  { name: 'h3', comfortable: '18px', compact: '16px', weight: 600, tracking: '0', sample: '标准版 · 月付', use: '后台卡片与弹窗标题' },
   { name: 'body', comfortable: '16px', compact: '14px', weight: 400, tracking: '0', sample: '在已登录的设备上打开快捷登录生成链接。', use: '正文：列表行、表格、表单、按钮、导航；用户端的分区与卡片标题（加粗）' },
   { name: 'body-sm', comfortable: '14px', compact: '13px', weight: 400, tracking: '0', sample: '用户端会立即隐藏这条公告。', use: '次要文字：说明、表头、时间、字段名、标签' },
-  { name: 'caption', comfortable: '13px', compact: '13px', weight: 400, tracking: '0', sample: '到期 2026-10-31 · 剩余 38 天', use: '页面不用（两端）：ui 组件里还没换成 --fs-body-sm 的遗留' },
-  { name: 'micro', comfortable: '12px', compact: '13px', weight: 400, tracking: '0', sample: '3 · VLESS · ADMIN', use: '页面不用（两端）：ui 组件里还没换成 --fs-body-sm 的遗留' },
+  { name: 'caption', comfortable: '13px', compact: '13px', weight: 400, tracking: '0', sample: '到期 2026-10-31 · 剩余 38 天', use: '小字：现在只有 showcase 在用' },
+  { name: 'micro', comfortable: '12px', compact: '13px', weight: 400, tracking: '0', sample: '3 · VLESS · ADMIN', use: '更小的字：现在没有样式在用' },
 ]
 
 /** 正文行高（--lh-body）：舒适 1.6，紧凑 1.5 */
@@ -139,59 +139,15 @@ export const SPACE_SCALE: readonly ScaleToken[] = [
   s('--space-8', '8px', '按钮组、标签组'),
   s('--space-12', '12px', '表单字段之间'),
   s('--space-16', '16px', '卡片之间、列表行左右、紧凑密度的卡片内边距'),
-  s('--space-20', '20px', '不在刻度上：只剩 customer/kit/List 与 showcase 在用，换掉后删'),
+  s('--space-20', '20px', '现在只有 showcase 在用'),
   s('--space-24', '24px', '卡片内分组之间、舒适密度的卡片内边距'),
   s('--space-32', '32px', '页面顶部'),
-  s('--space-64', '64px', '不在刻度上：没人用，待删'),
+  s('--space-64', '64px', '现在只有 showcase 在用'),
 ]
 
-// ---------------------------------------------------------------------------
-// 两端共用的样式规则的清单（.agents/rules/design-spec.md）。守卫只从这里取：源码守卫 tests/tokens.test.ts、
-// 运行时守卫 tests/ui/（两端都跑）。改规则先改 design-spec.md，再改这里，最后改页面。
-// ---------------------------------------------------------------------------
-export type App = 'customer' | 'admin'
-export const APP_DENSITY: Readonly<Record<App, Density>> = { customer: 'comfortable', admin: 'compact' }
-
-/** 间距刻度（两端）：浏览器算出的 padding / margin / gap 只落在这些 px 上 */
-export const SPACE_LADDER: readonly number[] = [0, 2, 4, 8, 12, 16, 24, 32]
-
-/** 字重只有两种（两端）：--fw-regular、--fw-semibold */
-export const FONT_WEIGHTS: readonly number[] = [400, 600]
-
-/** 每端页面能用的字号令牌（TYPE_SCALE 的名字）。用户端另有一档展示数字 DISPLAY_NUMBER_PX */
-export const APP_FONT_SIZES: Readonly<Record<App, readonly string[]>> = {
-  customer: ['h1', 'body', 'body-sm'],
-  admin: ['h1', 'h2', 'h3', 'body', 'body-sm'],
-}
-/** 用户端大数字（余额、流量）唯一的展示尺寸，只经 customer/kit 的 BigNumber */
-export const DISPLAY_NUMBER_PX = 56
-
-/** 这一端浏览器里能出现的字号（px） */
-export function allowedFontPx(app: App): number[] {
-  const d = APP_DENSITY[app]
-  const px = APP_FONT_SIZES[app].map((n) => parseFloat(TYPE_SCALE.find((t) => t.name === n)![d]))
-  return [...new Set(app === 'customer' ? [...px, DISPLAY_NUMBER_PX] : px)].sort((a, b) => a - b)
-}
-
-/** 两端页面与共用组件都不用的颜色令牌：第三级灰、浅绿与深绿（绿只给能点的）、ok / info 两种状态色 */
-export const FORBIDDEN_COLORS: readonly string[] = [
-  '--text-3',
-  '--brand-ink',
-  '--brand-deep',
-  '--brand-soft',
-  '--brand-tint',
-  '--brand-line',
-  '--ok',
-  '--ok-soft',
-  '--ok-line',
-  '--info',
-  '--info-soft',
-  '--info-line',
-]
-
-// 圆角：一条刻度，两端相同（D1 定）。组件只用角色令牌 --radius-control（md）、--radius-card（lg）、--dialog-radius（xl）
+// 圆角：两端相同（D1 定）。角色令牌 --radius-control 取 md、--radius-card 取 lg、--dialog-radius 取 xl
 export const RADIUS_SCALE: readonly ScaleToken[] = [
-  s('--radius-tag', '6px', '所有标签（统一方角，不用胶囊）'),
+  s('--radius-tag', '6px', '标签（方角）'),
   s('--radius-sm', '8px', '菜单项、分段控件的选项'),
   s('--radius-md', '10px', '按钮、输入框、分段控件外框'),
   s('--radius-lg', '12px', '卡片、菜单、Toast'),
@@ -200,8 +156,8 @@ export const RADIUS_SCALE: readonly ScaleToken[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// 动效：时长与缓动只用这些令牌（规划第 9 节「过渡动画和微反馈」）。只动 transform 与 opacity（唯一例外：列表行移除时收起 height，见 design-spec-customer 第 9 节「退出动效」）。
-// 缓动两种密度相同；时长与幅度随密度：舒适全开，紧凑只留状态反馈、≤ 150ms、没有回弹。
+// 动效：动效的时长与缓动取这些令牌；JS 里（motion）读 MOTION_TOKENS。
+// 缓动两种密度相同；时长与幅度随密度取值：现在舒适全开，紧凑的时长都不超过 140ms、没有回弹、不播退出（--motion-dur-exit 为 0）。
 // 系统开了「减少动态效果」时 tokens.css 的 @media 块把它们降成 REDUCED_MOTION 的值。
 // 弹簧曲线由 Motion Plus 的 generate_css_easing（spring，perceptual 0.3s，bounce 0.25）生成，
 // 总时长 550ms 含回弹；登录后页面里的 Motion 弹簧（D2）取同一组参数。
@@ -324,8 +280,8 @@ export const DENSITY_ROLE_TOKENS: readonly DensityToken[] = [
   d('--hit-min', '0px', '0px', '按钮看不见的最小点击高度（紧凑在触屏设备上 44，见 roles.css）'),
   d('--pad-button', '24px', '12px', '按钮水平内边距'),
   d('--pad-button-sm', '16px', '12px', '小号按钮水平内边距'),
-  d('--pad-button-dialog', '24px', '12px', '弹窗底部按钮水平内边距（两端都与常规相同，在刻度上）'),
-  d('--button-strong-pad-extra', '0px', '0px', '主按钮、危险按钮比同尺寸次按钮多出的水平内边距（两端 0：+2 会落在刻度外）'),
+  d('--pad-button-dialog', '24px', '12px', '弹窗底部按钮水平内边距（两端都与常规相同）'),
+  d('--button-strong-pad-extra', '0px', '0px', '主按钮、危险按钮比同尺寸次按钮多出的水平内边距（两端 0）'),
   d('--pad-input', '12px', '12px', '输入框水平内边距'),
   d('--pad-card', 'var(--space-24)', 'var(--space-16)', '卡片内边距'),
   d('--card-body-pad', 'var(--pad-card)', 'var(--pad-card)', '卡片内容区内边距（后台面板里只留上边）'),
@@ -335,7 +291,7 @@ export const DENSITY_ROLE_TOKENS: readonly DensityToken[] = [
   d('--button-weight', 'var(--fw-semibold)', 'var(--fw-regular)', '按钮字重（后台次按钮 400）'),
   d('--button-strong-weight', 'var(--fw-semibold)', 'var(--fw-semibold)', '实心按钮字重'),
   d('--dialog-title-size', 'var(--fs-body)', 'var(--fs-h3)', '弹窗、抽屉标题字号 16 / 16'),
-  d('--stat-value-size', 'var(--fs-body)', 'var(--fs-h3)', '指标条（StatStrip）的数字字号 16 / 16：用户端不用 h3'),
+  d('--stat-value-size', 'var(--fs-body)', 'var(--fs-h3)', '指标条（StatStrip）的数字字号 16 / 16'),
   d('--dialog-action-flex', '1', '0 1 auto', '弹窗底部按钮：舒适平分整行，紧凑按内容宽'),
   d('--dialog-grow', '0', '1', '弹窗底部左右之间的弹性空白'),
   d('--segment-pad', '4px', '2px', '分段控件外框内边距'),

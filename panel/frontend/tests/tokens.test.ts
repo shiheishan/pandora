@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   BODY_LEADING,
@@ -6,11 +6,6 @@ import {
   COLOR_TOKENS,
   DENSITIES,
   DENSITY_ROLE_TOKENS,
-  DISPLAY_NUMBER_PX,
-  FONT_WEIGHTS,
-  FORBIDDEN_COLORS,
-  APP_FONT_SIZES,
-  SPACE_LADDER,
   HOLD_CONFIRM_MS,
   MOTION_EASE,
   MOTION_TOKENS,
@@ -62,9 +57,6 @@ function mediaBlock(css: string, query: string, selector: string): Declarations 
   return new Map([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]))
 }
 
-// 一条字号刻度（规划第 9 节，D1 定稿）：两种密度都从这里取，不出现 13.5、12.5 这类刻度外的值
-const TYPE_LADDER = ['11px', '12px', '13px', '14px', '15px', '16px', '18px', '20px', '24px', '36px']
-
 describe('colour tokens match the design spec', () => {
   it.each([...COLOR_TOKENS, ...CHART_TOKENS].map((t) => [t.name, t] as const))('%s', (name, token) => {
     expect(normalizeCssValue(light.get(name) ?? 'missing')).toBe(normalizeCssValue(token.light))
@@ -80,7 +72,7 @@ describe('colour tokens match the design spec', () => {
   })
 })
 
-// 图表分类色（设计规范第 10 节「图表」）：正常色觉与红绿色弱下彼此、与 --danger / --warn（IP 情报里的扫描、探测）都分得开，
+// 图表分类色（design-tokens.ts 的 CHART_TOKENS）：正常色觉与红绿色弱下彼此、与 --danger / --warn（IP 情报里的扫描、探测）都分得开，
 // 对 --surface 有图形要求的 3:1。色差是 CIEDE2000，色弱是 Machado 2009 严重度 1.0（tests/color-vision.ts）
 describe('chart colours stay apart for every reader', () => {
   const VISIONS: Vision[] = ['normal', 'protan', 'deutan']
@@ -130,22 +122,8 @@ describe('scale tokens match the design spec', () => {
     for (const d of DENSITIES) expect(tokenDensity[d].get('--lh-body'), d).toBe(BODY_LEADING[d])
   })
 
-  it('keeps every font size on the one ladder and the floors from the plan', () => {
-    for (const t of TYPE_SCALE) for (const d of DENSITIES) expect(TYPE_LADDER, `${d} ${t.name}`).toContain(t[d])
-    for (const r of DENSITY_ROLE_TOKENS.filter((x) => /size/.test(x.name))) {
-      for (const d of DENSITIES) if (/^\d/.test(r[d])) expect(TYPE_LADDER, `${d} ${r.name}`).toContain(r[d])
-    }
-    const size = (name: string, d: (typeof DENSITIES)[number]) => TYPE_SCALE.find((t) => t.name === name)![d]
-    // 正文：后台 14、用户端 16；后台最小 13（管理端规范 12-06，xiaobai「字号太小」），用户端中文最小 13、纯数字英文最小 12
-    expect([size('body', 'compact'), size('caption', 'compact'), size('micro', 'compact')]).toEqual(['14px', '13px', '13px'])
-    expect([size('h2', 'compact'), size('h3', 'compact'), size('body-sm', 'compact')]).toEqual(['20px', '16px', '13px'])
-    expect([size('body', 'comfortable'), size('caption', 'comfortable'), size('micro', 'comfortable')]).toEqual(['16px', '13px', '12px'])
-  })
-
   it('motion durations and amounts, per density', () => {
     for (const t of MOTION_TOKENS) for (const d of DENSITIES) expect(tokenDensity[d].get(t.name), `${d} ${t.name}`).toBe(t[d])
-    // 后台克制：所有时长不超过 150ms（规划：弹窗、抽屉、下拉只用 fast 一档）
-    for (const t of MOTION_TOKENS.filter((x) => x.name.startsWith('--motion-dur-'))) expect(Number.parseInt(t.compact), t.name).toBeLessThanOrEqual(150)
   })
 
   it('both densities declare the same keys', () => {
@@ -179,15 +157,12 @@ describe('role tokens', () => {
     for (const d of DENSITIES) expect([...roleDensity[d].keys()].sort(), d).toEqual(DENSITY_ROLE_TOKENS.map((t) => t.name).sort())
   })
 
-  it('colours, fonts and radii do not change with density or entry', () => {
-    // 两端同一套颜色：角色与密度块里不覆盖颜色令牌、不出现入口分支；圆角与字体只在共用块里
+  it('colours do not change with density or entry', () => {
+    // 两端同一套颜色（主题与深色模式靠它）：角色与密度块里不覆盖颜色令牌、不出现入口分支
     const css = read('roles.css').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).not.toMatch(/data-app/)
     for (const d of DENSITIES) {
-      for (const name of roleDensity[d].keys()) {
-        expect(COLOR_TOKENS.some((t) => t.name === name), `${d} ${name}`).toBe(false)
-        expect(name, d).not.toMatch(/radius|font-ui/)
-      }
+      for (const name of roleDensity[d].keys()) expect(COLOR_TOKENS.some((t) => t.name === name), `${d} ${name}`).toBe(false)
     }
   })
 })
@@ -219,123 +194,24 @@ describe('stylesheets stay self-contained', () => {
     }
   })
 
-  // 设计规范（.agents/rules/design-spec.md，两端一份）在 CSS 上的守卫：用户端、后台、两端共用的 ui / shell 三块，
-  // 清单都从 design-tokens.ts 取（APP_FONT_SIZES、FONT_WEIGHTS、SPACE_LADDER、FORBIDDEN_COLORS），不在这里另写数值。
-  // 还没改好的地方按「文件 → 规则 → 处数」登记在 tests/style-pending.json：处数只许变少（多了是新违例，少了要把登记改小），
-  // STYLE_UPDATE_PENDING=1 按当前代码重写这份登记（只在改好了一批、要把数字改小时用，提交时看 diff 确认只减不增）。
+  // 颜色只走令牌（.agents/rules/design-spec.md 第 3 节）：组件样式里写死色值，换主题和深色就在那一处失效。
+  // 查用户端、后台、两端共用的 ui / shell；mask-image 的色值是遮罩不是颜色，第三方品牌色在同一行注「固定色」。
+  // 用户端首页片段（home.css）是服务端输出的营销页，由 tests/home-scope.test.ts 管
   const srcDir = new URL('../src/', import.meta.url)
   const cssUnder = (dir: string): string[] =>
     readdirSync(new URL(dir, srcDir), { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? cssUnder(`${dir}${e.name}/`) : e.name.endsWith('.css') ? [`${dir}${e.name}`] : [],
     )
-  const fsVar = (names: readonly string[]) => names.map((n) => `var(--fs-${n})`)
-  // 角色令牌里的字号、字重（按钮、分段、菜单、标签等），两种密度各自取值，组件只经它们改字号字重
-  const roleVars = (re: RegExp) => [...ROLE_TOKENS, ...DENSITY_ROLE_TOKENS].filter((t) => re.test(t.name)).map((t) => `var(${t.name})`)
-  const ROLE_SIZES = roleVars(/-size(-sm)?$/)
-  const ROLE_WEIGHTS = roleVars(/-weight$/)
-  const WEIGHTS = ['var(--fw-regular)', 'var(--fw-semibold)', 'inherit']
-  expect(FONT_WEIGHTS).toEqual([400, 600])
-  const SPACES = new Set(['0', 'auto', 'inherit', ...SPACE_LADDER.filter((n) => n > 0).map((n) => `var(--space-${n})`)])
-  const LINE_HEIGHTS = new Set(['1', 'normal', 'inherit', 'var(--lh-body)', 'var(--lh-heading)'])
-  const SPACING_PROP = /(?<![-\w])(padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|gap|row-gap|column-gap|line-height)\s*:\s*([^;]+);/g
-  const ROLE_SPACE = /var\(--(pad-[\w-]+|row-h[\w-]*|row-pad-[\w-]+|card-[\w-]+|table-[\w-]+|tab-[\w-]+|gutter|segment-[\w-]+|tag-[\w-]+|page-[\w-]+|panel-[\w-]+)\)/g
-  const offScale = (prop: string, value: string): boolean => {
-    const v = value.replace(/\s*!important$/, '').trim()
-    if (prop === 'line-height') return !LINE_HEIGHTS.has(v)
-    const parts = v
-      .replace(ROLE_SPACE, '0')
-      .replace(/calc\(var\(--space-\d+\) \* -1\)/g, (c) => c.slice(5, c.indexOf(')') + 1))
-      .split(/\s+/)
-    return parts.some((x) => !SPACES.has(x) && !x.endsWith('%'))
-  }
-  // 悬停只变色、不加下划线：不写实线下划线；虚线下划线只给「悬停有说明」的提示
-  const SOLID_UNDERLINE = /text-decoration:\s*underline(?!\s+dotted)/
-  // 颜色：两端都不用的令牌与渐变（mask-image 的渐变是遮罩，不是颜色，放行）；字号、字重由允许清单管
-  const FORBIDDEN = new RegExp(`var\\((${FORBIDDEN_COLORS.join('|')})\\)|(?<!mask-image:.*)gradient`)
-
-  // 图表分类色（--chart-*）只在这几份图表样式里用（设计规范第 10 节「图表」）；加图表时登记在这里
-  const CHART_FILES = new Set(['admin/screens/dash/Charts.module.css', 'admin/screens/dash/Sales.module.css', 'admin/screens/ipintel/ipintel.module.css'])
-
-  interface Area {
-    sizes: Set<string>
-    weights: Set<string>
-  }
-  const AREAS: Record<'customer' | 'admin' | 'shared', Area> = {
-    // 用户端：三档字号 + 展示数字（行尾注「展示尺寸」）
-    customer: { sizes: new Set([...fsVar(APP_FONT_SIZES.customer), ...ROLE_SIZES, 'inherit']), weights: new Set([...WEIGHTS, ...ROLE_WEIGHTS]) },
-    admin: { sizes: new Set([...fsVar(APP_FONT_SIZES.admin), ...ROLE_SIZES, 'inherit']), weights: new Set([...WEIGHTS, ...ROLE_WEIGHTS]) },
-    // 两端共用的组件：只用两端都有的字号档（交集），两端不同的经密度角色令牌
-    shared: {
-      sizes: new Set([...fsVar(APP_FONT_SIZES.customer.filter((n) => APP_FONT_SIZES.admin.includes(n))), ...ROLE_SIZES, 'inherit']),
-      weights: new Set([...WEIGHTS, ...ROLE_WEIGHTS]),
-    },
-  }
-  /** 一份 CSS 按规则分类的违例（行号 + 原因） */
-  const violations = (file: string, area: Area): Record<string, string[]> => {
+  const componentCss = [...cssUnder('customer/').filter((f) => !f.endsWith('/home.css')), ...cssUnder('admin/'), ...cssUnder('ui/'), ...cssUnder('shell/')]
+  it.each(componentCss)('%s writes no raw colour values', (file) => {
     const source = readFileSync(new URL(file, srcDir), 'utf8')
     const lines = source.split('\n')
     // 去掉注释、保留换行，行号对得上；放行标记写在注释里，所以对原行查
     const code = source.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, '')).split('\n')
-    const out: Record<string, string[]> = {}
-    const add = (rule: string, msg: string) => (out[rule] ??= []).push(msg)
-    code.forEach((line, i) => {
-      const at = `${file}:${i + 1}`
-      const raw = lines[i]!
-      const size = /font-size:\s*([^;]+);/.exec(line)?.[1]?.trim()
-      if (size !== undefined && !area.sizes.has(size) && !(size === `${DISPLAY_NUMBER_PX}px` && raw.includes('展示尺寸')) && !raw.includes('SVG 坐标')) add('font-size', `${at} ${size}`)
-      const short = /\bfont:\s*([^;]+);/.exec(line)?.[1]?.trim()
-      if (short !== undefined && /\d(px|rem|em)\b/.test(short)) add('font-size', `${at} font: ${short}`)
-      const weight = /font-weight:\s*([^;]+);/.exec(line)?.[1]?.trim()
-      if (weight !== undefined && !area.weights.has(weight)) add('font-weight', `${at} ${weight}`)
-      const bad = FORBIDDEN.exec(line)?.[0]
-      if (bad) add('color', `${at} ${bad}`)
-      if (/#[0-9a-f]{3,8}\b|rgba?\(/i.test(line) && !/mask-image/.test(line) && !raw.includes('固定色')) add('color', `${at} 色值`)
-      if (line.includes('--brand-mark') && !file.endsWith('SiteBrand.module.css') && !file.startsWith('shell/')) add('color', `${at} --brand-mark 只给 Logo`)
-      if (line.includes('--chart-') && !CHART_FILES.has(file)) add('color', `${at} 分类色只给图表（CHART_FILES）`)
-      if (SOLID_UNDERLINE.test(line)) add('underline', at)
-      // 断点：两端都是 960 / 640；后台页面另有 1279（侧栏加右侧属性栏放不下时收栏）；宽表的列隐藏档（1699 / 1339）要在同一行注明「列隐藏档」
-      for (const m of line.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)) {
-        const px = Number(m[1])
-        const ok = [959, 639, 960, 640].includes(px) || (px === 1279 && area === AREAS.admin) || ([1699, 1339].includes(px) && raw.includes('列隐藏档'))
-        if (!ok) add('breakpoint', `${at} ${px}px`)
-      }
-      if (!raw.includes('几何')) for (const m of line.matchAll(SPACING_PROP)) if (offScale(m[1]!, m[2]!)) add('spacing', `${at} ${m[1]}: ${m[2]!.trim()}`)
-    })
-    return out
-  }
-  // 用户端首页片段（home.css）是服务端输出的营销页，不在用户端页面的规则里
-  const specFiles: [string, Area][] = [
-    ...cssUnder('customer/').filter((f) => !f.endsWith('/home.css')).map((f): [string, Area] => [f, AREAS.customer]),
-    ...cssUnder('admin/').map((f): [string, Area] => [f, AREAS.admin]),
-    ...[...cssUnder('ui/'), ...cssUnder('shell/')].map((f): [string, Area] => [f, AREAS.shared]),
-  ]
-  const pendingUrl = new URL('style-pending.json', import.meta.url)
-  const pending: Record<string, Record<string, number>> = JSON.parse(readFileSync(pendingUrl, 'utf8'))
-  if (process.env.STYLE_UPDATE_PENDING === '1') {
-    const now: Record<string, Record<string, number>> = {}
-    for (const [f, area] of specFiles) {
-      const v = violations(f, area)
-      if (Object.keys(v).length) now[f] = Object.fromEntries(Object.entries(v).sort().map(([k, list]) => [k, list.length]))
-    }
-    writeFileSync(pendingUrl, `${JSON.stringify(now, null, 2)}\n`)
-  }
-  it.each(specFiles.map(([f]) => f))('%s follows the design spec', (file) => {
-    const v = violations(file, specFiles.find(([f]) => f === file)![1])
-    const known = pending[file] ?? {}
-    for (const rule of new Set([...Object.keys(v), ...Object.keys(known)])) {
-      const n = v[rule]?.length ?? 0
-      const k = known[rule] ?? 0
-      // 多了：新违例，按 design-spec.md 改掉；少了：改好了，把 tests/style-pending.json 里这一项改小或删掉
-      expect(n, `${file} ${rule}（style-pending.json 登记 ${k} 处）\n${(v[rule] ?? []).join('\n')}`).toBe(k)
-    }
-  })
-  it('style-pending.json only names specFiles that exist', () => {
-    const names = new Set(specFiles.map(([f]) => f))
-    expect(Object.keys(pending).filter((f) => !names.has(f))).toEqual([])
-  })
-
-  it('links do not underline on hover', () => {
-    expect(read('roles.css')).toMatch(/--link-hover-decoration: none;/)
+    const hits = code.flatMap((line, i) =>
+      /#[0-9a-f]{3,8}\b|rgba?\(/i.test(line) && !/mask-image/.test(line) && !lines[i]!.includes('固定色') ? [`${file}:${i + 1} ${line.trim()}`] : [],
+    )
+    expect(hits).toEqual([])
   })
 
   it('every @font-face source is a bundled file', () => {

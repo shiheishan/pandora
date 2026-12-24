@@ -3,7 +3,7 @@
 # 用法（任意目录）：panel/frontend/tests/ui/run.sh [<base 提交> [<head 提交>]]
 #   没有 base（空、全 0、仓库里找不到）：只跑运行时检查（当前检出）
 #   有 base：base 提交的假后端先写一遍截图快照，再对 head 的假后端比截图，并跑运行时检查
-#   给了 head 提交：head 也用一个临时 worktree，只比截图（pending.json 只对当前检出成立，不跑运行时检查）
+#   给了 head 提交：head 也用一个临时 worktree，只比截图（运行时检查只对当前检出跑）
 # 用例、配置一律用当前检出的这份；被比的只是 vite 起出来的页面（UI_ROOT）。
 # 环境变量：
 #   UI_OUT       报告、test-results、改动清单与 summary.md 的目录（缺省 /tmp/pandora-ui，每次清空）

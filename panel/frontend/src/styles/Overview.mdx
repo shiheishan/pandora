@@ -4,9 +4,9 @@ import { Meta } from '@storybook/addon-docs/blocks'
 
 # 设计规范
 
-一套设计规范、一套组件，用户端和管理后台共用。两端的差别只在**密度**：用户端舒适、管理后台紧凑。
+一套设计规范，用户端和管理后台共用。组件有新旧两套：重做的页面用 Tailwind 加 shadcn（`src/components/ui/`），没重做的用 `src/ui/`（CSS Modules），后者两端的差别只在**密度**：用户端舒适、管理后台紧凑。
 
-这几页只展示令牌的值（直接从 `src/styles/design-tokens.ts` 读出来，不另抄一份）。规则只写在 `.agents/rules/design-spec.md`：每端用哪几档字号、颜色怎么用、公共组件怎么用、确认方式，都以那份为准。
+这几页只展示令牌的值（直接从 `src/styles/design-tokens.ts` 读出来，不另抄一份）。规则只写在 `.agents/rules/design-spec.md`：颜色怎么用、同类的东西长得一样、确认方式、文字，都以那份为准。
 
 ## 工具栏的三个开关
 

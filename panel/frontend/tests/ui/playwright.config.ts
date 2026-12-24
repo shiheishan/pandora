@@ -5,7 +5,7 @@ import { OUT, PORTS, baseURL, type App } from './env.ts'
 
 // ============================================================================
 //  界面守卫（两端都跑）：对假后端（vite --mode customer / admin，不要数据库）跑两件事：
-//  - runtime：运行时检查，浏览器算出的间距、字号、字重在 .agents/rules/design-spec.md 的清单上；已知没收完的在 pending.json
+//  - runtime：运行时检查，浏览器算出的文字对比度、筛选选中态，加长按提示、列表行不截断等专项（.agents/rules/design-spec.md 第 11 节）
 //  - screens：截图对比，base 提交的服务先写一遍快照（--update-snapshots=all），head 的服务再比
 //  两件事都覆盖每页首屏与 pages.ts 的打开状态（弹窗、菜单、下拉、展开）。
 //  编排见同目录 run.sh；不判红、只出改前改后对照图（before / after / diff 加 index.md）的是 compare.sh。环境变量：
