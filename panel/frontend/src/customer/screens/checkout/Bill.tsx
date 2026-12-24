@@ -148,6 +148,7 @@ export function CouponBox({
   applied,
   onApply,
   row,
+  longer,
 }: {
   open: boolean
   onOpen: () => void
@@ -157,6 +158,8 @@ export function CouponBox({
   onApply: (code: string) => void
   /** 当前选中的档位：优惠额与不适用原因都按它显示 */
   row: QuoteRow
+  /** 这一档用不上券、更长的档能用时：那一档的时长、能省多少，点了改选它 */
+  longer?: { label: string; discount: number; onPick: () => void } | null
 }) {
   if (!open && !applied) {
     return (
@@ -195,6 +198,11 @@ export function CouponBox({
         )}
       </div>
       {applied && row && (row.coupon_error ? <p className={billCss.bad}>{row.coupon_error}</p> : row.discount > 0 ? <p className={billCss.good}>已用优惠码 {applied}，省 {money(row.discount)}</p> : null)}
+      {applied && longer && (
+        <Btn tone="text" size="sm" onClick={longer.onPick}>
+          改选 {longer.label} 就能用，省 {money(longer.discount)} ›
+        </Btn>
+      )}
     </div>
   )
 }

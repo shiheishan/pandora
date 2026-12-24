@@ -49,7 +49,7 @@ export function couponCheck(code: unknown, subtotal: number, priceId: string | n
   if (!c) throw new BillingError(422, 'validation_failed', '优惠码不存在或已失效')
   if (c.error) throw new BillingError(c.error.status, c.error.code, c.error.message)
   if (c.onlyPrices && (!priceId || !c.onlyPrices.includes(priceId))) throw new BillingError(422, 'validation_failed', '这个优惠码不适用于所选套餐')
-  if (c.minAmount && subtotal < c.minAmount) throw new BillingError(422, 'validation_failed', '订单金额未达到优惠码的使用门槛')
+  if (c.minAmount && subtotal < c.minAmount) throw new BillingError(422, 'validation_failed', `这个优惠码要订单满 ¥${c.minAmount % 100 === 0 ? c.minAmount / 100 : (c.minAmount / 100).toFixed(2)} 才能用`)
   return Math.min(subtotal, c.type === 'percent' ? Math.floor((subtotal * c.value) / 10000) : c.value)
 }
 

@@ -170,3 +170,12 @@ export const placedOrders = createPlacedOrder<{ orderId: string }>()
 export function intentOf(req: { path: string; body: Record<string, unknown> }) {
   return { path: req.path, body: Object.fromEntries(Object.entries(req.body).filter(([k]) => k !== 'as_of' && k !== 'expect')) }
 }
+
+/**
+ * 优惠码这一档够不上门槛、更长的档能用时（12-24 营收方案：满 ¥25 的券让月付的人改选季付以上），
+ * 取更长的档里第一个用得上券的；tiers 已从短到长排（sortTiers）。没有为 null。
+ */
+export function couponLonger(row: QuoteRow, tiers: readonly QuoteRow[]): QuoteRow | null {
+  if (!row.coupon_error) return null
+  return tiers.slice(tiers.indexOf(row) + 1).find((r) => !r.coupon_error && r.discount > 0) ?? null
+}

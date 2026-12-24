@@ -180,9 +180,21 @@ func checkBasics(c model.Coupon, t Target, now time.Time) error {
 		return ErrCouponUsedUp
 	}
 	if t.Subtotal.LessThan(c.MinOrderAmount) {
-		return ErrCouponMinAmount
+		return minAmountError(c.MinOrderAmount)
 	}
 	return nil
+}
+
+// minAmountError 是 ErrCouponMinAmount 带上门槛金额（errors.Is 照样认得出）：报价把文案放进 coupon_error，
+// 客户看得到要满多少（12-24 营收方案：满 ¥25 打折的券要让月付的人知道改选更长的就能用）。
+func minAmountError(min decimal.Decimal) error {
+	e := errs.Wrap(errs.ValidationFailed, ErrCouponMinAmount)
+	amount := min.StringFixed(2)
+	if min.IsInteger() {
+		amount = min.String()
+	}
+	e.Message = "这个优惠码要订单满 ¥" + amount + " 才能用"
+	return e
 }
 
 // checkPlan 判断券限定的套餐（planIDs 为空即不限）是否包含这一单的套餐；没有套餐的单 planID 为 nil。

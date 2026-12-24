@@ -7,7 +7,7 @@ import { balanceSplit } from '../common/quote'
 import { BASIC, GIB, link, ONCE, PLANS as BASE_PLANS, quote, row, split, STD, sub } from '../common/testing'
 import { changeFormula, confirmCopy, payCopy, tierNote } from './copy'
 import { sameLengthTier } from '../common/quote'
-import { defaultTier, intentOf, landingChoice, landingHref, orderRequest, parseTarget, quoteRequest, sortTiers } from './logic'
+import { couponLonger, defaultTier, intentOf, landingChoice, landingHref, orderRequest, parseTarget, quoteRequest, sortTiers } from './logic'
 import { doneLines, doneQuery, doneSub, paidText, readDone } from './result-copy'
 
 const price = (id: string, unit_amount: number, billing_interval: Price['billing_interval'], interval_count = 1, validity_days: number | null = null): Price => ({
@@ -119,6 +119,19 @@ describe('报价与建单', () => {
     expect(defaultTier(tiers, sub(), null)?.price_id).toBe('std1')
     const quarterly = sub({ renewal_price: { id: 'old', unit_amount: 1, billing_interval: 'month', interval_count: 3, available: false } })
     expect(defaultTier(tiers, quarterly, null)?.price_id).toBe('std3')
+  })
+
+  it('优惠码够不上门槛：给更长的档里第一个用得上的，不跳到更短的、也不跳过能用的季付去年付', () => {
+    const bad = '这个优惠码要订单满 ¥25 才能用'
+    const m1 = row({ price_id: 'm1', subtotal: 1500, coupon_error: bad })
+    const m3 = row({ price_id: 'm3', interval_count: 3, subtotal: 4000, discount: 800 })
+    const y1 = row({ price_id: 'y1', interval: 'year', subtotal: 15000, discount: 3000 })
+    const tiers = sortTiers([y1, m3, m1])
+    expect(couponLonger(m1, tiers)?.price_id).toBe('m3')
+    expect(couponLonger(m3, tiers)).toBeNull()
+    // 季付也够不上、年付能用：给年付；更长的都用不上：没有
+    expect(couponLonger(m1, [m1, { ...m3, coupon_error: bad, discount: 0 }, y1])?.price_id).toBe('y1')
+    expect(couponLonger(m1, [m1, { ...m3, coupon_error: bad, discount: 0 }])).toBeNull()
   })
 
   it('续费的价格下架后重新报价：地址点名的旧档不在了，按同样时长选在售的新档，不落到第一档', () => {

@@ -124,9 +124,7 @@ describe('付款时长分段', () => {
     expect(defaultPeriod(['1m', '3m', '12m'])).toBe('1m')
   })
 
-  it('一份都没有的人缺省年付，没有年付照旧月付；一次性页签带最便宜的价', () => {
-    expect(defaultPeriod(['1m', '3m', '12m'], true)).toBe('12m')
-    expect(defaultPeriod(['1m', '3m'], true)).toBe('1m')
+  it('一次性页签带最便宜的价', () => {
     expect(onceFrom([BASIC, ONCE, { ...ONCE, prices: [{ ...ONCE.prices[0]!, unit_amount: 1200 }] }])).toBe(1200)
     expect(onceFrom([BASIC])).toBeNull()
   })

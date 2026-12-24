@@ -105,6 +105,26 @@ func TestCheckBasicsOrder(t *testing.T) {
 	}
 }
 
+func TestMinAmountMessageNamesThreshold(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	c := model.Coupon{Status: StatusActive}
+	// 一单 ¥15：月付够不上满 ¥25 的券
+	target := Target{Subtotal: dec("15.00")}
+	for _, tc := range []struct{ min, want string }{
+		{"25.00", "这个优惠码要订单满 ¥25 才能用"},
+		{"25.50", "这个优惠码要订单满 ¥25.50 才能用"},
+	} {
+		c.MinOrderAmount = dec(tc.min)
+		err := checkBasics(c, target, now)
+		if !errors.Is(err, ErrCouponMinAmount) || !IsRejection(err) {
+			t.Fatalf("门槛 %s：%v 要认得出是 ErrCouponMinAmount", tc.min, err)
+		}
+		if got := errs.As(err).Message; got != tc.want {
+			t.Fatalf("门槛 %s：文案 %q，要 %q", tc.min, got, tc.want)
+		}
+	}
+}
+
 func TestCheckPlan(t *testing.T) {
 	planA := uuid.MustParse("00000000-0000-4000-8000-000000000001")
 	planB := uuid.MustParse("00000000-0000-4000-8000-000000000002")

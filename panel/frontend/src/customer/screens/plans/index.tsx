@@ -20,7 +20,7 @@ import { TimeList } from './TimeList'
 // ---------------------------------------------------------------------------
 // 选购：按时间 / 一次性两类套餐，另加「独立节点」（有可买的节点商品时才有）；?kind= 指定，缺省按时间（只持有一次性时缺省一次性）。
 // 内容区顶上一行工具栏（12-04 展示稿）：左边页签分段、下面一行说明；右边是按时间页签的付款时长分段。
-// 12-24 营收方案：「一次性」页签上带起价，停在按时间页签时也看得到一次性多少钱（时长缺省见 labels.ts 的 defaultPeriod）。
+// 12-24 营收方案：「一次性」页签上带起价，停在按时间页签时也看得到一次性多少钱。
 // ---------------------------------------------------------------------------
 
 /** 页签：两类套餐，加独立节点（不是套餐的一类，单独买一个节点放进自己的一份订阅） */
@@ -84,7 +84,7 @@ export default function Plans() {
   // 商品列表读失败不挡套餐：当作没有独立节点
   const catalogKinds = useMemo(() => new Set<ListKind>([...shown.map((p) => p.kind), ...(nodes.length > 0 ? (['node'] as const) : [])]), [shown, nodes.length])
   const periods = useMemo(() => periodChoices(shown), [shown])
-  const period = picked !== null && periods.includes(picked) ? picked : defaultPeriod(periods, h.held.length === 0)
+  const period = picked !== null && periods.includes(picked) ? picked : defaultPeriod(periods)
   const onceMin = onceFrom(shown)
   const asked = query.get('kind')
   const showTabs = catalogKinds.size > 1
