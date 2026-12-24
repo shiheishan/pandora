@@ -137,8 +137,8 @@ export function looksMarked(text: string): boolean {
 }
 
 /**
- * 侧栏「安全」徽标与页签数字：待处理页签 = 建议封禁 + 处理中案件（关注只进悬停说明），日志页签 = 待确认告警，
- * 合起来就是侧栏那个数；页内分段「行为判定」「案件」「告警」各带自己的数（键是「页签/子页」）
+ * 侧栏「安全」徽标与「待处理」页签是同一个数：建议封禁 + 处理中案件 + 待确认告警（关注只进悬停说明）；
+ * 页内分段「行为判定」「案件」「告警」各带自己的数（键是「页签/子页」）
  */
 export function guardBadges(
   a: Attention | undefined,
@@ -148,7 +148,6 @@ export function guardBadges(
   tabs: Record<string, { count: number; label: string }>
   subs: Record<string, number>
 } {
-  const tabs: Record<string, { count: number; label: string }> = {}
   const subs: Record<string, number> = {}
   const navParts: string[] = []
   let nav = 0
@@ -166,18 +165,17 @@ export function guardBadges(
     // 关注不计数，只在有高风险数字时顺带说一句，免得以为页面里没别的
     const note = a.watch > 0 ? `（另有关注 ${a.watch} 个，不计入）` : ''
     if (total > 0) {
-      tabs['security:todo'] = { count: total, label: parts.join('；') + note }
       nav += total
       navParts.push(parts.join('；') + note)
     }
   }
   if (alerts > 0) {
-    subs['logs/alerts'] = alerts
-    tabs['security:logs'] = { count: alerts, label: alertBadgeLabel(alerts) }
+    subs['todo/alerts'] = alerts
     nav += alerts
     navParts.push(alertBadgeLabel(alerts))
   }
-  return { nav: nav > 0 ? { count: nav, label: navParts.join('；') } : null, tabs, subs }
+  const badge = nav > 0 ? { count: nav, label: navParts.join('；') } : null
+  return { nav: badge, tabs: badge ? { 'security:todo': badge } : {}, subs }
 }
 
 /** 节点防御层的来源画像档位 */

@@ -19,7 +19,7 @@ export function AlertsTab() {
   const ackAll = useAckAllAlerts()
   const toast = useToast()
   const fail = useFailure()
-  const go = (s: AlertState, o: number) => navigate('/security/logs/alerts', { replace: true, query: { state: s === 'all' ? 'all' : null, o: o || null } })
+  const go = (s: AlertState, o: number) => navigate('/security/todo/alerts', { replace: true, query: { state: s === 'all' ? 'all' : null, o: o || null } })
   const open = alerts.data?.open ?? 0
 
   return (

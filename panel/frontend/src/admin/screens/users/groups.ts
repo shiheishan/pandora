@@ -31,14 +31,14 @@ export function devicePolicyBody(form: { mode: 'loose' | 'strict'; grace: string
   return { mode: form.mode, ...(form.mode === 'strict' ? { grace: g } : {}), ...(form.window !== savedWindow ? { window_minutes: form.window } : {}) }
 }
 
-/** 设备策略改完即存的表单（窗口用字符串，和下拉的值一致） */
+/** 设备策略的表单（窗口用字符串，和下拉的值一致） */
 export interface DevicePolicyForm {
   mode: 'loose' | 'strict'
   grace: string
   window: string
 }
 
-/** 改完即存用：没有改动给 null，宽容值不合法给错误，其余同 `devicePolicyBody` */
+/** 保存条用：没有改动给 null，宽容值不合法给错误，其余同 `devicePolicyBody` */
 export function devicePolicyAutoBuild(form: DevicePolicyForm, saved: DevicePolicyForm): { body: Record<string, unknown> } | { errors: Record<string, string> } | null {
   const same = form.mode === saved.mode && form.window === saved.window && (form.mode !== 'strict' || form.grace.trim() === saved.grace)
   if (same) return null

@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // ---------------------------------------------------------------------------
 // 告警中心（notify/handler/alerts.go 的 DTO，键逐个对照）。纯数据与文案，组件在 AlertsTab.tsx。
-// 外框（侧栏徽标、工作台抽屉）也用这里的 schema，所以这个文件只放 zod 与纯函数，不 import 组件。
+// 外框（侧栏徽标）也用这里的 schema，所以这个文件只放 zod 与纯函数，不 import 组件。
 // ---------------------------------------------------------------------------
 
 export const ALERT_SOURCES = ['node_defense', 'sub_defense', 'access', 'integrity', 'system', 'payment'] as const

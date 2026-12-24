@@ -9,6 +9,8 @@ globs:
 - 这几张表都不在 SSE 监听里，「实时监控」是第一页 5 秒轮询（界面与代码注释都叫实时监控，不叫尾随）；只有降级开关按 `meta.topics` 接 `switches.changed`。
 - 降级开关方向（xiaobai 12-24 定，之前是反的）：开就是功能开着，页面与接口的 `enabled` 同向。`SWITCH_META` 的名字写功能本身，不带「暂停」「停用」（单测守着），说明写「关着时…」。关闭时原因必填（数据库 CHECK，后端回 409 而不是 422），前端先拦，长按确认；打开时可选、点一下。
 - 批量停用走 `suspended`（可恢复），已停用 / 已封禁 / 后台账号由后端跳过：结果按 `disabled` / `skipped` 汇总，一个都没停成时后端不写结论、前端缓存补丁也不写。
+- 待办只说一遍（12-24）：「待处理」页的五个分段（行为判定、告警、案件、风控、溯源）各带数字，页签与侧栏是同一个总数（`guardBadges`）；`AttentionBar` 只放「防御」页，「工作台」抽屉已删。告警在「待处理 › 告警」，旧地址 `/security/logs/alerts` 自动跳。
+- 「防御 › 设置」整页一条保存条（`SaveScopeProvider`）：防御设置与设备数策略各登记一块；切到拦截等影响面大的改动保存时先弹确认框，取消就留着没保存的改动。
 - 产品取舍：「订阅下发使用缓存」开关不做；字典不收 `ops.bulk_export` / `ops.reports` / `node.autoscale`（旧库残留的行按未知 code 显示、照后端极性可切）。
 - 审计导出的日期校验与后端 `auditExportRange` 同键同文案。
 - 审计日志「结果」单独一列（每行都有标签）；访问日志行里直接显示账号（`accessAccount`：本人邮箱 > 短用户 id；匿名的登录失败显示「匿名 · 试登 <被试邮箱>」，取后端 `target_user_id/email`；有 id 的账号是到用户详情的链接），后接「· 动作中文名」与代号小字，工具栏右侧显示本页条数与「清空筛选」。IP 格后接灰色小字「 · 归属地」（后端的 `geo`，`logic.accessIpText`，正文字体，单行省略号；悬停再加网络类型；用户 10-21 同意显示城市）。`user` 筛选是用户 UUID 时，工具条下一行写「只看 <邮箱> 的记录（含冲着这个账号的登录失败）」（`accessUserFilterLabel` 从本页行里找 `user_id` / `target_user_id` 的邮箱，找不到不显示）。
@@ -16,7 +18,7 @@ globs:
 - 动作显示中文名：`security/audit-actions.ts` 的 `ACTION_NAMES` 覆盖 Go 写进审计的全部代号外加访问日志的 `subscription.fetch`，`actionLabel` 查不到回退代号；Go 新增、改名、删除审计动作时同改这张表（单测查重复、代号格式、按代号排序；前后端对照守卫是 Go 侧 `panel/internal/module/audit/service/actions_frontend_test.go` 的 `TestAuditActionsMatchFrontend`，两边差一个都红，访问日志伪动作登记在它的 `frontendOnlyActions`）。对象类型中文名 `RESOURCE_TYPE_LABEL`（后端给了 `resource_label` 就显示它，否则 `objectLabel` 写「类型 · id 前 8 位」；Go 给用户、工单、套餐、套餐版本解析可读名，假后端 `labelOf` 同口径）；登录失败原因码 `reasonLabel`，在对象下面直接显示，不藏在悬停里。
 - 审计搜索框占位 `AUDIT_SEARCH_PLACEHOLDER`（邮箱、动作代号或对象 ID）与 Go 搜索口径一致：邮箱命中操作人或「对象是这个用户」，名称搜不到，空结果的说明里写明。操作者类型只有库里的四种（`ACTOR_KINDS`：user / admin / system / anonymous），订阅拉取结果只有迁移 00017 的五种（`FETCH_RESULT`）。
 - 访问日志行本身不可点，不加悬停底色（只有账号链接可点）。术语就地解释：表头与风险标签用 `TERM_HINT` 作 `title`，表头文字套 `.term`（点线下划线）；页面说明里同名 `{ term, text }` 条目口径一致。
-- 风控是三段筛选（待处理 / 已标记正常 / 全部，带计数）：待处理取默认列表，另两段取 `include_reviewed=1` 的列表再按有效的「标记正常」过滤（`clusterViews`），两个查询同时发；「标记正常」先确认再提交；成员不显示「最近出现」（后端没有）；成员行末尾「登录记录」链到访问日志的登录分段。三段筛选右侧有「按账号看：溯源总览 › 账号综合排行 →」（`#/security/trace?view=accounts`；风控只按 IP 聚，按账号不另做）。风控列表下方挂用户块的 `DevicePolicy`，「注册防护」页签挂 `SignupSecurity`（组件归 users/，这里只接线）。
+- 风控是三段筛选（待处理 / 已标记正常 / 全部，带计数）：待处理取默认列表，另两段取 `include_reviewed=1` 的列表再按有效的「标记正常」过滤（`clusterViews`），两个查询同时发；「标记正常」先确认再提交；成员不显示「最近出现」（后端没有）；成员行末尾「登录记录」链到访问日志的登录分段。三段筛选右侧有「按账号看：溯源总览 › 账号综合排行 →」（`#/security/trace?view=accounts`；风控只按 IP 聚，按账号不另做）。风控列表下方挂用户块的 `DeviceHotCard`（接近或超出上限的订阅）；全局设备数策略 `DevicePolicyCard` 12-24 挪到「防御 › 设置」，「注册防护」页签挂 `SignupSecurity`（组件归 users/，这里只接线）。
 - 降级开关页在「设置 › 降级开关」（12-24 从「安全 › 防御 › 设置」挪来，组件仍在 `security/SwitchesTab.tsx`，旧地址自动跳），没有顶部说明与只读横幅。没有关不掉的开关（没有 essential 项），`GET v1/switches` 每项 code、enabled、reason、`account_scoped`、`accounts`，按 code 升序。
 - 收名单的发布开关（`account_scoped`）行里多一行：名单摘要（`switches.ts` 的 `accountsSummary`，只数 active 的）加「先给指定账号开放」/「账号名单（N）」，点开 `AccountsModal`：一句现状、邮箱输入框加「加入」（`field-action`，前端先查格式与 50 个上限，后端 422 的 `fields.email` 标到框下）、名单列表（停用的划线加「已停用，不算」，「移出」是 danger 文字按钮，不长按，登记在 `NOT_HIGH_RISK`）。关闭这类开关的确认框里提醒名单里的人仍能用（`pauseAccountsNote`）。规则见 `module-settings.md`「发布开关按账号先开」。
 - av4（样稿 admin-v4）：

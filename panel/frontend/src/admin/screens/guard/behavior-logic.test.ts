@@ -5,18 +5,18 @@ const att = { watch: 196, would_ban: 1, open_cases: 3, challenged_24h: 0, would_
 const label = '建议封禁 1 个账号；处理中案件 3 个（另有关注 196 个，不计入）'
 
 describe('guardBadges', () => {
-  it('只数高风险：建议封禁 + 处理中案件，关注只写进悬停文字；侧栏数字 = 页签数字之和', () => {
+  it('只数高风险：建议封禁 + 处理中案件，关注只写进悬停文字；侧栏数字 = 待处理页签数字', () => {
     const b = guardBadges(att)
     expect(b.nav?.count).toBe(4)
     expect(b.tabs['security:todo']).toEqual({ count: 4, label })
     expect(b.subs).toEqual({ 'todo/behavior': 1, 'todo/cases': 3 })
     expect(b.nav?.label).toBe(label)
   })
-  it('待确认告警算进侧栏，落在日志页签与告警分段', () => {
+  it('待确认告警算进侧栏，落在待处理页签与告警分段', () => {
     const b = guardBadges(att, 2)
     expect(b.nav?.count).toBe(6)
-    expect(b.tabs['security:logs']?.count).toBe(2)
-    expect(b.subs['logs/alerts']).toBe(2)
+    expect(b.tabs).toEqual({ 'security:todo': b.nav })
+    expect(b.subs['todo/alerts']).toBe(2)
     expect(b.nav?.label).toBe(`${label}；待确认告警 2 条`)
     expect(guardBadges(undefined, 1).nav).toEqual({ count: 1, label: '待确认告警 1 条' })
   })

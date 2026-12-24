@@ -23,7 +23,7 @@ import {
   type ClusterView,
 } from './clusters'
 import { TERM_HINT } from './logic'
-import { DevicePolicy } from '../users/DevicePolicy'
+import { DeviceHotCard } from '../users/DevicePolicy'
 import { SK, useClusters, useFailure, useIntentKey } from './queries'
 import { clusterDisabled, clusterReviewed, type Cluster } from './schemas'
 import sec from './security.module.css'
@@ -126,7 +126,7 @@ function ClusterLens() {
       {marking && <MarkConfirmModal cluster={marking} onClose={() => setMarking(null)} />}
       {disabling && <DisableModal cluster={disabling} onClose={() => setDisabling(null)} />}
       <div className={css.deviceGap}>
-        <DevicePolicy />
+        <DeviceHotCard />
       </div>
     </div>
   )

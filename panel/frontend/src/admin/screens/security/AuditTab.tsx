@@ -74,7 +74,6 @@ const columns: TableColumn<AuditEvent>[] = [
       return (
         <span className={auditCss.auditWho} title={`${label}（${e.action}）`}>
           <span className={`${css.ellipsis} ${auditCss.auditWhoMain} ${auditCss.cellAction}`}>{label}</span>
-          {label !== e.action && <span className={`${auditCss.auditWhoSub} mono`}>{e.action}</span>}
         </span>
       )
     },

@@ -327,9 +327,10 @@ export function advancedHasError(errors: Record<string, string>): boolean {
   return ADVANCED_ERROR_KEYS.some((k) => errors[k] !== undefined)
 }
 
-export function settingsDirty(f: SettingsForm, saved: GuardSettings): boolean {
+/** 改了几处，给保存条计数 */
+export function settingsChanges(f: SettingsForm, saved: GuardSettings): number {
   const base = settingsToForm(saved)
-  return (Object.keys(base) as Array<keyof SettingsForm>).some((k) => f[k] !== base[k])
+  return (Object.keys(base) as Array<keyof SettingsForm>).filter((k) => f[k] !== base[k]).length
 }
 
 // ---------------------------------------------------------------------------

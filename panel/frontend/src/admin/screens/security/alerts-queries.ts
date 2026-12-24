@@ -30,15 +30,6 @@ export function useAlertCount(): number | undefined {
   }).data
 }
 
-export function useAckAlert() {
-  const api = useApi()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => api.post(`v1/alerts/${encodeURIComponent(id)}/ack`, alertSchema),
-    onSuccess: () => client.invalidateQueries({ queryKey: ALERTS_KEY }),
-  })
-}
-
 /** 一组同类告警一起确认：逐条发（后端没有批量接口），每次最多 10 条并发 */
 export function useAckAlertGroup() {
   const api = useApi()

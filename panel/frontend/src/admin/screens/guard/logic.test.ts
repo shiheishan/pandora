@@ -15,7 +15,7 @@ import {
   ruleExpiryText,
   ruleValueText,
   settingsBody,
-  settingsDirty,
+  settingsChanges,
   settingsProblems,
   settingsToForm,
   shareRows,
@@ -169,10 +169,10 @@ describe('设置表单', () => {
 
   it('没改不算有改动，改了任一项才可保存', () => {
     const f = settingsToForm(saved)
-    expect(settingsDirty(f, saved)).toBe(false)
-    expect(settingsDirty({ ...f, alertLeakIPs: '9' }, saved)).toBe(true)
-    expect(settingsDirty({ ...f, siteBlockScanner: true }, saved)).toBe(true)
-    expect(settingsDirty({ ...f, couseDisconnect: true }, saved)).toBe(true)
+    expect(settingsChanges(f, saved)).toBe(0)
+    expect(settingsChanges({ ...f, alertLeakIPs: '9' }, saved)).toBe(1)
+    expect(settingsChanges({ ...f, siteBlockScanner: true }, saved)).toBe(1)
+    expect(settingsChanges({ ...f, couseDisconnect: true }, saved)).toBe(1)
   })
 
   it('数字填 0 到上限的整数', () => {

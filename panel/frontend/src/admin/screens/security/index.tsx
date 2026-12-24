@@ -30,7 +30,6 @@ import { HomeOverview } from './HomeOverview'
 import { GatewayHistoryTab } from './GatewayHistoryTab'
 import { RiskTab } from './RiskTab'
 import { TraceTab as RankingTab } from './TraceTab'
-import { Workbench } from './Workbench'
 import css from './subpages.module.css'
 
 // 11-10 第五批：安全中心 4 页。待处理 = 要人处理的判定与案件；防御 = 三个范围的统计与设置；名单 = 面板与节点的名单；日志 = 两份日志。
@@ -55,6 +54,8 @@ const VIEWS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> 
 function body(tab: string, sub: string | null, view: string | null) {
   if (tab === 'intel') return <IPIntelTab />
   switch (`${tab}/${sub}`) {
+    case 'todo/alerts':
+      return <AlertsTab />
     case 'todo/cases':
       return <CasesTab />
     case 'todo/risk':
@@ -77,8 +78,6 @@ function body(tab: string, sub: string | null, view: string | null) {
       return <AuditTab />
     case 'logs/access':
       return <AccessTab />
-    case 'logs/alerts':
-      return <AlertsTab />
     case 'logs/history':
       return <GatewayHistoryTab />
     case 'protect/sub':
@@ -109,9 +108,8 @@ const ADVANCED_HINT: Record<string, string> = {
   'security:logs': '按 IP、订阅更新和账号看访问排行，以及各分流规则审计名的命中次数',
 }
 
-// 面板自己的判定与防御（待处理、防御）顶上放待处理条；名单、日志不放。
-// 待处理是安全中心的首页（缺省页签），待处理条下面再放「防御概况」（2026-11-13，用户「做第 3 步」）。
-const WITH_ATTENTION = new Set(['todo', 'protect'])
+// 待处理条只放「防御」页：待处理页自己的分段上已经带着各项数字（12-24 去重，「工作台」抽屉一并删掉）。
+// 待处理是安全中心的首页（缺省页签），顶上放「防御概况」（2026-11-13，用户「做第 3 步」）。
 
 /** 「高级」折叠：地址点名某个面（#/security/logs/ranking）就展开它；用户手动开合与切面只改组件状态，不写地址。换页签或地址换面时由 key 重挂 */
 function AdvancedFold({ tab, panes, fromAddress }: { tab: string; panes: ReadonlyArray<readonly [string, string]>; fromAddress: string | null }) {
@@ -158,8 +156,7 @@ export default function Security({ tab, rest }: AdminScreenProps) {
   const page = body(current, sub, view)
   return (
     <div className={guardCss.stack}>
-      <Workbench />
-      {WITH_ATTENTION.has(current) && <AttentionBar />}
+      {current === 'protect' && <AttentionBar />}
       {current === 'todo' && <HomeOverview />}
       {subs.length > 1 && sub && (
         <Toolbar

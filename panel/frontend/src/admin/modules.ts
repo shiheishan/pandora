@@ -28,7 +28,7 @@ interface ModuleDef {
 // ---------------------------------------------------------------------------
 // 后台不分权限：登录了就是管理员，侧栏、⌘K、页签栏列出全部模块与页签。
 // 11-10 起照 Xboard「按对象」一级平铺（用户：后台乱、不知道去哪点）：侧栏分组 11-25 起照 Xboard 官方管理端的四块（用户 / 订阅 / 节点 / 系统管理，公告与知识库、支付归系统管理；我们独有的「分销」归订阅管理），
-// 「安全」单独放侧栏底部（NAV_FOOT）；每个模块的页签 ≤ 4 个（设置例外）；安全中心 4 页，页内分段 ≤ 4（SUBPAGES），专业分析在「高级」折叠（ADVANCED_PANES）。
+// 「安全」单独放侧栏底部（NAV_FOOT）；每个模块的页签 ≤ 4 个（设置例外）；安全中心 4 页，页内分段 ≤ 4、待处理 5（SUBPAGES），专业分析在「高级」折叠（ADVANCED_PANES）。
 // 服务器、订阅下发、支付三个模块只是登记与分发（screens/<模块>/index.tsx），页面组件仍在 nodes / billing / marketing 目录里。旧地址见 LEGACY_TABS。
 // ---------------------------------------------------------------------------
 export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
@@ -202,6 +202,8 @@ const LEGACY_TABS: Readonly<Record<string, string>> = {
   'security/switches': 'system/switches',
   // 11-10 第五批：6 页签 18 子页 → 4 页签
   'security/risk': 'security/todo',
+  // 12-24 告警从日志挪到待处理
+  'security/logs/alerts': 'security/todo/alerts',
   'security/risk/ranking': 'security/logs/ranking',
   'security/sources': 'security/lists',
   'security/nodeguard': 'security/protect/node',
@@ -216,11 +218,12 @@ const LEGACY_TABS: Readonly<Record<string, string>> = {
 
 /**
  * 页签里的分段子页：键是「模块:页签」，值是 [子页值, 名称]，第一项为默认子页；地址里放在页签之后（#/security/todo/cases）。
- * 11-10 第五批：安全中心 4 页，每页的分段 ≤ 4，专业分析放 ADVANCED_PANES 的折叠里。
+ * 11-10 第五批：安全中心 4 页，每页的分段 ≤ 4（待处理 5 段：12-24 告警挪进来），专业分析放 ADVANCED_PANES 的折叠里。
  */
 export const SUBPAGES: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
   'security:todo': [
     ['behavior', '行为判定'],
+    ['alerts', '告警'],
     ['cases', '案件'],
     ['risk', '风控'],
     ['trace', '溯源'],
@@ -239,7 +242,6 @@ export const SUBPAGES: Readonly<Record<string, ReadonlyArray<readonly [string, s
   'security:logs': [
     ['access', '访问日志'],
     ['audit', '审计日志'],
-    ['alerts', '告警'],
     ['history', '网关历史'],
   ],
 }
@@ -303,16 +305,16 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, 
   ['subscription', 'templates', '订阅模板 / 订阅域名'],
   ['subscription', 'cover', '伪装域名 / 替换映射 / DoH 密钥'],
   ['system', 'templates', '实发测试信'],
-  ['security', 'todo', '共享 IP 聚类 / 设备策略'],
+  ['security', 'todo', '共享 IP 聚类', 'risk'],
   // 开关改叫法时这一行跟着改
   ['system', 'switches', '暂停注册 / 暂停下单 / 后台只读'],
   ['security', 'logs', 'IP 访问排行 / 订阅更新排行 / 账号综合排行 / 分流规则审计'],
 ]
 
-// ⌘K 的「设置项」候选：[模块, 页签, 显示名, 搜索别名, 跳过去要高亮的锚]。
+// ⌘K 的「设置项」候选：[模块, 页签, 显示名, 搜索别名, 跳过去要高亮的锚, 页签之后的子页（可选）]。
 // 选中后跳到那一页并带 ?focus=<锚>，外框（focus-param.ts）滚到页面里 data-focus=<锚> 的那一块并描边。
 // 对比实验测的 6 个设置项全在这里能搜到；注册类设置按任务归到「用户 › 注册与邀请」。
-export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null, string, string, string]> = [
+export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null, string, string, string, string?]> = [
   ['system', 'notify', '发信（SMTP）', 'smtp 邮件 发信 发件 邮件服务器 邮件通道 smtp 服务器 发信服务器', 'mail'],
   ['system', 'notify', 'Telegram 机器人通知', 'telegram tg 机器人 群通知 告警 bot', 'telegram'],
   ['users', 'signup', '注册模式与邮箱验证', '邮箱验证 注册验证 验证邮箱 注册时验证邮箱 开放注册 注册模式 要不要验证邮箱', 'registration'],
@@ -324,6 +326,7 @@ export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null,
   ['system', 'retention', '数据保留期', '数据保留 日志保留 保留期 清理周期 保留天数', 'retention'],
   ['system', 'site', '站点名与时区', '站点名 站点名称 时区 首页 下载页 品牌名', 'site'],
   ['system', 'theme', '主题与品牌色', '主题 外观 品牌色 配色 插槽', 'theme'],
+  ['security', 'protect', '全局设备数策略', '设备策略 设备数 设备上限 宽容值 识别窗口', 'device-policy', 'settings'],
   ['system', 'hooks', 'Webhook 回调', 'webhook 回调 钩子 插件钩子 事件推送', 'hooks'],
 ]
 
@@ -474,7 +477,7 @@ export function paletteGroups(query: string): PaletteGroup[] {
 
   // 设置项：按显示名或别名匹配，跳过去带上 focus 锚（对比实验第 5 条：⌘K 要能搜设置项并定位）
   const settings: PaletteItem[] = PALETTE_SETTINGS.filter(([, , title, aliases]) => paletteText(`${title} ${aliases}`).includes(q)).map(
-    ([module, tab, title, , focus]) => ({ key: `s:${focus}`, kind: '设置项', title, sub: pageTitle(module, tab), module, tab, focus }),
+    ([module, tab, title, , focus, rest]) => ({ key: `s:${focus}`, kind: '设置项', title, sub: pageTitle(module, tab, rest), module, tab, focus, rest }),
   ).slice(0, PAGE_LIMIT)
 
   const groups: PaletteGroup[] = []

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { formatCount, relativeTime } from '../../../core/format'
-import { navigate } from '../../../core/router'
+import { href, navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { RadioCards, SectionTitle, useAutoSave } from '../../kit'
+import { useSaveForm } from '../../../components/ui/save-scope'
+import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
+import { RadioCards } from '../../kit'
 import { Card, Empty, Input, QueryView, Select, Table, Tag, type TableColumn } from '../../../ui'
 import { useFailure } from '../../actions'
 import { DEVICE_WINDOWS, okSchema, useDevices, useInvalidateUsers, type DeviceMode, type DeviceWindow, type OnlineDevice } from './queries'
@@ -18,12 +20,22 @@ const MODES: ReadonlyArray<[DeviceMode, string, string]> = [
 
 const MODE_OPTIONS = MODES.map(([value, title, description]) => ({ value, title, description }))
 
+/** 全局设备数策略（12-24 起在「安全 › 防御 › 设置」，进那一页的保存条） */
+export function DevicePolicyCard() {
+  const devices = useDevices()
+  return (
+    <QueryView query={devices} rows={3} isEmpty={() => false} empty={null}>
+      {(d) => <PolicyForm mode={d.mode} grace={d.grace} window={d.window_minutes} />}
+    </QueryView>
+  )
+}
+
 /**
- * 全局设备数策略与接近/超出上限的订阅（10-16 起放在安全模块）。
+ * 接近或超出上限的订阅（「安全 › 待处理 › 风控」列表下方）。
  * props:
  *   - now: 可选的基准时间；不传时组件内部每分钟自动刷新一次，用于计算「最近在线」相对时间。
  */
-export function DevicePolicy({ now: propNow }: { now?: Date } = {}) {
+export function DeviceHotCard({ now: propNow }: { now?: Date } = {}) {
   const [internalNow, setInternalNow] = useState(() => new Date())
   useEffect(() => {
     if (propNow) return
@@ -31,48 +43,28 @@ export function DevicePolicy({ now: propNow }: { now?: Date } = {}) {
     return () => clearInterval(timer)
   }, [propNow])
   const now = propNow ?? internalNow
-
   const devices = useDevices()
 
   return (
-    <div className={signupCss.dpStack}>
-      <SectionTitle variant="group" hint="单个订阅的上限在用户详情「订阅与设备」里覆盖">
-        全局设备数策略
-      </SectionTitle>
-      {devices.data ? (
-        <PolicyForm
-          mode={devices.data.mode}
-          grace={devices.data.grace}
-          window={devices.data.window_minutes}
-        />
-      ) : devices.isError ? (
-        <Card>
-          <Empty bare title="策略读取失败" description="稍后重试。" />
-        </Card>
-      ) : (
-        <Card>
-          <p className={signupCss.dpMuted}>加载中…</p>
-        </Card>
-      )}
-      <Card
-        flush
-        title="接近或超出上限的订阅"
-        footer={
-          <span className={signupCss.dpMuted}>
-            在线按近 {devices.data?.window_minutes ?? 5} 分钟内的来源 IP 去重；统计生效中订阅里在线最多的 200 条。
-          </span>
-        }
+    <Card
+      flush
+      title="接近或超出上限的订阅"
+      extra={<a href={href('/security/protect/settings')}>设备数策略</a>}
+      footer={
+        <span className={signupCss.dpMuted}>
+          在线按近 {devices.data?.window_minutes ?? 5} 分钟内的来源 IP 去重；统计生效中订阅里在线最多的 200 条。
+        </span>
+      }
+    >
+      <QueryView
+        query={devices}
+        rows={4}
+        isEmpty={(d) => nearLimit(d.devices).length === 0}
+        empty={<Empty bare title="没有接近上限的订阅" description="在线设备数达到上限的订阅会出现在这里。" />}
       >
-        <QueryView
-          query={devices}
-          rows={4}
-          isEmpty={(d) => nearLimit(d.devices).length === 0}
-          empty={<Empty bare title="没有接近上限的订阅" description="在线设备数达到上限的订阅会出现在这里。" />}
-        >
-          {(d) => <HotList rows={nearLimit(d.devices)} now={now} />}
-        </QueryView>
-      </Card>
-    </div>
+        {(d) => <HotList rows={nearLimit(d.devices)} now={now} />}
+      </QueryView>
+    </Card>
   )
 }
 
@@ -80,9 +72,9 @@ function PolicyForm({ mode: savedMode, grace: savedGrace, window: savedWindow }:
   const api = useApi()
   const fail = useFailure()
   const invalidate = useInvalidateUsers()
-  const base: DevicePolicyForm = { mode: savedMode, grace: String(savedGrace), window: String(savedWindow) }
-  const auto = useAutoSave({
-    saved: () => base,
+  const saved: DevicePolicyForm = { mode: savedMode, grace: String(savedGrace), window: String(savedWindow) }
+  const f = useSaveForm({
+    saved,
     build: devicePolicyAutoBuild,
     send: async (body: Record<string, unknown>) => {
       await api.post('v1/settings/device-limit', okSchema, { body })
@@ -90,33 +82,21 @@ function PolicyForm({ mode: savedMode, grace: savedGrace, window: savedWindow }:
     },
     fail,
   })
-  const strict = auto.form.mode === 'strict'
+  const strict = f.form.mode === 'strict'
 
   return (
-    <Card footer={<span className={signupCss.dpFooterStatus}>{auto.statusOf('mode') ?? auto.statusOf('grace') ?? auto.statusOf('window') ?? '改完即生效'}</span>}>
-      <p className={signupCss.dpFieldLabel}>超出上限时</p>
-      <RadioCards
-        label="超出上限时"
-        columns={2}
-        options={MODE_OPTIONS}
-        value={auto.form.mode}
-        onChange={(value) => void auto.commit(['mode'], { mode: value })}
-      />
-      <div className={signupCss.dpTwoCols}>
-        <Input
-          label="宽容值（0–5）"
-          inputMode="numeric"
-          {...auto.text('grace')}
-          disabled={auto.isBusy('grace') || !strict}
-          hint={strict ? '超过上限加宽容值才停止下发' : '只对「超限停止下发」生效'}
-        />
-        <Select
-          label="设备识别窗口"
-          options={DEVICE_WINDOWS.map((m) => ({ value: String(m), label: `${m} 分钟` }))}
-          {...auto.pick('window')}
-          hint="这段时间内的不同 IP 各算一台"
-        />
-      </div>
+    <Card data-focus="device-policy" title="全局设备数策略" subtitle="单个订阅的上限在用户详情「订阅与设备」里改">
+      <RadioCards label="超出上限时" columns={2} options={MODE_OPTIONS} value={f.form.mode} onChange={(mode) => f.edit({ mode })} />
+      <SettingLines>
+        {strict && (
+          <SettingLine label="宽容值" htmlFor="device-grace" hint="超过上限加宽容值才停止下发，0 到 5">
+            <Input id="device-grace" size="sm" inputMode="numeric" suffix="台" {...f.text('grace')} />
+          </SettingLine>
+        )}
+        <SettingLine label="设备识别窗口" htmlFor="device-window" hint="这段时间内的不同 IP 各算一台">
+          <Select id="device-window" size="sm" options={DEVICE_WINDOWS.map((m) => ({ value: String(m), label: `${m} 分钟` }))} {...f.text('window')} />
+        </SettingLine>
+      </SettingLines>
     </Card>
   )
 }

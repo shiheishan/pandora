@@ -9,7 +9,7 @@ export function AttentionBar() {
   const alerts = useAlertCount() ?? 0
   if (!data) return null
   const items: Array<{ text: string; to: string }> = []
-  if (alerts > 0) items.push({ text: `待确认告警 ${alerts} 条`, to: '/security/logs/alerts' })
+  if (alerts > 0) items.push({ text: `待确认告警 ${alerts} 条`, to: '/security/todo/alerts' })
   if (data.would_ban > 0) items.push({ text: `建议封禁 ${data.would_ban} 个账号`, to: '/security/todo/behavior' })
   if (data.watch > 0) items.push({ text: `关注 ${data.watch} 个账号`, to: '/security/todo/behavior' })
   if (data.open_cases > 0) items.push({ text: `处理中案件 ${data.open_cases} 个`, to: '/security/todo/cases' })

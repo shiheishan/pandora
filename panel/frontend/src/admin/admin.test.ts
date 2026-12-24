@@ -104,6 +104,8 @@ describe('resolveRoute', () => {
     expect(resolveRoute('/security/nodeguard/rules').canonical).toBe('/security/lists/rules')
     expect(resolveRoute('/security/nodeguard/exempt/x').canonical).toBe('/security/lists/exempt/x')
     expect(resolveRoute('/security/settings/switches').canonical).toBe('/system/switches')
+    // 12-24 告警从日志挪到待处理
+    expect(resolveRoute('/security/logs/alerts').canonical).toBe('/security/todo/alerts')
     // 新地址不再被改写，子页留在 rest 里
     expect(resolveRoute('/security/todo/cases')).toEqual({ module: 'security', tab: 'todo', rest: ['cases'], canonical: '/security/todo/cases' })
     // 每条旧地址都落在真实的页签与分段（或「高级」面）上
@@ -126,14 +128,14 @@ describe('resolveRoute', () => {
     }
   })
 
-  it('安全中心 5 个页签（IP 情报是单页、没有分段），其余每页分段 ≤ 4、都登记在 SUBPAGES；高级面不在分段里', () => {
+  it('安全中心 5 个页签（IP 情报是单页、没有分段），其余每页分段 ≤ 4（待处理 5）、都登记在 SUBPAGES；高级面不在分段里', () => {
     expect(MODULES.security.tabs!.map(([k]) => k)).toEqual(['todo', 'protect', 'lists', 'logs', 'intel'])
     expect(SUBPAGES['security:intel']).toBeUndefined()
     for (const [tab] of MODULES.security.tabs!) {
       if (tab === 'intel') continue
       const subs = SUBPAGES[`security:${tab}`]!
       expect(subs.length, tab).toBeGreaterThan(0)
-      expect(subs.length, tab).toBeLessThanOrEqual(4)
+      expect(subs.length, tab).toBeLessThanOrEqual(tab === 'todo' ? 5 : 4)
       for (const [k] of ADVANCED_PANES[`security:${tab}`] ?? []) expect(subs.some(([s]) => s === k), `${tab}/${k}`).toBe(false)
     }
     expect(subPageOf('security', 'todo', [])).toBe('behavior')
@@ -229,7 +231,7 @@ describe('paletteGroups', () => {
     expect(flat('礼品卡').map((i) => [i.tab, i.title])).toContainEqual(['gifts', '优惠与礼品卡 › 礼品卡'])
     expect(flat('reality').map((i) => [i.module, i.tab, i.title])).toEqual([['nodes', 'nodes', '节点 › 节点']])
     expect(flat('安装令牌').map((i) => [i.module, i.tab])).toEqual([['servers', null]])
-    expect(flat('设备策略').map((i) => [i.module, i.tab])).toEqual([['security', 'todo']])
+    expect(flat('设备策略').map((i) => [i.module, i.tab, i.rest])).toEqual([['security', 'protect', 'settings']])
     expect(paletteGroups('完全不存在')).toEqual([])
   })
 
@@ -270,7 +272,7 @@ describe('paletteGroups', () => {
 
   it('页签里的分段子页、高级面也搜得到，中间不用打分隔符', () => {
     // 子页与高级面从 SUBPAGES、ADVANCED_PANES 来，选中后带着子页那一段
-    expect(flat('告警').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'logs', 'alerts'])
+    expect(flat('告警').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'todo', 'alerts'])
     expect(flat('IP 归属').map((i) => [i.module, i.tab, i.rest])).toContainEqual(['security', 'lists', 'geo'])
     for (const [key, subs] of [...Object.entries(SUBPAGES), ...Object.entries(ADVANCED_PANES)]) {
       const [module, tab] = key.split(':') as [keyof typeof MODULES, string]

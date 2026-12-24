@@ -285,65 +285,6 @@
   font-size: var(--fs-body-sm);
 }
 
-/* ---- 工作台抽屉 ---------------------------------------------------------- */
-.wbSection {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.wbHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-  font-size: var(--fs-body);
-}
-
-.wbList {
-  display: grid;
-  gap: var(--space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wbAlert {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-body-sm);
-}
-
-.wbRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  font-size: var(--fs-body-sm);
-}
-
-.wbRow:hover {
-  background: var(--surface-2);
-}
-
-.wbNum {
-  font-weight: var(--fw-semibold);
-  color: var(--warn);
-}
-
-.wbZero {
-  color: var(--text-2);
-}
-
-.wbMore {
-  font-size: var(--fs-body-sm);
-}
-
 /* 访问日志工具（11-10 第 3 批）：常用筛选条、勾选 IP、加名单弹窗 */
 .presetBar {
   display: flex;
