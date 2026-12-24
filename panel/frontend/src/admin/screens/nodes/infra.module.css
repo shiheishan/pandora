@@ -40,6 +40,11 @@
 }
 
 /* ---- 服务器详情 ---- */
+/* 状态字数会变（在线 / 维护中）：留够三个字，后面的地区、IP 不左右挪 */
+.headState {
+  min-width: calc(3em + 15px); /* 几何：圆点 7 + 间距 8 */
+}
+
 .sections {
   display: flex;
   flex-direction: column;
@@ -287,6 +292,28 @@
   font: inherit;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+
+.poolRow td {
+  vertical-align: top;
+}
+
+/* 顶端对齐，每格第一行都是 28 高（单行时照旧竖向居中在 44 里）：展开节点时个数和按钮留在原处，再点一下就能收起 */
+.poolRow td > span {
+  min-height: var(--h-control-xs);
+  line-height: var(--h-control-xs);
+}
+
+.poolRow .chips {
+  line-height: var(--lh-body);
+}
+
+/* 手机上标签和个数另起一行：同一行放会把名称挤成一列竖字 */
+@media (max-width: 639px) {
+  .poolRow .poolHead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 .countBtn:hover {

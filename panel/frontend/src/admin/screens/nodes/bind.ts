@@ -65,11 +65,11 @@ export function usedPorts(serverId: string, nodes: readonly Pick<NodeRow, 'id' |
   return [...new Set(ports)].sort((a, b) => a - b)
 }
 
-/** 端口框说明：选了服务器就列出这台已用的端口（最多 6 个） */
+/** 端口框说明：选了服务器就列出这台已用的端口（最多 4 个）。两行放得下，选服务器时下面的内容不跟着挪 */
 export function portHint(ports: readonly number[]): string {
-  if (ports.length === 0) return '同一台服务器上端口先到先得；这台还没有别的节点占端口'
-  const shown = ports.slice(0, 6).join('、')
-  return `同一台服务器上端口先到先得；这台已用 ${shown}${ports.length > 6 ? ` 等 ${ports.length} 个` : ''}，缺省已避开`
+  if (ports.length === 0) return '这台还没有别的节点占端口'
+  const shown = ports.slice(0, 4).join('、')
+  return `这台已用 ${shown}${ports.length > 4 ? ` 等 ${ports.length} 个` : ''}，缺省已避开`
 }
 
 /** POST v1/nodes/:id/bind 的请求体 */

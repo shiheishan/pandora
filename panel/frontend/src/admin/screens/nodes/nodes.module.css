@@ -286,13 +286,24 @@
   }
 }
 
-/* 规则表的「内容」格：输入框下面可能跟一行错误 */
+/* 规则表顶端对齐，每格第一行都与控件同高：报错只在「内容」格下面加一行，同行的下拉和箭头不动 */
+.ruleTable tbody td {
+  padding-top: var(--space-12);
+  line-height: var(--h-control-xs);
+  vertical-align: top;
+}
+
+/* 「内容」格：输入框下面可能跟一行错误 */
 .ruleCell {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-4) 0;
+  padding-bottom: var(--space-4);
+}
+
+.ruleCell .error {
+  line-height: var(--lh-body);
 }
 
 .num {

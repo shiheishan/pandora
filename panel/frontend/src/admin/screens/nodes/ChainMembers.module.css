@@ -138,7 +138,11 @@
   cursor: pointer;
 }
 
-.foldBar:hover {
+.foldBar:disabled {
+  cursor: default;
+}
+
+.foldBar:hover:not(:disabled) {
   color: var(--text);
 }
 
@@ -152,7 +156,7 @@
 .caret {
   display: inline-block;
   width: 12px;
-  transition: transform 0.12s;
+  transition: transform var(--motion-dur-fast) var(--motion-ease-standard);
 }
 
 .caretOpen {

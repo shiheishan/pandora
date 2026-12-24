@@ -64,10 +64,116 @@ export function ParamRows({
 }) {
   const visible = visibleFields(fields, values)
   const advancedCount = visible.filter((f) => f.advanced).length
-  const rows = visible.filter((f) => showAdvanced || !f.advanced)
   const notices = protocolNotices(nodeType, values)
 
   if (!fields.length) return <div className={css.faint}>这个协议没有可配置的参数。</div>
+
+  const renderRow = (f: ProtocolField) => {
+    const value = values[f.path] ?? ''
+    const clearing = f.sensitive && cleared.has(f.path) && !value
+    const listPh = f.kind === 'list' ? '可填多个，逗号分隔' : undefined
+    const sensitivePh = creating || !f.sensitive
+      ? undefined
+      : clearing
+        ? '保存时清空'
+        : keepSecrets
+          ? '已保存 · 留空保留原值'
+          : undefined
+
+    if (f.kind === 'enum') {
+      return (
+        <div key={f.path} className={css.paramRow}>
+          <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
+          <div className={css.paramControl}>
+            <Select
+              aria-label={f.label}
+              placeholder={f.required ? '选择' : undefined}
+              value={value}
+              error={errors[f.path]}
+              hint={f.hint}
+              disabled={disabled}
+              onChange={(e) => onChange(f.path, e.target.value)}
+              options={enumOptions(f)}
+            />
+          </div>
+        </div>
+      )
+    }
+    if (f.kind === 'boolean') {
+      const on = value === 'true'
+      return (
+        <div key={f.path} className={css.paramRow}>
+          <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
+          <div className={css.paramControl}>
+            <div className={css.boolRow}>
+              <Switch checked={on} disabled={disabled} aria-label={f.label} onChange={(e) => onChange(f.path, e.target.checked ? 'true' : 'false')} />
+              <span className={css.boolText}>{on ? '开' : '关'}</span>
+            </div>
+            {errors[f.path] && <span className={css.required}>{errors[f.path]}</span>}
+            {f.hint && !errors[f.path] && <span className={css.faint}>{f.hint}</span>}
+          </div>
+        </div>
+      )
+    }
+    if (f.kind === 'json') {
+      return (
+        <div key={f.path} className={css.paramRow}>
+          <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
+          <div className={css.paramControl}>
+            <TextArea
+              aria-label={f.label}
+              mono
+              rows={2}
+              value={value}
+              error={errors[f.path]}
+              hint={f.hint}
+              disabled={disabled}
+              placeholder={sensitivePh ?? f.placeholder ?? 'JSON'}
+              onChange={(e) => onChange(f.path, e.target.value)}
+            />
+          </div>
+        </div>
+      )
+    }
+
+    const isPrivateKey = f.path === REALITY_KEYS.private_key
+    const input = (
+      <Input
+        aria-label={f.label}
+        mono
+        type={f.sensitive ? 'password' : 'text'}
+        autoComplete={f.sensitive ? 'new-password' : 'off'}
+        inputMode={f.kind === 'number' || schema.property_types?.[f.path] === 'number' ? 'decimal' : undefined}
+        value={value}
+        error={errors[f.path]}
+        disabled={disabled}
+        placeholder={sensitivePh ?? f.placeholder ?? listPh}
+        hint={clearing ? '保存时会清空原值' : f.hint}
+        onChange={(e) => onChange(f.path, e.target.value)}
+      />
+    )
+
+    return (
+      <div key={f.path} className={css.paramRow}>
+        <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
+        <div className={css.paramControl}>
+          <div className={css.paramInputRow}>
+            {input}
+            {isPrivateKey && onGenerateReality && (
+              <Button size="xs" busy={realityPending} disabled={disabled} onClick={onGenerateReality}>
+                生成密钥对
+              </Button>
+            )}
+            {!creating && keepSecrets && clearableSecret(f) && onToggleClear && (
+              <Button size="xs" variant="text" disabled={disabled || Boolean(value)} onClick={() => onToggleClear(f.path)}>
+                {clearing ? '撤回清空' : '清空'}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={css.paramBlock}>
@@ -85,117 +191,14 @@ export function ParamRows({
           <div key={n} className={css.notice}>{n}</div>
         ))}
       </div>
-      {rows.map((f) => {
-        const value = values[f.path] ?? ''
-        const clearing = f.sensitive && cleared.has(f.path) && !value
-        const listPh = f.kind === 'list' ? '可填多个，逗号分隔' : undefined
-        const sensitivePh = creating || !f.sensitive
-          ? undefined
-          : clearing
-            ? '保存时清空'
-            : keepSecrets
-              ? '已保存 · 留空保留原值'
-              : undefined
-
-        if (f.kind === 'enum') {
-          return (
-            <div key={f.path} className={css.paramRow}>
-              <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
-              <div className={css.paramControl}>
-                <Select
-                  aria-label={f.label}
-                  placeholder={f.required ? '选择' : undefined}
-                  value={value}
-                  error={errors[f.path]}
-                  hint={f.hint}
-                  disabled={disabled}
-                  onChange={(e) => onChange(f.path, e.target.value)}
-                  options={enumOptions(f)}
-                />
-              </div>
-            </div>
-          )
-        }
-        if (f.kind === 'boolean') {
-          const on = value === 'true'
-          return (
-            <div key={f.path} className={css.paramRow}>
-              <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
-              <div className={css.paramControl}>
-                <div className={css.boolRow}>
-                  <Switch checked={on} disabled={disabled} aria-label={f.label} onChange={(e) => onChange(f.path, e.target.checked ? 'true' : 'false')} />
-                  <span className={css.boolText}>{on ? '开' : '关'}</span>
-                </div>
-                {errors[f.path] && <span className={css.required}>{errors[f.path]}</span>}
-                {f.hint && !errors[f.path] && <span className={css.faint}>{f.hint}</span>}
-              </div>
-            </div>
-          )
-        }
-        if (f.kind === 'json') {
-          return (
-            <div key={f.path} className={css.paramRow}>
-              <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
-              <div className={css.paramControl}>
-                <TextArea
-                  aria-label={f.label}
-                  mono
-                  rows={2}
-                  value={value}
-                  error={errors[f.path]}
-                  hint={f.hint}
-                  disabled={disabled}
-                  placeholder={sensitivePh ?? f.placeholder ?? 'JSON'}
-                  onChange={(e) => onChange(f.path, e.target.value)}
-                />
-              </div>
-            </div>
-          )
-        }
-
-        const isPrivateKey = f.path === REALITY_KEYS.private_key
-        const input = (
-          <Input
-            aria-label={f.label}
-            mono
-            type={f.sensitive ? 'password' : 'text'}
-            autoComplete={f.sensitive ? 'new-password' : 'off'}
-            inputMode={f.kind === 'number' || schema.property_types?.[f.path] === 'number' ? 'decimal' : undefined}
-            value={value}
-            error={errors[f.path]}
-            disabled={disabled}
-            placeholder={sensitivePh ?? f.placeholder ?? listPh}
-            hint={clearing ? '保存时会清空原值' : f.hint}
-            onChange={(e) => onChange(f.path, e.target.value)}
-          />
-        )
-
-        return (
-          <div key={f.path} className={css.paramRow}>
-            <div className={css.paramLabel}>{fieldLabel(f, fieldRequired(f, values))}</div>
-            <div className={css.paramControl}>
-              <div className={css.paramInputRow}>
-                {input}
-                {isPrivateKey && onGenerateReality && (
-                  <Button size="xs" busy={realityPending} disabled={disabled} onClick={onGenerateReality}>
-                    生成密钥对
-                  </Button>
-                )}
-                {!creating && keepSecrets && clearableSecret(f) && onToggleClear && (
-                  <Button size="xs" variant="text" disabled={disabled || Boolean(value)} onClick={() => onToggleClear(f.path)}>
-                    {clearing ? '撤回清空' : '清空'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        )
-      })}
+      {visible.filter((f) => !f.advanced).map(renderRow)}
+      {/* 高级参数接在按钮后面：点开、收起时按钮和上面的参数都不动 */}
       {advancedCount > 0 && (
-        <button type="button" className={css.advToggle} onClick={onToggleAdvanced}>
+        <button type="button" className={css.advToggle} aria-expanded={showAdvanced} onClick={onToggleAdvanced}>
           {showAdvanced ? '收起高级参数' : `显示高级参数（${advancedCount} 项）`}
         </button>
       )}
+      {showAdvanced && visible.filter((f) => f.advanced).map(renderRow)}
     </div>
   )
 }

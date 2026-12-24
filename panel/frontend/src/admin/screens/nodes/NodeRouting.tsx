@@ -234,6 +234,7 @@ export function RuleRows({
         <Table<{ r: RuleRow; i: number }>
           label="规则"
           overflowVisible
+          fixedLayout
           rowKey={({ i }) => i}
           rows={rows.map((r, i) => ({ r, i }))}
           columns={[
@@ -241,7 +242,7 @@ export function RuleRows({
             {
               key: 'kind',
               header: '匹配类型',
-              width: '112px',
+              width: '160px',
               render: ({ r, i }) =>
                 r.legacy ? (
                   <span className={css.faint} title="旧匹配类型，只读显示，保存时原样保留">{r.legacy.label}</span>
@@ -266,7 +267,7 @@ export function RuleRows({
             {
               key: 'out',
               header: '出站',
-              width: '150px',
+              width: '176px',
               render: ({ r, i }) => <Select aria-label="出站" size="sm" placeholder="选择出站" value={r.outbound} disabled={disabled} onChange={(e) => update(i, { outbound: e.target.value })} options={outbounds.map(([value, label]) => ({ value, label }))} />,
             },
             {

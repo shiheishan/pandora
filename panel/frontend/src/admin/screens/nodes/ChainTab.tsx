@@ -13,7 +13,7 @@ import edit from './ChainEdit.module.css'
 import x from './infra.module.css'
 import css from './nodes.module.css'
 import { ruleBrief } from './routing'
-import { useChainGroups, useFailure, useGroupRouting, useIntentKey, useInvalidateNodes, useNodes, useRouteGroups } from './queries'
+import { useChainGroups, useFailure, useGroupRouting, useIntentKey, useInvalidateNodes, useNodes, useRouteGroups, waitFor } from './queries'
 import { deletedResponse, okResponse, type NodeRow } from './schemas'
 
 /** 能当入口的协议（后端 service 同口径）：入口要在 443 上同端口服务多个落地 */
@@ -23,6 +23,7 @@ const ENTRY_TYPES = ['mieru', 'anytls', 'vless']
 export function ChainTab() {
   const groups = useChainGroups()
   const nodes = useNodes()
+  const routeGroups = useRouteGroups()
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<ChainGroup | null>(null)
   const [removing, setRemoving] = useState<ChainGroup | null>(null)
@@ -60,7 +61,8 @@ export function ChainTab() {
           新建链式组
         </Button>
       </PageActions>
-      <QueryView query={groups} rows={3} isEmpty={(d) => d.length === 0} empty={<Empty bare icon={<EmptyArt module="nodes" />} title="还没有链式组" description="选一个入口节点建组，再加落地节点：订阅里每个落地一条线路，共用入口的一个端口。" />}>
+      {/* 节点名、路由组名一起到：晚到会改列宽，整列左右挪 */}
+      <QueryView query={waitFor(groups, nodes, routeGroups)} rows={3} isEmpty={(d) => d.length === 0} empty={<Empty bare icon={<EmptyArt module="nodes" />} title="还没有链式组" description="选一个入口节点建组，再加落地节点：订阅里每个落地一条线路，共用入口的一个端口。" />}>
         {(list) => (
           <div className={css.stack}>
             {list.map((g) => (

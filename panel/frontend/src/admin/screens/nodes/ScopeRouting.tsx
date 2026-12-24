@@ -184,6 +184,7 @@ export function ScopeRoutingEditor({
           <Table<OutboundItem>
             label="出站"
             overflowVisible
+            fixedLayout
             rowKey={(o) => o.key}
             rows={[
               {

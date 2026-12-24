@@ -1,6 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import type { ApiClient } from '../../../core/api'
+import type { QueryLike } from '../../../ui/QueryView'
 import { useApi } from '../../../shell/runtime'
 import { chainGroupsResponse } from './chain'
 import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, nodeRoutingSchema, routeGroupsResponse } from './routing-schemas'
@@ -10,6 +11,23 @@ import { peerLossSchema, serverInstancesResponse, serversResponse } from '../ser
 export { endsIntent, useFailure, useIntentKey } from '../../actions'
 
 const NK = ['admin', 'nodes'] as const
+
+type Settling = Pick<UseQueryResult, 'isPending' | 'failureCount'>
+
+/**
+ * 这几份都有结果了：读到了，或已经失败过一次（不等重试，免得一个接口坏了整页一直是占位）。
+ * 一页的几块各读各的接口时，用它等齐了再一起画，先到的不会被后到的顶走（设计规范第 16 节）
+ */
+export const settled = (...queries: Settling[]): boolean => queries.every((q) => !q.isPending || q.failureCount > 0)
+
+/** 给 QueryView：query 之外再等齐 others 才算加载完 */
+export const waitFor = <T>(query: QueryLike<T>, ...others: Settling[]): QueryLike<T> => ({
+  data: query.data,
+  isPending: query.isPending || !settled(...others),
+  isError: query.isError,
+  error: query.error,
+  refetch: query.refetch,
+})
 
 /** 一页的节点数：后端上限。节点总数不超过它时整页在本地筛选与搜索 */
 export const NODE_PAGE = 1000
@@ -195,11 +213,13 @@ export function useInvalidateNodes() {
 }
 
 /** 近 hours 小时按客户端网段的重传；没有数据时后端回空 peers */
-export function useServerPeerLoss(serverId: string, hours = 24) {
+export function useServerPeerLoss(serverId: string, enabled = true) {
+  const hours = 24
   const api = useApi()
   return useQuery({
     queryKey: [...NK, 'peer-loss', serverId, hours],
     queryFn: ({ signal }) => api.get(`v1/servers/${serverId}/peer-loss`, peerLossSchema, { signal, query: { hours } }),
     refetchInterval: 60_000,
+    enabled,
   })
 }

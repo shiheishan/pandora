@@ -65,13 +65,15 @@ export function ChainExternalAdd({ group: g, onClose }: { group: ChainGroup; onC
       onClose={onClose}
       size={640}
       title={`导入外部落地到「${g.name}」`}
+      // 条数写在左下角，按钮上的字不变，边勾边看时按钮不左右挪
+      footerStart={parsed.length > 0 ? <span className={css.faint}>已选 {picked.length} 个</span> : undefined}
       actions={
         <>
           <Button size="dialog" variant="text" onClick={onClose}>
             取消
           </Button>
           <Button size="dialog" variant="primary" busy={save.isPending} disabled={picked.length === 0} onClick={() => save.mutate()}>
-            {picked.length > 0 ? `加入 ${picked.length} 个` : '加入'}
+            加入
           </Button>
         </>
       }

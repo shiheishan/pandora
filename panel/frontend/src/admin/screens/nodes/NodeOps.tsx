@@ -245,20 +245,21 @@ function NodeServerBinding({
               })
             }}
             options={serverPickOptions(servers.data ?? [])}
+            // 没选时也占着这一行，选了以后下面的端口不往下挪
+            hint={
+              <>
+                这台服务器：{selectedServer ? <Region code={selectedServer.region_code} city={selectedServer.city} /> : '还没选'} · 这个节点：
+                <Region code={node.region_code} city={node.city} />
+              </>
+            }
           />
-          {serverId ? (
-            <p className={css.faint}>
-              这台服务器：<Region code={selectedServer?.region_code} city={selectedServer?.city} /> · 这个节点：
-              <Region code={node.region_code} city={node.city} />
-            </p>
-          ) : null}
           <Input
             label="端口"
             mono
             inputMode="numeric"
             value={port}
             error={errors.server_port}
-            hint={serverId ? portHint(usedPorts(serverId, nodeList, node.id)) : '同一台服务器上端口先到先得'}
+            hint={serverId ? portHint(usedPorts(serverId, nodeList, node.id)) : '选了服务器会自动填一个空闲的'}
             disabled={bind.isPending}
             onChange={(e) => {
               setPortManual(true)

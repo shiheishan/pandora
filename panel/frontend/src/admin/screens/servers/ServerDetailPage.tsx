@@ -5,7 +5,7 @@ import { isApiError } from '../../../core/api-error'
 import { formatDateTime, formatRegion } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Empty, Flag, Input, Menu, Modal, QueryView, Region, Tag, TextArea, useToast } from '../../../ui'
+import { Button, ConfirmModal, Empty, Flag, Input, Menu, Modal, QueryView, Region, SkeletonView, Tag, TextArea, useToast } from '../../../ui'
 import {
   CopyButton,
   DangerRow,
@@ -37,7 +37,7 @@ import { capacityMinimum, patchServerBody, serverFormFrom, validateServerForm, t
 import { lastUpgradeDetail, upgradeBlockNote, upgradeOffer } from './upgrade'
 import x from '../nodes/infra.module.css'
 import { InstallModal } from './InstallModal'
-import { serverBanner } from './server-banner'
+import { serverBanner, SETTLED_BANNER } from './server-banner'
 import { ServerCutoverModal } from './ServerCutoverModal'
 import { ServerProxyRotateModal } from './ServerProxyRotateModal'
 import { ServerInstances } from './ServerInstances'
@@ -46,7 +46,8 @@ import { headStatus, lineStatus } from '../nodes/diagnose'
 import { addressLabel, heartbeatLabel, protocolLabel, regionLead, STATUS_TONE } from '../nodes/logic'
 import { certBadge, runState } from '../nodes/runtime'
 import css from '../nodes/nodes.module.css'
-import { useFailure, useInvalidateNodes, useNodes, useServers } from '../nodes/queries'
+import { HoldBanner } from '../nodes/HoldBanner'
+import { settled, useFailure, useInvalidateNodes, useNodes, useServerInstances, useServerPeerLoss, useServers } from '../nodes/queries'
 import { serverSchema, type Server } from './schemas'
 import type { NodeRow } from '../nodes/schemas'
 import { useDeleteServer, useIssueServerToken, useSetServerStatus, type InstallSecret } from './server-actions'
@@ -250,7 +251,7 @@ export function ServerDetailPage({ id }: { id: string }) {
     )
   }
 
-  return <ServerDetailBody server={server} nodes={nodes.data?.nodes ?? []} back={back} />
+  return <ServerDetailBody key={id} server={server} nodes={nodes.data?.nodes ?? []} nodesReady={settled(nodes)} back={back} />
 }
 
 /** 详情主栏的一段：段内紧、段与段之间留开 */
@@ -266,10 +267,12 @@ function Section({ title, hint, children }: { title: ReactNode; hint?: ReactNode
 function ServerDetailBody({
   server: s,
   nodes,
+  nodesReady,
   back,
 }: {
   server: Server
   nodes: readonly NodeRow[]
+  nodesReady: boolean
   back: { href: string; label: string }
 }) {
   const [editing, setEditing] = useState(false)
@@ -281,7 +284,13 @@ function ServerDetailBody({
   const status = useSetServerStatus()
   const remove = useDeleteServer(() => navigate('/servers'))
   const toggle = quickToggle(s.status)
-  const banner = serverBanner(s)
+  const live = serverBanner(s)
+  // 这次进页后出过横幅：事情处理完换成一句「已处理」留在原处，下面的内容不往上跳（设计规范第 16 节）
+  const [hadBanner, setHadBanner] = useState(false)
+  if (live !== null && !hadBanner) setHadBanner(true)
+  const banner = live ?? (hadBanner ? SETTLED_BANNER : null)
+  // 节点、机器、网络各读各的接口：等齐了再一起画，先到的不会被顶走
+  const ready = [nodesReady, settled(useServerInstances(s.id)), settled(useServerPeerLoss(s.id, s.enrolled)) || !s.enrolled].every(Boolean)
   // 与列表行菜单同一口径：草稿要先接入才能建节点
   const canCreateNode = s.status === 'ready' || (s.status === 'draft' && s.enrolled)
   const actionBusy = (token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)
@@ -305,7 +314,7 @@ function ServerDetailBody({
         title={<span className={css.mono}>{s.name}</span>}
         meta={
           <>
-            <Status tone={serverStatusTone(s)}>{serverStateView(s).label}</Status>
+            <Status tone={serverStatusTone(s)} className={x.headState}>{serverStateView(s).label}</Status>
             <Region code={s.region_code} city={s.city} />
             {ip ? (
               <span className={x.ip}>
@@ -344,7 +353,6 @@ function ServerDetailBody({
         side={
           <SideFacts label="服务器信息">
             {/* 状态、地区、IP 在页头，维护原因在横幅，在役数在「节点」标题旁：这里只放别处没有的 */}
-            {banner === null && s.status_reason ? <SideFact label="状态说明">{s.status_reason}</SideFact> : null}
             <SideFact label="最近心跳">{heartbeatLabel(s.last_heartbeat_at)}</SideFact>
             {s.agent_version ? (
               <SideFact label="节点端版本">
@@ -380,24 +388,28 @@ function ServerDetailBody({
               </SideFact>
             ) : null}
             {s.notes ? <SideFact label="备注">{s.notes}</SideFact> : null}
+            {/* 横幅收起后才出现，放最后，不把上面几项挤下去 */}
+            {live === null && s.status_reason ? <SideFact label="状态说明">{s.status_reason}</SideFact> : null}
           </SideFacts>
         }
       >
         {banner ? (
-          <StatusBanner
-            tone={banner.tone}
-            title={banner.title}
-            body={banner.body}
-            action={
-              banner.action?.kind === 'token'
-                ? { label: banner.action.label, onClick: () => token.mutate(s), disabled: actionBusy }
-                : banner.action?.kind === 'restore' && toggle
-                  ? { label: banner.action.label, onClick: () => status.mutate({ server: s, to: toggle.to, done: toggle.done }), disabled: actionBusy }
-                  : banner.action?.kind === 'new-node'
-                    ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
-                    : null
-            }
-          />
+          <HoldBanner settled={live === null}>
+            <StatusBanner
+              tone={banner.tone}
+              title={banner.title}
+              body={banner.body}
+              action={
+                banner.action?.kind === 'token'
+                  ? { label: banner.action.label, onClick: () => token.mutate(s), disabled: actionBusy }
+                  : banner.action?.kind === 'restore' && toggle
+                    ? { label: banner.action.label, onClick: () => status.mutate({ server: s, to: toggle.to, done: toggle.done }), disabled: actionBusy }
+                    : banner.action?.kind === 'new-node'
+                      ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
+                      : null
+              }
+            />
+          </HoldBanner>
         ) : null}
         <div className={x.sections}>
           {allMetersNull && !s.enrolled ? null : (
@@ -405,6 +417,10 @@ function ServerDetailBody({
               {allMetersNull ? <div className={css.faint}>{meterEmptyText(s)}</div> : <Meters meters={meters} stale={serverLink(s) === 'offline'} />}
             </Section>
           )}
+          {!ready ? (
+            <SkeletonView rows={4} />
+          ) : (
+          <>
           <Section title="节点" hint={`在役 ${s.serving_node_count} / 容量 ${s.capacity_nodes}`}>
             {lines.length === 0 ? (
               <div className={css.faint}>没有在役节点</div>
@@ -445,6 +461,8 @@ function ServerDetailBody({
             busy={remove.isPending}
             onAction={() => setConfirm('delete')}
           />
+          </>
+          )}
         </div>
       </DetailPage>
 

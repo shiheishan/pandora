@@ -74,6 +74,7 @@ export function PoolsTab() {
             rowKey={(p) => p.id}
             rows={list}
             onRowClick={(p) => setEditing(p)}
+            rowClassName={() => x.poolRow}
             columns={[
               {
                 key: 'name',
@@ -83,7 +84,7 @@ export function PoolsTab() {
                   return (
                     <span className={pl.cellName}>
                       {/* 标签固定在这一格右端，各行对齐 */}
-                      <span className="tag-end">
+                      <span className={`tag-end ${x.poolHead}`}>
                         <span className={pl.nameText} title={p.name}>
                           {p.name}
                         </span>

@@ -90,6 +90,24 @@
   grid-column: 1 / -1;
 }
 
+.regionRow {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.regionRow > :first-child {
+  flex: 1;
+}
+
+.regionCode {
+  flex: 0 0 64px; /* 几何：两个字母 */
+}
+
+/* 端口说明一到两行：先留够两行，选服务器时下面的权限组不往下挪 */
+.portField > :last-child {
+  min-height: 2lh;
+}
+
 /* 协议参数行：左 140px 标签 + 右控件 */
 .paramBlock {
   display: flex;

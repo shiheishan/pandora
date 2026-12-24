@@ -5,7 +5,7 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { formatRegion } from '../../../core/format'
 import { Button, Checkbox, ConfirmModal, Empty, Flag, Menu, Modal, QueryView, SearchField, FilterTabs, Tag, useToast } from '../../../ui'
-import { BulkAction, BulkBar, cx, EmptyArt, PageActions, StatusBanner, Status, useNow } from '../../kit'
+import { BulkAction, BulkBar, cx, EmptyArt, PageActions, Status, useNow } from '../../kit'
 import {
   meterEmptyText,
   deleteServerNotice,
@@ -127,16 +127,6 @@ export function ServersTab() {
           添加服务器
         </Button>
       </PageActions>
-      {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」）；没有能升级的就不出现。
-          勾选后它也留着（12-24 之前一勾选就收起，整张表上跳 75px）：这里升全部，底部批量条升勾选的 */}
-      {target && upgradable.length > 0 && (
-        <StatusBanner
-          tone="neutral"
-          title={`${upgradable.length} 台可升级到 ${target}`}
-          body={upgradable.length > UPGRADE_BATCH_MAX ? `一次最多升级 ${UPGRADE_BATCH_MAX} 台，其余的下次再升` : undefined}
-          action={{ label: '一键升级', disabled: upgrade.isPending, onClick: () => setConfirmUpgrade('all') }}
-        />
-      )}
       {target && live.size > 0 && (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
           <BulkAction primary busy={upgrade.isPending} onClick={() => setConfirmUpgrade('picked')}>
@@ -154,10 +144,11 @@ export function ServersTab() {
         />
         <FilterTabs<ServerFilter>
           label="按状态筛选"
-          value={filter}
+          // 「已退役」不是页签里的一项（在「筛选」里选），页签停在「全部」、旁边多一个可清除的条件，与节点列表的「证书异常」同一做法
+          value={filter === 'retired' ? 'all' : filter}
           onChange={(f) => setParams({ f })}
-          // 与节点列表同一套：只给要处理的「离线」「维护中」带数；没有维护中的就不列；「已退役」平时收在「筛选」里，选中了才列出来
-          items={SERVER_FILTERS.filter((f) => f.value === filter || (f.value === 'maintenance' ? counts.maintenance > 0 : f.value !== 'retired')).map((f) => ({
+          // 与节点列表同一套：只给要处理的「离线」「维护中」带数。几项固定，不随有没有而增减，免得后面的页签左右挪
+          items={SERVER_FILTERS.filter((f) => f.value !== 'retired').map((f) => ({
             ...f,
             ...((f.value === 'offline' || f.value === 'maintenance') && counts[f.value] > 0 ? { count: counts[f.value] } : {}),
           }))}
@@ -174,8 +165,23 @@ export function ServersTab() {
             })),
             ...(counts.retired > 0 ? [{ key: 'retired', label: '已退役', hint: counts.retired, current: filter === 'retired', onSelect: () => setParams({ f: 'retired' }) }] : []),
           ]}
-          active={coverage === 'all' ? [] : [{ key: coverage, label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]}
+          active={[
+            ...(filter === 'retired' ? [{ key: 'retired', label: '已退役', onClear: () => setParams({ f: 'all' }) }] : []),
+            ...(coverage === 'all' ? [] : [{ key: coverage, label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]),
+          ]}
         />
+        {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」），升全部；底部批量条升勾选的。
+            放在筛选行右端：有没有、升完了没有，表格都不上下跳（12-24 之前是一条横幅，占 75px） */}
+        {target && upgradable.length > 0 && (
+          <Button
+            className={serversCss.upgradeAll}
+            disabled={upgrade.isPending}
+            title={upgradable.length > UPGRADE_BATCH_MAX ? `共 ${upgradable.length} 台可升级，一次最多 ${UPGRADE_BATCH_MAX} 台，其余的下次再升` : undefined}
+            onClick={() => setConfirmUpgrade('all')}
+          >
+            升级 {Math.min(upgradable.length, UPGRADE_BATCH_MAX)} 台到 {target}
+          </Button>
+        )}
       </div>
 
       <QueryView
@@ -331,8 +337,8 @@ function ServerRow({
       <div className={serversCss.sname}>
         {/* 名字占剩下的宽度，状态标签固定在这一格的右端（12-06 xiaobai：同一种标记位置不能跟着名字长短走），各行对齐 */}
         <div className="tag-end">
-          <button type="button" className={serversCss.snameBtn} aria-label={`${s.name} 详情`} onClick={onOpen}>
-            <Status tone={serverStatusTone(s)}>
+          <button type="button" className={serversCss.snameBtn} aria-label={`${s.name} 详情`} title={s.name} onClick={onOpen}>
+            <Status tone={serverStatusTone(s)} className={serversCss.snameStatus}>
               <span className={`${css.mono} ${serversCss.snameText}`}>{s.name}</span>
             </Status>
           </button>
@@ -350,7 +356,7 @@ function ServerRow({
               <Flag code={s.region_code} />
             </span>
           )}
-          <span className={css.mono}>{ip || '—'}</span>
+          <span className={`${css.mono} ${css.ellipsis}`} title={ip || undefined}>{ip || '—'}</span>
         </div>
       </div>
 

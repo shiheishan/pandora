@@ -20,6 +20,11 @@
   font-size: var(--fs-body-sm);
 }
 
+/* 状态字数会变（在线 / 运行异常）：留够四个字，后面的地址不跟着左右挪 */
+.headState {
+  min-width: calc(4em + 15px); /* 几何：圆点 7 + 间距 8 */
+}
+
 /* 概览：四格指标 */
 
 .kpis {
@@ -87,11 +92,16 @@
   background: var(--chart-1);
 }
 
+/* 时段和数值各留够最长的宽度：沿曲线移动时数字原地换，不左右晃 */
 .chartCurLabel {
+  min-width: 9em;
+  text-align: right;
   color: var(--text-2);
 }
 
 .chartCurVal {
+  min-width: 6.5em;
+  text-align: right;
   font-weight: var(--fw-semibold);
   color: var(--text);
 }

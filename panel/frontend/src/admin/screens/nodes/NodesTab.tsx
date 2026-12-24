@@ -32,7 +32,7 @@ import { NodeDeleteConfirm } from './NodeOps'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
 import { ChainFold } from './ChainMembers'
-import { fetchNodeRow, NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes } from './queries'
+import { fetchNodeRow, NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes, waitFor } from './queries'
 import { adminNodeSchema, batchStatusResponse, okUpdated, type NodeRow } from './schemas'
 import { NODE_BATCH_EDIT_MAX } from './xb'
 import { NodeLine } from './NodeLine'
@@ -365,7 +365,8 @@ export function NodesTab() {
 
       <div className={s.box}>
         <QueryView
-          query={source}
+          // 链式组一起到：它晚到会插进折叠行、藏掉落地节点，整张表上下跳
+          query={waitFor(source, chains)}
           rows={6}
           shape="table"
           isEmpty={() => rows.length === 0}
@@ -422,7 +423,7 @@ export function NodesTab() {
                   last={i === rows.length - 1}
                   flipUp={rows.length > 6 && i >= rows.length - 3}
                 />
-                {!sorting && groupByEntry.has(n.id) && <ChainFold group={groupByEntry.get(n.id)!} nodeById={nodeById} />}
+                {groupByEntry.has(n.id) && <ChainFold group={groupByEntry.get(n.id)!} nodeById={nodeById} disabled={!!sorting} />}
               </Fragment>
             ))}
             </>

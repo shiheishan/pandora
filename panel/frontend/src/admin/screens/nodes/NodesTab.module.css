@@ -184,7 +184,8 @@
 
 .sub {
   flex: 1 1 0;
-  min-width: 0;
+  /* 名称很长时也留得下协议名，不被整段挤没 */
+  min-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -260,6 +261,7 @@
 
   .sub {
     flex: none;
+    min-width: 0;
     max-width: 100%;
   }
 
@@ -294,7 +296,9 @@
     gap: var(--space-4);
   }
 
+  /* 隐藏的节点这一格是空的，也占一行：拨开关时行高不变 */
   .statusCell {
+    min-height: 1lh;
     flex-wrap: wrap;
     justify-content: flex-end;
   }

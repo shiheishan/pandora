@@ -126,7 +126,7 @@ export function headStatus(n: DiagnoseInput, run: RunState | null, cert: CertBad
 
 /** 节点详情页顶部的状态横幅：只在有事要管理员处理或要知道时出现，说清是什么、下一步去哪。没事返回 null */
 export interface Banner {
-  tone: 'warn' | 'danger' | 'info' | 'neutral'
+  tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
   title: string
   body: string
   action: DiagnosisAction | null
@@ -147,4 +147,11 @@ export function bannerOf(n: DiagnoseInput, run: RunState | null, cert: CertBadge
   }
   const d = diagnose(n, run, cert)
   return d && { tone: d.tone, title: d.text, body: afterTitle(d.detail, d.text), action: d.action }
+}
+
+/** 横幅说的事处理完了：换成这一句留在原处，不让页面往上跳 */
+export function settledBanner(n: Pick<DiagnoseInput, 'serving_status'>): Banner {
+  return n.serving_status === 'active'
+    ? { tone: 'ok', title: '恢复正常', body: '现在没有要处理的事。', action: null }
+    : { tone: 'neutral', title: '已隐藏', body: '不再下发给用户。', action: null }
 }

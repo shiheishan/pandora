@@ -2,7 +2,8 @@ import { useId } from 'react'
 import { SaveScopeProvider, useSaveForm } from '../../../components/ui/save-scope'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { useApi } from '../../../shell/runtime'
-import { Card, Input, Switch, useToast } from '../../../ui'
+import { Card, Input, SkeletonView, Switch, useToast } from '../../../ui'
+import { useNodeGrants } from '../users/grants'
 import css from './detail.module.css'
 import { NodeECH } from './NodeECH'
 import { NodeGrants } from './NodeGrants'
@@ -11,15 +12,32 @@ import { NodeRouting } from './NodeRouting'
 import { NodeTraffic } from './NodeTraffic'
 import { MOVED_HINT, useNodeWriter, useOverwriteGuard } from './node-writer'
 import { PoolPicker } from './PoolPicker'
-import { useFailure, usePools } from './queries'
+import { settled, useEffectiveRouting, useFailure, useGlobalRouting, useNodeRouting, usePools, useRouteGroups } from './queries'
 import { adminNodeSchema, type NodeRow } from './schemas'
 import { joinIds, settingsBody, settingsFormFrom, splitIds, type NodeSettingsForm } from './settings-form'
+import { useNodeECH, useNodeRelays } from './xb-queries'
 
 /** 「设置」页签：整页一条保存条。中转、ECH、重置用量点了就生效，不进保存条 */
 export function NodeSettings({ node, baseRate }: { node: NodeRow; baseRate: number | null }) {
   if (node.serving_status === 'retired') {
     return <p className={css.faint}>这个节点已下线，设置不能再改；需要的话直接删除。</p>
   }
+  return <LoadedSettings node={node} baseRate={baseRate} />
+}
+
+/** 六块各读各的接口：等都有了结果（读失败也算）再一起画，免得先到的把下面的一次次顶走 */
+function LoadedSettings({ node, baseRate }: { node: NodeRow; baseRate: number | null }) {
+  const ready = settled(
+    usePools(),
+    useNodeRouting(node.id),
+    useRouteGroups(),
+    useGlobalRouting(),
+    useEffectiveRouting(node.id),
+    useNodeRelays(node.id),
+    useNodeECH(node.id),
+    useNodeGrants(node.id),
+  )
+  if (!ready) return <SkeletonView shape="settings" rows={6} />
   return (
     <SaveScopeProvider>
       <SettingsForm node={node} baseRate={baseRate} />

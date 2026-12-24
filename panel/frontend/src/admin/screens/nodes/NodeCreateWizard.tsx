@@ -326,12 +326,14 @@ export function NodeCreateWizard({
                 disabled={disabled}
                 onChange={(e) => setBasicKey('name', e.target.value)}
               />
-              <div>
+              {/* 选「其他地区」时代码框排在下拉右边，说明写在同一行：下面的地址、端口不往下挪 */}
+              <div className={css.regionRow}>
                 <Select
                   label="地区"
                   placeholder="选择地区"
                   value={regionSelectValue}
-                  error={errors.country_code}
+                  error={countryCustom ? undefined : errors.country_code}
+                  hint={countryCustom ? errors.country_code ? <span role="alert" className={css.required}>{errors.country_code}</span> : '两位字母，如 MY、BR' : undefined}
                   disabled={disabled}
                   onChange={(e) => {
                     const v = e.target.value
@@ -356,13 +358,14 @@ export function NodeCreateWizard({
                 />
                 {countryCustom && (
                   <Input
-                    label="地区代码"
+                    label="代码"
                     mono
                     maxLength={2}
-                    hint="填 ISO 两位字母代码，如 MY、BR"
-                    placeholder="例如 MY"
+                    placeholder="MY"
+                    aria-label="地区代码"
+                    fieldClassName={css.regionCode}
                     value={basic.country}
-                    error={errors.country_code}
+                    aria-invalid={errors.country_code ? true : undefined}
                     disabled={disabled}
                     onChange={(e) => setBasicKey('country', e.target.value.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase())}
                   />
@@ -380,7 +383,8 @@ export function NodeCreateWizard({
               />
               <Input
                 label="端口"
-                hint={basic.serverId ? portHint(usedPorts(basic.serverId, allNodes)) : '暂不绑定时可以先空着，绑定服务器时要填'}
+                fieldClassName={css.portField}
+                hint={basic.serverId ? portHint(usedPorts(basic.serverId, allNodes)) : '不绑服务器可以先空着'}
                 mono
                 inputMode="numeric"
                 value={basic.port}

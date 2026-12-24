@@ -88,7 +88,8 @@ export function InstallModal({ secret, onClose }: { secret: InstallSecret; onClo
         <code className={x.installCode}>{command}</code>
         <div className={x.installTools}>
           <Checkbox
-            label="同时装内核层防御（可选）"
+            label="同时装内核层防御（可选，机器上要有 nft）"
+            title="以后可用 --uninstall-kernel-defense 卸掉"
             checked={kernelDefense}
             onChange={(e) => {
               setKernelDefense(e.target.checked)
@@ -99,7 +100,6 @@ export function InstallModal({ secret, onClose }: { secret: InstallSecret; onClo
             {copied ? '已复制 ✓' : '复制命令'}
           </Button>
         </div>
-        {kernelDefense ? <span className={x.installHint}>机器上要有 nft；以后可用 --uninstall-kernel-defense 卸掉。</span> : null}
         <div className={x.installState} role="status">
           {arrived ? (
             <>

@@ -77,7 +77,7 @@ export const NodeLine = memo(function NodeLine({ node: n, run, now, index, picke
   return (
     <div className={`${s.grid} ${s.line} ${sorting ? '' : s.clickable} ${picked ? s.picked : ''} ${n.serving_status === 'retired' ? s.retired : ''}`} onClick={openRow}>
       <span>{!sorting && <Checkbox small aria-label={`选择 ${n.name}`} checked={picked} onChange={(e) => onPick(n.id, e.target.checked)} />}</span>
-      <button type="button" className={s.nameCell} onClick={() => onOpen(n.id)} disabled={sorting} title={addressLabel(n)}>
+      <button type="button" className={s.nameCell} onClick={() => onOpen(n.id)} disabled={sorting} title={[n.name, addressLabel(n)].filter(Boolean).join('\n')}>
         {/* 行首只画旗（12-06：不带「JP 日本」），地区与城市在旗的悬停里；名称以国旗 emoji 开头的不再画 */}
         <span className={s.nameRow}>
           {lead === 'flag' && (

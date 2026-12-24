@@ -110,9 +110,9 @@ describe('basic info and PATCH', () => {
     const nodes = [n('a', 's1', 8389), n('b', 's1', 8388), n('c', 's1', 8388), n('d', 's2', 443), n('e', 's1', null)]
     expect(usedPorts('s1', nodes)).toEqual([8388, 8389])
     expect(usedPorts('s1', nodes, 'a')).toEqual([8388])
-    expect(portHint([])).toBe('同一台服务器上端口先到先得；这台还没有别的节点占端口')
-    expect(portHint([8388, 8389])).toBe('同一台服务器上端口先到先得；这台已用 8388、8389，缺省已避开')
-    expect(portHint([1, 2, 3, 4, 5, 6, 7])).toBe('同一台服务器上端口先到先得；这台已用 1、2、3、4、5、6 等 7 个，缺省已避开')
+    expect(portHint([])).toBe('这台还没有别的节点占端口')
+    expect(portHint([8388, 8389])).toBe('这台已用 8388、8389，缺省已避开')
+    expect(portHint([1, 2, 3, 4, 5, 6, 7])).toBe('这台已用 1、2、3、4 等 7 个，缺省已避开')
   })
 
   it('serverPickOptions sorts by region and puts the region first', () => {

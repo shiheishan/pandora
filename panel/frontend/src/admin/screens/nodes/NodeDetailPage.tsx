@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { formatBytes } from '../../../core/format'
-import { Empty, QueryView, Region, Tag } from '../../../ui'
-import { bannerOf, headStatus } from './diagnose'
+import { Empty, QueryView, Region, SkeletonView, Tag } from '../../../ui'
+import { bannerOf, headStatus, settledBanner } from './diagnose'
 import { DetailPage, SideFact, SideFacts, Status, useNow, StatusBanner } from '../../kit'
 import css from './detail.module.css'
+import { HoldBanner } from './HoldBanner'
 import { addressLabel, protocolLabel, STATUS_TONE } from './logic'
 import { poolNamesText } from './basic-form'
 import { NodeCopyAction } from './NodeCopy'
@@ -13,7 +15,7 @@ import { NodeHeaderAction, NodeOps } from './NodeOps'
 import { NodeProtocol } from './NodeProtocol'
 import { NodeSettings } from './NodeSettings'
 import { runState, certBadge } from './runtime'
-import { useNodeDetail, useNodes } from './queries'
+import { settled, useNodeDetail, useNodeIdentity, useNodes } from './queries'
 import type { NodeRow } from './schemas'
 import { trafficUsageLabel } from './xb'
 
@@ -40,10 +42,20 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
   const back = { href: href('/nodes/nodes', listQuery), label: '节点' }
   // 以单条详情为准；它还没回来时先用列表缓存里的这一行秒出
   const row: NodeRow | null = detail.data ?? list.data?.nodes.find((n) => n.id === id) ?? null
+  // 这次进页后出过横幅的节点：事情处理完横幅换成一句「恢复正常」留在原处，下面的内容不往上跳（设计规范第 16 节）
+  const [bannerFor, setBannerFor] = useState<string | null>(null)
+  const tabs = {
+    label: '节点详情',
+    items: DETAIL_TABS.map(([value, label]) => ({ value, label })),
+    value: tab,
+    onChange: (t: DetailTab) => navigate(`/nodes/nodes/${id}/${t}`, { replace: true, query: listQuery }),
+  }
 
   if (!row) {
+    // 加载中先把页签和副行的位置占好，数据回来不跳；确定没有这个节点时才不画
+    const loading = detail.isPending
     return (
-      <DetailPage back={back} title="节点详情">
+      <DetailPage back={back} title="节点详情" meta={loading ? <span aria-hidden="true">&nbsp;</span> : undefined} tabs={loading ? tabs : undefined}>
         <QueryView query={detail} shape="detail" isEmpty={(d) => d === null} empty={<Empty title="不存在或已删除" description="这个节点可能刚被删除，回到列表刷新看看。" />}>
           {() => null}
         </QueryView>
@@ -54,7 +66,9 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
   const run = runState(row)
   const cert = certBadge(row.cert, now)
   const state = headStatus(row, run, cert)
-  const banner = bannerOf(row, run, cert)
+  const live = bannerOf(row, run, cert)
+  if (live !== null && bannerFor !== id) setBannerFor(id)
+  const banner = live ?? (bannerFor === id ? settledBanner(row) : null)
   // 横幅已经写了的原因，右栏不再抄一遍
   const inBanner = (text: string) => banner !== null && (banner.title === text || (banner.body !== '' && text.endsWith(banner.body)))
   const deliveryWhy = row.serving_status === 'active' && row.delivery_note !== '' && !inBanner(row.delivery_note) ? row.delivery_note : null
@@ -70,7 +84,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
       }
       meta={
         <>
-          <Status tone={STATUS_TONE[state.tone]}>{state.text}</Status>
+          <Status tone={STATUS_TONE[state.tone]} className={css.headState}>{state.text}</Status>
           <span className={css.subMono}>{addressLabel(row)}</span>
           <span>{protocolLabel(row.node_type)}</span>
         </>
@@ -81,12 +95,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
           <NodeHeaderAction node={row} />
         </>
       }
-      tabs={{
-        label: '节点详情',
-        items: DETAIL_TABS.map(([value, label]) => ({ value, label })),
-        value: tab,
-        onChange: (t) => navigate(`/nodes/nodes/${id}/${t}`, { replace: true, query: listQuery }),
-      }}
+      tabs={tabs}
       // 设置页签自己铺满：规则表要宽度，右栏那几项在别的页签都看得到
       side={tab === 'settings' ? undefined : (
         <SideFacts label="节点信息">
@@ -139,25 +148,34 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
       )}
     >
       {banner !== null && (
-        <StatusBanner
-          tone={banner.tone}
-          title={banner.title}
-          body={banner.body}
-          action={banner.action && { label: banner.action.label, href: href(banner.action.path, { ...listQuery, ...banner.action.query }) }}
-        />
+        <HoldBanner key={id} settled={live === null}>
+          <StatusBanner
+            tone={banner.tone}
+            title={banner.title}
+            body={banner.body}
+            action={banner.action && { label: banner.action.label, href: href(banner.action.path, { ...listQuery, ...banner.action.query }) }}
+          />
+        </HoldBanner>
       )}
       {/* 换页签时子组件状态重置 */}
       <div key={`${id}-${tab}`} className={css.stack}>
         {tab === 'metrics' && <NodeMonitor node={row} />}
         {tab === 'proto' && <NodeProtocol node={row} detail={detail} />}
         {tab === 'settings' && <NodeSettings node={row} baseRate={detail.data?.traffic_rate ?? null} />}
-        {tab === 'ops' && (
-          <>
-            <NodeIdentity node={row} />
-            <NodeOps node={row} />
-          </>
-        )}
+        {tab === 'ops' && <OpsTab node={row} />}
       </div>
     </DetailPage>
+  )
+}
+
+/** 身份读完再一起画：先画下面的操作，身份回来会把它们顶走 */
+function OpsTab({ node }: { node: NodeRow }) {
+  const identity = useNodeIdentity(node.id)
+  if (!settled(identity)) return <SkeletonView shape="detail" />
+  return (
+    <>
+      <NodeIdentity node={node} />
+      <NodeOps node={node} />
+    </>
   )
 }

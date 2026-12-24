@@ -6,7 +6,7 @@ import css from './NodeProtocol.module.css'
 import detailCss from './detail.module.css'
 import { configUsesReality, protocolSummary } from './protocol-form'
 import { NodeForm } from './NodeForm'
-import { useProtocolSchemas } from './queries'
+import { useProtocolSchemas, waitFor } from './queries'
 import { realitySummary } from './runtime'
 import type { NodeDetail, NodeRow } from './schemas'
 
@@ -30,7 +30,8 @@ export function NodeProtocol({ node, detail }: { node: NodeRow; detail: QueryLik
   return (
     <div className={detailCss.stack}>
       <QueryView
-        query={detail}
+        // 中文名来自协议定义：等它一起到，免得先画半张表再撑开
+        query={waitFor(detail, schemas)}
         rows={4}
         isEmpty={(d) => d === null}
         empty={<Empty bare title="不存在或已删除" description="这个节点可能刚被删除，回到列表刷新看看。" />}

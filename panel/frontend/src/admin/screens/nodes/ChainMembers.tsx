@@ -143,21 +143,23 @@ export function ChainMemberList({ group: g, nodeById, onRemove }: ListProps) {
   )
 }
 
-/** 节点列表里入口节点下面的折叠行：「链式组 · N 个落地」，点开是可拖动排序、可启停的成员列表 */
-export function ChainFold({ group, nodeById }: { group: ChainGroup; nodeById: ReadonlyMap<string, NodeRow> }) {
+/** 节点列表里入口节点下面的折叠行：「链式组 · N 个落地」，点开是可拖动排序、可启停的成员列表；调整节点排序时这一行留着但点不开（disabled） */
+export function ChainFold({ group, nodeById, disabled = false }: { group: ChainGroup; nodeById: ReadonlyMap<string, NodeRow>; disabled?: boolean }) {
+  // 路由组名先取好：点开后才取的话，「路由」列一到就把后面几列挤走
+  useRouteGroups()
   const [open, setOpen] = useState(false)
   const on = group.members.filter((m) => m.enabled).length
   return (
     <div className={s.fold}>
-      <button type="button" className={s.foldBar} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button type="button" className={s.foldBar} aria-expanded={open && !disabled} disabled={disabled} onClick={() => setOpen((v) => !v)}>
         <span className={s.caretBox} aria-hidden="true">
-          <span className={`${s.caret} ${open ? s.caretOpen : ''}`}>▸</span>
+          <span className={`${s.caret} ${open && !disabled ? s.caretOpen : ''}`}>▸</span>
         </span>
         <span>
           链式组「{group.name}」· {group.members.length} 个落地，启用 {on} 个{group.enabled ? '' : '（整组已停用）'}
         </span>
       </button>
-      {open && (
+      {open && !disabled && (
         <div className={s.foldBody}>
           <ChainMemberList group={group} nodeById={nodeById} />
         </div>

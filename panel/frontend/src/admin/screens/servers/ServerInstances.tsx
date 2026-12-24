@@ -140,6 +140,8 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
               return (
                 <Row
                   key={i.id}
+                  // 顶端对齐：展开能力、出站组时右边的状态和按钮不跟着往下移
+                  align="start"
                   title={
                     <>
                       {instanceLabel(i)}

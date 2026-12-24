@@ -8,11 +8,14 @@ import { serverLink } from './logic'
  * 横幅给了的动作，页头「⋯」菜单里不再列。
  */
 export interface ServerBanner {
-  tone: 'warn' | 'danger' | 'info' | 'neutral'
+  tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
   title: string
   body: string
   action: { kind: 'token' | 'new-node' | 'restore'; label: string } | null
 }
+
+/** 横幅说的事处理完了（如点了「恢复服务」）：换成这一句留在原处，不让页面往上跳 */
+export const SETTLED_BANNER: ServerBanner = { tone: 'ok', title: '已处理', body: '现在没有要处理的事。', action: null }
 
 type BannerServer = Pick<
   Server,
