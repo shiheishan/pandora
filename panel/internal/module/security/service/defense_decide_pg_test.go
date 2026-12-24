@@ -329,6 +329,40 @@ func TestDecideSparesSourcesOnlineWithin7DaysPG(t *testing.T) {
 	}
 }
 
+// 停用的中转入口：最后一次认证滑出 24 小时候选窗口、异常事件还在窗口里时，不能当成陌生来源自动封
+// （节点仍记得它认证成功过，断路器会整包拒收）；认证超过 7 天的照封。
+func TestDecideSparesSourcesAuthenticatedWithin7DaysPG(t *testing.T) {
+	svc, e, ctx, _ := newRulesEnv(t)
+	srvs := []uuid.UUID{seedTrafficServer(t, ctx, e)}
+	for len(srvs) < 12 {
+		srvs = append(srvs, seedTrafficServer(t, ctx, e))
+	}
+	now := svc.now()
+	ago := map[string]time.Duration{"203.0.113.40": 25 * time.Hour, "2001:db8:2::/64": 6 * 24 * time.Hour, "203.0.113.41": 8 * 24 * time.Hour}
+	for src, d := range ago {
+		// 认证记录会让画像减 60 分，要像线上那台一样高频、跨多台服务器、整天不停，才仍判为 severe
+		for _, srv := range srvs {
+			e.mustExec(t, ctx, `
+				INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level)
+				SELECT date_trunc('hour', ?::timestamptz) - (h || ' hours')::interval, ?, ?::inet, sc, 2000, 3
+				  FROM generate_series(0, 22) h, unnest(ARRAY[1, 4, 5, 6, 8, 9]) sc`, now, srv, src)
+		}
+		e.mustExec(t, ctx, `INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level, authenticated)
+			VALUES (date_trunc('hour', ?::timestamptz), ?, ?::inet, 5, 1, 0, true)`, now.Add(-d), srvs[0], src)
+	}
+	res, err := svc.DecideDefense(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := e.row(ctx, `SELECT string_agg(prefix::text, ',' ORDER BY prefix) FROM node_defense_rules WHERE origin = 'auto'`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "203.0.113.41/32" || res.Blocked != 1 || res.Trusted != 2 {
+		t.Fatalf("只该封认证已过 7 天的来源，得 %v（%+v）", got, res)
+	}
+}
+
 // 近 7 天在线过的来源不自动封 L4，但已经被封过 3 次以上又判为 severe 的，L5 提议照出，等人看了再定。
 func TestDecideTrustedRepeatOffenderStillProposedPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)

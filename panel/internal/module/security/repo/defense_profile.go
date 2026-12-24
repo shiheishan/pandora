@@ -61,6 +61,18 @@ func (r *Repo) DefenseSourceInbounds(ctx context.Context, sources []string, sinc
 	return out, err
 }
 
+// DefenseAuthenticatedSources 从给定来源里挑出自 since 起认证成功过的（走 (source, hour_start) 索引）。
+func (r *Repo) DefenseAuthenticatedSources(ctx context.Context, sources []string, since time.Time) ([]string, error) {
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	var out []string
+	err := r.d.Conn(ctx).Raw(`
+		SELECT DISTINCT host(source) FROM node_defense_hourly
+		 WHERE source = ANY(?::inet[]) AND hour_start >= ? AND authenticated`, inetArray(sources), since).Scan(&out).Error
+	return out, err
+}
+
 // inetArray 把来源键列表写成 PostgreSQL 数组字面量：IPv4 写地址，IPv6 写 /64 前缀（库里 IPv6 来源就是带 /64 掩码的 inet，掩码不同比不相等）。
 // 只收能被 netip 解析的，其余丢弃，所以字面量里不会有引号、逗号或花括号。
 func inetArray(keys []string) string {
