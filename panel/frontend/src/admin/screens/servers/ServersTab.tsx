@@ -5,7 +5,7 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { formatRegion } from '../../../core/format'
 import { Button, Checkbox, ConfirmModal, Empty, Flag, Menu, Modal, QueryView, SearchField, Segmented, Tag, useToast } from '../../../ui'
-import { BulkAction, BulkBar, cx, EmptyArt, PageActions, StatusBanner, StatusDot, useNow } from '../../kit'
+import { BulkAction, BulkBar, cx, EmptyArt, PageActions, StatusBanner, Status, useNow } from '../../kit'
 import {
   meterEmptyText,
   deleteServerNotice,
@@ -327,9 +327,9 @@ function ServerRow({
         {/* 名字占剩下的宽度，状态标签固定在这一格的右端（12-06 xiaobai：同一种标记位置不能跟着名字长短走），各行对齐 */}
         <div className="tag-end">
           <button type="button" className={serversCss.snameBtn} aria-label={`${s.name} 详情`} onClick={onOpen}>
-            <StatusDot tone={serverStatusTone(s)}>
+            <Status tone={serverStatusTone(s)}>
               <span className={`${css.mono} ${serversCss.snameText}`}>{s.name}</span>
-            </StatusDot>
+            </Status>
           </button>
           <span>
             {flag && (

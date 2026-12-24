@@ -42,7 +42,7 @@ export function backupSummary(b: BackupStatus): BackupSummary {
 export interface SystemRow {
   key: SystemComponent['key']
   name: string // 组件名，同 COMPONENT_NAMES
-  tone: 'ok' | 'warn' | 'bad' | 'off' // state：ok→ok、warn→warn、down→bad、unknown→off
+  tone: 'ok' | 'warn' | 'danger' | 'off' // state：ok→ok、warn→warn、down→danger、unknown→off
   attention: boolean // state !== 'ok'
   why: string // 说明
   metric: string // 指标
@@ -99,14 +99,14 @@ const num = (v: number | null | undefined) => (v == null ? '—' : formatCount(v
 // 送达耗时：一分钟内写秒，以上写分钟（四舍五入）
 const secondsText = (s: number) => (s < 60 ? `${s} 秒` : `${Math.round(s / 60)} 分钟`)
 
-function stateTone(state: ComponentState): 'ok' | 'warn' | 'bad' | 'off' {
+function stateTone(state: ComponentState): 'ok' | 'warn' | 'danger' | 'off' {
   switch (state) {
     case 'ok':
       return 'ok'
     case 'warn':
       return 'warn'
     case 'down':
-      return 'bad'
+      return 'danger'
     case 'unknown':
       return 'off'
   }

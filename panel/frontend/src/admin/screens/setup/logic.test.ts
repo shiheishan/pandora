@@ -27,7 +27,7 @@ describe('setup checklist model', () => {
 
   it('没配的可选项用灰点，必做项用红点；配好是绿点，有问题是黄点', () => {
     expect(itemTone(item({ level: 'optional', state: 'todo' }))).toBe('off')
-    expect(itemTone(item({ level: 'required', state: 'todo' }))).toBe('bad')
+    expect(itemTone(item({ level: 'required', state: 'todo' }))).toBe('danger')
     expect(itemTone(item({ state: 'done' }))).toBe('ok')
     expect(itemTone(item({ state: 'warn' }))).toBe('warn')
     expect(itemTone(item({ state: 'unknown' }))).toBe('off')

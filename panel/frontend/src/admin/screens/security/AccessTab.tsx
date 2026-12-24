@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { Button, Checkbox, Empty, FilterTabs, QueryView, Tag } from '../../../ui'
-import { BulkAction, BulkBar, IpLink, StatusDot } from '../../kit'
+import { BulkAction, BulkBar, IpLink, Status } from '../../kit'
 import { reasonLabel as guardReasonLabel } from '../guard/logic'
 import type { RuleAction } from '../guard/schemas'
 import { AccessExportButton, AccessPresetBar, AddIpsDialog } from './AccessTools'
@@ -121,7 +121,7 @@ export function AccessTab() {
 
       <section className={accessCss.box} aria-label="安全事件实时监控">
         <header className={accessCss.boxHead}>
-          {tailing ? <StatusDot tone="ok">实时监控</StatusDot> : <StatusDot tone="off">{offset > 0 ? '查看更早的记录' : '已暂停'}</StatusDot>}
+          {tailing ? <Status tone="ok">实时监控</Status> : <Status tone="off">{offset > 0 ? '查看更早的记录' : '已暂停'}</Status>}
           <span className={accessCss.boxHeadSub}>登录 / 注册 / 订阅拉取 / 管理动作 · 每 5 秒刷新</span>
           <span className={css.spacer} />
           {offset === 0 && (

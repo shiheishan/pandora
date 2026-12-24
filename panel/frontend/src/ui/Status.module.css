@@ -1,7 +1,7 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-8);
   white-space: nowrap;
 }
 
@@ -13,8 +13,13 @@
   background: var(--dot);
 }
 
+/* 五种颜色各管一类状态，浅色深色都取同名语气色；文字不上色，颜色只在圆点上 */
 .ok {
-  --dot: var(--text-2);
+  --dot: var(--ok);
+}
+
+.progress {
+  --dot: var(--info);
 }
 
 .warn {
@@ -26,9 +31,5 @@
 }
 
 .off {
-  --dot: var(--text-2);
-}
-
-.progress {
-  --dot: var(--text-2);
+  --dot: var(--border-hover);
 }

@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Empty, QueryView, Switch, useToast } from '../../../ui'
-import { EmptyArt, PageActions, Row, RowList, StatusDot } from '../../kit'
+import { EmptyArt, PageActions, Row, RowList, Status } from '../../kit'
 import { useSaveHook, useTestHook } from './hook-actions'
 import { CreateHookModal, HookModal, SecretModal } from './HookDialogs'
 import { deliveryRow, eventsLabel, hookBody, hookFormFrom, hookHealth, hookTone } from './logic'
@@ -113,9 +113,9 @@ function HookRowItem({ hook: h, events, removing, onEdit, onRemove }: { hook: Ho
       <Row
         align="start"
         lead={
-          <StatusDot tone={statusTone}>
+          <Status tone={statusTone}>
             <span className={css.srOnly}>{healthText}</span>
-          </StatusDot>
+          </Status>
         }
         title={
           <span>

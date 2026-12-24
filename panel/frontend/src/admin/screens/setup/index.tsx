@@ -1,6 +1,6 @@
 import { href } from '../../../core/router'
 import { Card, QueryView, Tag } from '../../../ui'
-import { Row, RowList, SectionTitle, StatusDot } from '../../kit'
+import { Row, RowList, SectionTitle, Status } from '../../kit'
 import { itemPath, itemTone, progressText, setupGroups, STATE_LABEL } from './logic'
 import { useSetupChecklist } from './queries'
 import css from './setup.module.css'
@@ -25,7 +25,7 @@ export default function Setup() {
                       return (
                         <Row
                           key={item.key}
-                          lead={<StatusDot tone={itemTone(item)}>{STATE_LABEL[item.state]}</StatusDot>}
+                          lead={<Status tone={itemTone(item)}>{STATE_LABEL[item.state]}</Status>}
                           title={item.title}
                           meta={item.hint === '' ? undefined : item.hint}
                           extra={item.level === 'optional' && item.state === 'todo' ? <Tag tone="neutral">按需开启</Tag> : undefined}

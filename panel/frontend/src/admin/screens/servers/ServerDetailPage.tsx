@@ -15,7 +15,7 @@ import {
   SectionTitle,
   SideFact,
   SideFacts,
-  StatusDot,
+  Status,
   type StatusTone,
   StatusBanner,
 } from '../../kit'
@@ -146,13 +146,13 @@ export function ServerFields({
 export function serverStatusTone(s: Server): StatusTone {
   const tone = serverStateView(s).tone
   if (tone === 'ok') return 'ok'
-  if (tone === 'danger') return 'bad'
+  if (tone === 'danger') return 'danger'
   return 'off'
 }
 
 function nodeStatusTone(tone: Tone): StatusTone {
   if (tone === 'ok') return 'ok'
-  if (tone === 'danger') return 'bad'
+  if (tone === 'danger') return 'danger'
   return 'off'
 }
 
@@ -286,7 +286,7 @@ function ServerDetailBody({
         title={<span className={css.mono}>{s.name}</span>}
         meta={
           <>
-            <StatusDot tone={serverStatusTone(s)}>{serverStateView(s).label}</StatusDot>
+            <Status tone={serverStatusTone(s)}>{serverStateView(s).label}</Status>
             <Region code={s.region_code} city={s.city} />
             <span>{serverSubtitle(s)}</span>
           </>
@@ -410,7 +410,7 @@ function ServerDetailBody({
                     lead={<span className={x.cc}>{n.country_code ?? '—'}</span>}
                     title={n.name}
                     meta={`${protocolLabel(n.node_type)} · ${addressLabel(n)}`}
-                    value={<StatusDot tone={nodeStatusTone(state.tone)}>{state.label}</StatusDot>}
+                    value={<Status tone={nodeStatusTone(state.tone)}>{state.label}</Status>}
                     onClick={() => navigate(`/nodes/nodes/${n.id}`)}
                   />
                 )

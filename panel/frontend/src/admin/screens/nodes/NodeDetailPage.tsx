@@ -2,7 +2,7 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import { formatBytes } from '../../../core/format'
 import { Empty, QueryView, Region, Tag } from '../../../ui'
 import { bannerOf } from './diagnose'
-import { DetailPage, SideFact, SideFacts, StatusDot, useNow, type StatusTone, StatusBanner } from '../../kit'
+import { DetailPage, SideFact, SideFacts, Status, useNow, type StatusTone, StatusBanner } from '../../kit'
 import css from './detail.module.css'
 import { addressLabel, nodeState, protocolLabel } from './logic'
 import { poolNamesText } from './basic-form'
@@ -25,10 +25,10 @@ export const DETAIL_TABS = [
 ] as const
 export type DetailTab = (typeof DETAIL_TABS)[number][0]
 
-/** nodeState 的 tone（ok / danger / 其余）落到 StatusDot 的 tone */
+/** nodeState 的 tone（ok / danger / 其余）落到 Status 的 tone */
 function statusDotTone(tone: string): StatusTone {
   if (tone === 'ok') return 'ok'
-  if (tone === 'danger') return 'bad'
+  if (tone === 'danger') return 'danger'
   return 'off'
 }
 
@@ -74,7 +74,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
       }
       meta={
         <>
-          <StatusDot tone={statusDotTone(state.tone)}>{state.label}</StatusDot>
+          <Status tone={statusDotTone(state.tone)}>{state.label}</Status>
           <span className={css.subMono}>{addressLabel(row)}</span>
           <span>{protocolLabel(row.node_type)}</span>
           <span>{row.server_name ?? '未绑定服务器'}</span>

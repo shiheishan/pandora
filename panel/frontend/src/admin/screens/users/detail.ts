@@ -1,3 +1,4 @@
+import type { StatusTone } from '../../../ui'
 import type { ProfileIpActivity, SubscriptionRow, UserRow } from './queries'
 import {
   currentSubscription,
@@ -16,16 +17,13 @@ import {
 // 用户列表与用户详情页（样稿 admin-v4 #p-users）的展示口径：纯函数，组件只负责摆放
 
 // ===========================================================================
-// 状态圆点（kit StatusDot 的四种 tone）
+// 状态圆点（ui/Status 的五种 tone）
 // ===========================================================================
-export type DotTone = 'ok' | 'warn' | 'off' | 'bad'
-
-/** 标签色 → 状态圆点：危险是 bad，中性与信息都是 off */
-export function dotTone(tone: Tone): DotTone {
-  if (tone === 'ok') return 'ok'
-  if (tone === 'warn') return 'warn'
-  if (tone === 'danger') return 'bad'
-  return 'off'
+/** 标签色 → 状态圆点：信息是进行中（蓝），中性是 off（灰），其余同名 */
+export function dotTone(tone: Tone): StatusTone {
+  if (tone === 'info') return 'progress'
+  if (tone === 'neutral') return 'off'
+  return tone
 }
 
 /**

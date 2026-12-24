@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ToastProvider } from '../../ui'
 import { DetailPage } from './DetailPage'
-import { Avatar, KvList, SectionTitle, SideFact, StatusDot } from './Facts'
-import cssFacts from './Facts.module.css'
+import { Avatar, KvList, SectionTitle, SideFact } from './Facts'
 import { CopyButton, DangerRow } from './Notes'
 
 const html = (node: ReactElement) => renderToStaticMarkup(node)
@@ -87,14 +86,6 @@ describe('KvList', () => {
       </KvList>,
     )
     expect(out).toContain('--kv-label:96px')
-  })
-})
-
-describe('StatusDot', () => {
-  it('applies tone class and renders text', () => {
-    const out = html(<StatusDot tone="ok">正常</StatusDot>)
-    expect(out).toContain(cssFacts.statusOk)
-    expect(out).toContain('正常')
   })
 })
 

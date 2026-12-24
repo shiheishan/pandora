@@ -5,7 +5,7 @@ import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, Menu, QueryView, Segmented, Switch, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { EmptyArt, PageActions, StatusDot } from '../../kit'
+import { EmptyArt, PageActions, Status } from '../../kit'
 import { useFailure } from '../../actions'
 import { toggledSchema, useInvalidateBilling, useProviders, useTestProvider, type Provider } from '../billing/queries'
 import css from '../billing/Billing.module.css'
@@ -139,7 +139,7 @@ function ProviderTable({
               return (
                 <span key={route.method} className={css.providerLines}>
                   <span className={css.routeStats}>
-                    <span>{view.method} <StatusDot tone={view.tone}>{view.label}</StatusDot></span>
+                    <span>{view.method} <Status tone={view.tone}>{view.label}</Status></span>
                     <span title="每位用户只计一次，单纯未支付不计入样本">{view.sample}</span>
                     <span>相对权重 {route.weight}</span>
                   </span>

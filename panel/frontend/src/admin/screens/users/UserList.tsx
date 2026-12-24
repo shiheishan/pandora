@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { BulkAction, BulkBar, EmptyArt, PageCount, StatusDot } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageCount, Status } from '../../kit'
 import {
   Button,
   CountBadge,
@@ -259,7 +259,7 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
             <span className={listCss.nameLine} title={`${userLabel(u)} · ID ${shortId(u.id)}`}>
               <span className={listCss.name}>{userLabel(u)}</span>
               {v.label !== '正常' && (
-                <StatusDot tone={dotTone(v.tone)}>{v.label}</StatusDot>
+                <Status tone={dotTone(v.tone)}>{v.label}</Status>
               )}
               {/* 12-06：用户组不再单占一列（大多数人在默认组，整列是空的），分了组的接在邮箱后，弱化文字 */}
               {u.group_name && (

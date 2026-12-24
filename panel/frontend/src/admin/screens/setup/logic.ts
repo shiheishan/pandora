@@ -31,7 +31,7 @@ export const STATE_LABEL: Readonly<Record<SetupItem['state'], string>> = {
 
 export const STATE_TONE: Readonly<Record<SetupItem['state'], StatusTone>> = {
   done: 'ok',
-  todo: 'bad',
+  todo: 'danger',
   warn: 'warn',
   unknown: 'off',
 }

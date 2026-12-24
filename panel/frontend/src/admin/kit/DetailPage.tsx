@@ -20,7 +20,7 @@ export interface DetailPageProps<T extends string = string> {
   title: ReactNode
   /** 标题前：头像（kit 的 Avatar size="lg"）或前缀 */
   lead?: ReactNode
-  /** 标题下的副行：ID + CopyButton、StatusDot 等 */
+  /** 标题下的副行：ID + CopyButton、Status 等 */
   meta?: ReactNode
   /** 头部右侧操作（几个 Button size="sm"） */
   actions?: ReactNode

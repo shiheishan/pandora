@@ -74,7 +74,7 @@ type Route = NonNullable<Provider['routes']>[number]
 const health = {
   healthy: { label: '正常', tone: 'ok' },
   degraded: { label: '已降级', tone: 'warn' },
-  paused: { label: '已暂停', tone: 'bad' },
+  paused: { label: '已暂停', tone: 'danger' },
   recovering: { label: '恢复中', tone: 'warn' },
 } as const
 

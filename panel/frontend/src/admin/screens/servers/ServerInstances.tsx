@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { Button, ConfirmModal, QueryView, Time } from '../../../ui'
-import { Row, RowList, SectionTitle, StatusDot, useNow } from '../../kit'
+import { Row, RowList, SectionTitle, Status, useNow } from '../../kit'
 import { InstallModal } from './InstallModal'
 import { groupHealthLines, instancePreflightLine, instanceUpgradeConfirmBody, instanceUpgradeOffer, lastUpgradeLine, type GroupHealthLine } from './upgrade'
 import { instanceNodesLabel, missingCapabilities, transportLabel } from './logic'
@@ -22,8 +22,8 @@ function instanceMeta(i: ServerInstance): string {
   return parts.join(' · ') || '还没有上报信息'
 }
 
-function instanceState(i: ServerInstance): { tone: 'ok' | 'bad' | 'off'; label: string } {
-  if (i.identity_status === 'revoked') return { tone: 'bad', label: '已吊销' }
+function instanceState(i: ServerInstance): { tone: 'ok' | 'danger' | 'off'; label: string } {
+  if (i.identity_status === 'revoked') return { tone: 'danger', label: '已吊销' }
   if (i.identity_status !== 'active') return { tone: 'off', label: '未接入' }
   return i.online ? { tone: 'ok', label: '在线' } : { tone: 'off', label: '离线' }
 }
@@ -138,7 +138,7 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
                   }
                   meta={`${instanceMeta(i)} · 心跳 ${heartbeatLabel(i.last_heartbeat_at)}`}
                   extra={instanceExtra(i, now)}
-                  value={<StatusDot tone={state.tone}>{state.label}</StatusDot>}
+                  value={<Status tone={state.tone}>{state.label}</Status>}
                   actions={
                     i.identity_status === 'active' ? (
                       <>

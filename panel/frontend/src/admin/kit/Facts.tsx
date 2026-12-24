@@ -86,30 +86,6 @@ export function KvRow({ label, children, action, muted }: KvRowProps) {
   )
 }
 
-export type StatusTone = 'ok' | 'warn' | 'off' | 'bad'
-
-export interface StatusDotProps {
-  tone: StatusTone
-  children: ReactNode
-  className?: string
-}
-
-const statusToneClass: Record<StatusTone, string | undefined> = {
-  ok: css.statusOk,
-  warn: css.statusWarn,
-  off: css.statusOff,
-  bad: css.statusBad,
-}
-
-/** 对应样稿 .st */
-export function StatusDot({ tone, children, className }: StatusDotProps) {
-  return (
-    <span className={cx(css.status, statusToneClass[tone], className)}>
-      <span className={css.statusText}>{children}</span>
-    </span>
-  )
-}
-
 export interface SectionTitleProps {
   children: ReactNode
   /** 标题后的灰色小字 */

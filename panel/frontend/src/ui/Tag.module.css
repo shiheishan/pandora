@@ -12,8 +12,8 @@
   white-space: nowrap;
 }
 
-/* 状态标签前的小圆点（样稿 v5 .pill）：直径 --tag-dot，用户端为 0 不画；
-   右边距减掉 gap，0 时正好抵消、不留空。现在只有要处理的 warn / danger 带点 */
+/* 状态标签前的小圆点：直径 --tag-dot，用户端为 0 不画；
+   右边距减掉 gap，0 时正好抵消、不留空。只有要人处理的 warn / danger 带点 */
 .warn::before,
 .danger::before {
   content: '';
@@ -35,14 +35,29 @@
   color: var(--danger);
 }
 
-/* ok、info、brand、brandSolid 是旧 tone，标签只标例外（warn / danger / neutral），旧 tone 一律按 neutral 画，调用方换完后删 */
-.neutral,
-.ok,
-.info,
-.brand,
-.brandSolid {
+.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.neutral {
   background: var(--surface-3);
   color: var(--text-2);
+}
+
+.brand {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.brandSolid {
+  background: var(--brand);
+  color: var(--on-brand);
 }
 
 .outline {

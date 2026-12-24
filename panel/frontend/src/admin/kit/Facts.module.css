@@ -110,44 +110,6 @@
 }
 
 /* 状态点：样稿 .st */
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  font-size: var(--fs-body-sm);
-  white-space: nowrap;
-}
-
-.status::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-}
-
-/* 正常不上色：圆点同「关闭」的灰，状态靠文字 */
-.statusOk {
-  color: var(--text-2);
-}
-
-.statusWarn {
-  color: var(--warn);
-}
-
-.statusBad {
-  color: var(--danger);
-}
-
-.statusOff {
-  color: var(--text-2);
-}
-
-.statusText {
-  color: var(--text);
-}
-
 /* 分节标题：样稿 .dh3 / .sect */
 .sectionBlock {
   display: flex;

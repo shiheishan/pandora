@@ -3,7 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useState } from 'react'
 import { agoText, relativeTime } from '../../../core/format'
 import { Card, Tag } from '../../../ui'
-import { StatusDot } from '../../kit'
+import { Status } from '../../kit'
 import { offlineNodeNames, useDashboardTasks } from '../../tasks'
 import { useSystemStatus } from './queries'
 import { BackupDrawer } from './BackupDrawer'
@@ -84,7 +84,7 @@ function SystemRowItem({ row, onOpenBackup }: { row: SystemRow; onOpenBackup: ()
 
   const inner = (
     <>
-      <StatusDot tone={row.tone}>{row.name}</StatusDot>
+      <Status tone={row.tone}>{row.name}</Status>
       <span className={css.why} title={row.why}>{row.why}</span>
       <span className={css.metric}>{row.metric}</span>
     </>

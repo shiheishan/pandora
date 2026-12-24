@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Button, QueryView, Tag } from '../../../ui'
-import { Avatar, Callout, CopyButton, DetailPage, StatusBanner, StatusDot } from '../../kit'
+import { Avatar, Callout, CopyButton, DetailPage, StatusBanner, Status } from '../../kit'
 import { useInvalidateUsers, useUser, useUserLegacyOrders, type UserDetail as UserDetailData } from './queries'
 import css from './Detail.module.css'
 import { dotTone, headerTarget, visibleDetailTabs, type DetailTab } from './detail'
@@ -96,7 +96,7 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
           <>
             <span className={css.mono}>{shortId(d.id)}</span>
             <CopyButton value={d.id} label="复制用户 ID" />
-            <StatusDot tone={dotTone(st.tone)}>{st.label}</StatusDot>
+            <Status tone={dotTone(st.tone)}>{st.label}</Status>
             {d.is_admin && <Tag>管理员</Tag>}
             {d.status === 'banned' && <Tag tone="danger">封禁</Tag>}
           </>

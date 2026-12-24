@@ -14,12 +14,12 @@ const reasons = (s: S, all: S[]) =>
   Object.fromEntries(subActions(s, all, NOW).map((a) => [a.key, a.reason])) as Record<SubActionKey, string | null>
 
 describe('状态圆点与列表状态', () => {
-  it('标签色映射到四种圆点', () => {
+  it('标签色映射到五种圆点', () => {
     expect(dotTone('ok')).toBe('ok')
     expect(dotTone('warn')).toBe('warn')
-    expect(dotTone('danger')).toBe('bad')
+    expect(dotTone('danger')).toBe('danger')
     expect(dotTone('neutral')).toBe('off')
-    expect(dotTone('info')).toBe('off')
+    expect(dotTone('info')).toBe('progress')
   })
 
   it('账号正常但当前订阅已过期写「已过期」，其余照账号状态', () => {

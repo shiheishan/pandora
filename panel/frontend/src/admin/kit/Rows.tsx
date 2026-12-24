@@ -26,7 +26,7 @@ export function RowList({ children, label, className }: RowListProps) {
 }
 
 export interface RowProps {
-  /** 最左：StatusDot、图标或头像 */
+  /** 最左：Status、图标或头像 */
   lead?: ReactNode
   /** 主文案（第一行，正文 14） */
   title: ReactNode

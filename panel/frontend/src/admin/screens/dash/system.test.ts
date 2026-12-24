@@ -105,7 +105,7 @@ describe('系统状态', () => {
       action: { kind: 'go', target: { module: 'nodes', tab: 'nodes', query: { f: 'offline' } } },
     })
     expect(view.rows.find((r) => r.key === 'mail')).toMatchObject({
-      tone: 'bad',
+      tone: 'danger',
       why: '9 封失败',
       metric: '214 排队',
       action: { kind: 'go', target: { module: 'system', tab: 'notify' } },
@@ -237,7 +237,7 @@ describe('任务队列、通知等待、域名解析（11-10 系统健康补缺�
   it('任务队列：没有 worker 直说；积压与最老等待（满一分钟才写）', () => {
     expect(row([{ key: 'task_queues', state: 'down', metrics: { workers: 0, pending: 9 }, message: '没有在运行的 worker' }], 'task_queues')).toMatchObject({
       name: '任务队列',
-      tone: 'bad',
+      tone: 'danger',
       why: '没有在运行的 worker',
       metric: '没有 worker',
     })
@@ -275,7 +275,7 @@ describe('任务队列、通知等待、域名解析（11-10 系统健康补缺�
     const bad = { ...STATUS_BASE, components: [{ key: 'tls_certs', state: 'ok', metrics: { hosts: [{ host: 'a.example.test' }] } }] }
     expect(systemStatusSchema.safeParse(bad).success).toBe(false)
     if (parsed.success) {
-      expect(row(parsed.data.components, 'tls_certs')).toMatchObject({ name: '域名与证书', tone: 'bad', why: '域名解析不到：a.example.test' })
+      expect(row(parsed.data.components, 'tls_certs')).toMatchObject({ name: '域名与证书', tone: 'danger', why: '域名解析不到：a.example.test' })
     }
   })
 })
@@ -306,7 +306,7 @@ describe('payment_channels 行', () => {
     expect(systemStatusSchema.parse(bad)).toEqual(bad)
     expect(systemView(bad).rows.find((r) => r.key === 'payment_channels')).toMatchObject({
       name: '支付渠道连通',
-      tone: 'bad',
+      tone: 'danger',
       attention: true,
       why: '支付渠道连不通（连续两次）：乙（渠道在规定时间内没有应答）',
       metric: '1/2 连不上',
@@ -327,7 +327,7 @@ describe('business_activity 行', () => {
       components: [{ key: 'business_activity', state: 'down', metrics, message: '在线支付已经 13 小时没有成交（近 14 天最长空档 8 小时），检查支付渠道能不能付款、回调有没有到' }],
     }
     expect(systemStatusSchema.parse(bad)).toEqual(bad)
-    expect(systemView(bad).rows.find((r) => r.key === 'business_activity')).toMatchObject({ name: '业务指标', tone: 'bad', attention: true, metric: '上一笔成交 13 小时前' })
+    expect(systemView(bad).rows.find((r) => r.key === 'business_activity')).toMatchObject({ name: '业务指标', tone: 'danger', attention: true, metric: '上一笔成交 13 小时前' })
     const fresh: SystemStatus = { ...STATUS_BASE, components: [{ key: 'business_activity', state: 'ok', metrics: { ...metrics, paid_last_hours: 0 } }] }
     expect(systemView(fresh).rows.find((r) => r.key === 'business_activity')).toMatchObject({ tone: 'ok', metric: '1 小时内有成交' })
     const never: SystemStatus = { ...STATUS_BASE, components: [{ key: 'business_activity', state: 'ok', metrics: { ...metrics, paid_14d: 0, paid_last_hours: null } }] }

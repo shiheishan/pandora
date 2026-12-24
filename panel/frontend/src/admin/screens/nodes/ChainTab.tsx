@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
-import { EmptyArt, PageActions, StatusDot } from '../../kit'
+import { EmptyArt, PageActions, Status } from '../../kit'
 import { formatDateTime } from '../../../core/format'
 import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, ROUTE_EXIT_LABEL, type RouteExit, chainGroupSchema, memberRoutePatch, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
 import { ChainExternalAdd } from './ChainExternalAdd'
@@ -394,9 +394,9 @@ function RouteExits({ exits }: { exits: RouteExit[] }) {
           {e.state === 'ok' ? (
             e.tag
           ) : (
-            <StatusDot tone={e.state === 'down' ? 'bad' : 'off'}>
+            <Status tone={e.state === 'down' ? 'danger' : 'off'}>
               {e.tag} {ROUTE_EXIT_LABEL[e.state]}
-            </StatusDot>
+            </Status>
           )}
         </span>
       ))}
