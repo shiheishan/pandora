@@ -156,7 +156,13 @@ export function AuthPage({
                 <PasswordResetForm
                   initialEmail={email}
                   onCancel={() => goView('login')}
-                  onDone={(address) => backToLogin(address, '密码已重设，请用新密码登录。')}
+                  onDone={backToLogin}
+                  onChallenge={(address, c) => {
+                    // 从第二步退回登录页时，邮箱和「密码已改好」都还在
+                    setEmail(address)
+                    setDone('密码已重设，请登录。')
+                    setFactor({ challenge: c, via: 'password' })
+                  }}
                 />
               )}
               {view === 'mail' && (

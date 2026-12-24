@@ -8,7 +8,7 @@ import { type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import { Input } from '../ui/Input'
 import { PasswordInput } from '../ui/PasswordInput'
 import { useToast } from '../ui/Toast'
-import { loginWithPassword, message, registerCompleteSchema, registerStartSchema } from './auth-requests'
+import { signInAfterSet, message, registerCompleteSchema, registerStartSchema } from './auth-requests'
 import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
 import { CodeField } from './CodeField'
 import { emailSupport } from './email-suffix'
@@ -81,20 +81,13 @@ export default function RegisterForm({
     return { form: err.message }
   }
 
-  /** 注册完成后的自动登录：v3 无感再取一次 login 令牌；v2 / Turnstile 的令牌在第 1 步已用掉，要用户再解一次，交给登录页 */
+  /** 账号已经建好：自动登录不成功也不能报「注册失败」，回登录页让他自己登 */
   const signInAfterRegister = async (registeredEmail: string) => {
     void landing().then((m) => m.clearLanding()).catch(() => {})
-    const needCaptcha = '注册成功，请完成人机验证后登录。'
-    if (captcha && captcha.provider !== 'recaptcha_v3') return onRegistered(registeredEmail, needCaptcha)
-    const captchaToken = captcha ? await cap.getToken('login').catch(() => '') : ''
-    try {
-      // 刚注册的账号不会开着两步验证；真回了凭证也不在注册表单里接第二步，交给登录页
-      if (await loginWithPassword(api, tokens, registeredEmail, password, captchaToken)) onRegistered(registeredEmail, '注册成功，请登录。')
-      else toast('注册成功，欢迎使用')
-    } catch (err) {
-      // 账号已经建好：自动登录不成功也不能报「注册失败」，回登录页让他自己登
-      onRegistered(registeredEmail, isApiError(err) && err.fields.captcha ? needCaptcha : '注册成功，请登录。')
-    }
+    const left = await signInAfterSet(api, tokens, captcha, cap.getToken, registeredEmail, password)
+    if (left === null) return toast('注册成功，欢迎使用')
+    // 刚注册的账号不会开着两步验证；真回了凭证也不在注册表单里接第二步，交给登录页
+    onRegistered(registeredEmail, `注册成功，${typeof left === 'string' ? left : '请登录。'}`)
   }
 
   const finish = async (registrationToken: string, verifyCode: string) => {
@@ -194,7 +187,7 @@ export default function RegisterForm({
                 setErrors({})
               }}
             >
-              改邮箱
+              改邮箱或重发
             </LinkButton>
           </SubpageHead>
         )}

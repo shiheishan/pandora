@@ -2,10 +2,13 @@ import { useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../core/api-error'
 import { passwordProblem } from '../core/password'
+import type { SecondFactorChallenge } from '../core/second-factor'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
 import { PasswordInput } from '../ui/PasswordInput'
 import { useCaptcha } from '../ui/Captcha'
+import { useToast } from '../ui/Toast'
+import { signInAfterSet } from './auth-requests'
 import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
 import { CodeField } from './CodeField'
 import { Btn } from './kit/Btn'
@@ -15,7 +18,7 @@ import { failureText } from '../core/error-ref'
 
 // ---------------------------------------------------------------------------
 // 找回密码（契约 POST v1/auth/password-reset/start、/complete；用户 2026-10-07 定：邮件验证码，
-// 重置后吊销该账号的全部登录；没配邮件服务时 site-config.password_reset=false，入口不显示）。
+// 重置后吊销该账号的全部登录，再在这台设备上直接登录（xiaobai 12-24 定）；没配邮件服务时 site-config.password_reset=false，入口不显示）。
 // 第 1 步不论邮箱存不存在都回同一句话，不能借它探测邮箱（IAM-006）
 // ---------------------------------------------------------------------------
 const startSchema = z.object({
@@ -27,8 +30,21 @@ const completeSchema = z.object({ ok: z.literal(true) })
 
 const message = failureText
 
-export default function PasswordResetForm({ initialEmail, onDone, onCancel }: { initialEmail: string; onDone: (email: string) => void; onCancel: () => void }) {
-  const { api } = useRuntime()
+export default function PasswordResetForm({
+  initialEmail,
+  onDone,
+  onChallenge,
+  onCancel,
+}: {
+  initialEmail: string
+  /** 密码已改好但没能直接登录：回登录页，带上邮箱和一句说明 */
+  onDone: (email: string, text: string) => void
+  /** 密码已改好，账号开着两步验证：接着输动态码 */
+  onChallenge: (email: string, c: SecondFactorChallenge) => void
+  onCancel: () => void
+}) {
+  const { api, tokens } = useRuntime()
+  const toast = useToast()
   const signup = useSignupConfig()
   const cap = useCaptcha(signup.data?.captcha ?? null)
   const [email, setEmail] = useState(initialEmail)
@@ -90,14 +106,18 @@ export default function PasswordResetForm({ initialEmail, onDone, onCancel }: { 
         auth: false,
         body: { email: email.trim(), code, new_password: password },
       })
-      onDone(email.trim())
     } catch (err) {
       setBusy(false)
       if (isApiError(err) && err.fields.password) return setErrors({ password: err.fields.password })
       setErrors({
         code: isApiError(err) && err.fields.code ? err.fields.code : message(err, '重设失败，请稍后重试'),
       })
+      return
     }
+    const left = await signInAfterSet(api, tokens, signup.data?.captcha ?? null, cap.getToken, email.trim(), password)
+    if (left === null) toast('密码已重设，已登录')
+    else if (typeof left === 'string') onDone(email.trim(), `密码已重设，${left}`)
+    else onChallenge(email.trim(), left)
   }
 
   if (!started) {
@@ -129,7 +149,7 @@ export default function PasswordResetForm({ initialEmail, onDone, onCancel }: { 
             setErrors({})
           }}
         >
-          改邮箱
+          改邮箱或重发
         </LinkButton>
       </SubpageHead>
       <form className={FORM} onSubmit={complete} noValidate>
@@ -154,9 +174,9 @@ export default function PasswordResetForm({ initialEmail, onDone, onCancel }: { 
           error={errors.password}
         />
         <Btn type="submit" full busy={busy}>
-          重设密码
+          重设并登录
         </Btn>
-        <p className="text-center text-label text-muted-foreground">重设后，所有设备都要重新登录</p>
+        <p className="text-center text-label text-muted-foreground">重设后，其他设备都要重新登录</p>
       </form>
     </div>
   )
