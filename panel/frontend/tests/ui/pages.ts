@@ -170,7 +170,7 @@ const CUSTOMER_STATES: OpenState[] = [
     shows: (p) => p.locator('article', { has: p.getByRole('heading', { name: '提交新工单' }) }),
     inline: true,
   },
-  // 先滚到位再点：下拉在外层滚动时自己收起，点的那一下顺带滚动会让列表刚开就关
+  // 先滚到位再点：12-24 之前点的那一下顺带的滚动会让列表刚开就关（ui/Select 已改成按钮没挪位就不收）；留着这一步，截图里列表的位置不变
   {
     name: 'tickets-order-select',
     path: '/tickets',

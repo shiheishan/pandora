@@ -29,6 +29,17 @@ export function menuPlacement(
   return { side, maxHeight: Math.max(room[side], 120) }
 }
 
+/**
+ * 按视口定位的浮层（浮起来的菜单、下拉列表）在外面滚动时要不要收：只看触发按钮真挪了没有。
+ * 滚动事件比滚动本身晚一帧，页面刚滚完就点开时，那条迟到的事件到的时候按钮已经在打开时的位置上，不该把刚打开的浮层关掉；
+ * 别处的滚动（旁边另一个列表自己在滚）也不让按钮挪位。from 是打开时量的矩形。
+ */
+export function anchorMoved(from: { top: number; left: number }, anchor: Element | null): boolean {
+  if (!anchor) return true
+  const now = anchor.getBoundingClientRect()
+  return Math.abs(now.top - from.top) >= 1 || Math.abs(now.left - from.left) >= 1
+}
+
 /** 能看见菜单的区域：视口，再与每个会裁切内容的祖先（overflow 不是 visible）取交集 */
 export function visibleArea(el: Element): { top: number; bottom: number } {
   let top = 0

@@ -449,6 +449,41 @@ for (const app of APPS) {
   })
 }
 
+// 浮层（下拉列表、表格里浮起来的行菜单）按触发按钮在视口里的位置定位，外面一滚动就对不上，所以收起。
+// 但滚动事件比滚动本身晚一帧：页面刚滚完就点开时，那条迟到的事件不能把刚打开的浮层关掉（12-24：新建工单的「关联订单」点开即收）。
+// 按钮没动就不收，真动了照旧收。滚动和点击放在同一个任务里，就是「事件晚于打开」。
+for (const [app, path, width, height, role, name, popup, what] of [
+  ['customer', '/tickets', 375, 812, 'combobox', '关联订单（可选）', 'listbox', '下拉'],
+  ['admin', '/marketing/coupons', 1280, 420, 'button', / 的操作$/, 'menu', '行菜单'],
+] as const) {
+  test(`${app}：页面刚滚完就点开的${what}不自己收起，之后真滚动了才收`, async ({ browser }) => {
+    const page = await openApp(browser, app, { path, width })
+    await page.setViewportSize({ width, height })
+    if (app === 'customer') await page.getByRole('link', { name: /提交新工单/ }).first().click()
+    const trigger = page.getByRole(role, { name }).first()
+    const layer = page.getByRole(popup)
+    const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    /** 把按钮滚到视口另一头（要的话同一个任务里点它），回它挪了多少 */
+    const scroll = (block: 'start' | 'end', click: boolean) =>
+      trigger.evaluate(
+        (el, [block, click]) => {
+          const top = el.getBoundingClientRect().top
+          el.scrollIntoView({ block })
+          if (click) (el as HTMLElement).click()
+          return Math.abs(el.getBoundingClientRect().top - top)
+        },
+        [block, click] as const,
+      )
+    await scroll('start', false)
+    await frames()
+    expect(await scroll('end', true), '页面没滚起来，这条什么都没测到').toBeGreaterThan(1)
+    await frames()
+    await expect(layer, '迟到的滚动事件把刚打开的浮层关了').toBeVisible()
+    expect(await scroll('start', false)).toBeGreaterThan(1)
+    await expect(layer, '按钮滚走了，浮层还留在原处').toBeHidden()
+  })
+}
+
 // 系统开了「减少动态效果」的人也要看得见加载占位。灰条起始是透明的、靠一段动画显形（晚 0.3 秒出现，加载快就不闪），
 // 所以谁用一条全局的 animation: none 关动画，占位就一直透明，加载期间整页空白（12-24：后台登录页样式里有这样一条，对整个后台生效）。
 // 先进外框，再把之后的接口都压着不回、换到另一页：那一页停在加载中，量它的占位叠出来的不透明度。

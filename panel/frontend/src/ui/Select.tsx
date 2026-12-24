@@ -17,6 +17,7 @@ import { cx } from './cx'
 import { Field, hasError, useFieldIds, type FieldControlProps } from './Field'
 import { IconCheck, IconChevronDown } from './icons'
 import css from './Select.module.css'
+import { anchorMoved } from './menu-placement'
 import { moveActive, placeList, typeahead } from './select-logic'
 
 export interface SelectOption {
@@ -202,12 +203,15 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
 
   // 打开时的滚动/窗口变化/外部点击监听
   useEffect(() => {
-    if (!open) return
+    const button = buttonRef.current
+    if (!open || !button) return
 
+    // 列表按按钮在视口里的位置定位：外面滚动让按钮挪了位才收；列表自己内部滚动、迟到的滚动事件（按钮没动）不算
+    const from = button.getBoundingClientRect()
     const onScroll = (e: Event) => {
       const listEl = listRef.current
       if (listEl && listEl.contains(e.target as Node)) return
-      close()
+      if (anchorMoved(from, buttonRef.current)) close()
     }
 
     const onResize = () => {

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from './cx'
 import css from './Menu.module.css'
-import { menuPlacement, visibleArea, type MenuPlacement } from './menu-placement'
+import { anchorMoved, menuPlacement, visibleArea, type MenuPlacement } from './menu-placement'
 
 /**
  * 菜单浮起来（position: fixed，按触发按钮在视口里的位置摆）：放在会裁切内容的容器里时用。
@@ -122,12 +122,14 @@ export function Menu({
     setPlace((prev) => (prev.side === next.side && prev.maxHeight === next.maxHeight ? prev : next))
   }, [open, entries, header, placement, floating, align])
 
-  // 浮起来的菜单：页面（或表格横向）滚动、窗口变化后位置就不对了，收起；菜单自己内部滚动不算
+  // 浮起来的菜单：页面（或表格横向）滚动、窗口变化后位置就不对了，收起；菜单自己内部滚动、没让按钮挪位的滚动不算
   useEffect(() => {
-    if (!open || !floating) return
+    const trigger = button.current
+    if (!open || !floating || !trigger) return
+    const from = trigger.getBoundingClientRect()
     const onScroll = (event: Event) => {
       if (menu.current?.contains(event.target as Node)) return
-      setOpen(false)
+      if (anchorMoved(from, button.current)) setOpen(false)
     }
     const onResize = () => setOpen(false)
     window.addEventListener('scroll', onScroll, true)
