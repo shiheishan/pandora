@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { insertRule, MATCH_KINDS, renameOutbound, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing } from './routing'
+import { changedRows, insertRule, MATCH_KINDS, renameOutbound, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing } from './routing'
 
 describe('routing rows', () => {
   it('reads the editable aliases and the empty fallback', () => {
@@ -133,5 +133,16 @@ describe('routing rows', () => {
       2: '请填服务器地址',
       3: '端口为 1–65535 的整数',
     })
+  })
+})
+
+describe('changedRows', () => {
+  it('counts an edit, an insert, a removal and a reorder once each', () => {
+    expect(changedRows(['a', 'b', 'c'], ['a', 'b', 'c'])).toBe(0)
+    expect(changedRows(['a', 'b', 'c'], ['a', 'x', 'c'])).toBe(1)
+    expect(changedRows(['a', 'b'], ['a', 'n', 'm', 'b'])).toBe(2)
+    expect(changedRows(['a', 'b', 'c'], ['c'])).toBe(2)
+    expect(changedRows(['a', 'b', 'c'], ['b', 'a', 'c'])).toBe(1)
+    expect(changedRows(['a', 'a'], ['a'])).toBe(1)
   })
 })

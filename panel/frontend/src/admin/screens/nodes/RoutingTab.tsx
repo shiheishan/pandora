@@ -1,6 +1,8 @@
 import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { SaveScopeProvider } from '../../../components/ui/save-scope'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
 import { isApiError } from '../../../core/api-error'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -71,14 +73,15 @@ function GlobalEditor({ data }: { data: GlobalRouting }) {
   const invalidate = useInvalidateNodes()
   const intent = useIntentKey()
   const [formError, setFormError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<Record<string, unknown> | null>(null)
+  // 点了发布、等着长按确认的那一份；done 把结果交回发布条
+  const [confirming, setConfirming] = useState<{ body: Record<string, unknown>; done: (r: SaveResult) => void } | null>(null)
 
   const publish = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.put('v1/nodes/routing', globalRoutingSaved, { body, idempotencyKey: intent.keyFor(body) }),
-    onSuccess: (r) => {
+    // 等列表重取完，发布条才收起
+    onSuccess: () => {
       intent.reset()
-      toast(`路由已发布，${r.affected_nodes} 个节点会拉到新配置`)
-      void invalidate()
+      return invalidate()
     },
     onError: (error) => {
       if (endsIntent(error)) intent.reset()
@@ -94,32 +97,35 @@ function GlobalEditor({ data }: { data: GlobalRouting }) {
 
   const submit = (p: RoutingPayload) => {
     setFormError(null)
-    setConfirming({ expected_revision: data.revision, outbounds: p.outbounds, routes: p.routes })
+    return new Promise<SaveResult>((done) => setConfirming({ body: { expected_revision: data.revision, outbounds: p.outbounds, routes: p.routes }, done }))
   }
 
   return (
-    <>
+    <SaveScopeProvider wording={{ verb: '发布', button: '发布到全部节点', done: '已发布到全部节点' }}>
       <ScopeRoutingEditor
         outbounds={data.outbounds}
         routes={data.routes}
         emptyHint="没有全局规则。加的规则会下发到全部节点。"
         busy={publish.isPending}
         formError={formError}
-        publishLabel="发布到全部节点"
         onSubmit={submit}
       />
       <ConfirmModal
         open={confirming !== null}
         title="发布路由到全部节点？"
         tone="danger"
-        body={`${(confirming?.routes as unknown[] | undefined)?.length ?? 0} 条规则会下发到 ${data.online_nodes} 个在线节点；离线节点上线后拉到同一份。`}
+        body={`${(confirming?.body.routes as unknown[] | undefined)?.length ?? 0} 条规则会下发到 ${data.online_nodes} 个在线节点；离线节点上线后拉到同一份。`}
         confirmLabel="发布"
         onConfirm={() => {
-          if (confirming) publish.mutate(confirming)
           setConfirming(null)
+          // 错误已在 onError 里提示；没发成时改动留着
+          if (confirming) void publish.mutateAsync(confirming.body).then((r) => confirming.done(`路由已发布，${r.affected_nodes} 个节点会拉到新配置`), () => confirming.done(false))
         }}
-        onCancel={() => setConfirming(null)}
+        onCancel={() => {
+          setConfirming(null)
+          confirming?.done(false)
+        }}
       />
-    </>
+    </SaveScopeProvider>
   )
 }

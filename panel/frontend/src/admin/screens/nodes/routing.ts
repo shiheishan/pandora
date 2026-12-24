@@ -194,6 +194,20 @@ export interface OutboundRow {
   settings: string
 }
 
+/** 两份行差几处（发布条上的数）：改一行、加一行、删一行、只换了顺序都各算一处 */
+export function changedRows<T>(before: readonly T[], after: readonly T[]): number {
+  const was = before.map((r) => JSON.stringify(r))
+  const now = after.map((r) => JSON.stringify(r))
+  const left = [...was]
+  let added = 0
+  for (const r of now) {
+    const i = left.indexOf(r)
+    if (i < 0) added++
+    else left.splice(i, 1)
+  }
+  return Math.max(added, left.length) || (was.some((r, i) => r !== now[i]) ? 1 : 0)
+}
+
 export const outboundToRow = (o: { tag: string; type: string; settings: unknown }): OutboundRow => ({ tag: o.tag, type: o.type, settings: JSON.stringify(o.settings ?? {}, null, 2) })
 
 /** 出站行 → PUT 的 outbounds；tag 1–64 字、不占 direct / block、大小写不敏感不重复，settings 必须是 JSON 对象；错误以行号为键 */

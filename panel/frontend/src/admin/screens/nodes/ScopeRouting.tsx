@@ -1,8 +1,9 @@
 import { PlusSignIcon } from "@hugeicons-pro/core-stroke-rounded";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { SaveBar } from "../../kit";
+import { useSaveSection } from "../../../components/ui/save-scope";
+import type { SaveResult } from "../../../components/ui/save-scope-logic";
 import { Button, Menu, Modal, Table, useToast } from "../../../ui";
-import { outboundToRow, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing, type OutboundRow, type RuleRow } from './routing'
+import { changedRows, outboundToRow, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing, type OutboundRow, type RuleRow } from './routing'
 import { AddRuleButton, RuleRows } from "./NodeRouting";
 import { OutboundFields } from "./OutboundFields";
 import {
@@ -42,7 +43,6 @@ export function ScopeRoutingEditor({
   emptyHint,
   busy,
   formError,
-  publishLabel,
   actions,
   onSubmit,
 }: {
@@ -53,10 +53,10 @@ export function ScopeRoutingEditor({
   emptyHint: string;
   busy: boolean;
   formError: string | null;
-  publishLabel: string;
   /** 页底的按钮（路由组的「改名」「删除路由组」） */
   actions?: ReactNode;
-  onSubmit: (payload: RoutingPayload) => void;
+  /** 确认并发布；false = 取消了或没发成，改动留着 */
+  onSubmit: (payload: RoutingPayload) => Promise<SaveResult>;
 }) {
   const toast = useToast();
   const [initial] = useState(() => ({
@@ -70,9 +70,6 @@ export function ScopeRoutingEditor({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<OutboundRow>(emptyDraft);
   const [draftError, setDraftError] = useState<string | null>(null);
-  const dirty =
-    JSON.stringify({ rules, outbounds }) !== JSON.stringify(initial);
-  const root = useRef<HTMLDivElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
 
   // 发布按钮浮在底部，后端退回的原因可能在屏幕外：滚过去给人看见
@@ -101,21 +98,23 @@ export function ScopeRoutingEditor({
     ...references.filter(([t]) => !ownKeys.has(t)),
   ];
 
-  const submit = () => {
+  const submit = async () => {
     const r = rowsToRoutes(rules);
     const o = rowsToOutbounds(outbounds);
     setRuleErrors(r.errors);
     setOutErrors(o.errors);
-    if (Object.keys(r.errors).length || Object.keys(o.errors).length) {
-      requestAnimationFrame(() =>
-        root.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus(),
-      );
-      return;
-    }
-    onSubmit({ outbounds: o.outbounds, routes: r.routes });
+    if (Object.keys(r.errors).length || Object.keys(o.errors).length)
+      return false;
+    return onSubmit({ outbounds: o.outbounds, routes: r.routes });
   };
+
+  useSaveSection({
+    count:
+      changedRows(initial.rules, rules) +
+      changedRows(initial.outbounds, outbounds),
+    save: submit,
+    reset,
+  });
 
   const removeOutbound = (i: number) => {
     const tag = outbounds[i]!.tag;
@@ -163,7 +162,7 @@ export function ScopeRoutingEditor({
   };
 
   return (
-    <div ref={root} className={css.page}>
+    <div className={css.page}>
       <section className={css.section} aria-label="出站">
         <div className={css.sectionHead}>
           <h3 className={css.sectionTitle}>出站</h3>
@@ -297,15 +296,6 @@ export function ScopeRoutingEditor({
         </div>
       )}
       {actions && <div className={css.scopeActions}>{actions}</div>}
-      <SaveBar
-        dirty={dirty}
-        busy={busy}
-        message="有未发布的修改"
-        saveLabel={publishLabel}
-        resetLabel="放弃"
-        onSave={submit}
-        onReset={reset}
-      />
 
       {adding && (
         <Modal

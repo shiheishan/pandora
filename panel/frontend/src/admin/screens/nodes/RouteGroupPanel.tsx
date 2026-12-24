@@ -1,5 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { SaveScopeProvider } from '../../../components/ui/save-scope'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
 import { isApiError } from '../../../core/api-error'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -43,13 +45,18 @@ export function RouteGroupPanel({ group }: { group: RouteGroup }) {
   const [removing, setRemoving] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const onDeleteError = useGroupFailure(setDeleteError)
+  // 组删掉了：先撤下编辑区再离开，免得没发布的改动又拦一次
+  const [gone, setGone] = useState(false)
+  useEffect(() => {
+    if (gone) navigate('/nodes/routing', { replace: true })
+  }, [gone])
 
   const remove = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.delete(`v1/route-groups/${group.id}`, routeGroupDeleted, { body, idempotencyKey: intent.keyFor(body) }),
     onSuccess: (r) => {
       intent.reset()
       toast(`路由组「${group.name}」已删除，${r.affected_nodes} 个节点会拉到新配置`)
-      navigate('/nodes/routing', { replace: true })
+      setGone(true)
       void invalidate()
     },
     onError: (error) => {
@@ -70,6 +77,7 @@ export function RouteGroupPanel({ group }: { group: RouteGroup }) {
     </>
   )
 
+  if (gone) return null
   return (
     <div className={n.stack}>
       {deleteError && <div className={n.errorBox}>{deleteError}</div>}
@@ -95,20 +103,20 @@ export function RouteGroupPanel({ group }: { group: RouteGroup }) {
 
 function GroupEditor({ group, data, actions }: { group: RouteGroup; data: GroupRouting; actions: ReactNode }) {
   const api = useApi()
-  const toast = useToast()
   const invalidate = useInvalidateNodes()
   const intent = useIntentKey()
   const global = useGlobalRouting()
   const [formError, setFormError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<Record<string, unknown> | null>(null)
+  // 点了发布、等着长按确认的那一份；done 把结果交回发布条
+  const [confirming, setConfirming] = useState<{ body: Record<string, unknown>; done: (r: SaveResult) => void } | null>(null)
   const onError = useGroupFailure(setFormError)
 
   const publish = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.put(`v1/route-groups/${group.id}/routing`, groupRoutingSaved, { body, idempotencyKey: intent.keyFor(body) }),
-    onSuccess: (r) => {
+    // 等列表重取完，发布条才收起
+    onSuccess: () => {
       intent.reset()
-      toast(`路由组已发布，${r.affected_nodes} 个节点会拉到新配置`)
-      void invalidate()
+      return invalidate()
     },
     onError: (error) => {
       if (endsIntent(error)) intent.reset()
@@ -118,11 +126,11 @@ function GroupEditor({ group, data, actions }: { group: RouteGroup; data: GroupR
 
   const submit = (p: RoutingPayload) => {
     setFormError(null)
-    setConfirming({ row_version: data.row_version, outbounds: p.outbounds, routes: p.routes })
+    return new Promise<SaveResult>((done) => setConfirming({ body: { row_version: data.row_version, outbounds: p.outbounds, routes: p.routes }, done }))
   }
 
   return (
-    <>
+    <SaveScopeProvider wording={{ verb: '发布', button: '发布到组内节点', done: '已发布到组内节点' }}>
       <ScopeRoutingEditor
         outbounds={data.outbounds}
         routes={data.routes}
@@ -130,7 +138,6 @@ function GroupEditor({ group, data, actions }: { group: RouteGroup; data: GroupR
         emptyHint="这个组还没有规则。"
         busy={publish.isPending}
         formError={formError}
-        publishLabel="发布到组内节点"
         actions={actions}
         onSubmit={submit}
       />
@@ -138,15 +145,19 @@ function GroupEditor({ group, data, actions }: { group: RouteGroup; data: GroupR
         open={confirming !== null}
         title="发布路由到组内节点？"
         tone="danger"
-        body={`${(confirming?.routes as unknown[] | undefined)?.length ?? 0} 条规则会下发到组内 ${group.members.length} 个节点；离线节点上线后拉到同一份。`}
+        body={`${(confirming?.body.routes as unknown[] | undefined)?.length ?? 0} 条规则会下发到组内 ${group.members.length} 个节点；离线节点上线后拉到同一份。`}
         confirmLabel="发布"
         onConfirm={() => {
-          if (confirming) publish.mutate(confirming)
           setConfirming(null)
+          // 错误已在 onError 里提示；没发成时改动留着
+          if (confirming) void publish.mutateAsync(confirming.body).then((r) => confirming.done(`路由组已发布，${r.affected_nodes} 个节点会拉到新配置`), () => confirming.done(false))
         }}
-        onCancel={() => setConfirming(null)}
+        onCancel={() => {
+          setConfirming(null)
+          confirming?.done(false)
+        }}
       />
-    </>
+    </SaveScopeProvider>
   )
 }
 
