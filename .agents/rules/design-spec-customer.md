@@ -35,6 +35,6 @@ globs:
   - 用户端危险确认框不经外框自动换长按：上面每一项在自己的确认里用 `ui/HoldButton` 或 `DangerConfirm`，新加写操作时按 `design-spec.md` 第 7 节判定后补进这张表。
 - **动效**（xiaobai 12-24 定：在合适的位置加动效）：用 `motion` 包（`motion/react`，整套可用：`motion.div`、`AnimatePresence`、`layout`、弹簧）。适合加的地方：页签与筛选切换时内容的进出、卡片与列表行进场的错峰、数字变化（价格随时长切换）、选中态的滑块（`layoutId`）、弹层与提示条的进出、行被移除时收起。不加的地方：每次打开都要等它播完才能点的进场、纯装饰的循环动画、订阅导入页（单独内联构建）。
   - 时长与曲线取令牌（`--motion-*`，JS 里读 `design-tokens.ts` 的 `MOTION_TOKENS`），不各写各的；一次交互的动效在 300ms 内结束，退出比进场短。
-  - `prefers-reduced-motion: reduce` 下只留淡入淡出：根上包 `MotionConfig reducedMotion="user"`。
+  - `prefers-reduced-motion: reduce` 下只留淡入淡出：外框 `Shell.tsx` 已在页面外包了 `MotionConfig reducedMotion="user"`，页面不各自判断（登录页在外框之外，要用 motion 得自己包）。
   - 旧的 `ui/presence.ts`（只借 `AnimatePresence` 的退出动效，动画写在 CSS 里）继续可用，重做到的组件直接换成 `motion.*`。
 - **订阅导入页**（xiaobai 12-08 逐条批注定）：用量（套餐名、用量大字 `--fs-h1` 加「/ 总量」、到期日、进度条）是一张白卡；设备分段拉满整行、选项按文字宽分，和下面的 App 卡左右对齐（本页唯一的「切换类不拉满」例外）；每个设备的 App 全部列出、不折叠；按钮写「导入」、分区标题写「一键导入」（叫法例外见 `screens-customer.md`）。主题色固定为蓝（`import/main.tsx` 的 `IMPORT_BRAND`，只覆盖品牌令牌，深色组用 `brand-palette.ts` 派生；浅色底 `--bg` 同时换成偏蓝的灰 `#f3f4f7`），不跟后台主题；进度条也用这个蓝（本页是「数据条不用品牌色」的例外），用到 80% 起仍是 `--warn`。用量行右边只放短状态（日期、长期有效、已到期），长说明（续费后恢复、分销待激活）放在进度条下面一行、右对齐。理由：这一页只做一件事，用户从订阅链接点进来，要一眼看到全部 App、照着点。

@@ -30,6 +30,8 @@ const REDEEM_PAGE = 'redeem'
 const isApp = (mode: string): mode is (typeof APPS)[number] => (APPS as readonly string[]).includes(mode)
 const isDevOnly = (mode: string): mode is (typeof DEV_ONLY)[number] => (DEV_ONLY as readonly string[]).includes(mode)
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+// shadcn 组件与区块用 @/ 引 src 下的文件（components.json 的 aliases；tsconfig 的 paths、Storybook 的 vite 配置同一个指向）
+const srcAlias = { find: /^@\//, replacement: here('./src/') }
 
 // ---------------------------------------------------------------------------
 // 首帧前的两个经典脚本，按这个顺序紧跟 <meta charset> 之后注入 <script src>：
@@ -133,7 +135,7 @@ export default defineConfig(({ mode, command }) => {
   if (mode === 'test') {
     return {
       plugins: [react()],
-      resolve: { alias: testIconAlias },
+      resolve: { alias: [...testIconAlias, srcAlias] },
       test: {
         root: here('.'),
         projects: [
@@ -160,10 +162,11 @@ export default defineConfig(({ mode, command }) => {
     // 后台挂在 nginx 高熵前缀后面，入口与资源一律相对引用
     base: './',
     publicDir: false,
+    resolve: { alias: [srcAlias] },
     plugins: [
       react(),
-      // 用户端首页片段的样式（src/customer/home.css）用 Tailwind v4，扫描 Go 模板里的类名生成；别的 CSS 不含 tailwind 指令，原样通过
-      ...(entry === 'customer' ? [tailwindcss()] : []),
+      // Tailwind v4 全站启用（src/styles/tailwind.css）：只编译含 Tailwind 指令的入口样式，CSS Modules 原样通过
+      tailwindcss(),
       bootScripts(),
       ...(command === 'serve' ? [browserLog(entry)] : []),
       ...(command === 'serve' && isApp(entry) && !apiTarget ? [mockApi(entry)] : []),
@@ -211,6 +214,7 @@ function singlePageConfig(page: typeof IMPORT_PAGE | typeof REDEEM_PAGE) {
     root: here(`./src/customer/${page}`),
     base: './',
     publicDir: false as const,
+    resolve: { alias: [srcAlias] },
     plugins: [react(), inlineSinglePage(`${page}.html`)],
     build: {
       outDir: here('./dist/customer'),

@@ -25,12 +25,15 @@
     "tests/smoke/seed.ts",
     "tests/smoke/hook-receiver.ts",
     // 浏览器测试的 *.spec.ts 与 globalSetup 由下面的 playwright 插件从配置里读；table.ts 由 panel-smoke.yml 用 node 跑
-    "tests/browser/table.ts"
+    "tests/browser/table.ts",
+    // shadcn 组件（npx shadcn add 装进来）是设计系统的公共面，按需装、整份保留：还没被页面用到的组件与导出不算死代码
+    "src/components/ui/*.tsx"
   ],
   // dev/prototype 只有样稿 HTML 与 Markdown，不在这几个匹配里，不用另外忽略
   "project": ["src/**/*.{ts,tsx,js,mdx}", "dev/**/*.ts", "tests/**/*.ts", "*.{ts,js}", ".storybook/*.{ts,tsx}"],
-  // country-flag-icons 只被 tests/flag-sprite.ts 按文件路径读 3x2/*.svg 生成雪碧图，不经 import，knip 看不到
-  "ignoreDependencies": ["country-flag-icons"],
+  // country-flag-icons 只被 tests/flag-sprite.ts 按文件路径读 3x2/*.svg 生成雪碧图，不经 import，knip 看不到；
+  // tw-animate-css 只被 src/styles/tailwind.css 用 CSS 的 @import 引（shadcn 组件的进出场动画类），knip 不跟 CSS 里的引用
+  "ignoreDependencies": ["country-flag-icons", "tw-animate-css"],
   // 同一文件里在用的导出不报：只报整个工程里都没人用的
   "ignoreExportsUsedInFile": true,
   // knip 6.46 起的误报：文件里 `export { users_ as users }` 的导出名和本地数组 `users` 同名，

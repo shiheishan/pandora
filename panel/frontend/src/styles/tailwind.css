@@ -1,0 +1,248 @@
+/* Tailwind v4 与 shadcn 的全站底座。每个入口只引一份：后台引 admin/tailwind.css、用户端引 customer/home.css
+ *（它们把本文件引进去，再加扫自己的页面；用户端还扫首页模板），演示页直接引本文件，Storybook 引 .storybook/preview.css。
+ * 同一个工具类在一个入口里只有一份编译结果。订阅导入页、兑换页是内联单页（每次打开都整页下发、不走缓存），还没有用到
+ * Tailwind 的组件，先不接：要用时在它们的 main.tsx 引一份只扫自己目录的入口样式，并在 vite.config.ts 的 singlePageConfig 挂插件。
+ * 令牌与基础样式（index.css）不经 Tailwind 编译，入口里先引 index.css 再引这一份，原因见 index.css 文件头。
+ * - 不引 preflight：元素级的重置是我们自己的 reset.css；preflight 里 shadcn 组件要用到的那部分只作用在带 data-slot 的
+ *   元素和它里面（见下面的 @layer base），旧页面没有 data-slot，一条也匹配不到；
+ * - 主题用 theme(inline)：工具类直接写值，不往 :root 塞 Tailwind 的主题变量（--radius-md、--font-sans 等与我们的令牌同名）；
+ * - 工具类在 utilities 层，CSS Modules 不进层，所以旧组件的样式恒压过工具类，新旧并存互不影响；
+ * - 入口页 CSP 是 style-src 'self'：运行时不许注入 <style>，Base UI 自己要注入的那几条写在本文件末尾。 */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme) theme(inline);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import 'tw-animate-css';
+
+/* 这里只扫两端共用的目录；两端各自的页面由各自的入口加扫（admin/tailwind.css、customer/home.css），
+ * 一端页面用到的工具类不进另一端首屏的 CSS。测试不算，story 里的类名只进 Storybook（.storybook/preview.css 另加）。
+ * 注意 src/components/ui 是整个目录都扫：装进来的 shadcn 组件不管有没有页面在用，它的类都进两端的 CSS。 */
+@source '../components/**/*.{ts,tsx}';
+@source '../hooks/**/*.{ts,tsx}';
+@source '../lib/**/*.{ts,tsx}';
+@source '../ui/**/*.{ts,tsx}';
+@source '../shell/**/*.{ts,tsx}';
+@source not '../**/*.test.{ts,tsx}';
+@source not '../**/*.stories.tsx';
+
+/* 深色跟 <html data-theme="dark">（theme-boot.js 首帧前就打上） */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* shadcn 组件用的状态变体（照 shadcn/tailwind.css 抄来，不装 shadcn 这个包）：Base UI 写 data-open 这类无值属性，Radix 写 data-state */
+@custom-variant data-open {
+  &:where([data-state='open']),
+  &:where([data-open]:not([data-open='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state='closed']),
+  &:where([data-closed]:not([data-closed='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-checked {
+  &:where([data-state='checked']),
+  &:where([data-checked]:not([data-checked='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-unchecked {
+  &:where([data-state='unchecked']),
+  &:where([data-unchecked]:not([data-unchecked='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-selected {
+  &:where([data-selected='true']) {
+    @slot;
+  }
+}
+@custom-variant data-disabled {
+  &:where([data-disabled='true']),
+  &:where([data-disabled]:not([data-disabled='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-active {
+  &:where([data-state='active']),
+  &:where([data-active]:not([data-active='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-horizontal {
+  &:where([data-orientation='horizontal']) {
+    @slot;
+  }
+}
+@custom-variant data-vertical {
+  &:where([data-orientation='vertical']) {
+    @slot;
+  }
+}
+
+/* shadcn 的 no-scrollbar（同上，抄自 shadcn/tailwind.css） */
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 主题：shadcn 的语义色名都指到下面 :root 上的 shadcn 变量，这些变量再指到我们的令牌（tokens.css、roles.css），不另造一套色值。
+ * 后台主题编辑器运行时改的是我们的令牌，shadcn 组件跟着变；首页片段在 #ph-home 上把这些变量改回中性灰（customer/home.css）。 */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  /* 我们自己的 --accent 是品牌色（roles.css），与 shadcn 的 accent「悬停浅底」不是一个意思，所以走 --sh-accent */
+  --color-accent: var(--sh-accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* 我们自己加的语义色 */
+  --color-brand: var(--sh-brand);
+  --color-warn: var(--warn);
+  --color-success: var(--ok);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --font-heading: var(--font-ui);
+}
+
+/* 与我们的令牌同名的主题键：圆角直接读圆角令牌（tokens.css：8 / 10 / 12 / 16；2xl 以上用 Tailwind 缺省），字体读 --font-ui、--font-mono。
+ * 加 reference：只给工具类取值用，Tailwind 不把它们写到 :root 上（写出来就是 --radius-md: var(--radius-md) 这种自己引自己）。 */
+@theme inline reference {
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-mono);
+}
+
+/* shadcn 变量 → 我们的令牌。组件与区块里直接写 var(--primary)、var(--secondary) 的地方也读得到。
+ * --border、--chart-1…5、--radius-sm/md/lg/xl 与我们的令牌同名同义，不用再指；--accent 不同义，见上。 */
+:root {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: var(--brand);
+  --primary-foreground: var(--on-brand);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-2);
+  --sh-accent: var(--surface-2);
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --input: var(--border);
+  --ring: var(--focus-ring);
+  --sh-brand: var(--brand);
+  /* shadcn 的基准圆角：区块里常见 calc(var(--radius) - 2px) 这类写法；shadcn 的 lg 就是它，对到我们的卡片圆角 */
+  --radius: var(--radius-lg);
+}
+
+/* preflight 里 shadcn 组件与区块要用到的部分，只给带 data-slot 的元素和它里面的元素：
+ * - shadcn 组件的每个部件都带 data-slot，装进来就生效；手写的 Tailwind 区块在最外层加一个 data-slot（如 data-slot="page"）；
+ * - 旧页面没有 data-slot，所以这里的规则对旧页面一条也不生效（旧页面有些地方靠浏览器缺省的段落间距、列表符号，不能全局重置）；
+ * - :where() 不加特异性，工具类与 CSS Modules 照样盖得过。box-sizing、表单控件继承字体与颜色、焦点环已在 reset.css 全局给了。 */
+@layer base {
+  :where([data-slot], [data-slot] *),
+  :where([data-slot], [data-slot] *)::before,
+  :where([data-slot], [data-slot] *)::after,
+  :where([data-slot], [data-slot] *)::backdrop,
+  :where([data-slot], [data-slot] *)::file-selector-button {
+    margin: 0;
+    padding: 0;
+    /* shadcn 的约定：只写 border 不写颜色时是边框色，outline 缺省是半透明的焦点色 */
+    border: 0 solid var(--border);
+    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+  :where(h1, h2, h3, h4, h5, h6):where([data-slot], [data-slot] *) {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  /* 与 reset.css 的 a、a:hover 同特异性、写在后面：区块里的链接不带品牌色，要颜色用工具类 */
+  a:where([data-slot], [data-slot] *),
+  a:hover:where([data-slot], [data-slot] *) {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  :where(ol, ul, menu):where([data-slot], [data-slot] *) {
+    list-style: none;
+  }
+  :where(img, svg, video, canvas, audio, iframe, embed, object):where([data-slot], [data-slot] *) {
+    display: block;
+    vertical-align: middle;
+  }
+  :where(img, video):where([data-slot], [data-slot] *) {
+    max-width: 100%;
+    height: auto;
+  }
+  :where(button, input, select, optgroup, textarea):where([data-slot], [data-slot] *),
+  :where([data-slot], [data-slot] *)::file-selector-button {
+    letter-spacing: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(textarea):where([data-slot], [data-slot] *) {
+    resize: vertical;
+  }
+  :where([data-slot], [data-slot] *)::placeholder {
+    opacity: 1;
+    color: color-mix(in oklab, currentcolor 50%, transparent);
+  }
+  :where(hr):where([data-slot], [data-slot] *) {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  :where(table):where([data-slot], [data-slot] *) {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+}
+
+/* Base UI 的 ScrollArea、Select、PasswordField 缺省在运行时注入 <style>（CSP 会拦）。入口用 <CSPProvider disableStyleElements>
+ * 关掉注入（shell/runtime.tsx），它们要的规则照 Base UI 文档写在这里；升级 @base-ui/react 时对一遍 utils/styles 里的原文。 */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+@supports not (scrollbar-width: none) {
+  .base-ui-disable-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+@supports (-webkit-backdrop-filter: none) {
+  @layer {
+    .base-ui-scroll-area-content {
+      --scroll-area-overflow-x-start: initial;
+      --scroll-area-overflow-x-end: initial;
+      --scroll-area-overflow-y-start: initial;
+      --scroll-area-overflow-y-end: initial;
+    }
+  }
+}
+.base-ui-hide-native-reveal::-ms-reveal {
+  display: none;
+}

@@ -55,8 +55,17 @@ var (
 // 2026-12-24 用户端 456000 → 456500：召回邮件里「没续原因」的落地页（十倍路径「续费那一下」第 3 项）要在登录前判地址，
 // 页面本身按需加载（customer/reason/），首屏只留地址常量（reason/path.ts）与一处懒加载入口，+379 字节；
 // 先前直接 import 页面时首屏是 503748。实测：用户端 456052。
+// 2026-12-24 设计系统换成全站 Tailwind + shadcn（xiaobai 当天要求去掉「不引组件库」并重构设计系统）：
+//   - 后台 CSS 40000 → 90000。Tailwind 的工具类是每端一份全局样式、在首屏就下载，以后每重做一页、每装一个 shadcn 组件都会长
+//     （旧的 CSS Modules 跟着页面分包走，首屏 CSS 只随登录页变）。所以 CSS 这一栏从贴身的预算改成防失控的上限：拦字体被内联、
+//     整份 preflight 或另一端的页面样式混进来这类事。实测后台 31473 → 55766（gzip 约 7.0KB → 11.9KB），多出来的是
+//     Tailwind 的 @property 与层声明约 6KB、shadcn 组件要的那部分重置约 3KB、button / card / badge 三个组件约 13.4KB、
+//     旧浏览器用的重置兜底约 1.3KB。两端各扫各的页面（admin/tailwind.css、customer/home.css），互不带对方页面的类。
+//     用户端 57347 → 73759，仍在 135000 内。
+//   - 后台 JS 414500 → 415000：Base UI 的 CSPProvider 包在两端的根上（关掉它运行时注入 <style>，入口 CSP 是 style-src 'self'），
+//     +275 字节，去掉它正好回到 414238。实测：后台 414513，用户端 456361（仍在 456500 内）。
 var firstScreenBudget = map[string]struct{ js, css int64 }{
-	"admin":    {js: 414_500, css: 40_000},
+	"admin":    {js: 415_000, css: 90_000},
 	"customer": {js: 456_500, css: 135_000},
 }
 

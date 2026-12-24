@@ -36,7 +36,8 @@ const maxLines = (f: string) => (isTestLike(f) ? TEST_MAX_LINES : CODE_MAX_LINES
 
 /** 文件名去掉扩展名与 .test / .stories / .module / .worker / .spec / .smoke 后缀 */
 const stem = (f: string) => f.split('/').pop()!.replace(/\.(ts|tsx|js|css)$/, '').replace(/(\.(test|stories|module|worker|spec|smoke|config|d))+$/, '')
-// 组件大驼峰、hook 以 use 开头、其余小写短横线
+// 组件大驼峰、hook 以 use 开头、其余小写短横线。
+// shadcn 装进来的 src/components/ui、src/hooks、src/lib 照它的约定全用小写短横线（button.tsx、use-mobile.ts），落在第三种里，不用另加豁免；行数上限照旧
 const NAME_OK = /^([A-Z][A-Za-z0-9]*|use[A-Z][A-Za-z0-9]*|[a-z0-9]+(-[a-z0-9]+)*)$/
 
 // customer/screens/common 里的文件被哪些页面用：页面目录（screens/<名>）或 customer 下别的文件；经 common 里别的文件间接引用的也算

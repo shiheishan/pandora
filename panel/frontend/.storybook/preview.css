@@ -1,0 +1,5 @@
+/* Storybook 的 Tailwind 入口：全站那一份，加扫两端的页面与 story 文件里的类名（story 里的类名不进面板产物）。 */
+@import '../src/styles/tailwind.css';
+@source '../src/admin/**/*.{ts,tsx}';
+@source '../src/customer/**/*.{ts,tsx}';
+@source '../src/**/*.stories.tsx';

@@ -1,3 +1,4 @@
+import { CSPProvider } from '@base-ui/react/csp-provider'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { createApiClient, noContent, type ApiClient } from '../core/api'
@@ -71,11 +72,15 @@ export function createAppRuntime(
 
 const RuntimeContext = createContext<AppRuntime | null>(null)
 
+// 入口页 CSP 是 style-src 'self'：Base UI 的 ScrollArea、Select、PasswordField 缺省会在运行时注入 <style>，
+// disableStyleElements 关掉注入，它们要的规则已写在 styles/tailwind.css 末尾。
 export function RuntimeProvider({ runtime, children }: { runtime: AppRuntime; children: ReactNode }) {
   return (
     <RuntimeContext.Provider value={runtime}>
       <QueryClientProvider client={runtime.queryClient}>
-        <ToastProvider>{children}</ToastProvider>
+        <CSPProvider disableStyleElements>
+          <ToastProvider>{children}</ToastProvider>
+        </CSPProvider>
       </QueryClientProvider>
     </RuntimeContext.Provider>
   )

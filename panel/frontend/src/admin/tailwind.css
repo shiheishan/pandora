@@ -1,0 +1,4 @@
+/* 后台的 Tailwind 入口：全站那一份（共用组件用到的工具类），加扫后台自己的页面。
+ * 两端各扫各的：用户端页面用到的工具类不进后台首屏的 CSS，反过来也一样（用户端的入口是 customer/home.css）。 */
+@import '../styles/tailwind.css';
+@source './**/*.{ts,tsx}';

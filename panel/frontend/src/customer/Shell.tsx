@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react'
 import {
   useCallback,
   useEffect,
@@ -377,7 +378,10 @@ export function Shell() {
           </div>
           <ScreenFrame resetKey={canonical}>
             <PageHeadProvider set={setHead}>
-              <Screen rest={rest} />
+              {/* 页面里的 motion 动效：系统开了「减少动态效果」时只留淡入淡出，页面不各自判断 */}
+              <MotionConfig reducedMotion="user">
+                <Screen rest={rest} />
+              </MotionConfig>
             </PageHeadProvider>
           </ScreenFrame>
         </div>

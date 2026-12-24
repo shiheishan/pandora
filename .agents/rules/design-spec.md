@@ -27,17 +27,24 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 
 ## 2. 怎么做界面
 
-- 技术栈：Tailwind v4 工具类加 shadcn（`components.json` 的 `base-nova`，原语是 Base UI）。全站可用：用户端、后台、订阅导入页、兑换页、Storybook。
+- 技术栈：Tailwind v4 工具类加 shadcn（`components.json` 的 `base-nova`，原语是 Base UI）。用户端、后台、Storybook 可用；订阅导入页、兑换页是每次整页下发的内联单页，还没接（要用时照 `src/styles/tailwind.css` 文件头接）。
 - 装现成的：`cd panel/frontend && npx shadcn@latest add <组件或区块> --dry-run` 看它写哪些文件，再去掉 `--dry-run`。组件落在 `src/components/ui/`，工具函数 `src/lib/utils.ts` 的 `cn()`，别名 `@/` 指 `src/`。Shadcnblocks 这类带密钥的 registry 照各自 skill 往 `components.json` 的 `registries` 加一条。
-- 装完要改三处：颜色换成第 3 节的语义色；图标的 import 换成我们的 Hugeicons Pro（`@hugeicons-pro/core-stroke-rounded`，不装免费包和 lucide）；文案换成我们的叫法（`docs/glossary.md`）。
-- 加依赖不用问：UI 原语、动效（`motion` 整套可用）、图表、表单库都可以装，版本精确锁定。只有两种不能装：要 `eval` / `new Function` 的，运行时往页面注入 `<style>` 又关不掉的（见 `panel/frontend/AGENTS.md`「CSP」）。Base UI 已在两端的根上包了 `CSPProvider disableStyleElements`。
+- 装完要收拾：
+  - CLI 会写 `import { cn } from "cn"` 并往 `package.json` 加 `cn` 包：`npm uninstall cn`，import 改成 `@/lib/utils`。`package.json` 里不该多出 `shadcn`、`lucide-react`、`@hugeicons/core-free-icons`，`src/styles/tailwind.css` 不该被 CLI 改（要的变体手写进去）。
+  - 颜色换成第 3 节的语义色；图标的 import 换成 Hugeicons Pro（`@hugeicons-pro/core-stroke-rounded`，`HugeiconsIcon` 从 `@hugeicons/react` 引）；文案换成我们的叫法（`docs/glossary.md`）。
+- 手写的 Tailwind 区块在最外层加 `data-slot`（如 `data-slot="plans"`）：shadcn 组件要的那部分重置（margin 归零、`border` 缺省用边框色、链接不带品牌色）只对带 `data-slot` 的元素和它里面生效，旧页面不受影响。shadcn 组件自带 `data-slot`。
+- 工具类的来源：每端一份全局样式，后台的入口是 `src/admin/tailwind.css`、用户端是 `src/customer/home.css`，各扫共用目录加自己的页面。类名只写在 `.ts`、`.tsx` 里才扫得到；`src/components/ui/` 整个目录都扫，装进来的组件不管有没有页面在用都进两端首屏的 CSS（首屏上限在 `panel/web/app_test.go`）。
+- 尺寸：用户端 1rem = 16px，shadcn 组件是原尺寸；后台 1rem = 14px（`html` 的字号取 `--body-size`），同一个组件在后台是 87.5% 大，`text-sm` 只有 12.25px。后台用新组件时字号写 `text-[13px]` 这类定值，或先把后台根字号改回 16px（`RequestLookup.module.css`、`downloads.module.css` 各有一处 rem 要先换成 px）。
+- 加依赖不用问：UI 原语、动效（`motion` 整套可用）、图表、表单库都可以装，版本精确锁定。只有两种不能装：要 `eval` / `new Function` 的，运行时往页面注入 `<style>` 又关不掉的（见 `panel/frontend/AGENTS.md`「CSP」）。Base UI 的 `ScrollArea`、`Select`、`PasswordField` 缺省会注入 `<style>`，已由 `shell/runtime.tsx` 的 `CSPProvider disableStyleElements` 关掉，它们要的规则在 `tailwind.css` 末尾；升级 `@base-ui/react` 时对一遍。
 - 不必先做 HTML 原型：直接用真实组件做，把假后端的预览地址和改前改后截图发给用户。方向拿不准时做两个版本让用户挑。
 
 ## 3. 颜色
 
 颜色是唯一还管着的样式维度，因为后台主题编辑器和深色模式都靠它：写死一个 `#fff`，换主题和深色就在那一处失效。
 
-- Tailwind 里用语义色：`bg-background`、`bg-card`、`bg-muted`、`bg-primary`、`text-foreground`、`text-muted-foreground`、`text-primary-foreground`、`border-border`、`ring-ring`、`bg-destructive`，另有 `brand`、`warn`、`success`、`chart-1…5`。它们在 `src/styles/tailwind.css` 里桥到我们的令牌（`--bg`、`--surface`、`--text`、`--brand`…），主题一改全跟着变。
+- Tailwind 里用语义色：`bg-background`、`bg-card`、`bg-muted`、`bg-primary`、`text-foreground`、`text-muted-foreground`、`text-primary-foreground`、`border-border`、`ring-ring`、`bg-destructive`，另有 `brand`、`warn`、`success`、`chart-1…5`。它们在 `src/styles/tailwind.css` 里桥到我们的令牌（`--bg`、`--surface`、`--text`、`--brand`…），主题一改全跟着变；`dark:` 跟 `<html data-theme="dark">`。
+  - `secondary`、`muted`、`accent` 都是 `--surface-2`，浅色下和页面底色 `--bg` 几乎同色：它们放在卡片（`bg-card`）上才看得出，直接放在页面底色上要加边框或换 `bg-card`。
+  - 第三方区块里直接写的 `var(--accent)` 拿到的是我们的品牌色（`roles.css` 的 `--accent`），改成工具类 `bg-accent`。
 - CSS Modules 里用令牌 `var(--*)`。
 - 要一种现有令牌给不了的颜色，就加令牌（四处同源，做法在 `frontend-ui-styles.md`），不写色值。第三方品牌色行尾注「固定色」。
 - 成功、进行中、图表、数据条、图标块可以上色，渐变可以用：只要走令牌，深色下也看过。

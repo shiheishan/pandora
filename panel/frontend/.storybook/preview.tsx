@@ -2,6 +2,7 @@ import type { Decorator, Preview } from '@storybook/react-vite'
 import { useLayoutEffect } from 'react'
 import { brandDerived, darkBrandTokens } from '../src/styles/brand-palette'
 import '../src/styles/index.css'
+import './preview.css'
 import { ToastProvider } from '../src/ui'
 
 // ---------------------------------------------------------------------------

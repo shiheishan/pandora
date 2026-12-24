@@ -1,40 +1,16 @@
 /* 服务端首页片段（panel/internal/pkg/webapp/home_render.go）的样式：Tailwind v4 + shadcn/ui 的 neutral 主题。
  * 区块照 Shadcnblocks（hero33、stats1、feature26、pricing31、faq7、footer2），亮点照 21st（Magic UI Border Beam、Dot Matrix 背景），
  * 结构与讲述顺序参考 Mobbin 上的 ExpressVPN、Surfshark 首页。
- * - 片段由服务端输出、没有脚本：类名直接写在 Go 模板里，Tailwind 只扫描那一个文件（source(none) + @source），只生成用到的工具类；
- * - 本文件随用户端入口全局加载，所以不引 Tailwind 的全局 preflight（会重置整个用户端），重置只作用在 #ph-home 里；
- * - shadcn 的颜色变量（--background、--border 等，与用户端令牌同名）只定义在 #ph-home 上，不影响用户端别的页面；
- * - 主题用 theme(inline)：工具类直接写值，不往 :root 塞 Tailwind 的主题变量（--radius-md 等与用户端令牌同名）。 */
-@layer theme, base, components, utilities;
-@import 'tailwindcss/theme.css' layer(theme) theme(inline);
-@import 'tailwindcss/utilities.css' layer(utilities) source(none) important;
+ * - 片段由服务端输出、没有脚本：类名直接写在 Go 模板里。每个入口只有一份 Tailwind 编译：用户端入口引本文件（不另引
+ *   styles/tailwind.css），本文件把全站那份引进来，再多扫 Go 模板这一个文件；后台与导入页、兑换页不带首页的工具类；
+ * - 首页的颜色与圆角和面板别处不同：shadcn 的变量（--background、--border、--radius-md 等）在 #ph-home 上改回 shadcn 的中性灰与
+ *   0.625rem 圆角，只影响首页片段里面；
+ * - 自写的 ph- 类放在 components 层：工具类盖得过它们，它们盖得过元素级的重置。 */
+@import '../styles/tailwind.css';
+@source './**/*.{ts,tsx}';
 @source '../../../internal/pkg/webapp/home_render.go';
 
-/* 深色跟用户端的 <html data-theme="dark">（theme-boot.js 首帧前就打上） */
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  /* 品牌点缀色跟后台主题的品牌色走（Logo 圆点、在线脉冲、边框光束） */
-  --color-brand: var(--brand-mark);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
   --animate-fade-up: ph-fade-up 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -42,6 +18,12 @@
  * 后台改了主题色，首页跟着变（--brand、--on-brand 由 tokens.css 与 appearance.ts 按深浅主题给出）。 */
 #ph-home {
   --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* 首页的 font-mono（地区代码小标）照旧用系统等宽字体，不用面板的 Geist Mono */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -52,11 +34,13 @@
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --sh-accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: var(--brand);
+  /* 首页里 brand 这个色名是品牌点缀色（Logo 圆点、在线脉冲、边框光束），跟后台主题的品牌色走；面板别处是 --brand */
+  --sh-brand: var(--brand-mark);
   --dot: oklch(0.87 0 0);
 }
 
@@ -71,7 +55,7 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.205 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --sh-accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
@@ -83,7 +67,8 @@ html[data-home='off'] #ph-home {
   display: none;
 }
 
-/* 只在首页片段里做 preflight 那部分重置（:where 不加特异度，工具类照样覆盖） */
+/* 只在首页片段里做 preflight 那部分重置（:where 不加特异度，工具类照样覆盖）。
+ * 链接不在这里重置：颜色与下划线照 reset.css 的 a（同在 base 层），模板里每个链接都用工具类写了颜色 */
 @layer base {
   :where(#ph-home) {
     background: var(--background);
@@ -109,10 +94,6 @@ html[data-home='off'] #ph-home {
     font-size: inherit;
     font-weight: inherit;
   }
-  :where(#ph-home) a {
-    color: inherit;
-    text-decoration: inherit;
-  }
   :where(#ph-home) svg {
     display: block;
   }
@@ -137,102 +118,105 @@ html[data-home='off'] #ph-home {
   }
 }
 
-/* 21st「Dot Matrix」：首屏背后的点阵，向下渐隐 */
-.ph-dots {
-  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
-}
-
-/* 21st「Border Beam」（Magic UI）：一束光沿卡片边框走；原组件用行内 style 传参，这里写死成类（入口页 CSP 不许 style=） */
-.ph-beam {
-  position: absolute;
-  inset: 0;
-  border: 1.5px solid transparent;
-  border-radius: inherit;
-  pointer-events: none;
-  mask:
-    linear-gradient(transparent, transparent) padding-box,
-    linear-gradient(#fff, #fff) border-box;
-  mask-composite: intersect;
-}
-
-.ph-beam::after {
-  content: '';
-  position: absolute;
-  aspect-ratio: 1;
-  width: 180px;
-  background: linear-gradient(to left, var(--brand-mark), color-mix(in oklch, var(--brand-mark) 40%, transparent), transparent);
-  offset-anchor: 90% 50%;
-  offset-path: rect(0 auto auto 0 round 180px);
-  animation: ph-beam 9s linear infinite;
-}
-
-@keyframes ph-beam {
-  to {
-    offset-distance: 100%;
+/* 自写的 ph- 类放在 components 层：同一个属性上工具类优先（如页签的 text-muted-foreground 压过选中态的 color） */
+@layer components {
+  /* 21st「Dot Matrix」：首屏背后的点阵，向下渐隐 */
+  .ph-dots {
+    background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
   }
-}
 
-/* 在线脉冲 */
-.ph-ping::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: inherit;
-  animation: ph-ping 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
-}
-
-@keyframes ph-ping {
-  0% {
-    transform: scale(1);
-    opacity: 0.55;
+  /* 21st「Border Beam」（Magic UI）：一束光沿卡片边框走；原组件用行内 style 传参，这里写死成类（入口页 CSP 不许 style=） */
+  .ph-beam {
+    position: absolute;
+    inset: 0;
+    border: 1.5px solid transparent;
+    border-radius: inherit;
+    pointer-events: none;
+    mask:
+      linear-gradient(transparent, transparent) padding-box,
+      linear-gradient(#fff, #fff) border-box;
+    mask-composite: intersect;
   }
-  80%,
-  100% {
-    transform: scale(3);
-    opacity: 0;
+
+  .ph-beam::after {
+    content: '';
+    position: absolute;
+    aspect-ratio: 1;
+    width: 180px;
+    background: linear-gradient(to left, var(--brand-mark), color-mix(in oklch, var(--brand-mark) 40%, transparent), transparent);
+    offset-anchor: 90% 50%;
+    offset-path: rect(0 auto auto 0 round 180px);
+    animation: ph-beam 9s linear infinite;
   }
-}
 
-/* 覆盖地区的长度条：档位由服务端按节点数比例算好（ph-w-1 … ph-w-10），片段里不能写 style= */
-.ph-w-1 { width: 10%; }
-.ph-w-2 { width: 20%; }
-.ph-w-3 { width: 30%; }
-.ph-w-4 { width: 40%; }
-.ph-w-5 { width: 50%; }
-.ph-w-6 { width: 60%; }
-.ph-w-7 { width: 70%; }
-.ph-w-8 { width: 80%; }
-.ph-w-9 { width: 90%; }
-.ph-w-10 { width: 100%; }
+  @keyframes ph-beam {
+    to {
+      offset-distance: 100%;
+    }
+  }
 
-/* 下载 App：radio + label 切页签，不用脚本（home.ts 只按 UA 预选）。第 k 个 radio 选中 → 第 k 个页签高亮、第 k 个面板露出 */
-.ph-pane {
-  display: none;
-}
-.ph-dl:has(#ph-os-0:checked) .ph-pane-0,
-.ph-dl:has(#ph-os-1:checked) .ph-pane-1,
-.ph-dl:has(#ph-os-2:checked) .ph-pane-2,
-.ph-dl:has(#ph-os-3:checked) .ph-pane-3,
-.ph-dl:has(#ph-os-4:checked) .ph-pane-4,
-.ph-dl:has(#ph-os-5:checked) .ph-pane-5 {
-  display: grid;
-}
-.ph-dl:has(#ph-os-0:checked) .ph-tab-0,
-.ph-dl:has(#ph-os-1:checked) .ph-tab-1,
-.ph-dl:has(#ph-os-2:checked) .ph-tab-2,
-.ph-dl:has(#ph-os-3:checked) .ph-tab-3,
-.ph-dl:has(#ph-os-4:checked) .ph-tab-4,
-.ph-dl:has(#ph-os-5:checked) .ph-tab-5 {
-  background: var(--background);
-  color: var(--foreground);
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
-}
-.ph-dl:has(.ph-os:focus-visible) .ph-tabs {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  /* 在线脉冲 */
+  .ph-ping::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    animation: ph-ping 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  }
+
+  @keyframes ph-ping {
+    0% {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    80%,
+    100% {
+      transform: scale(3);
+      opacity: 0;
+    }
+  }
+
+  /* 覆盖地区的长度条：档位由服务端按节点数比例算好（ph-w-1 … ph-w-10），片段里不能写 style= */
+  .ph-w-1 { width: 10%; }
+  .ph-w-2 { width: 20%; }
+  .ph-w-3 { width: 30%; }
+  .ph-w-4 { width: 40%; }
+  .ph-w-5 { width: 50%; }
+  .ph-w-6 { width: 60%; }
+  .ph-w-7 { width: 70%; }
+  .ph-w-8 { width: 80%; }
+  .ph-w-9 { width: 90%; }
+  .ph-w-10 { width: 100%; }
+
+  /* 下载 App：radio + label 切页签，不用脚本（home.ts 只按 UA 预选）。第 k 个 radio 选中 → 第 k 个页签高亮、第 k 个面板露出 */
+  .ph-pane {
+    display: none;
+  }
+  .ph-dl:has(#ph-os-0:checked) .ph-pane-0,
+  .ph-dl:has(#ph-os-1:checked) .ph-pane-1,
+  .ph-dl:has(#ph-os-2:checked) .ph-pane-2,
+  .ph-dl:has(#ph-os-3:checked) .ph-pane-3,
+  .ph-dl:has(#ph-os-4:checked) .ph-pane-4,
+  .ph-dl:has(#ph-os-5:checked) .ph-pane-5 {
+    display: grid;
+  }
+  .ph-dl:has(#ph-os-0:checked) .ph-tab-0,
+  .ph-dl:has(#ph-os-1:checked) .ph-tab-1,
+  .ph-dl:has(#ph-os-2:checked) .ph-tab-2,
+  .ph-dl:has(#ph-os-3:checked) .ph-tab-3,
+  .ph-dl:has(#ph-os-4:checked) .ph-tab-4,
+  .ph-dl:has(#ph-os-5:checked) .ph-tab-5 {
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+  }
+  .ph-dl:has(.ph-os:focus-visible) .ph-tabs {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 /* 减少动态：全部静止 */

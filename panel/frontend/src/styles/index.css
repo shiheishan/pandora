@@ -1,3 +1,9 @@
+/* 全站的令牌与基础样式（后台、用户端、演示页、Storybook 的入口都先引它，再引 Tailwind 那一份：后台等引 styles/tailwind.css，
+   用户端引 customer/home.css）。本文件不经 Tailwind 编译：Tailwind 会给经它手的每一处 color-mix() 配一条去掉透明度的兜底值，
+   令牌里的半透明阴影在不支持 color-mix 的旧浏览器上会变成实色，所以两份分开引。
+   层的先后在最前面声明一次：properties < theme < base < components < utilities（properties 是 Tailwind 给不支持 @property 的浏览器
+   放 --tw-* 初值的层，必须排最前，否则会压过工具类），不进层的（令牌、CSS Modules、base.css 的辅助类）压过所有层。 */
+@layer properties, theme, base, components, utilities;
 @import './fonts.css';
 @import './tokens.css';
 @import './roles.css';

@@ -1,0 +1,67 @@
+/* 元素级的基础样式（我们自己的重置，不引 Tailwind 的 preflight）。
+   本文件不直接被入口引用：base.css 把它引两遍，一遍放进 @layer base，一遍给不认层的旧浏览器兜底，原因见 base.css 文件头。
+   这里只放元素、伪类选择器的规则；带类名的全局辅助类写在 base.css（它们不进层）。 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* 页面本身的滚动条用系统的：Mac 上浮在内容上不占宽度；Windows 等占宽度的系统靠这里一直留位。
+   长页与短页之间切换、弹窗锁滚动时，版面都不左右跳。自定义的 ::-webkit-scrollbar 不认这个留位，
+   所以后台的细滚动条只给 body 里面的滚动容器（见 base.css）。 */
+html {
+  scrollbar-gutter: stable;
+  /* 手机浏览器缺省给点到的东西盖一层高亮（Android Chrome 是蓝色方块）：关掉，按下反馈由各组件的 :active 给 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  /* 页面底色：见 roles.css 的 --page-bg（两种密度都是纯 --bg） */
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-size-adjust: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* 元素选择器、特异性低：组件的类照样能盖过它 */
+b,
+strong {
+  font-weight: var(--strong-weight);
+}
+
+a {
+  color: var(--link);
+  text-decoration: var(--link-decoration);
+  text-decoration-color: var(--link-underline);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--link-hover);
+  text-decoration: var(--link-hover-decoration);
+}
+
+::selection {
+  background: var(--brand-soft);
+}
+
+/* 键盘焦点只在 :focus-visible 出现，鼠标点击不显示 */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

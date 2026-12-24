@@ -1,66 +1,22 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+/* 全局基础样式，分两段：
+   1. 元素级的重置（reset.css）放进 @layer base。层的先后是 theme < base < components < utilities，不进层的样式压过所有层：
+      - Tailwind 工具类（utilities 层）能盖过元素规则：不进层的 `a { color }`、`button { font: inherit }` 会压过 `text-primary`、`text-sm`；
+      - CSS Modules 不进层，照旧压过元素规则，也压过工具类（旧组件不受 Tailwind 影响）。
+      不认 @layer 的旧浏览器（Chromium 98、Safari 15.3、Firefox 96 及以前）会把整个层块丢掉，所以同一个文件再引一遍、不进层，
+      只在不支持 color-mix() 的浏览器上生效（color-mix 在三家内核里都晚于 @layer，也是 Tailwind v4 的最低要求）：
+      旧浏览器看到的和进层以前一样，新浏览器不受这一遍影响。
+   2. 带类名的全局辅助类与下面几条高特异性规则不进层：它们本来就靠特异性压过模块类（如 :root .m-only），进层就压不过了。
+   这里也声明层的先后（与 index.css 同一句）：导入页、兑换页直接引本文件，不经 index.css。 */
+@layer properties, theme, base, components, utilities;
+@import './reset.css' layer(base);
+@import './reset.css' supports(not (color: color-mix(in srgb, red, blue)));
 
-/* 页面本身的滚动条用系统的：Mac 上浮在内容上不占宽度；Windows 等占宽度的系统靠这里一直留位。
-   长页与短页之间切换、弹窗锁滚动时，版面都不左右跳。自定义的 ::-webkit-scrollbar 不认这个留位，
-   所以后台的细滚动条只给 body 里面的滚动容器（见下）。 */
-html {
-  scrollbar-gutter: stable;
-  /* 手机浏览器缺省给点到的东西盖一层高亮（Android Chrome 是蓝色方块）：关掉，按下反馈由各组件的 :active 给 */
-  -webkit-tap-highlight-color: transparent;
-}
-
-html,
-body {
-  margin: 0;
-  /* 页面底色：见 roles.css 的 --page-bg（两种密度都是纯 --bg） */
-  background: var(--page-bg);
-  color: var(--text);
-  font-family: var(--font-ui);
-  font-size: var(--body-size);
-  line-height: var(--body-leading);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-size-adjust: 100%;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-/* 元素选择器、特异性低：组件的类照样能盖过它 */
-b,
-strong {
-  font-weight: var(--strong-weight);
-}
-
-a {
-  color: var(--link);
-  text-decoration: var(--link-decoration);
-  text-decoration-color: var(--link-underline);
-  text-underline-offset: 3px;
-}
-
-a:hover {
+/* 链接悬停色留一份不进层的：reset.css 里的 a:hover 特异性是 (0,1,1)，进层以前压过只有一个类的模块规则（如 .item { color }），
+   旧页面的链接悬停变色、去下划线靠的就是它；进层以后模块恒胜，悬停就不变色了。这里保持原来的特异性关系。
+   带 data-slot 的 shadcn 组件、Tailwind 区块与首页片段不算在内（:where 不加特异性）：它们的悬停色由工具类给。 */
+a:hover:not(:where([data-slot], [data-slot] *, #ph-home *)) {
   color: var(--link-hover);
   text-decoration: var(--link-hover-decoration);
-}
-
-::selection {
-  background: var(--brand-soft);
-}
-
-/* 键盘焦点只在 :focus-visible 出现，鼠标点击不显示 */
-:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 /* 后台是长表格密集界面，表格等滚动容器的滚动条收窄并跟随边框色。
