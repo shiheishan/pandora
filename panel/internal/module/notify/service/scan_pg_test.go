@@ -66,14 +66,21 @@ func TestScanExpiringWritesInboxAndEmail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var pe deliveryPayload
+	var pe, pc deliveryPayload
 	for _, d := range ds {
 		if d.UserID != nil && *d.UserID == uid {
 			pe = noticeOpenPayload(t, e, d)
 		}
+		if d.UserID != nil && *d.UserID == uidClosed {
+			pc = noticeOpenPayload(t, e, d)
+		}
+	}
+	// 链接带「哪一种信」的来源标记，在 # 前面（用户端落地时读）；到期前按档位分，能续与不能续分开
+	if pc.Vars["plans_url"] != "https://panel.example.test/?from=n-ending-3d#/plans" {
+		t.Fatalf("不能续的选购链接 %q", pc.Vars["plans_url"])
 	}
 	if pe.Vars["plan"] != "基础套餐" || pe.Vars["days"] != "2" ||
-		pe.Vars["renew_url"] != "https://panel.example.test/#/checkout?renew="+subID.String() ||
+		pe.Vars["renew_url"] != "https://panel.example.test/?from=n-expiring-3d#/checkout?renew="+subID.String() ||
 		pe.Vars["renew_price"] != "15.00 元（月付）" || pe.Vars["renew_deadline"] != "2026-07-12 20:00" {
 		t.Fatalf("email vars %+v", pe.Vars)
 	}

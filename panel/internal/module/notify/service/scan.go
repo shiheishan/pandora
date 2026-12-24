@@ -222,7 +222,7 @@ func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time
 		items = append(items, scanItem{
 			UserID: c.UserID,
 			Code:   code,
-			Vars:   withVars(vars, r.Vars),
+			Vars:   withVars(vars, r.vars(siteBase, expiringFrom(r.Renewable, e.label))),
 			Key:    fmt.Sprintf("expiring:%s:%dd:%d", c.SubscriptionID, e.label, c.PeriodEnd.Unix()),
 			Target: r.Target,
 			Plugin: &scanPlugin{
@@ -257,15 +257,16 @@ func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time
 			vars["days"] = fmt.Sprint(daysSince(c.PeriodEnd, now))
 			key = fmt.Sprintf("recall:%s:%dd:%d", c.SubscriptionID, e.label, c.PeriodEnd.Unix())
 		}
+		from := expiredFrom(r.Renewable, e.label)
 		if e.label == surveyRecallDay {
 			// 这一档换成带三个没续原因链接的那套（去重键不变）
 			code = TemplateSubscriptionRecallSurvey
-			withVars(vars, s.churnLinks(siteBase, c.SubscriptionID, c.PeriodEnd))
+			withVars(vars, s.churnLinks(siteBase, from, c.SubscriptionID, c.PeriodEnd))
 		}
 		items = append(items, scanItem{
 			UserID: c.UserID,
 			Code:   code,
-			Vars:   withVars(vars, r.Vars),
+			Vars:   withVars(vars, r.vars(siteBase, from)),
 			Key:    key,
 			Target: r.Target,
 		})

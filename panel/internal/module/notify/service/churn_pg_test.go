@@ -35,10 +35,11 @@ func TestChurnReasonFromRecallLink(t *testing.T) {
 	}
 	pe := noticeOpenPayload(t, e, noticeClaimEmail(t, e))
 	link := pe.Vars["reason_not_needed_url"]
-	if !strings.HasPrefix(link, "https://panel.example.test/#/reason?") {
+	const prefix = "https://panel.example.test/?from=n-recall-7d#/reason?"
+	if !strings.HasPrefix(link, prefix) {
 		t.Fatalf("原因链接 %q", link)
 	}
-	q, err := url.ParseQuery(link[strings.Index(link, "?")+1:])
+	q, err := url.ParseQuery(strings.TrimPrefix(link, prefix))
 	if err != nil || q.Get("r") != ChurnNotNeeded {
 		t.Fatalf("链接参数 %v %v", q, err)
 	}

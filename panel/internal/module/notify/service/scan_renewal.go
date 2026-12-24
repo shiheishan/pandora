@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"strings"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,10 +12,56 @@ import (
 )
 
 // renewal 是到期类通知里「这一份怎么续」：能续就带续费页、价格与最后期限，不能续（一次性套餐、停止续费、已删除）就指去选购。
+// 链接按信的种类带来源标记，所以这里只存路径，各路写通知时经 vars 拼出。
 type renewal struct {
 	Renewable bool
-	Vars      map[string]string // 能续：renew_url、renew_price、renew_deadline；不能续：plans_url
-	Target    string            // 站内信点开去的页面
+	Vars      map[string]string // 能续：renew_price、renew_deadline；链接变量由 vars 补上
+	Target    string            // 站内信点开去的页面（hash 路径）
+}
+
+// vars 是这一份的模板变量：能续时 renew_url，不能续时 plans_url，链接带来源标记 from（见 noticeLink）。
+func (r renewal) vars(base, from string) map[string]string {
+	out := make(map[string]string, len(r.Vars)+1)
+	for k, v := range r.Vars {
+		out[k] = v
+	}
+	if r.Renewable {
+		out["renew_url"] = noticeLink(base, from, r.Target)
+	} else {
+		out["plans_url"] = noticeLink(base, from, r.Target)
+	}
+	return out
+}
+
+// noticeLink 是提醒里回站的链接：<主域名>/?from=<标记>#<路径>。标记在 # 前面，用户端落地时（customer/landing.ts）
+// 记成来源，按信拆回站、续费的转化；只说明是哪一种信，不带用户、订阅或投递的标识。主域名没配时为空串。
+func noticeLink(base, from, path string) string {
+	if base == "" {
+		return ""
+	}
+	if from == "" {
+		return base + "/#" + path
+	}
+	return base + "/?from=" + from + "#" + path
+}
+
+// 提醒链接的来源标记（小写，不超过 32 字符，格式同 landing.ts 的 CHANNEL_RE）。天数是扫描的档位，不是实际天数。
+func expiringFrom(renewable bool, day int) string {
+	if !renewable {
+		return fmt.Sprintf("n-ending-%dd", day)
+	}
+	return fmt.Sprintf("n-expiring-%dd", day)
+}
+
+func expiredFrom(renewable bool, day int) string {
+	switch {
+	case !renewable:
+		return "n-ended"
+	case day == 0:
+		return "n-expired"
+	default:
+		return fmt.Sprintf("n-recall-%dd", day)
+	}
 }
 
 // renewPriceUnknown 是套餐一个在售价格都没有时的价格写法（续费页会说明为什么续不了）。
@@ -48,24 +94,16 @@ func (s *Service) renewals(ctx context.Context, cands []subsvc.NotifyCandidate, 
 	if err != nil {
 		return nil, err
 	}
-	base := strings.TrimRight(s.settings.SiteURL(ctx), "/")
-	link := func(path string) string {
-		if base == "" {
-			return ""
-		}
-		return base + "/#" + path
-	}
 	for _, c := range cands {
 		p, ok := plans[c.PlanID]
 		if !ok || p.Kind != catalogsvc.KindSubscription || !p.AllowRenewal || p.DeletedAt != nil {
-			out[c.SubscriptionID] = renewal{Vars: map[string]string{"plans_url": link("/plans")}, Target: "/plans"}
+			out[c.SubscriptionID] = renewal{Target: "/plans"}
 			continue
 		}
 		path := "/checkout?renew=" + c.SubscriptionID.String()
 		out[c.SubscriptionID] = renewal{
 			Renewable: true,
 			Vars: map[string]string{
-				"renew_url":      link(path),
 				"renew_price":    renewPriceText(c, prices, active[c.PlanID]),
 				"renew_deadline": noticeTime(c.PeriodEnd.Add(subsvc.RenewalWindow), loc),
 			},

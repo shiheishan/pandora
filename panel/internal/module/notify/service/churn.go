@@ -74,15 +74,11 @@ func (s *Service) parseChurnToken(token string, now time.Time) (uuid.UUID, time.
 }
 
 // churnLinks 是召回邮件里三个原因的链接（变量 reason_*_url）；主域名没配时为空串。
-func (s *Service) churnLinks(base string, subID uuid.UUID, periodEnd time.Time) map[string]string {
+func (s *Service) churnLinks(base, from string, subID uuid.UUID, periodEnd time.Time) map[string]string {
 	out := make(map[string]string, len(churnReasons))
 	t := s.churnToken(subID, periodEnd)
 	for _, r := range churnReasons {
-		v := ""
-		if base != "" {
-			v = base + "/#/reason?t=" + t + "&r=" + r
-		}
-		out["reason_"+r+"_url"] = v
+		out["reason_"+r+"_url"] = noticeLink(base, from, "/reason"+"?t="+t+"&r="+r)
 	}
 	return out
 }
