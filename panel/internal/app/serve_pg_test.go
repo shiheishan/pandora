@@ -40,8 +40,11 @@ func TestAdminRoutesRequireLogin(t *testing.T) {
 		"POST /v1/guard/challenge": true,
 		// 前端报错上报（clientlog）：登录页、会话恢复里崩了也要能报；只写脱敏后的日志，按 IP 与全站限流
 		"POST /v1/client-errors": true,
-		"GET /healthz":           true,
-		"GET /readyz":            true,
+		// 站内行为上报（behavior）：落地、首页、登录页、注册页也要记；带了令牌的记到账号上，没带的按匿名访客记。
+		// 只收清单里的事件种类与代号，按账号或 IP、全站匿名、全站限流，总开关关着时不落库
+		"POST /v1/behavior": true,
+		"GET /healthz":      true,
+		"GET /readyz":       true,
 		// 前端静态页面（pkg/webapp）匿名可取，数据经下面带登录检查的 /v1 接口拉
 		"GET /":                  true,
 		"HEAD /":                 true,

@@ -90,6 +90,8 @@ function removeSwitchAccount(ctx: MockContext): MockResult {
 
 const switches: Switch[] = [
   { code: 'auth.registration', enabled: true, reason: null },
+  // 00250：种成关（原因与迁移同文）
+  { code: 'behavior.tracking', enabled: false, reason: '缺省关闭：要记录用户的站内行为时在后台打开' },
   { code: 'billing.checkout', enabled: true, reason: null },
   { code: 'marketing.giftcard.redeem', enabled: true, reason: null },
   // 00171：种成关（原因与迁移同文）

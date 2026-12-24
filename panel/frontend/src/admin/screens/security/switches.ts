@@ -40,6 +40,8 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'release.billing.onchain': { title: '链上 USDT 支付方式', desc: '关着时用户端不显示 usdt 开头的支付方式', optional: true, whenMissing: true },
   // 分销礼品卡（迁移 00231 种成关）：只管开新卡，已开出的照常取卡密、退款、兑换
   'release.reseller.gift_cards': { title: '生成分销兑换码', desc: '关着时分销商不能生成兑换码，已有的照常使用', optional: true, whenMissing: true },
+  // 站内行为记录（迁移 00250 种成关）：打开后才记用户端的落地与页面访问，不记 IP、输入内容与地址原文
+  'behavior.tracking': { title: '站内行为记录', desc: '关着时不记录用户端的落地与页面访问', optional: true, whenMissing: true },
 }
 
 type SwitchKind = 'toggle' | 'missing'

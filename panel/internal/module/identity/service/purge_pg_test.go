@@ -125,6 +125,20 @@ func TestPGPurgeUser(t *testing.T) {
 
 	// 注册来源（00246）：users 行保留、级联不触发，要由彻底删除显式删
 	mustExec(`INSERT INTO user_signup_sources (user_id, channel) VALUES (?, 'tg')`, target.ID)
+	// 站内行为记录（00250、00251）：他登录着留下的两行，和他用过的那个浏览器上没登录时的一行，都要清；
+	// 别人登录着的行（哪怕同一个浏览器）、别的浏览器上没登录的行不动
+	bystander := e.mkUser(t, ctx, uniqEmail(t, "purge-bystander"), "Passw0rdLong1")
+	hisBrowser, otherBrowser := uuid.New(), uuid.New()
+	for _, r := range []struct {
+		visitor uuid.UUID
+		user    *uuid.UUID
+		code    string
+	}{
+		{hisBrowser, &target.ID, "subs"}, {hisBrowser, &target.ID, "checkout.renew"}, {hisBrowser, nil, "login"},
+		{hisBrowser, &bystander.ID, "subs"}, {otherBrowser, nil, "home"},
+	} {
+		mustExec(`INSERT INTO behavior_events (at, visitor_id, user_id, kind, code, device) VALUES (now(), ?, ?, 'page_view', ?, 'windows.chrome')`, r.visitor, r.user, r.code)
+	}
 
 	// 预览：只读，条数对得上
 	info, err := e.svc.PurgePreview(actx, target.ID)
@@ -147,6 +161,9 @@ func TestPGPurgeUser(t *testing.T) {
 	if info.Counts["guard_records"] != 9 {
 		t.Fatalf("预览必须含网关历史：%+v", info.Counts)
 	}
+	if info.Counts["behavior_events"] != 3 {
+		t.Fatalf("预览应数出他的 2 行与同一个浏览器上没登录的 1 行：%+v", info.Counts)
+	}
 	// 原因超长：整笔不动
 	if _, err := e.svc.PurgeUser(actx, target.ID, strings.Repeat("长", 501)); err == nil {
 		t.Fatal("原因超过 500 字应拒绝")
@@ -163,7 +180,7 @@ func TestPGPurgeUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Counts["tickets"] != 1 || res.Counts["subscriptions_deleted"] != 1 || res.Counts["signup_sources"] != 1 {
+	if res.Counts["tickets"] != 1 || res.Counts["subscriptions_deleted"] != 1 || res.Counts["signup_sources"] != 1 || res.Counts["behavior_events"] != 3 {
 		t.Fatalf("结果条数 %+v", res.Counts)
 	}
 
@@ -182,10 +199,17 @@ func TestPGPurgeUser(t *testing.T) {
 		`SELECT count(*) FROM access_packed_daily WHERE node_uid IN (SELECT node_uid FROM subscriptions WHERE user_id = ?)`,
 		`SELECT count(*) FROM guard_insider_account_events WHERE user_id = ?`,
 		`SELECT count(*) FROM user_legacy_passwords WHERE user_id = ?`,
+		`SELECT count(*) FROM behavior_events WHERE user_id = ?`,
 	} {
 		if n := count(q, target.ID); n != 0 {
 			t.Fatalf("应已清空：%s → %d", q, n)
 		}
+	}
+	// 行为记录：他那个浏览器上只剩别人登录着的一行，别的浏览器上没登录的一行还在
+	if count(`SELECT count(*) FROM behavior_events WHERE visitor_id = ?`, hisBrowser) != 1 ||
+		count(`SELECT count(*) FROM behavior_events WHERE visitor_id = ? AND user_id = ?`, hisBrowser, bystander.ID) != 1 ||
+		count(`SELECT count(*) FROM behavior_events WHERE visitor_id = ?`, otherBrowser) != 1 {
+		t.Fatal("行为记录只该清他的行与他那个浏览器上没登录的行")
 	}
 	// 被删的订阅 A、保留的订阅 B 的命中汇总都要清掉，别人的对照行留着
 	for i, uid := range uids {

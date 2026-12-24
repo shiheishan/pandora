@@ -15,6 +15,7 @@ import (
 	appearanceh "github.com/aegispanel/aegis/internal/module/appearance/handler"
 	audith "github.com/aegispanel/aegis/internal/module/audit/handler"
 	authh "github.com/aegispanel/aegis/internal/module/auth/handler"
+	behaviorh "github.com/aegispanel/aegis/internal/module/behavior/handler"
 	catalogh "github.com/aegispanel/aegis/internal/module/catalog/handler"
 	clientlogh "github.com/aegispanel/aegis/internal/module/clientlog/handler"
 	clientlogsvc "github.com/aegispanel/aegis/internal/module/clientlog/service"
@@ -346,6 +347,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		reporth.New(svc.report),
 		realtimeh.New(hub, r.cfg.Auth.AccessTTL),
 		clientlogh.New(clientlogsvc.New(), svc.limiter),
+		behaviorh.New(svc.behavior, svc.limiter),
 	}
 
 	domainRoles := newDomainRoles(svc.settings, svc.sub, r.cfg.Subscription.DoHBaseURL)

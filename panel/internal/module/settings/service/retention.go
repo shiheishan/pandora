@@ -59,6 +59,8 @@ var RetentionItems = []RetentionItem{
 	{"retention.audit_days", "audit_days", 400, 180, 1825, []string{"audit_events"}},
 	// 审计里的登录、登出
 	{"retention.audit_session_days", "audit_session_days", 90, 30, 400, nil},
+	// 用户端站内行为事件（下限 30：续费要看到期前 7 天到到期后 14 天，注册要看之后 30 天）
+	{"retention.behavior_days", "behavior_days", 90, 30, 400, []string{"behavior_events"}},
 }
 
 // Retention 是数据保留设置：Days 以 RetentionItem.Field 为键，WeeklyFullBackup 是每周全量备份的开关。
@@ -92,6 +94,7 @@ const (
 	RetentionMetrics           = "metrics_days"
 	RetentionAudit             = "audit_days"
 	RetentionAuditSession      = "audit_session_days"
+	RetentionBehavior          = "behavior_days"
 )
 
 // DefaultRetention 是全部缺省值（没装 settings 的单测与没有设置行时用）。

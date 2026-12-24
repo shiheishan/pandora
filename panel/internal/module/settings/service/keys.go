@@ -108,6 +108,9 @@ type MailUpdate struct {
 // 降级开关码。
 const (
 	SwitchAuthRegistration = "auth.registration"
+	// SwitchBehaviorTracking 是用户端站内行为记录的总开关（00250 种成关，管理员在后台打开才开始记）：
+	// 关闭时 POST /v1/behavior 照样回成功，但不落库（behavior 的 Record 判），浏览器收到后这次访问里不再上报。
+	SwitchBehaviorTracking = "behavior.tracking"
 	SwitchBillingCheckout  = "billing.checkout"
 	SwitchGiftCardRedeem   = "marketing.giftcard.redeem"
 	SwitchNotifyEmail      = "notify.email"
@@ -150,6 +153,7 @@ const (
 var SeedSwitches = []string{
 	SwitchAdminWrites,
 	SwitchAuthRegistration,
+	SwitchBehaviorTracking,
 	SwitchBillingCheckout,
 	SwitchGiftCardRedeem,
 	SwitchNodeGeoSiteFetch,

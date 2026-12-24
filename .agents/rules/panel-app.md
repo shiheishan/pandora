@@ -45,6 +45,7 @@ globs:
 |---|---|---|
 | 03:40 | `retention:idempotency` | `module/idempotency/task` |
 | 03:41 | `retention:audit` | `module/audit/task` |
+| 03:43 | `retention:behavior` | `module/behavior/task` |
 | 03:44 | `retention:node` | `module/node/task` |
 | 03:47 | `retention:identity` | `module/identity/task` |
 | 03:50 | `retention:subscription_fetch_log` | `module/subscription/task` |

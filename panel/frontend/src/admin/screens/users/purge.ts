@@ -15,6 +15,7 @@ const DELETE_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['subscription_credentials', '订阅链接凭据'],
   ['notifications', '站内信与通知记录'],
   ['guard_records', '防御与风控记录'],
+  ['behavior_events', '站内行为记录'],
 ]
 
 const KEEP_LABELS: ReadonlyArray<readonly [string, string]> = [

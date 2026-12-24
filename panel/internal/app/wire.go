@@ -17,6 +17,8 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	authrepo "github.com/aegispanel/aegis/internal/module/auth/repo"
 	authsvc "github.com/aegispanel/aegis/internal/module/auth/service"
+	behaviorrepo "github.com/aegispanel/aegis/internal/module/behavior/repo"
+	behaviorsvc "github.com/aegispanel/aegis/internal/module/behavior/service"
 	catalogrepo "github.com/aegispanel/aegis/internal/module/catalog/repo"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	commissionrepo "github.com/aegispanel/aegis/internal/module/commission/repo"
@@ -100,6 +102,7 @@ type services struct {
 	support    *supportsvc.Service
 	webhook    *webhooksvc.Service
 	report     *reportsvc.Service
+	behavior   *behaviorsvc.Service
 	// 用户端首页片段的内容（入口页用；首页设置提交后经 settings 的监听清缓存）
 	home *customerHome
 	// idemFPKey 是幂等请求指纹的 HMAC 密钥（从主密钥派生）
@@ -607,14 +610,16 @@ func buildServices(r *runtime) (*services, error) {
 		support:    supportSvc,
 		webhook:    webhookSvc,
 		report:     reportSvc,
-		home:       homeSnap,
-		idemFPKey:  keys.Derive(crypto.InfoHMACIdempotency, 32),
-		limiter:    limiter,
-		sealer:     sealer,
-		queue:      queue,
-		inspector:  inspector,
-		tx:         txm,
-		geo:        geo,
+		// 站内行为记录：读总开关（settings），登录着的上报与注销互斥（identity）；别的模块不调它
+		behavior:  behaviorsvc.New(behaviorrepo.New(r.db), txm, settingsSvc, identitySvc),
+		home:      homeSnap,
+		idemFPKey: keys.Derive(crypto.InfoHMACIdempotency, 32),
+		limiter:   limiter,
+		sealer:    sealer,
+		queue:     queue,
+		inspector: inspector,
+		tx:        txm,
+		geo:       geo,
 	}, nil
 }
 

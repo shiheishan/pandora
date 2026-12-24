@@ -33,6 +33,8 @@ var TelemetryTables = []string{
 	"server_peer_loss_hourly",
 	// 订阅拉取日志
 	"subscription_fetch_log",
+	// 用户端站内行为事件（浏览器上报的页面访问与落地；下单、付款以订单表为准，不靠它）
+	"behavior_events",
 	// 站点风控：事件、命中、统计（规则、案件、内部账号，以及带管理员复核结论的评分 guard_verdicts、
 	// guard_sub_verdicts 这些人工维护的不在这里：只用核心备份恢复后误报标记还在，不会重新进待处理）
 	"guard_events",

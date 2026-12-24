@@ -213,6 +213,7 @@ function purgeCounts(u: { subs: readonly unknown[] }): Record<string, number> {
     subscription_credentials: subs,
     notifications: 4,
     guard_records: 0,
+    behavior_events: subs * 8,
     orders_kept: subs,
     ledger_accounts_kept: 1,
     commission_kept: 0,

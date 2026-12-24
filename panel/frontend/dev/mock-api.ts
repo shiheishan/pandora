@@ -302,6 +302,13 @@ export function mockApi(app: MockApp): Plugin {
     // --- 匿名接口：外壳 ------------------------------------------------------
     // 前端报错上报（Go clientlog）：两个入口都有、不要登录，假后端只回 204
     if (route === 'POST /v1/client-errors') return send(res, 204)
+    // 站内行为上报（Go behavior）：只有用户端有、不要登录；假后端不存，照 Go 的形状回「记录开着」与收下的条数
+    if (app === 'customer' && route === 'POST /v1/behavior') {
+      const body = await base.body()
+      const events: unknown = body?.events
+      if (!str(body?.visitor) || !Array.isArray(events) || events.length === 0) return fail(res, 422, 'validation_failed', '请求参数校验未通过')
+      return send(res, 200, { recording: true, accepted: events.length })
+    }
     if (route === 'POST /v1/auth/login') {
       const body = await base.body()
       if (!body) return fail(res, 400, 'bad_request', '请求体不是合法的 JSON')

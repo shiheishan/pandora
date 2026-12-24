@@ -26,6 +26,10 @@ void import('./landing')
   .then((m) => m.recordLanding({ ...landingSeen, storage: m.localStore() }, landingAt))
   .catch(() => {})
 const invite = takeInviteFromUrl()
+// 站内行为记录（后端 behavior）：同样按需加载；落地的查询串用上面在取走邀请码之前抓下的那份
+void import('./track/start')
+  .then((m) => m.startTracking(runtime, { search: landingSeen.location.search, at: landingAt, invite: invite !== null, urlLogin }))
+  .catch(() => {})
 enhanceHome()
 
 // 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块，不等开机恢复登录与根组件首次渲染

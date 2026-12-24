@@ -49,19 +49,25 @@ function referrerHost(referrer: string, ownHost: string): string | undefined {
   }
 }
 
+/** 链接上的渠道标记：查询串里的 ?from=（没有时认 utm_source），转成小写；不合规的当没有。站内行为记录的落地事件也用它 */
+export function channelOf(search: string): string | undefined {
+  const params = new URLSearchParams(search)
+  const channel = (params.get('from') ?? params.get('utm_source') ?? '').trim().toLowerCase()
+  return CHANNEL_RE.test(channel) ? channel : undefined
+}
+
 /**
  * 访客落地时记下来源：来路网站的主机名（本站内跳转不算）、链接上的渠道标记 ?from=（没有时认 utm_source）、邀请码 ?invite=。
  * 以第一次带着来源的落地为准，30 天内后来的不覆盖；什么来源都没有的落地不记。要在 takeInviteFromUrl 抹掉邀请码之前调。
  */
 export function recordLanding(env: LandingEnv = browserLandingEnv(), now: number = Date.now()): void {
   if (readLanding(env, now)) return
-  const params = new URLSearchParams(env.location.search)
-  const channel = (params.get('from') ?? params.get('utm_source') ?? '').trim().toLowerCase()
-  const invite = (params.get('invite') ?? '').trim().toUpperCase()
+  const channel = channelOf(env.location.search)
+  const invite = (new URLSearchParams(env.location.search).get('invite') ?? '').trim().toUpperCase()
   const landing: Landing = { landed_at: new Date(now).toISOString() }
   const host = referrerHost(env.referrer, env.location.hostname)
   if (host) landing.referrer_host = host
-  if (CHANNEL_RE.test(channel)) landing.channel = channel
+  if (channel) landing.channel = channel
   if (INVITE_RE.test(invite)) landing.invite_code = invite
   if (!landing.referrer_host && !landing.channel && !landing.invite_code) return
   try {

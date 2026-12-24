@@ -52,6 +52,7 @@ const RETENTION_ITEMS: { field: string; default: number; min: number; max: numbe
   { field: 'metrics_days', default: 31, min: 7, max: 90, tables: ['node_metrics'] },
   { field: 'audit_days', default: 400, min: 180, max: 1825, tables: ['audit_events'] },
   { field: 'audit_session_days', default: 90, min: 30, max: 400, tables: [] },
+  { field: 'behavior_days', default: 90, min: 30, max: 400, tables: ['behavior_events'] },
 ]
 const retention = { days: Object.fromEntries(RETENTION_ITEMS.map((it) => [it.field, it.default])) as Record<string, number>, weekly: false }
 

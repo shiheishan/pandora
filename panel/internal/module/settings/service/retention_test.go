@@ -17,6 +17,7 @@ func TestRetentionDefaultsAreTheDecidedValues(t *testing.T) {
 		RetentionTrafficReports: 7, RetentionUserTrafficHourly: 8, RetentionUserTrafficDaily: 90, RetentionTrafficRollup: 400,
 		RetentionFetchLog: 31, RetentionAccess: 90, RetentionProfile: 31, RetentionGuardEvents: 30, RetentionDefenseHourly: 30,
 		RetentionGuardRollup: 400, RetentionDelivery: 90, RetentionMetrics: 31, RetentionAudit: 400, RetentionAuditSession: 90,
+		RetentionBehavior: 90,
 	}
 	if len(r.Days) != len(want) {
 		t.Fatalf("项数 %d want %d", len(r.Days), len(want))

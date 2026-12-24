@@ -19,6 +19,7 @@ export const RETENTION_LABELS: Record<string, { label: string; hint: string }> =
   metrics_days: { label: '机器指标', hint: '服务器的 CPU、内存与流量曲线' },
   audit_days: { label: '审计日志', hint: '登录、登出之外的全部审计' },
   audit_session_days: { label: '审计 · 登录与登出', hint: '占审计的大头' },
+  behavior_days: { label: '站内行为记录', hint: '用户端的落地与页面访问' },
 }
 
 export const retentionLabel = (field: string) => RETENTION_LABELS[field]?.label ?? field

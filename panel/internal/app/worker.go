@@ -10,6 +10,7 @@ import (
 
 	accesstask "github.com/aegispanel/aegis/internal/module/access/task"
 	audittask "github.com/aegispanel/aegis/internal/module/audit/task"
+	behaviortask "github.com/aegispanel/aegis/internal/module/behavior/task"
 	commissiontask "github.com/aegispanel/aegis/internal/module/commission/task"
 	idemtask "github.com/aegispanel/aegis/internal/module/idempotency/task"
 	identitytask "github.com/aegispanel/aegis/internal/module/identity/task"
@@ -166,5 +167,6 @@ func modules(svc *services) []jobs.Module {
 		webhooktask.New(svc.webhook, svc.settings),
 		reporttask.New(svc.report),
 		resellertask.New(svc.reseller),
+		behaviortask.New(svc.behavior, svc.settings),
 	}
 }

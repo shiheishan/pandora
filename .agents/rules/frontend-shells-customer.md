@@ -30,6 +30,7 @@ globs:
   - 找回密码重设成功后在这台设备上直接登录，不用再输一遍（xiaobai 12-24 定）：前端拿新密码走一次 `v1/auth/login`（与注册后自动登录共用 `auth-requests.ts` 的 `signInAfterSet`），不让重设接口发会话，所以失败次数、人机验证、两步验证都照常；其他设备照旧全部登出。没登上时回登录页，写「密码已重设，……」和要做什么
   - 用邮件链接、快捷登录链接打开时，接口回来前画外框剪影（`BootSkeleton`），不留白
 - 快捷登录只收已登录设备在账号安全页生成的链接或令牌（保留规则 1，与设计稿不同）
+- 站内行为记录（`track/`，规则 `module-behavior.md`）：`main.tsx` 落地时按需加载 `track/start.ts`，它自己听地址与登录状态记页面访问，页面与外框不用调它。改了页面地址的约定（`pages.ts`、`App.tsx` 的登录前分支、确认页 `logic.ts`）要同步 `track/page.ts`
 - 两步验证登录：口令登录与邮件链接登录对开了两步验证的账号只回第二步的凭证（`core/second-factor.ts`），登录页卡片里只画第二步（`SecondFactorForm.tsx`，拿到凭证才懒加载）：动态码或恢复码，`POST v1/auth/login/second-factor`；422 落在输入框，401（凭证 5 分钟过期、试满 5 次、两步之间改了密码）退回并带原因。口令登录退回登录表单（邮箱保留）；邮件链接的 token 在第一步已用掉、凭证只在本页内存里，401 时落到「用邮件链接登录」子页提示重新获取，刷新页面同样要重新要链接。`App.tsx` 的 `UrlLoginState` 用 `factor` 阶段把邮件链接换到的凭证交给 `AuthPage` 的 `challenge`
 - 外观：生效主题的颜色经 CSSOM 写到 `<html>`，不注入 `<style>`
 - 站点名取 `GET v1/appearance` 的顶层 `site_name`（系统设置 `site.name`），不读主题 branding；标语才取生效主题（主题没有 Logo；外框的 Logo 是站点名加绿点）。服务端下发入口页时已把站点名写进 `<title>`，`useAppearanceTheme` 接口回来后照样同步 `document.title`
