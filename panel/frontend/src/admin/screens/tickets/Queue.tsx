@@ -4,7 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { errorRef } from '../../../core/error-ref'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Empty, Menu, SearchField, Skeleton, Tabs, Tag, useToast } from '../../../ui'
+import { Button, Empty, Menu, SearchField, SkeletonView, Tabs, Tag, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { EmptyArt, useNow } from '../../kit'
 import { taskCount, useDashboardTasks } from '../../tasks'
@@ -108,11 +108,7 @@ export function Queue({
 
       <div className={css.list} aria-busy={q.isFetching || undefined}>
         {q.isPending ? (
-          <div className={css.skeleton} role="status" aria-label="加载中">
-            {Array.from({ length: 6 }, (_, i) => (
-              <Skeleton key={i} height={68} />
-            ))}
-          </div>
+          <SkeletonView shape="rows" rows={6} className={css.skeleton} />
         ) : q.isError && tickets.length === 0 ? (
           <Empty
             bare
@@ -161,7 +157,9 @@ function Row({ t, on, now, showStatus, link }: { t: Ticket; on: boolean; now: Da
   const flag = rowFlag(wait.late, !!t.escalated_at)
   // R60：最后一条人发的公开消息（不算系统消息）是用户发的 = 等客服看，加粗（代替已读表）；已解决、已关闭的不算
   const unread = t.last_message_author_kind === 'user' && t.status === 'open'
-  const rowClasses = [css.row, on && css.rowOn, unread && css.rowUnread].filter(Boolean).join(' ')
+  // 客服已回、在等用户的淡下去：默认页签里两种混排，等着回的要先看见
+  const waiting = t.last_message_author_kind === 'agent' && t.status === 'open' && !wait.late
+  const rowClasses = [css.row, on && css.rowOn, unread && css.rowUnread, waiting && css.rowWaiting].filter(Boolean).join(' ')
 
   return (
     <a className={rowClasses} href={href(`/tickets/${encodeURIComponent(t.id)}`, link)} aria-current={on ? 'true' : undefined}>

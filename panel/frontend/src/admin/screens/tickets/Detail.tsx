@@ -1,9 +1,9 @@
-import { ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons-pro/core-stroke-rounded'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { memo, useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { errorRef } from '../../../core/error-ref'
-import { Button, Empty, Skeleton, Tag } from '../../../ui'
+import { Button, Empty, Skeleton, SkeletonView, Tag } from '../../../ui'
 import { Avatar } from '../../kit'
 import { useInvalidateTickets, useTicketDetail, type Message, type TicketDetail } from './queries'
 import { AttachmentView } from './AttachmentView'
@@ -39,15 +39,20 @@ export type DrawerControl = {
   onDrawer: (d: TicketDrawer | null) => void
 }
 
-export function Detail({ id, backHref, ...dc }: { id: string | null; backHref: string } & DrawerControl) {
+/** 返回列表、队列里的上一张与下一张；没有就是 null */
+type Around = { backHref: string; prevHref: string | null; nextHref: string | null }
+
+export function Detail({ id, ...rest }: { id: string | null } & Around & DrawerControl) {
   const q = useTicketDetail(id)
   if (id === null) return <Empty bare className={css.detailEmpty} title="选择一张工单" description="对话与状态都在这里处理。" />
   if (q.isPending) {
     return (
-      <div className={css.detailSkeleton} role="status" aria-label="加载中">
-        <Skeleton width="60%" height={20} />
-        <Skeleton width="40%" height={12} />
-        <Skeleton height={200} />
+      <div className={css.detailSkeleton}>
+        <div className={css.head}>
+          <Skeleton width="38%" height={18} />
+          <Skeleton width="24%" height={12} />
+        </div>
+        <SkeletonView shape="thread" rows={4} className={css.skeletonThread} />
       </div>
     )
   }
@@ -70,10 +75,10 @@ export function Detail({ id, backHref, ...dc }: { id: string | null; backHref: s
       />
     )
   }
-  return <Loaded key={q.data.id} t={q.data} backHref={backHref} {...dc} />
+  return <Loaded key={q.data.id} t={q.data} {...rest} />
 }
 
-function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail; backHref: string } & DrawerControl) {
+function Loaded({ t, backHref, prevHref, nextHref, drawer, drawerHref, onDrawer }: { t: TicketDetail } & Around & DrawerControl) {
   const now = useNow()
   const compact = useMediaQuery('(max-width: 1279px)')
   const controls = useTicketControls(t)
@@ -98,12 +103,15 @@ function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail
             <h2>{t.subject}</h2>
             {/* 契约：徽标以 escalated_at 为准，升级后被回复离开 escalated 状态仍然显示 */}
             {t.escalated_at && <Tag tone="warn">已升级</Tag>}
+            <nav className={css.step} aria-label="切换工单">
+              <StepLink href={prevHref} label="上一张工单" icon={ArrowUp01Icon} />
+              <StepLink href={nextHref} label="下一张工单" icon={ArrowDown01Icon} />
+            </nav>
           </div>
           <div className={css.meta}>
             <span className={css.mono}>{t.ticket_no}</span>
-            <a href={userHref} title="在这里打开用户详情">
-              {t.user_email}
-            </a>
+            {/* 宽屏右栏有用户一节，邮箱只在那里写 */}
+            {compact && <a href={userHref}>{t.user_email}</a>}
             <span>创建于 {messageTime(t.created_at, now)}</span>
             {compact && (
               <>
@@ -126,21 +134,17 @@ function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail
               <label className={css.ctlLabel}>
                 状态 {controls.status}
               </label>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={controls.escalate.escalated}
-                onClick={controls.escalate.open}
-                icon={ArrowUp01Icon}
-              >
-                {controls.escalate.escalated ? '已升级' : '升级到 L2'}
-              </Button>
+              {controls.escalate.available && (
+                <Button size="sm" variant="secondary" onClick={controls.escalate.open} icon={ArrowUp01Icon}>
+                  升级到 L2
+                </Button>
+              )}
             </div>
           )}
         </header>
         <Messages t={t} now={now} />
         {/* 换工单时整块重挂：待发的图是传在上一张工单上的，不能带过去 */}
-        <Composer key={t.id} ticket={t} />
+        <Composer key={t.id} ticket={t} nextHref={nextHref} />
       </section>
       {!compact && <Props t={t} controls={controls} userHref={userHref} orderHref={orderHref} />}
       {controls.dialogs}
@@ -152,6 +156,17 @@ function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail
         onClose={closeDrawer}
       />
     </div>
+  )
+}
+
+/** 没有上一张 / 下一张时留一个灰着的位置，另一个箭头不会跟着挪 */
+function StepLink({ href, label, icon }: { href: string | null; label: string; icon: IconSvgElement }) {
+  const glyph = <HugeiconsIcon icon={icon} size={16} strokeWidth={1.6} aria-hidden />
+  if (!href) return <span className={css.stepOff} aria-hidden="true">{glyph}</span>
+  return (
+    <a className={css.stepLink} href={href} aria-label={label} title={label}>
+      {glyph}
+    </a>
   )
 }
 

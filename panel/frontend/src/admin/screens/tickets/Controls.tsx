@@ -10,8 +10,8 @@ import { STATUS_OPTIONS } from './logic'
 export interface TicketControls {
   /** 状态下拉：<Select size="sm" aria-label="状态" options={STATUS_OPTIONS(t.status)} value={t.status} …/> */
   status: ReactNode
-  /** 升级：已升级（t.escalated_at !== undefined）时按钮禁用；open() 打开确认框 */
-  escalate: { escalated: boolean; open: () => void }
+  /** 升级：已升级（标题旁有标签）或已解决的不给按钮；open() 打开确认框 */
+  escalate: { available: boolean; open: () => void }
   /** 升级确认框 + 关闭工单对话框，调用方原样渲染一次 */
   dialogs: ReactNode
 }
@@ -90,7 +90,7 @@ export function useTicketControls(t: TicketDetail): TicketControls {
   return {
     status: statusNode,
     escalate: {
-      escalated: t.escalated_at !== undefined,
+      available: t.escalated_at === undefined && t.status === 'open',
       open: () => setEscalating(true),
     },
     dialogs,

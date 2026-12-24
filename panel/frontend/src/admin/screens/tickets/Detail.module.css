@@ -26,9 +26,16 @@
 }
 
 .detailSkeleton {
+  min-width: 0;
+}
+
+.detailSkeleton .head {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-8);
+}
+
+.skeletonThread {
   padding: var(--space-16);
 }
 
@@ -59,8 +66,41 @@
   gap: var(--space-8);
 }
 
+.step {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  margin-left: auto;
+}
+
+.stepLink,
+.stepOff {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+}
+
+.stepLink {
+  transition: background-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.stepLink:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.stepOff {
+  opacity: 0.35;
+}
+
 .head h2 {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--fs-h3);
   font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
@@ -207,6 +247,23 @@
   flex-direction: row-reverse;
 }
 
+/* 编辑、撤回平时收着，指到这条消息或键盘走到时才出现；没有悬停的设备一直显示 */
+.msgActs {
+  display: inline-flex;
+}
+
+@media (hover: hover) {
+  .msgActs {
+    opacity: 0;
+    transition: opacity var(--motion-dur-fast) var(--motion-ease-out);
+  }
+
+  .msg:hover .msgActs,
+  .msgActs:focus-within {
+    opacity: 1;
+  }
+}
+
 .msgIdentity {
   white-space: nowrap;
 }
@@ -221,6 +278,13 @@
   color: var(--text);
 }
 
+/* 笔记本宽度上右栏让出一点，留给对话 */
+@media (max-width: 1439px) {
+  .withProps {
+    grid-template-columns: minmax(0, 1fr) 256px;
+  }
+}
+
 @media (max-width: 639px) {
   .head {
     padding: var(--space-8) var(--space-16) var(--space-12);
@@ -228,10 +292,6 @@
 
   .back {
     display: inline-flex;
-  }
-
-  .thr {
-    padding: var(--space-16) var(--space-16) var(--space-8);
   }
 
   .msg {

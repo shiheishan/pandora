@@ -1,5 +1,6 @@
 /* 回复框根（样稿 .cmp） */
 .composer {
+  position: relative;
   container-type: inline-size;
   margin: var(--space-8) var(--space-16) var(--space-16);
   border: 1px solid var(--border-strong);
@@ -11,181 +12,111 @@
   border-color: var(--border-hover);
 }
 
-/* 快捷回复行（样稿 .qr） */
-.macros {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-8) 0;
-  /* 不裁切：「全部 N」浮层从这一行向上弹出；放不下时换行，chip 不缩（改前缩成「线…」「重…」只剩一个字） */
-  min-width: 0;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  white-space: nowrap;
-}
-
-.macroLabel {
-  flex: none;
-}
-
-.macroHint {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-/* chip（样稿 .chip） */
-.macro,
-.macroAll {
+/* 露在回复框底栏里的几条快捷回复 */
+.macro {
   all: unset;
   box-sizing: border-box;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  max-width: 160px;
-  height: 24px;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 140px;
+  height: 28px;
   padding: 0 var(--space-8);
   overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: transparent;
+  border-radius: var(--radius-sm);
   color: var(--text-2);
-  font: inherit;
   font-size: var(--fs-body-sm);
+  line-height: 28px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--motion-dur-fast) var(--motion-ease-out);
 }
 
-/* 文字 chip 用块级才能省略号截断 */
-.macro {
-  display: block;
-  line-height: var(--lh-body);
-}
-
-.macro:hover,
-.macroAll:hover {
+.macro:hover {
   background: var(--surface-2);
   color: var(--text);
 }
 
-.macroAllWrap {
-  position: relative;
-  flex: none;
+.macro:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.macroAll {
-  flex: none;
-  gap: var(--space-4);
-  max-width: none;
-}
-
-.macroAllOpen {
-  border-color: var(--border-hover);
-  color: var(--text);
-}
-
-.macroAllCaret {
-  flex: none;
-}
-
-.macroAllScrim {
-  position: fixed;
-  inset: 0;
-  z-index: 39;
-}
-
-.macroAllPanel {
+/* 快捷回复面板：与回复框同宽、贴着它往上弹 */
+.picker {
   position: absolute;
-  right: 0;
+  right: -1px;
   bottom: calc(100% + 6px);
+  left: -1px;
   z-index: 40;
   display: flex;
   flex-direction: column;
-  width: 340px;
-  max-width: calc(100vw - 32px);
+  overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--popover-shadow);
 }
 
-.macroAllSearch {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  padding: var(--space-8) var(--space-12);
-  border: 0;
+.pickerHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-12);
   border-bottom: 1px solid var(--border);
+}
+
+.pickerSearch {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: var(--fs-body-sm);
+  font-size: var(--fs-body);
   outline: none;
 }
 
-.macroAllList {
-  max-height: 280px;
+.pickerSearch::placeholder {
+  color: var(--text-2);
+}
+
+.pickerList {
+  max-height: min(296px, calc(40vh / var(--ui-zoom, 1)));
   overflow-y: auto;
 }
 
-.macroAllItem {
+.pickerList:not(:empty) {
+  padding: var(--space-4);
+}
+
+.pickerItem {
   display: flex;
-  width: 100%;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-8) var(--space-12);
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
+  padding: var(--space-8);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
-.macroAllItem:hover {
+.pickerItem[aria-selected='true'] {
   background: var(--surface-2);
 }
 
-.macroAllTitle {
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-regular);
+.pickerTitle {
+  color: var(--text);
+  font-size: var(--fs-body);
 }
 
-.macroAllBody {
+.pickerBody {
   overflow: hidden;
   color: var(--text-2);
   font-size: var(--fs-body-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.macroAllEmpty {
-  padding: var(--space-16) var(--space-12);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  text-align: center;
-}
-
-.macroManage {
-  all: unset;
-  flex: none;
-  height: 24px;
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: var(--fs-body-sm);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.macroManage:hover {
-  background: var(--surface-2);
-  color: var(--text);
 }
 
 .spacer {
@@ -331,16 +262,23 @@
   .composer {
     margin: var(--space-8) var(--space-8) var(--space-8);
   }
+}
 
-  .macros > button.macro:nth-of-type(n + 3) {
+/* 底栏放不下时先收起露出来的几条（都在「快捷回复」面板里），再窄时图片只留图标：按钮始终一行 */
+@container (max-width: 760px) {
+  .macro {
     display: none;
   }
 }
 
-/* 回复框窄（属性栏开着、或「大」档）时只留「快捷回复 · 全部 N · 管理」一行：chip 换成三行会把对话区挤没，
-   快捷回复都还在「全部 N」浮层里 */
-@container (max-width: 420px) {
-  .macro {
+@container (max-width: 400px) {
+  .pickText {
+    display: none;
+  }
+}
+
+@container (max-width: 360px) {
+  .pickCaret {
     display: none;
   }
 }

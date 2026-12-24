@@ -48,7 +48,6 @@
   font-size: var(--fs-body-sm);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
-  font-variant-numeric: tabular-nums;
 }
 
 .todoJump {
@@ -106,10 +105,7 @@
 }
 
 .skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-16);
+  padding: 0 var(--space-16);
 }
 
 .rows {
@@ -182,6 +178,10 @@
   font-weight: var(--fw-semibold);
 }
 
+.rowWaiting .r1 b {
+  color: var(--text-2);
+}
+
 .tm {
   font-size: var(--fs-body-sm);
   color: var(--text-2);
@@ -189,7 +189,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 第二行：邮箱 · 分类（· 指派人） */
 /* 第二行：用户 · 分类 ·（状态）· 短工单号，右边最多一个标记 */
 .r2 {
   display: flex;

@@ -1,19 +1,22 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { ArrowUp01Icon, Image01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useApi } from '../../../shell/runtime'
-import { Button, IMAGE_ACCEPT_ATTR, ImageDraftStrip, imageDropHandlers, useImageDrafts, useToast, type ImageDrafts } from '../../../ui'
+import { Button, Empty, IMAGE_ACCEPT_ATTR, ImageDraftStrip, imageDropHandlers, useImageDrafts, useToast, type ImageDrafts } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { SUBMIT_SHORTCUT } from '../../shortcut'
 import { okSchema, useInvalidateTickets, useMacros, useUploadImage, type Macro, type TicketDetail } from './queries'
 import css from './Composer.module.css'
 import { MacroManager } from './MacroManager'
-import { MESSAGE_MAX, replyToast } from './logic'
+import { insertText, MESSAGE_MAX, replyToast } from './logic'
 
 type Mode = 'reply' | 'resolve'
 
-/** 快捷回复条最多露几个 chip，其余进「全部 N」浮层（10-16 设计稿） */
+/** 回复框够宽时直接露几条快捷回复，其余点「快捷回复」找 */
 const MACRO_CHIPS = 4
 
-export function Composer({ ticket }: { ticket: TicketDetail }) {
+/** nextHref：队列里的下一张，解决后提示条上给「下一张」 */
+export function Composer({ ticket, nextHref }: { ticket: TicketDetail; nextHref: string | null }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -28,6 +31,8 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
   // 「回复并解决」第一步已成功、第二步失败时记下来：重试只补第二步，不重复回复
   const [replied, setReplied] = useState<string | null>(null)
   const [managing, setManaging] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
   const upload = useUploadImage(ticket.id)
   // 客服的图不受用户那边「每轮 10 张」的限制，只受整张工单 50 张；到顶时说清楚
   const images = useImageDrafts(upload.mutateAsync, '这张工单的图片已到上限')
@@ -67,7 +72,11 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
       setReplied(null)
       setBody('')
       images.clear()
-      toast(replyToast(mode))
+      toast(
+        replyToast(mode),
+        'ok',
+        mode === 'resolve' && nextHref ? { action: { label: '下一张', onClick: () => { window.location.hash = nextHref } } } : undefined,
+      )
     } catch (e) {
       // 422 的 body 键标在输入框；其它错误 Toast。第一步已成功时说清楚只差解决。
       // 失败的是哪一步就交哪一把键：回复已送达时失败的只可能是标记解决
@@ -87,35 +96,36 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
   }
 
   const applyMacro = (m: Macro) => {
-    setBody(m.body)
+    const el = input.current
+    const next = insertText(body, m.body, el?.selectionStart ?? body.length, el?.selectionEnd ?? body.length)
+    setBody(next.body)
     setError(null)
+    // 等新正文渲染出来再放光标，接着就能往下写
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(next.caret, next.caret)
+    })
   }
 
   const all = macros.data ?? []
   const chips = all.slice(0, MACRO_CHIPS)
-  const hasMore = all.length > MACRO_CHIPS
 
   return (
     <div className={css.composer} {...imageDropHandlers(images)}>
-      <div className={css.macros}>
-        {macros.isError ? (
-          <span className={css.macroHint}>快捷回复读取失败</span>
-        ) : (
-          <span className={css.macroLabel}>快捷回复</span>
-        )}
-        {!macros.isError &&
-          chips.map((m) => (
-            <button key={m.id} type="button" className={css.macro} title={m.body} onClick={() => applyMacro(m)}>
-              {m.title}
-            </button>
-          ))}
-        {!macros.isError && hasMore && <MacroAllButton macros={all} onUse={applyMacro} />}
-        <span className={css.spacer} aria-hidden="true" />
-        <button type="button" className={css.macroManage} onClick={() => setManaging(true)}>
-          {all.length === 0 ? '添加快捷回复' : '管理'}
-        </button>
-      </div>
+      {picking && (
+        <MacroPicker
+          macros={all}
+          failed={macros.isError}
+          onUse={applyMacro}
+          onClose={() => setPicking(false)}
+          onManage={() => {
+            setPicking(false)
+            setManaging(true)
+          }}
+        />
+      )}
       <textarea
+        ref={input}
         className={css.textarea}
         aria-label="回复内容"
         aria-invalid={displayError ? true : undefined}
@@ -139,6 +149,22 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
       )}
       <div className={css.bar}>
         <ImagePick drafts={images} disabled={busy !== null} />
+        <button
+          type="button"
+          className={css.pick}
+          aria-haspopup="dialog"
+          aria-expanded={picking}
+          data-macro-toggle
+          onClick={() => setPicking((v) => !v)}
+        >
+          快捷回复
+          <HugeiconsIcon icon={ArrowUp01Icon} size={14} strokeWidth={1.6} className={css.pickCaret} aria-hidden />
+        </button>
+        {chips.map((m) => (
+          <button key={m.id} type="button" className={css.macro} title={m.body} onClick={() => applyMacro(m)}>
+            {m.title}
+          </button>
+        ))}
         <span className={css.spacer} aria-hidden="true" />
         <Button size="sm" busy={busy === 'resolve'} disabled={busy !== null} onClick={() => void submit('resolve')}>
           回复并解决
@@ -158,12 +184,8 @@ function ImagePick({ drafts, disabled }: { drafts: ImageDrafts; disabled: boolea
   return (
     <>
       <button type="button" className={css.pick} aria-label="添加图片" title="添加图片" disabled={disabled} onClick={() => input.current?.click()}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="2.5" />
-          <circle cx="9" cy="10" r="1.6" />
-          <path d="m21 16-4.6-4.6a1.5 1.5 0 0 0-2.1 0L6 20" />
-        </svg>
-        图片
+        <HugeiconsIcon icon={Image01Icon} size={16} strokeWidth={1.6} aria-hidden />
+        <span className={css.pickText}>图片</span>
       </button>
       <input
         ref={input}
@@ -181,71 +203,114 @@ function ImagePick({ drafts, disabled }: { drafts: ImageDrafts; disabled: boolea
   )
 }
 
-/** 「全部 N」按钮 + 向上弹出的搜索浮层：Esc 与点外面关闭，Esc 不冒泡关掉外层的弹窗 */
-function MacroAllButton({ macros, onUse }: { macros: readonly Macro[]; onUse: (m: Macro) => void }) {
-  const [open, setOpen] = useState(false)
+/**
+ * 快捷回复面板：与回复框同宽、贴着它往上弹，窄栏里也不会被左边的列表切掉。
+ * 打开就能打字搜；上下键选、回车插入；Esc、点外面收起（Esc 不冒泡，别把外层弹窗一起关了）。
+ */
+function MacroPicker({
+  macros,
+  failed,
+  onUse,
+  onClose,
+  onManage,
+}: {
+  macros: readonly Macro[]
+  failed: boolean
+  onUse: (m: Macro) => void
+  onClose: () => void
+  onManage: () => void
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const listId = useId()
   const [query, setQuery] = useState('')
-  const searchRef = useRef<HTMLInputElement>(null)
+  const [active, setActive] = useState(0)
 
-  const toggle = () => {
-    if (open) return setOpen(false)
-    setQuery('')
-    setOpen(true)
-    // 浮层渲染后再聚焦搜索框
-    setTimeout(() => searchRef.current?.focus(), 0)
-  }
-
-  // Esc 关闭时拦住，别把外层的 MacroManager 弹窗一起关了
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      setOpen(false)
+  useEffect(() => {
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Element | null
+      // 触发按钮自己负责开合
+      if (!root.current?.contains(target) && !target?.closest('[data-macro-toggle]')) onClose()
     }
-  }
+    document.addEventListener('pointerdown', onPointer)
+    return () => document.removeEventListener('pointerdown', onPointer)
+  }, [onClose])
 
   const text = query.trim().toLowerCase()
   const matched = macros.filter((m) => !text || `${m.title}${m.body}`.toLowerCase().includes(text))
+  const optionId = (i: number) => `${listId}-${i}`
+
+  const use = (m: Macro) => {
+    onUse(m)
+    onClose()
+  }
+  const move = (to: number) => {
+    if (matched.length === 0) return
+    const next = (to + matched.length) % matched.length
+    setActive(next)
+    document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' })
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      onClose()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      move(active + (e.key === 'ArrowDown' ? 1 : -1))
+    }
+  }
 
   return (
-    <div className={css.macroAllWrap} onKeyDown={onKeyDown}>
-      <button type="button" className={open ? `${css.macroAll} ${css.macroAllOpen}` : css.macroAll} aria-expanded={open} onClick={toggle}>
-        全部 {macros.length}
-        <svg className={css.macroAllCaret} viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="m18 15-6-6-6 6" />
-        </svg>
-      </button>
-      {open && (
-        <>
-          {/* 透明遮罩：点浮层外面就收起（mousedown 在遮罩上，不会进浮层） */}
-          <div className={css.macroAllScrim} onMouseDown={() => setOpen(false)} aria-hidden="true" />
-          <div role="listbox" aria-label="全部快捷回复" className={css.macroAllPanel}>
-            <input
-              ref={searchRef}
-              className={css.macroAllSearch}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索快捷回复"
-              aria-label="搜索快捷回复"
-            />
-            <div className={css.macroAllList}>
-              {matched.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={css.macroAllItem}
-                  onClick={() => {
-                    onUse(m)
-                    setOpen(false)
-                  }}
-                >
-                  <span className={css.macroAllTitle}>{m.title}</span>
-                  <span className={css.macroAllBody}>{m.body}</span>
-                </button>
-              ))}
-              {matched.length === 0 && <div className={css.macroAllEmpty}>没有匹配的快捷回复</div>}
-            </div>
+    <div ref={root} role="dialog" aria-label="快捷回复" className={css.picker} onKeyDown={onKeyDown}>
+      <div className={css.pickerHead}>
+        <input
+          autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={matched[active] ? optionId(active) : undefined}
+          className={css.pickerSearch}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={(e) => {
+            // 输入法选词的回车不算
+            const hit = matched[active]
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && hit) {
+              e.preventDefault()
+              use(hit)
+            }
+          }}
+          placeholder="搜索快捷回复"
+          aria-label="搜索快捷回复"
+        />
+        <Button size="xs" variant="text" onClick={onManage}>
+          管理
+        </Button>
+      </div>
+      <div id={listId} role="listbox" aria-label="快捷回复" className={css.pickerList}>
+        {matched.map((m, i) => (
+          <div
+            key={m.id}
+            id={optionId(i)}
+            role="option"
+            aria-selected={i === active}
+            className={css.pickerItem}
+            onPointerMove={() => setActive(i)}
+            onClick={() => use(m)}
+          >
+            <span className={css.pickerTitle}>{m.title}</span>
+            <span className={css.pickerBody}>{m.body}</span>
           </div>
-        </>
+        ))}
+      </div>
+      {matched.length === 0 && (
+        <Empty
+          bare
+          title={failed ? '快捷回复读取失败' : macros.length === 0 ? '还没有快捷回复' : '没有匹配的快捷回复'}
+          description={failed ? '稍后再打开试试。' : macros.length === 0 ? '点「管理」把常用的答复存下来。' : '换个关键词。'}
+        />
       )}
     </div>
   )

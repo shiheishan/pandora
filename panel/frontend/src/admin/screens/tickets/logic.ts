@@ -113,6 +113,21 @@ export const CLOSED_REASON_LABELS = {
   auto_closed: '3 天没有新消息，自动解决',
 } as const
 
+/**
+ * 对话头「上一张 / 下一张」落在哪：选中的还在列表里就取它两边；刚解决、从列表里消失的，
+ * 用它原来的位置 last——那个位置现在就是下一张。last 为 -1（没在这份列表里出现过）时下一张是第一张。
+ */
+export function neighbors<T extends { id: string }>(list: readonly T[], selected: string | null, last: number): { prev?: T; next?: T } {
+  const at = list.findIndex((t) => t.id === selected)
+  if (at >= 0) return { prev: list[at - 1], next: list[at + 1] }
+  return last < 0 ? { next: list[0] } : { prev: list[last - 1], next: list[last] }
+}
+
+/** 快捷回复插到光标处（选中了一段就替换那一段），已写的字不动；caret 是插完后光标的位置 */
+export function insertText(body: string, text: string, start: number, end: number): { body: string; caret: number } {
+  return { body: body.slice(0, start) + text + body.slice(end), caret: start + text.length }
+}
+
 // ===========================================================================
 // 时长
 // ===========================================================================

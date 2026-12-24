@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { queueSchema } from './queries'
-import { CLOSED_REASON_LABELS, dayLabel, isFilter, messageTime, messageView, queueParams, replyToast, rowFlag, rowShowsStatus, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './logic'
+import { CLOSED_REASON_LABELS, dayLabel, insertText, isFilter, messageTime, messageView, neighbors, queueParams, replyToast, rowFlag, rowShowsStatus, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './logic'
 
 const NOW = new Date('2026-09-24T12:00:00')
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -180,5 +180,35 @@ describe('队列行', () => {
     expect(rowFlag(true, true)).toEqual({ label: 'SLA 超时', tone: 'danger' })
     expect(rowFlag(false, true)).toEqual({ label: '已升级', tone: 'warn' })
     expect(rowFlag(false, false)).toBeNull()
+  })
+})
+
+describe('上一张 / 下一张', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+
+  it('在列表里取两边，到头的一边没有', () => {
+    expect(neighbors(list, 'b', 0)).toEqual({ prev: { id: 'a' }, next: { id: 'c' } })
+    expect(neighbors(list, 'a', 0)).toEqual({ prev: undefined, next: { id: 'b' } })
+    expect(neighbors(list, 'c', 2)).toEqual({ prev: { id: 'b' }, next: undefined })
+  })
+
+  it('刚解决的从列表消失：下一张是补到它原来位置上的那张，不跳过', () => {
+    // 原来是 a x b c，解决了 x（位置 1）
+    expect(neighbors(list, 'x', 1)).toEqual({ prev: { id: 'a' }, next: { id: 'b' } })
+    // 解决的是最后一张：没有下一张
+    expect(neighbors(list, 'x', 3)).toEqual({ prev: { id: 'c' }, next: undefined })
+  })
+
+  it('从别处点进来、不在这份列表里：下一张是第一张', () => {
+    expect(neighbors(list, 'x', -1)).toEqual({ next: { id: 'a' } })
+    expect(neighbors([], 'x', -1)).toEqual({ next: undefined })
+  })
+})
+
+describe('插入快捷回复', () => {
+  it('插到光标处，已写的字留着；选中一段就替换那一段', () => {
+    expect(insertText('您好，谢谢', '已退款。', 3, 3)).toEqual({ body: '您好，已退款。谢谢', caret: 7 })
+    expect(insertText('您好，XX谢谢', '已退款。', 3, 5)).toEqual({ body: '您好，已退款。谢谢', caret: 7 })
+    expect(insertText('', '已退款。', 0, 0)).toEqual({ body: '已退款。', caret: 4 })
   })
 })
