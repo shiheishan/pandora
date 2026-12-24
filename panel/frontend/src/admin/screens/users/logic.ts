@@ -211,7 +211,8 @@ export function expiryView(periodEnd: string | null, now: Date): { text: string;
 }
 
 /**
- * 用量警告的唯一标准（流量、设备同一条，12-06 xiaobai 定）：用到上限的 80% 起标黄，用满（≥ 100%）标红。
+ * 流量用量的颜色：用到上限的 80% 起标黄，用满（≥ 100%）标红——流量用满就断网。
+ * 设备另走 deviceTone（xiaobai 12-24 交主线程定）：设备用满时连着的照常能用，只是加不了新的，红色留给已经出问题的。
  * limit ≤ 0 视为已满（上限为 0 还在用）。
  */
 export function usageTone(used: number, limit: number): Tone {
@@ -231,10 +232,16 @@ export function quotaTraffic(q: Quota): ReturnType<typeof trafficView> & { bonus
   return { ...trafficView(total, q.consumed), bonus: total === null || q.limit === null ? 0 : Math.max(0, total - q.limit) }
 }
 
-/** 设备列：online / limit，limit 为 0 表示不限（契约）；警告按 usageTone */
+/** 设备用量的颜色：用到上限的 80% 起（含刚好用满）标黄，超过上限才标红；为什么和流量分开见 usageTone */
+function deviceTone(online: number, limit: number): Tone {
+  if (online > limit) return 'danger'
+  return online * 5 >= limit * 4 ? 'warn' : 'neutral'
+}
+
+/** 设备列：online / limit，limit 为 0 表示不限（契约）；颜色按 deviceTone */
 export function deviceView(online: number, limit: number): { text: string; tone: Tone } {
   if (limit === 0) return { text: `${online}/不限`, tone: 'neutral' }
-  return { text: `${online}/${limit}`, tone: usageTone(online, limit) }
+  return { text: `${online}/${limit}`, tone: deviceTone(online, limit) }
 }
 
 /**

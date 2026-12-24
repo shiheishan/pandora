@@ -1,4 +1,4 @@
-/* 「调整」表单：每项一行，左边方式、右边数值；预览是改前 → 改后的三列表 */
+/* 「调整」表单：每项一行，左边方式、右边数值；预览是改前 → 改后的三列表；只改一项时就地一行「现在 → 改成」 */
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -36,6 +36,30 @@
 .after {
   color: var(--text-1);
   font-weight: var(--fw-regular);
+}
+
+/* 表单比屏幕高时弹窗内容会滚动：贴住底边，提交前总看得见 */
+.change {
+  position: sticky;
+  bottom: 0;
+  margin: var(--space-16) 0 0;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+
+.changeLabel {
+  margin-right: var(--space-8);
+  color: var(--text-2);
+}
+
+.changeWarning {
+  display: block;
+  margin-top: var(--space-4);
+  color: var(--danger);
 }
 
 @media (max-width: 639px) {

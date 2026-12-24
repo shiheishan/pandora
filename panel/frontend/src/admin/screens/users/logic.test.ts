@@ -108,22 +108,20 @@ describe('列表三列', () => {
     expect(trafficView(100 * GiB, 120 * GiB)).toMatchObject({ percent: 100, tone: 'danger' })
   })
 
-  it('用量警告一条标准：≥ 80% 黄，≥ 100% 红；上限 0 算用满', () => {
+  it('流量用量：≥ 80% 黄，≥ 100% 红；上限 0 算用满', () => {
     expect(usageTone(79, 100)).toBe('neutral')
     expect(usageTone(80, 100)).toBe('warn')
     expect(usageTone(99, 100)).toBe('warn')
     expect(usageTone(100, 100)).toBe('danger')
     expect(usageTone(101, 100)).toBe('danger')
     expect(usageTone(0, 0)).toBe('danger')
-    // 设备 4/5 = 80% 黄，5/5 红，2/3 不标
-    expect(usageTone(4, 5)).toBe('warn')
-    expect(usageTone(2, 3)).toBe('neutral')
   })
 
-  it('设备：0 为不限；按 usageTone 标黄红', () => {
+  it('设备：0 为不限；≥ 80% 到刚好用满标黄，超过上限才标红', () => {
     expect(deviceView(3, 0)).toEqual({ text: '3/不限', tone: 'neutral' })
-    expect(deviceView(1, 3).tone).toBe('neutral')
-    expect(deviceView(3, 3).tone).toBe('danger')
+    expect(deviceView(2, 3).tone).toBe('neutral')
+    expect(deviceView(4, 5).tone).toBe('warn')
+    expect(deviceView(3, 3).tone).toBe('warn')
     expect(deviceView(4, 3).tone).toBe('danger')
   })
 

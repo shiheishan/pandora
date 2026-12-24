@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adjustDiff, initialAdjustForm, type AdjustForm } from './adjust'
+import { adjustDiff, initialAdjustForm, runsOut, submitsDirectly, type AdjustForm, type AdjustKey } from './adjust'
 import type { SubscriptionRow } from './schemas'
 import { GiB } from './sub-edit'
 
@@ -93,5 +93,50 @@ describe('调整表单', () => {
     const expired = sub({ status: 'expired', current_period_end: iso(-2) })
     const ei = initialAdjustForm(expired, null)
     expect(adjustDiff(expired, ei, { ...ei, periodEnd: local }, ctx).errors.period_end).toBeTruthy()
+  })
+})
+
+describe('一步提交还是先预览', () => {
+  // 用了 7 GB、上限 100 GB
+  const direct = (over: Partial<AdjustForm>, s = sub(), focus: AdjustKey | null = null) => {
+    const init = initialAdjustForm(s, null)
+    return submitsDirectly(s, adjustDiff(s, init, { ...init, ...over }, ctx), focus)
+  }
+
+  it('只改设备、限速、流量、已用、备注中的一项：一步', () => {
+    expect(direct({ devicesMode: 'limit', devices: '5' })).toBe(true)
+    expect(direct({ speedMode: 'unlimited' })).toBe(true)
+    expect(direct({ trafficMode: 'limit', trafficGiB: '50' })).toBe(true)
+    expect(direct({ usedGiB: '0' })).toBe(true)
+    expect(direct({ note: '老用户' })).toBe(true)
+  })
+
+  it('换套餐、改到期、两项一起改：先预览', () => {
+    expect(direct({ plan: 'p2' })).toBe(false)
+    expect(direct({ periodEnd: '2026-12-31T00:00' })).toBe(false)
+    expect(direct({ devicesMode: 'unlimited', speedMode: 'unlimited' })).toBe(false)
+  })
+
+  it('改完就没流量的先预览：刚好用完也算，送的流量要算进来', () => {
+    expect(direct({ trafficMode: 'limit', trafficGiB: '7' })).toBe(false)
+    expect(direct({ trafficMode: 'limit', trafficGiB: '8' })).toBe(true)
+    expect(direct({ usedGiB: '100' })).toBe(false)
+    const boosted = sub({ quotas: [{ metric: 'traffic.bytes', period: 'cycle', limit: 100 * GiB, consumed: 7 * GiB, remaining: 113 * GiB }] })
+    expect(direct({ usedGiB: '100' }, boosted)).toBe(true)
+    expect(direct({ usedGiB: '120' }, boosted)).toBe(false)
+  })
+
+  it('已经用完的改别的项不算断网', () => {
+    const s = sub({ quotas: [{ metric: 'traffic.bytes', period: 'cycle', limit: 100 * GiB, consumed: 100 * GiB, remaining: 0 }] })
+    const init = initialAdjustForm(s, null)
+    const diff = adjustDiff(s, init, { ...init, devicesMode: 'unlimited' }, ctx)
+    expect(runsOut(s, diff)).toBe(false)
+    expect(submitsDirectly(s, diff, null)).toBe(true)
+  })
+
+  it('还没动时按打开时定位的那一项写按钮', () => {
+    expect(direct({}, sub(), 'device_limit')).toBe(true)
+    expect(direct({}, sub(), 'plan_id')).toBe(false)
+    expect(direct({})).toBe(false)
   })
 })

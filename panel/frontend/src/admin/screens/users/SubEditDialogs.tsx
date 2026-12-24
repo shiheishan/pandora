@@ -6,7 +6,8 @@ import { HoldButton, Input, useToast } from '../../../ui'
 import { endsIntent, useFailure, useIntentKey } from '../../actions'
 import { okSchema, resetDoneSchema, useInvalidateUsers, type SubscriptionRow } from './queries'
 import { ActionModal } from '../../kit'
-import { subName, trafficQuota } from './logic'
+import { ChangeLine } from './ChangeLine'
+import { quotaTraffic, subName, trafficQuota } from './logic'
 import { GiB, parseLimitGiB } from './sub-edit'
 import css from './Users.module.css'
 
@@ -36,6 +37,9 @@ export function QuotaLimitDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
+  const parsed = parseLimitGiB(limitGiB)
+  const next = q && !('error' in parsed) && parsed.bytes !== q.limit ? parsed.bytes : undefined
+
   const close = () => {
     setDraftGiB(null)
     setErrors({})
@@ -44,7 +48,6 @@ export function QuotaLimitDialog({
 
   const submit = async () => {
     if (!subscription || !q) return
-    const parsed = parseLimitGiB(limitGiB)
     if ('error' in parsed) return setErrors({ limit_bytes: parsed.error })
 
     const limit_bytes = parsed.bytes
@@ -82,6 +85,14 @@ export function QuotaLimitDialog({
             error={errors.limit_bytes || undefined}
             data-autofocus=""
           />
+          {next !== undefined && (
+            <ChangeLine
+              label="上限"
+              before={q.limit === null ? '不限' : formatBytes(q.limit)}
+              after={next === null ? '不限' : formatBytes(next)}
+              warning={next !== null && q.consumed >= next + quotaTraffic(q).bonus ? '改完流量就用完了，这一份会马上断网' : null}
+            />
+          )}
         </>
       )}
     </ActionModal>

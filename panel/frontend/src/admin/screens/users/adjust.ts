@@ -1,11 +1,11 @@
 import { formatBytes } from '../../../core/format'
-import { isPermanent, planKind, trafficQuota } from './logic'
+import { isPermanent, planKind, quotaTraffic, trafficQuota } from './logic'
 import { parseSpeedKbps, parseTrafficGiB } from './overrides'
 import type { SubscriptionRow } from './schemas'
 import { GiB, isoToLocalInput, localToRFC3339, periodEndProblem } from './sub-edit'
 
 // 后台「调整」表单（POST v1/subscriptions/{id}/adjust，Go subscription service/admin_adjust.go）：一屏改多项，
-// 只提交改了的项，提交前逐项列出改前 → 改后。字段键与后端 422 的 fields 键一致。
+// 只提交改了的项。字段键与后端 422 的 fields 键一致。
 
 /** 三态：跟随套餐 / 填具体值 / 不限 */
 export type AdjustMode = 'plan' | 'limit' | 'unlimited'
@@ -217,4 +217,29 @@ export function adjustDiff(
     else add('admin_note', '后台备注', noteText(initial.note), noteText(form.note), form.note.trim())
   }
   return { body, rows, errors }
+}
+
+/**
+ * 后端提交时只改自己、没有连带变化的项（Go AdminAdjust 逐项核过）：只改其中一项时就地写「现在 → 改成」，一步提交。
+ * 换套餐（流量、限速、设备都可能跟着变）、改到期、多项一起改仍先预览（xiaobai 12-24 交主线程定）。
+ */
+const ALONE: ReadonlySet<AdjustKey> = new Set(['traffic', 'used_bytes', 'throttle_kbps', 'device_limit', 'admin_note'])
+
+type AdjustDiff = ReturnType<typeof adjustDiff>
+
+/** 这次改动会让流量当场用完（用完就断网）：改小了流量，或把已用改到了能用的总量以上 */
+export function runsOut(s: Sub, diff: AdjustDiff): boolean {
+  const q = trafficQuota(s.quotas)
+  const traffic = diff.body.traffic as { mode: AdjustMode; limit_bytes: number | null } | undefined
+  const used = diff.body.used_bytes as number | undefined
+  if (!q || (!traffic && used === undefined)) return false
+  const limit = !traffic ? q.limit : traffic.mode === 'plan' ? s.plan_traffic_bytes : traffic.limit_bytes
+  return limit !== null && (used ?? q.consumed) >= limit + quotaTraffic(q).bonus
+}
+
+/** 能不能不经预览直接提交；还没动任何一项时按打开时定位的那一项算 */
+export function submitsDirectly(s: Sub, diff: AdjustDiff, focus: AdjustKey | null): boolean {
+  const keys = [...diff.rows.map((r) => r.key), ...(Object.keys(diff.errors) as AdjustKey[])]
+  if (keys.length === 0) return focus !== null && ALONE.has(focus)
+  return keys.length === 1 && ALONE.has(keys[0]!) && !runsOut(s, diff)
 }

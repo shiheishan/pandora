@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { formatBytes } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { trafficGrantedSchema, type SubscriptionRow, type UserDetail } from './queries'
 import { ActionModal } from '../../kit'
 import { GRANT_GB_PRESETS, parseGrantGB } from './extend'
-import { planKind, subName } from './logic'
+import { ChangeLine } from './ChangeLine'
+import { planKind, subName, trafficQuota } from './logic'
 import css from './Users.module.css'
 
 // 加流量：POST v1/subscriptions/{id}/traffic-pack（幂等）。原因 11-10 起选填且不再在界面上填，请求体只有 bytes。
@@ -31,6 +33,8 @@ export function GrantTrafficDialog({
 
   const bytes = parseGrantGB(gb)
   const isOneTime = subscription ? planKind(subscription) === 'one_time' : false
+  const quota = subscription ? trafficQuota(subscription.quotas) : undefined
+  const total = quota && quota.remaining !== null ? quota.consumed + quota.remaining : null
   const name = subscription ? subName(subscription) : ''
 
   const close = () => {
@@ -108,6 +112,7 @@ export function GrantTrafficDialog({
           </Button>
         ))}
       </div>
+      {total !== null && bytes !== null && <ChangeLine label={isOneTime ? '总流量' : '本期流量'} before={formatBytes(total)} after={formatBytes(total + bytes)} />}
     </ActionModal>
   )
 }

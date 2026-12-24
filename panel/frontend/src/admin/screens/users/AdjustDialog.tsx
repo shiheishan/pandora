@@ -3,15 +3,17 @@ import { useApi } from '../../../shell/runtime'
 import { Button, Input, Modal, Select, TextArea, useToast } from '../../../ui'
 import { useFailure } from '../../actions'
 import { adjustedSchema, usePlanOptions, type SubscriptionRow } from './queries'
-import { adjustDiff, initialAdjustForm, isOneTime, periodEditable, type AdjustForm, type AdjustKey, type AdjustMode } from './adjust'
+import { adjustDiff, initialAdjustForm, isOneTime, periodEditable, runsOut, submitsDirectly, type AdjustForm, type AdjustKey, type AdjustMode } from './adjust'
 import { changePlanCandidates } from './detail'
 import { subName, trafficQuota } from './logic'
+import { ChangeLine } from './ChangeLine'
 import css from './Adjust.module.css'
 import ucss from './Users.module.css'
 
 /**
  * 「调整」：一屏改这一份的套餐、流量、已用、到期、限速、设备数与属主的后台备注（用户 2026-11-10 定，向 Xboard 的单表单靠拢）。
- * 只交改了的项，先「预览改动」逐项看改前 → 改后再提交；后端一个事务、逐项审计，不填原因、不动钱，用户端不显示调整字样。
+ * 只交改了的项。只改一项、又没有连带变化时（adjust.ts 的 submitsDirectly）就地写「现在 → 改成」、一步提交；
+ * 换套餐、改到期、会当场断网的、多项一起改的，先「预览改动」逐项看改前 → 改后再提交（xiaobai 12-24 交主线程定）。后端一个事务、逐项审计，不填原因、不动钱，用户端不显示调整字样。
  * 菜单里的换套餐、改到期、改每期流量、改限速、改设备上限是它的快捷方式（4.7）：传 focus，打开时焦点落在那一项、那一项底色标出。
  */
 export function AdjustDialog({
@@ -74,9 +76,12 @@ export function AdjustDialog({
     { value: 'unlimited', label: unlimited },
   ]
 
-  const toPreview = () => {
+  const direct = submitsDirectly(s, diff, focus)
+  const outWarning = runsOut(s, diff) ? '改完流量就用完了，这一份会马上断网' : null
+  const next = () => {
     if (Object.keys(diff.errors).length > 0) return setErrors(diff.errors)
-    setPreview(true)
+    if (direct) void submit()
+    else setPreview(true)
   }
   const submit = async () => {
     setBusy(true)
@@ -122,8 +127,8 @@ export function AdjustDialog({
             <Button size="dialog" onClick={onClose} disabled={busy}>
               取消
             </Button>
-            <Button size="dialog" variant="primary" disabled={nothing} onClick={toPreview}>
-              预览改动
+            <Button size="dialog" variant="primary" busy={busy} disabled={nothing} onClick={next}>
+              {direct ? '确认修改' : '预览改动'}
             </Button>
           </>
         )
@@ -150,10 +155,15 @@ export function AdjustDialog({
               ))}
             </tbody>
           </table>
+          {outWarning && (
+            <p className={css.changeWarning} role="alert">
+              {outWarning}
+            </p>
+          )}
         </>
       ) : (
         <>
-          <p className={ucss.dialogText}>只改你动过的项，其余不变；下一步会列出改前 → 改后再提交。不建订单、不动余额。</p>
+          <p className={ucss.dialogText}>只改你动过的项，其余不变。不建订单、不动余额。</p>
           <div className={css.grid}>
             <Select
               fieldClassName={mark('plan_id', css.wide)}
@@ -246,6 +256,7 @@ export function AdjustDialog({
               error={errors.admin_note}
             />
           </div>
+          {direct && diff.rows[0] && <ChangeLine {...diff.rows[0]} />}
         </>
       )}
     </Modal>
