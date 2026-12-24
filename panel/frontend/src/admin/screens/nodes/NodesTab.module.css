@@ -26,31 +26,6 @@
   pointer-events: none;
 }
 
-.chipf {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  height: 32px;
-  padding: 0 var(--space-8);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  box-sizing: border-box;
-}
-
-.chipf b {
-  color: var(--text);
-  font-weight: var(--fw-regular);
-}
-
-.chipfSet {
-  border-style: solid;
-  border-color: var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-}
-
 /* 面板里的列表不画外框（12-06），首列与页标题对齐 */
 .box {
   min-width: 0;
@@ -66,7 +41,7 @@
   display: grid;
   /* 勾选 | 节点（名称 + 协议 · 服务器）| 权限组 | 在线 | 24h 流量 | 显示 | 状态（含诊断）| 菜单。
      12-06 起服务器并进名称下一行、诊断并进状态，「详情」由整行点击代替 */
-  grid-template-columns: 28px minmax(240px, 2fr) minmax(90px, 1fr) 64px 96px 56px minmax(150px, 1.3fr) 32px;
+  grid-template-columns: 28px minmax(240px, 2fr) minmax(90px, 0.8fr) 64px 96px 56px minmax(190px, 1.4fr) 32px;
   gap: var(--space-12);
   align-items: center;
   min-width: 860px;
@@ -202,10 +177,6 @@
   color: var(--warn);
 }
 
-.diag_info {
-  color: var(--text);
-}
-
 /* 名称下一行：协议 · 服务器（· 独立售卖），纯文字不加框 */
 .subPart {
   white-space: nowrap;
@@ -233,18 +204,19 @@
 }
 
 /* 状态一格只占一行：圆点 + 一句话，放不下省略，悬停看全文 */
-.status {
+.statusBox {
   display: flex;
-  align-items: center;
-  gap: var(--space-8);
   min-width: 0;
 }
 
-.statusText {
+.status {
+  min-width: 0;
+}
+
+.status > span:last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tfoot {
@@ -329,12 +301,18 @@
 
   /* 手机上状态一句话最多占 7 个字宽、可以折行，名称不被长的问题文案挤掉 */
   .status {
-    max-width: 7.5em;
-    text-align: right;
+    max-width: 8.5em;
+    align-items: flex-start;
+    white-space: normal;
   }
 
-  .statusText {
-    white-space: normal;
+  /* 折成两行时圆点停在第一行 */
+  .status > span:first-child {
+    margin-top: 0.5em;
+  }
+
+  .line {
+    padding-block: var(--space-8);
   }
 
   .head > span:last-child,

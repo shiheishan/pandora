@@ -4,7 +4,7 @@ import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { formatRegion } from '../../../core/format'
-import { Button, Checkbox, ConfirmModal, Empty, Flag, Menu, Modal, QueryView, SearchField, Segmented, Tag, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, Flag, Menu, Modal, QueryView, SearchField, FilterTabs, Tag, useToast } from '../../../ui'
 import { BulkAction, BulkBar, cx, EmptyArt, PageActions, StatusBanner, Status, useNow } from '../../kit'
 import {
   meterEmptyText,
@@ -22,6 +22,7 @@ import {
   serverFilterCounts,
   serverPublicIp,
   serverRowFlag,
+  serverStateView,
   type ServerFilter,
 } from './logic'
 import { createServerBody, emptyServerForm, validateServerForm } from './server-form'
@@ -36,6 +37,7 @@ import {
 } from './upgrade'
 import { InstallModal } from './InstallModal'
 import { ServerProxyRotateModal } from './ServerProxyRotateModal'
+import { FilterMenu } from '../nodes/FilterMenu'
 import x from '../nodes/infra.module.css'
 import serversCss from './ServersTab.module.css'
 import { heartbeatLabel } from '../nodes/logic'
@@ -44,9 +46,6 @@ import { useFailure, useInvalidateNodes, useNodes, useServers } from '../nodes/q
 import { serverSchema, type Server } from './schemas'
 import { Meters, serverStatusTone, ServerFields } from './ServerDetailPage'
 import { useDeleteServer, useIssueServerToken, useSetServerStatus, useUpgradeServers, type InstallSecret } from './server-actions'
-
-/** 状态与覆盖合成一组筛选（12-06）：覆盖项的值带前缀，地址里照旧分 f 与 coverage 两个键 */
-type FilterValue = ServerFilter | `c:${Exclude<ServerCoverageFilter, 'all'>}`
 
 /** 搜索框停手多久再写回地址 */
 const SEARCH_DEBOUNCE_MS = 300
@@ -146,20 +145,27 @@ export function ServersTab() {
         </BulkBar>
       ) : (
         <div className={serversCss.sfilters}>
-          <SearchField aria-label="搜索服务器" placeholder="名称、地区、IP 或备注" value={query} width={280} onChange={setQuery} />
-          <Segmented<FilterValue>
-            label="按状态与升级筛选"
-            size="sm"
-            value={coverage !== 'all' ? `c:${coverage}` : filter}
-            onChange={(v) => (v.startsWith('c:') ? setParams({ f: 'all', coverage: v.slice(2) as ServerCoverageFilter }) : setParams({ f: v as ServerFilter, coverage: 'all' }))}
-            options={[
-              ...SERVER_FILTERS.map((f) => ({ value: f.value as FilterValue, label: <FilterLabel label={f.label} count={servers.data ? counts[f.value] : 0} /> })),
-              // 升级与通道覆盖只列有的项（选中的照留），计数同上
-              ...SERVER_COVERAGE_FILTERS.filter((f): f is { value: Exclude<ServerCoverageFilter, 'all'>; label: string } => f.value !== 'all' && (coverageCounts[f.value] > 0 || coverage === f.value)).map((f) => ({
-                value: `c:${f.value}` as FilterValue,
-                label: <FilterLabel label={f.label} count={coverageCounts[f.value]} />,
+          <SearchField aria-label="搜索服务器" placeholder="名称、地区、IP 或备注" value={query} width={240} onChange={setQuery} />
+          <FilterTabs<ServerFilter>
+            label="按状态筛选"
+            value={filter}
+            onChange={(f) => setParams({ f })}
+            // 与节点列表同一套：只给要处理的「离线」带数；「已退役」平时收在「筛选」里，选中了才列出来
+            items={SERVER_FILTERS.filter((f) => f.value !== 'retired' || filter === 'retired').map((f) => ({ ...f, ...(f.value === 'offline' && counts.offline > 0 ? { count: counts.offline } : {}) }))}
+          />
+          <FilterMenu
+            entries={[
+              // 升级与通道只列有的项
+              ...SERVER_COVERAGE_FILTERS.filter((f): f is { value: Exclude<ServerCoverageFilter, 'all'>; label: string } => f.value !== 'all' && coverageCounts[f.value] > 0).map((f) => ({
+                key: f.value,
+                label: f.label,
+                hint: coverageCounts[f.value],
+                current: coverage === f.value,
+                onSelect: () => setParams({ coverage: f.value }),
               })),
+              ...(counts.retired > 0 ? [{ key: 'retired', label: '已退役', hint: counts.retired, current: filter === 'retired', onSelect: () => setParams({ f: 'retired' }) }] : []),
             ]}
+            active={coverage === 'all' ? [] : [{ key: coverage, label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]}
           />
         </div>
       )}
@@ -167,6 +173,7 @@ export function ServersTab() {
       <QueryView
         query={servers}
         rows={4}
+        shape="table"
         isEmpty={(d) => d.length === 0}
         empty={<Empty bare icon={<EmptyArt module="servers" />} title="还没有服务器" description="添加一台服务器，拿到安装命令后在机器上执行即可接入。" />}
       >
@@ -245,16 +252,6 @@ export function ServersTab() {
         onCancel={() => setConfirmUpgrade(null)}
       />
     </div>
-  )
-}
-
-/** 筛选页签的文字 + 计数（正文字体、等宽数字；0 不写） */
-function FilterLabel({ label, count }: { label: string; count: number }) {
-  return (
-    <>
-      {label}
-      {count > 0 && <span className={serversCss.sfCount}>{count}</span>}
-    </>
   )
 }
 
@@ -349,7 +346,7 @@ function ServerRow({
         </div>
       </div>
 
-      <div className={serversCss.sload}>{allMetersNull ? <span className={css.faint} title={meterEmptyText(s)}>—</span> : <Meters meters={meters} compact />}</div>
+      <div className={serversCss.sload}>{allMetersNull ? <span className={css.faint} title={meterEmptyText(s)}>—</span> : <Meters meters={meters} compact stale={serverStateView(s, now).label === '离线'} />}</div>
 
       <div className={serversCss.snodes} title={nodes.length > 0 ? nodes.join('\n') : undefined}>
         <span className={x.snodeCount} title="在役 / 容量：已上线在服务的节点数 / 这台最多能挂几个节点（草稿、已停用的也占）">

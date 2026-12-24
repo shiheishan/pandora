@@ -206,30 +206,6 @@
   white-space: nowrap;
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-2);
-}
-
-.dot_ok {
-  background: var(--text-2);
-}
-
-.dot_danger {
-  background: var(--danger);
-}
-
-.dot_warn {
-  background: var(--warn);
-}
-
-.dot_neutral,
-.dot_info {
-  background: var(--text-2);
-}
-
 .more {
   padding: var(--space-8) var(--space-16);
   color: var(--text-2);

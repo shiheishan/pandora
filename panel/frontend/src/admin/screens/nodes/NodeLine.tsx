@@ -3,7 +3,7 @@
 import { Fragment, memo, type MouseEvent } from 'react'
 import { formatBytes, formatRegion } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Button, Checkbox, Flag, Menu, Switch } from '../../../ui'
+import { Button, Checkbox, Flag, Menu, Status, Switch } from '../../../ui'
 import {
   addressLabel,
   nodeState,
@@ -15,6 +15,7 @@ import {
   regionLead,
   rowToggle,
   sameNodeLine,
+  STATUS_TONE,
   type NodeLineData,
 } from './logic'
 import { lineStatus, type LineStatus } from './diagnose'
@@ -155,9 +156,10 @@ export const NodeLine = memo(function NodeLine({ node: n, run, now, index, picke
 /** 状态一格：圆点 + 一句话（有问题时是问题本身），只占一行；悬停看完整说明，去处理的入口在行尾「⋯」 */
 function StatusView({ status }: { status: LineStatus }) {
   return (
-    <span className={s.status} title={status.detail || undefined}>
-      <span className={`${css.dot} ${css[`dot_${status.tone}`]}`} aria-hidden="true" />
-      <span className={status.tone === 'ok' || status.tone === 'neutral' ? s.statusText : `${s.statusText} ${s[`diag_${status.tone}`]}`}>{status.text}</span>
+    <span className={s.statusBox} title={status.detail || undefined}>
+      <Status tone={STATUS_TONE[status.tone]} className={`${s.status} ${s[`diag_${status.tone}`] ?? ''}`}>
+        {status.text}
+      </Status>
     </span>
   )
 }

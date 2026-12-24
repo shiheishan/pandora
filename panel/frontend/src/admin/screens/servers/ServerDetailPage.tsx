@@ -49,10 +49,13 @@ import { useDeleteServer, useIssueServerToken, useSetServerStatus, type InstallS
 // ---------------------------------------------------------------------------
 // 占用条：CPU、内存、磁盘（样稿 .meters / .meter 三行）
 // ---------------------------------------------------------------------------
-/** compact：服务器列表用，三项横排、每项「标签 百分比」下面一条细条，整格两行高 */
-export function Meters({ meters, compact = false }: { meters: readonly Meter[]; compact?: boolean }) {
+/**
+ * compact：服务器列表用，三项横排、每项「标签 百分比」下面一条细条，整格两行高。
+ * stale：离线的机器，数是断线前最后一次上报的——退成灰色，不按高低上色，免得看着像还在跑
+ */
+export function Meters({ meters, compact = false, stale = false }: { meters: readonly Meter[]; compact?: boolean; stale?: boolean }) {
   return (
-    <div className={compact ? x.metersCompact : x.meters}>
+    <div className={`${compact ? x.metersCompact : x.meters} ${stale ? x.metersStale : ''}`} title={stale ? '断线前最后一次上报' : undefined}>
       {meters.map((m) => (
         <div key={m.label} className={compact ? x.meterCompact : x.meter}>
           <span>{m.label}</span>
@@ -65,7 +68,7 @@ export function Meters({ meters, compact = false }: { meters: readonly Meter[]; 
             aria-valuenow={m.percent ?? undefined}
           >
             <i
-              className={`${x.meterFill} ${m.level === 'normal' ? '' : x[`meter_${m.level}`]}`}
+              className={`${x.meterFill} ${stale || m.level === 'normal' ? '' : x[`meter_${m.level}`]}`}
               style={{ width: `${m.percent ?? 0}%` }}
             />
           </span>
@@ -396,7 +399,7 @@ function ServerDetailBody({
         />
         <div className={css.stack}>
           <SectionTitle>占用</SectionTitle>
-          {allMetersNull ? <Callout>{meterEmptyText(s)}</Callout> : <Meters meters={meters} />}
+          {allMetersNull ? <Callout>{meterEmptyText(s)}</Callout> : <Meters meters={meters} stale={serverStateView(s).label === '离线'} />}
           <SectionTitle hint={`在役 ${s.serving_node_count} / 容量 ${s.capacity_nodes}`}>节点</SectionTitle>
           {lines.length === 0 ? (
             <div className={css.faint}>没有在役节点</div>

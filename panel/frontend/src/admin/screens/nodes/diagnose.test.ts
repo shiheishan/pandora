@@ -125,6 +125,7 @@ describe('lineStatus', () => {
     expect(lineStatus({ ...healthy, serving_status: 'draft' }, null, null)).toBeNull()
     // 没绑服务器、开关灰着的：写出原因和去处
     expect(lineStatus({ ...healthy, serving_status: 'draft', server_id: null }, null, null)).toMatchObject({
+      tone: 'warn',
       text: '未绑定服务器',
       action: { label: '去绑定', path: '/nodes/nodes/n1/ops', query: { bind: '1' } },
     })

@@ -195,7 +195,7 @@ export function certBadge(cert: NodeRow['cert'], now: number): CertBadge | null 
 
   if (cert.error_code) {
     return {
-      label: `续期失败，${daysLeft} 天内到期`,
+      label: `证书续期失败，${daysLeft} 天内到期`,
       tone: 'warn',
       detail: joinCertDetail(cert, errParts),
     }
@@ -203,7 +203,7 @@ export function certBadge(cert: NodeRow['cert'], now: number): CertBadge | null 
 
   if (daysLeft <= warnDays) {
     return {
-      label: `${daysLeft} 天内到期`,
+      label: `证书 ${daysLeft} 天内到期`,
       tone: 'warn',
       detail: joinCertDetail(cert, []),
     }

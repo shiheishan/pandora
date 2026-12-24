@@ -201,7 +201,7 @@ describe('certBadge', () => {
   it('warns on renewal failure while cert is still valid', () => {
     expect(
       certBadge({ ...certBase, not_after: '2026-11-01T00:00:00Z', error_code: 'rate_limited' }, NOW),
-    ).toMatchObject({ label: '续期失败，12 天内到期', tone: 'warn' })
+    ).toMatchObject({ label: '证书续期失败，12 天内到期', tone: 'warn' })
   })
 
   it('uses tighter warn window for IP certificates', () => {
@@ -211,12 +211,12 @@ describe('certBadge', () => {
       identifier_kind: 'ip' as const,
       not_after: '2026-10-21T00:00:00Z',
     }
-    expect(certBadge(ip, NOW)).toMatchObject({ label: '1 天内到期', tone: 'warn' })
+    expect(certBadge(ip, NOW)).toMatchObject({ label: '证书 1 天内到期', tone: 'warn' })
     expect(certBadge({ ...ip, not_after: '2026-10-25T00:00:00Z' }, NOW)).toMatchObject({ label: '证书有效，5 天内到期', tone: 'ok' })
   })
 
   it('warns when domain cert is within 14 days', () => {
-    expect(certBadge({ ...certBase, not_after: '2026-10-30T00:00:00Z' }, NOW)).toMatchObject({ label: '10 天内到期', tone: 'warn' })
+    expect(certBadge({ ...certBase, not_after: '2026-10-30T00:00:00Z' }, NOW)).toMatchObject({ label: '证书 10 天内到期', tone: 'warn' })
     expect(CERT_WARN_DAYS.other).toBe(14)
   })
 })

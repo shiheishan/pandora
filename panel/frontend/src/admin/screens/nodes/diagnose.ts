@@ -104,7 +104,7 @@ export function lineStatus(n: DiagnoseInput, run: RunState | null, cert: CertBad
   if (n.serving_status === 'retired') return { tone: 'neutral', text: '已下线', detail: '', action: null }
   if (n.serving_status !== 'active') {
     // 没绑服务器的隐藏节点开关是灰的：原因与去处直接写出来，不要让人悬停去猜
-    if (!n.server_id) return { tone: 'neutral', text: '未绑定服务器', detail: '先绑定服务器，才能显示给用户', action: { label: '去绑定', path: `/nodes/nodes/${n.id}/ops`, query: { bind: '1' } } }
+    if (!n.server_id) return { tone: 'warn', text: '未绑定服务器', detail: '先绑定服务器，才能显示给用户', action: { label: '去绑定', path: `/nodes/nodes/${n.id}/ops`, query: { bind: '1' } } }
     return null
   }
   const d = diagnose(n, run, cert)

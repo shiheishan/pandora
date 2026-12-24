@@ -15,13 +15,6 @@
   gap: var(--space-8);
 }
 
-/* 筛选页签上的计数：正文字体、等宽数字 */
-.sfCount {
-  margin-left: var(--space-4);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-
 /* 面板里不画外框；不设 overflow：行末「⋯」菜单是绝对定位的弹层，容器一裁就被切掉 */
 .stbl {
   min-width: 0;

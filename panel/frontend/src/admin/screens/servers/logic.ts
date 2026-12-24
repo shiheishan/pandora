@@ -344,7 +344,7 @@ export interface Meter {
   level: MeterLevel
 }
 
-/** 设计稿三档：> 85 红、> 65 橙、其余墨色 */
+/** 三档：> 85 红、> 65 橙、其余绿 */
 export const meterLevel = (p: number): MeterLevel => (p > 85 ? 'hot' : p > 65 ? 'warm' : 'normal')
 
 const ratio = (used: number | null, total: number | null) => (used === null || !total ? null : Math.min(100, Math.round((used / total) * 100)))

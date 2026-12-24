@@ -5,7 +5,7 @@ import { navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useDebounced } from '../../../core/useDebounced'
 import { useApi } from '../../../shell/runtime'
 import { BulkAction, BulkBar, EmptyArt, PageActions, useNow } from '../../kit'
-import { Button, Checkbox, ConfirmModal, Empty, Menu, FilterTabs, Pager, QueryView, SearchField, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, Pager, QueryView, SearchField, useToast } from '../../../ui'
 import { activationHint } from './bind'
 import {
   batchConfirmBody,
@@ -24,6 +24,7 @@ import {
 import { FILTERS, SEARCH_DEBOUNCE_MS, listQueryParams, nodeCreatedToast } from './logic'
 import { runState } from './runtime'
 import { useToggleStandaloneSale } from './StandaloneSale'
+import { FilterMenu } from './FilterMenu'
 import { NodeBatchEdit } from './NodeBatchEdit'
 import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeCreateWizard'
@@ -78,7 +79,7 @@ export function NodesTab() {
 
   const list = useNodes()
   const chains = useChainGroups()
-  // 链式组的成员落地节点默认折叠进入口节点下面，不再平铺在列表里；「链式落地」开关可以把它们摊开
+  // 链式组的成员落地节点默认折叠进入口节点下面，不再平铺在列表里；「筛选」里的开关可以把它们摊开
   const [showLanding, setShowLanding] = useState(false)
   const groupByEntry = useMemo(() => new Map((chains.data ?? []).map((g) => [g.entry_node_id, g])), [chains.data])
   const landingIds = useMemo(() => new Set((chains.data ?? []).flatMap((g) => g.members.flatMap((m) => (m.landing_node_id ? [m.landing_node_id] : [])))), [chains.data])
@@ -304,7 +305,7 @@ export function NodesTab() {
             placeholder="名称、地区、服务器或地址"
             value={query}
             disabled={!!sorting}
-            width={280}
+            width={240}
             onChange={(q) => {
               setQuery(q)
               setOffset(0)
@@ -312,49 +313,27 @@ export function NodesTab() {
           />
           <FilterTabs<NodeFilter>
             label="按状态筛选"
-            value={filter}
+            // 「证书异常」不是页签里的一项（从仪表盘链过来），页签停在「全部」、旁边多一个可清除的条件
+            value={filter === 'cert' ? 'all' : filter}
             onChange={(v) => setParams({ f: v })}
             // 只给要处理的「离线」带数（设计规范第 6 节：不放总数）；超过一页走服务端时本地只取到一部分，不显示计数，免得数不对
             items={FILTERS.map((f) => ({ value: f.value, label: f.label, ...(f.value === 'offline' && !serverMode && counts.offline > 0 ? { count: counts.offline } : {}) }))}
             className={sorting ? s.dimmed : undefined}
           />
-          {filter === 'cert' && (
-            <button
-              type="button"
-              className={`${s.chipf} ${s.chipfSet}`}
-              aria-label="清除「证书异常」筛选"
-              onClick={() => setParams({ f: 'all' })}
-            >
-              证书异常 <span aria-hidden="true">×</span>
-            </button>
-          )}
-          {allTags.length > 0 && (
-            <Menu
-              label="按标签筛选"
-              trigger={tag ? <>标签 · <b>{tag}</b></> : <>＋ 标签</>}
-              triggerLabel={tag ? `按标签筛选，当前 ${tag}` : '按标签筛选'}
-              triggerClassName={tag ? `${s.chipf} ${s.chipfSet}` : s.chipf}
+          {!sorting && (
+            <FilterMenu
               entries={[
-                { key: '', label: '全部标签', current: !tag, onSelect: () => setParams({ tag: '' }) },
-                ...allTags.map((t) => ({
-                  key: t,
-                  label: t,
-                  current: t === tag,
-                  onSelect: () => setParams({ tag: t }),
-                })),
+                ...(landingIds.size > 0
+                  ? [{ kind: 'toggle' as const, key: 'landing', label: `平铺链式落地节点（${landingIds.size}）`, checked: showLanding, onChange: setShowLanding }]
+                  : []),
+                ...(landingIds.size > 0 && allTags.length > 0 ? [{ kind: 'separator' as const, key: 'sep' }] : []),
+                ...allTags.map((t) => ({ key: `tag:${t}`, label: `标签 · ${t}`, current: t === tag, onSelect: () => setParams({ tag: t }) })),
+              ]}
+              active={[
+                ...(filter === 'cert' ? [{ key: 'cert', label: '证书异常', onClear: () => setParams({ f: 'all' }) }] : []),
+                ...(tag ? [{ key: 'tag', label: tag, onClear: () => setParams({ tag: '' }) }] : []),
               ]}
             />
-          )}
-          {landingIds.size > 0 && (
-            <button
-              type="button"
-              className={showLanding ? `${s.chipf} ${s.chipfSet}` : s.chipf}
-              aria-pressed={showLanding}
-              title="链式组的落地节点默认折叠在入口节点下面；点这里把它们也平铺出来"
-              onClick={() => setShowLanding((v) => !v)}
-            >
-              {showLanding ? '链式落地节点：已展开' : `链式落地节点：已折叠 ${landingIds.size}`}
-            </button>
           )}
           <span className={s.spacer} />
           {sorting && <span className={s.sortHint}>用户订阅里按这个顺序排</span>}
@@ -380,31 +359,10 @@ export function NodesTab() {
       )}
 
       <div className={s.box}>
-        <div className={`${s.grid} ${s.head}`}>
-          <span>
-            {!sorting && (
-              <Checkbox
-                small
-                aria-label="全选当前列表"
-                checked={allPicked}
-                indeterminate={!allPicked && rows.some((n) => picked.has(n.id))}
-                onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((n) => n.id)) : new Set())}
-              />
-            )}
-          </span>
-          <span>节点</span>
-          <span className={s.colHideMobile}>权限组</span>
-          <span className={`${css.right} ${s.colHideMobile}`}>在线</span>
-          <span className={`${css.right} ${s.colHideMobile}`}>24h 流量</span>
-          <span className={s.stateCell}>
-            <span className={`${s.colHideMobile} ${s.switchHead}`}>显示</span>
-            <span>状态</span>
-            <span className={s.colHideMobile} />
-          </span>
-        </div>
         <QueryView
           query={source}
           rows={6}
+          shape="table"
           isEmpty={() => rows.length === 0}
           empty={
             filter === 'cert' ? (
@@ -416,8 +374,31 @@ export function NodesTab() {
             )
           }
         >
-          {() =>
-            rows.map((n, i) => (
+          {() => (
+            <>
+              <div className={`${s.grid} ${s.head}`}>
+                <span>
+                  {!sorting && (
+                    <Checkbox
+                      small
+                      aria-label="全选当前列表"
+                      checked={allPicked}
+                      indeterminate={!allPicked && rows.some((n) => picked.has(n.id))}
+                      onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((n) => n.id)) : new Set())}
+                    />
+                  )}
+                </span>
+                <span>节点</span>
+                <span className={s.colHideMobile}>权限组</span>
+                <span className={`${css.right} ${s.colHideMobile}`}>在线</span>
+                <span className={`${css.right} ${s.colHideMobile}`}>24h 流量</span>
+                <span className={s.stateCell}>
+                  <span className={`${s.colHideMobile} ${s.switchHead}`}>显示</span>
+                  <span>状态</span>
+                  <span className={s.colHideMobile} />
+                </span>
+              </div>
+            {rows.map((n, i) => (
               <Fragment key={n.id}>
                 <NodeLine
                   node={n}
@@ -438,14 +419,15 @@ export function NodesTab() {
                 />
                 {!sorting && groupByEntry.has(n.id) && <ChainFold group={groupByEntry.get(n.id)!} nodeById={nodeById} />}
               </Fragment>
-            ))
-          }
+            ))}
+            </>
+          )}
         </QueryView>
         {showFooter && (
           <div className={s.tfoot}>
             {!sorting && page.data && (
               <>
-                <span>共 {page.data.total} 个匹配 · 筛选与搜索在服务端进行</span>
+                <span>共 {page.data.total} 个</span>
                 <span className={s.spacer} />
                 <Pager
                   inline

@@ -1,0 +1,35 @@
+.trigger,
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--h-control);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-body);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-dur-fast) var(--motion-ease-standard), border-color var(--motion-dur-fast) var(--motion-ease-standard);
+}
+
+.trigger {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  border-color: var(--border-hover);
+  background: var(--surface-2);
+}
+
+/* 生效中的条件：品牌浅底，和没选任何条件时分得开 */
+.chip {
+  border: 1px solid var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.chip:hover {
+  border-color: var(--brand);
+}

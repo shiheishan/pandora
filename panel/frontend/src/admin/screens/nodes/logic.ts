@@ -3,6 +3,9 @@ import type { NodeRow, ProtocolSchema, ServingStatus } from './schemas'
 
 export type Tone = import('../../../ui').StatusTagTone
 
+/** 节点与服务器的语气 → `ui/Status` 圆点颜色（设计规范第 3 节：绿正常、蓝进行中、橙要处理、红出错、灰关闭） */
+export const STATUS_TONE: Readonly<Record<Tone, import('../../../ui').StatusTone>> = { ok: 'ok', info: 'progress', warn: 'warn', danger: 'danger', neutral: 'off' }
+
 // ---------------------------------------------------------------------------
 // 状态：界面只有「在线 / 离线 / 已隐藏 / 已退役」（用户 2026-11-28 定草稿与已停用都叫隐藏），后端是 serving_status + stale
 // ---------------------------------------------------------------------------
