@@ -210,8 +210,8 @@ function RedeemBody({
           }}
           onKeyDown={(e) => e.key === 'Enter' && lookup()}
         />
-        {/* 一直留着一行的位置：查不到卡时说明写在这里，弹层不变高 */}
-        <p className={cn(ERROR, '-my-2 min-h-[1lh]')} role="alert">
+        {/* 一直留着一行的位置：查不到卡时说明写在这里，弹层不变高；没有报错时只是占位，不算提醒 */}
+        <p className={cn(ERROR, '-my-2 min-h-[1lh]')} role={error ? 'alert' : undefined}>
           {error}
         </p>
         <Btn tone="hot" full busy={preview.isPending} disabled={!normalized} onClick={lookup}>

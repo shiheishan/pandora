@@ -98,7 +98,9 @@ export function ListSkeleton({ rows, label, tag, iconClass }: { rows: number; la
   )
 }
 
-/** 点开一张时，上面开着的那张正在收起：每一帧收多少就滚回多少，刚点的那行留在手指下；用户自己一滚就放手 */
+const LET_GO = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const
+
+/** 点开一张时，上面开着的那张正在收起：每一帧收多少就滚回多少，刚点的那行留在手指下；用户自己一滚（滚轮、手指、键盘、拖滚动条）就放手 */
 export function useSteadyRow(open: string | null | undefined) {
   const tapped = useRef<{ row: HTMLElement; top: number } | null>(null)
   useLayoutEffect(() => {
@@ -114,12 +116,10 @@ export function useSteadyRow(open: string | null | undefined) {
     }
     keep()
     const stop = () => cancelAnimationFrame(frame)
-    window.addEventListener('wheel', stop, { once: true, passive: true })
-    window.addEventListener('touchmove', stop, { once: true, passive: true })
+    for (const type of LET_GO) window.addEventListener(type, stop, { once: true, passive: true })
     return () => {
       stop()
-      window.removeEventListener('wheel', stop)
-      window.removeEventListener('touchmove', stop)
+      for (const type of LET_GO) window.removeEventListener(type, stop)
     }
   }, [open])
   return (row: HTMLElement) => {

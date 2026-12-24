@@ -139,15 +139,22 @@ test('customer：订单页点开一笔，被点的那行不挪位（375 与 1280
   for (const width of [375, 1280]) {
     await visit(page, { path: '/orders', width })
     const rows = page.locator('main button[aria-expanded]')
+    // 换宽度时上一轮开着的那笔正在收起，等它收完
+    await expect(page.getByRole('button', { name: '复制订单号' })).toHaveCount(0)
     for (const i of [1, 3]) {
       const row = rows.nth(i)
       await row.evaluate((e) => e.scrollIntoView({ block: 'center' }))
       const before = (await row.boundingBox())!
       await page.mouse.click(before.x + 40, before.y + before.height / 2)
       await expect(row).toHaveAttribute('aria-expanded', 'true')
+      // 等这一笔展开停稳、上一笔收完再量：展开途中下面的行还在往下走，量早了连下一次点击都会点偏
+      const settled = row.locator('xpath=..').locator('[data-settled]')
+      await expect(settled.getByRole('button', { name: '复制订单号' })).toBeVisible()
       await expect(page.getByRole('button', { name: '复制订单号' })).toHaveCount(1)
       const after = (await row.boundingBox())!
       expect(Math.abs(after.y - before.y), `@${width} 第 ${i + 1} 行点开后的纵向位移`).toBeLessThan(1)
+      // 点开后页面会按住这一行 0.6 秒，用户一按键就松手；不松手的话下面滚到下一行会被拉回来
+      await page.keyboard.press('Shift')
     }
   }
 })
@@ -162,8 +169,11 @@ test('customer：换优惠码等新报价时，点按钮不下单，起的名字
     await route.continue()
   })
   const placed: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && /\/v1\/(orders|me\/subscriptions)/.test(r.url())) placed.push(r.postData() ?? '')
+  // 建单请求只记下、不放行：真下了单，同一个假后端上再跑一遍会被这张待付单挡住
+  await page.route(/\/v1\/(orders|me\/subscriptions)$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    placed.push(route.request().postData() ?? '')
+    return route.abort()
   })
   const name = page.getByRole('textbox', { name: /名字|备注/ })
   await name.fill('爸爸的手机')
