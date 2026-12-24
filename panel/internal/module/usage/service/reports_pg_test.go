@@ -21,6 +21,11 @@ func TestSubscriptionTrafficCoveringPG(t *testing.T) {
 	d := from.In(usageLoc)
 	dayStart := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, usageLoc).UTC()
 
+	// 表空（新装、还没有流量上报）：min 是 NULL，要当没覆盖，不能报错（曾让后台「不活跃暂停」页回 500）
+	if got, covered, err := e.svc.SubscriptionTrafficCovering(ctx, from, now); err != nil || covered || got != nil {
+		t.Fatalf("表空应 covered=false、不报错：%v %v %v", got, covered, err)
+	}
+
 	// 只有近期的数据：覆盖不到窗口起点
 	ins(e.hour, f.subA, 100, 0)
 	ins(e.hour, f.subB, 3, 4)
