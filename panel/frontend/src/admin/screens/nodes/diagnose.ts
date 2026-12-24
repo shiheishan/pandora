@@ -1,4 +1,4 @@
-import type { Tone } from './logic'
+import { nodeState, type Tone } from './logic'
 import { HELD_LABEL, type CertBadge, type RunState } from './runtime'
 import type { NodeRow } from './schemas'
 import { trafficPercent } from './xb'
@@ -113,41 +113,38 @@ export function lineStatus(n: DiagnoseInput, run: RunState | null, cert: CertBad
 }
 
 /**
- * 节点详情页顶部的状态横幅：用大白话说「现在怎么样、该做什么」。
- * 有问题就是诊断的那一条（说明取完整句子），没问题按状态说一句，管理员不用先读右栏一堆字段。
+ * 详情页名称下的状态：只回答「现在能不能用」，原因留给横幅。
+ * 心跳正常但没下发的不能写「在线」（用户拿不到它），端口被占、入站没起来这类写「运行异常」
  */
+export function headStatus(n: DiagnoseInput, run: RunState | null, cert: CertBadge | null): { tone: Tone; text: string } {
+  const state = nodeState(n)
+  if (state.filter !== 'online') return { tone: state.tone, text: state.label }
+  const d = diagnose(n, run, cert)
+  if (!n.delivered_to_users) return { tone: d?.tone === 'danger' ? 'danger' : 'warn', text: '不下发' }
+  return d?.tone === 'danger' ? { tone: 'danger', text: '运行异常' } : { tone: 'ok', text: '在线' }
+}
+
+/** 节点详情页顶部的状态横幅：只在有事要管理员处理或要知道时出现，说清是什么、下一步去哪。没事返回 null */
 export interface Banner {
-  tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
+  tone: 'warn' | 'danger' | 'info' | 'neutral'
   title: string
   body: string
   action: DiagnosisAction | null
 }
 
-export type BannerInput = DiagnoseInput & Pick<NodeRow, 'online_users' | 'pools'>
+/** 后端的说明常以结论开头（「未划入权限组，不服务任何用户」），标题已经写了结论，正文只留后半句 */
+const afterTitle = (detail: string, title: string): string =>
+  detail.startsWith(title) ? detail.slice(title.length).replace(/^[，：；\s—]+/, '') : detail
 
-export function bannerOf(n: BannerInput, run: RunState | null, cert: CertBadge | null): Banner {
+export function bannerOf(n: DiagnoseInput, run: RunState | null, cert: CertBadge | null): Banner | null {
   if (n.serving_status === 'retired') {
-    return { tone: 'neutral', title: '已下线', body: '所在服务器已删除，节点不再下发；历史流量与审计保留，可以直接删除。', action: null }
+    return { tone: 'neutral', title: '所在服务器已删除', body: '历史流量与审计还在，不需要就直接删除节点。', action: null }
   }
-  if (n.serving_status === 'draft' || n.serving_status === 'disabled') {
+  if (n.serving_status !== 'active') {
     return n.server_id
-      ? { tone: 'neutral', title: '已隐藏', body: '不会下发给用户。要显示，点右上角「显示节点」或打开列表里的开关。', action: null }
-      : {
-          tone: 'neutral',
-          title: '已隐藏，还没绑服务器',
-          body: '先绑定服务器，再点右上角「显示节点」。',
-          action: { label: '去绑定', path: `/nodes/nodes/${n.id}/ops`, query: { bind: '1' } },
-        }
+      ? null
+      : { tone: 'neutral', title: '未绑定服务器', body: '绑定后才能显示给用户。', action: { label: '去绑定', path: `/nodes/nodes/${n.id}/ops`, query: { bind: '1' } } }
   }
   const d = diagnose(n, run, cert)
-  if (d) {
-    return {
-      tone: d.tone,
-      title: d.text,
-      body: d.detail && d.detail !== d.text ? d.detail : '',
-      action: d.action,
-    }
-  }
-  const who = n.online_users > 0 ? `${n.online_users} 人在线` : '暂时没有人在线'
-  return { tone: 'ok', title: '正常服务中', body: `${who}${n.pools.length > 0 ? ` · 权限组「${n.pools.map((p) => p.name).join('、')}」` : ''}`, action: null }
+  return d && { tone: d.tone, title: d.text, body: afterTitle(d.detail, d.text), action: d.action }
 }

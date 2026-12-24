@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bannerOf, diagnose, lineStatus, noteHead, type BannerInput, type DiagnoseInput } from './diagnose'
+import { bannerOf, diagnose, headStatus, lineStatus, noteHead, type DiagnoseInput } from './diagnose'
 import type { CertBadge, RunState } from './runtime'
 
 const healthy: DiagnoseInput = {
@@ -91,29 +91,38 @@ describe('noteHead', () => {
 })
 
 describe('bannerOf', () => {
-  const full: BannerInput = { ...healthy, online_users: 12, pools: [{ id: 'p1', name: '亚太精选', status: 'active' }] }
-
-  it('says healthy in plain words with who is online', () => {
-    expect(bannerOf(full, run('ok', '运行中'), null)).toEqual({ tone: 'ok', title: '正常服务中', body: '12 人在线 · 权限组「亚太精选」', action: null })
-    expect(bannerOf({ ...full, online_users: 0 }, null, null).body).toBe('暂时没有人在线 · 权限组「亚太精选」')
+  it('没事不出横幅：正常的、只是隐藏的都没有', () => {
+    expect(bannerOf(healthy, run('ok', '运行中'), cert('ok', '证书有效'))).toBeNull()
+    expect(bannerOf({ ...healthy, serving_status: 'disabled' }, null, null)).toBeNull()
   })
 
-  it('explains stopped and retired nodes without a diagnosis', () => {
-    expect(bannerOf({ ...full, serving_status: 'disabled' }, null, null)).toMatchObject({ tone: 'neutral', title: '已隐藏' })
-    expect(bannerOf({ ...full, serving_status: 'retired' }, null, null)).toMatchObject({ tone: 'neutral', title: '已下线', action: null })
+  it('标题写结论，正文只留后端说明的后半句，并给下一步', () => {
+    const b = bannerOf({ ...healthy, pools: [], delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
+    expect(b).toMatchObject({ tone: 'warn', title: '未划入权限组', body: '不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
+    // 说明不以标题开头时整句留着；说明就是标题时不再写一遍
+    expect(bannerOf({ ...healthy, stale: true }, null, null)?.body).toMatch(/^节点端和面板失联了/)
+    expect(bannerOf(healthy, null, cert('warn', '证书 2 天内到期'))).toMatchObject({ title: '证书 2 天内到期', body: '' })
   })
 
-  it('carries the diagnosis with the full backend sentence and the next step', () => {
-    const b = bannerOf({ ...full, pools: [], delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
-    expect(b).toMatchObject({ tone: 'warn', title: '未划入权限组', body: '未划入权限组，不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
+  it('隐藏又没绑服务器的指向绑定，下线的说明服务器已删', () => {
+    expect(bannerOf({ ...healthy, serving_status: 'draft', server_id: null }, null, null)).toMatchObject({ title: '未绑定服务器', action: { path: '/nodes/nodes/n1/ops', query: { bind: '1' } } })
+    expect(bannerOf({ ...healthy, serving_status: 'retired', server_id: null }, null, null)).toMatchObject({ title: '所在服务器已删除', action: null })
+  })
+})
+
+describe('headStatus', () => {
+  it('心跳正常但没下发的不写「在线」', () => {
+    expect(headStatus(healthy, run('ok', '运行中'), null)).toEqual({ tone: 'ok', text: '在线' })
+    expect(headStatus({ ...healthy, delivered_to_users: false, traffic: { ...healthy.traffic, exceeded_at: '2026-10-20T00:00:00Z' } }, null, null)).toEqual({ tone: 'danger', text: '不下发' })
+    expect(headStatus({ ...healthy, delivered_to_users: false, pools: [] }, null, null)).toEqual({ tone: 'warn', text: '不下发' })
   })
 
-  it('tells a hidden node how to show, and an unbound one to bind first', () => {
-    const b = bannerOf({ ...full, serving_status: 'draft' }, null, null)
-    expect(b.title).toBe('已隐藏')
-    expect(b.body).toContain('显示节点')
-    const u = bannerOf({ ...full, serving_status: 'draft', server_id: null }, null, null)
-    expect(u).toMatchObject({ title: '已隐藏，还没绑服务器', action: { path: '/nodes/nodes/n1/ops', query: { bind: '1' } } })
+  it('离线、运行异常标红；只是提醒的仍算在线；隐藏与下线是灰的', () => {
+    expect(headStatus({ ...healthy, stale: true, delivered_to_users: false }, null, null)).toEqual({ tone: 'danger', text: '离线' })
+    expect(headStatus(healthy, run('danger', '生效失败：端口被占'), null)).toEqual({ tone: 'danger', text: '运行异常' })
+    expect(headStatus(healthy, null, cert('warn', '证书 2 天内到期'))).toEqual({ tone: 'ok', text: '在线' })
+    expect(headStatus({ ...healthy, serving_status: 'draft' }, null, null)).toEqual({ tone: 'neutral', text: '已隐藏' })
+    expect(headStatus({ ...healthy, serving_status: 'retired' }, null, null)).toEqual({ tone: 'neutral', text: '已下线' })
   })
 })
 

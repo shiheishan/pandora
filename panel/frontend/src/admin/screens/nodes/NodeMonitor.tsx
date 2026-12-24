@@ -84,7 +84,7 @@ export function NodeMonitor({ node }: { node: NodeRow }) {
     () =>
       Array.from({ length: tickCount }, (_, k) => ({
         yPct: 100 - (k * step / top) * 100,
-        label: `${k * step} Mbps`,
+        label: String(Number((k * step).toFixed(2))),
       })),
     [tickCount, step, top],
   )
@@ -94,15 +94,15 @@ export function NodeMonitor({ node }: { node: NodeRow }) {
   const curDisplay = curMbps == null ? '无数据' : `${curMbps} Mbps`
   const curRangeLabel = buckets[cur] ? bucketRangeLabel(buckets[cur].start, now) : ''
 
-  // 标题小字：有数据时报峰值，没有只写 Mbps
+  // 标题小字：有数据时报峰值
   const peak = useMemo(() => bandwidthPeak(buckets), [buckets])
-  const peakLabel = bandwidthPeakLabel(peak, now) ?? 'Mbps'
+  const peakLabel = bandwidthPeakLabel(peak, now)
 
   const usersView = onlineUsersView(node)
 
   return (
     <div>
-      <div className={`${css.kpis} ${css.kpisBoxed}`}>
+      <div className={css.kpis}>
         <div className={css.kpi} title={`在线 IP ${formatCount(node.online_ips)}`}>
           <div className={css.kpiLabel}>在线用户</div>
           <div className={css.kpiValue}>{usersView.value}</div>
@@ -126,63 +126,67 @@ export function NodeMonitor({ node }: { node: NodeRow }) {
         <div className={css.chartHead}>
           <span className={css.chartTitle}>
             近 24 小时带宽
-            <small className={css.chartSub}>{peakLabel}</small>
+            {peakLabel !== null && <small className={css.chartSub}>{peakLabel}</small>}
           </span>
-          <span className={css.chartCur}>
-            <span className={css.chartCurLine} aria-hidden="true" />
-            <span className={css.chartCurLabel}>{curRangeLabel}</span>
-            <span className={css.chartCurVal}>{curDisplay}</span>
-          </span>
+          {metrics.data !== undefined && metrics.data.points.length > 0 && (
+            <span className={css.chartCur}>
+              <span className={css.chartCurLine} aria-hidden="true" />
+              <span className={css.chartCurLabel}>{curRangeLabel}</span>
+              <span className={css.chartCurVal}>{curDisplay}</span>
+            </span>
+          )}
         </div>
-        <QueryView query={metrics} rows={1} isEmpty={(d) => d.points.length === 0} empty={<div className={css.faint}>还没有探针数据：节点从未心跳，或探针挂在服务器的控制节点上。</div>}>
-          {() => (
-            <div className={css.chartGrid} role="img" aria-label="近 24 小时带宽曲线">
-              <div className={css.yAxis}>
-                {ticks.map((t) => (
-                  <span key={t.yPct} className={css.yTick} style={{ top: `${t.yPct}%` }}>
-                    {t.label}
-                  </span>
-                ))}
-              </div>
-              <div className={css.plot} onMouseLeave={() => setHover(null)}>
-                {ticks.map((t) => (
-                  <span key={`g-${t.yPct}`} className={css.hGrid} style={{ top: `${t.yPct}%` }} />
-                ))}
-                <svg className={css.plotSvg} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-                  {areaPath && <path d={areaPath} fill="var(--surface-3)" />}
-                  {linePath && (
-                    <path d={linePath} fill="none" stroke="var(--text-2)" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <div className={metrics.isPending ? css.chartBody : undefined}>
+          <QueryView query={metrics} rows={3} isEmpty={(d) => d.points.length === 0} empty={<div className={css.faint}>{node.last_heartbeat_at ? '还没有数据：探针可能挂在这台服务器的控制节点上。' : '节点连上面板后开始记录。'}</div>}>
+            {() => (
+              <div className={css.chartGrid} role="img" aria-label="近 24 小时带宽曲线">
+                <div className={css.yAxis}>
+                  {ticks.map((t) => (
+                    <span key={t.yPct} className={css.yTick} style={{ top: `${t.yPct}%` }}>
+                      {t.label}
+                    </span>
+                  ))}
+                </div>
+                <div className={css.plot} onMouseLeave={() => setHover(null)}>
+                  {ticks.map((t) => (
+                    <span key={`g-${t.yPct}`} className={css.hGrid} style={{ top: `${t.yPct}%` }} />
+                  ))}
+                  <svg className={css.plotSvg} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+                    {areaPath && <path d={areaPath} className={css.chartArea} />}
+                    {linePath && (
+                      <path d={linePath} fill="none" stroke="var(--chart-1)" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                    )}
+                  </svg>
+                  {hover != null && (
+                    <>
+                      <span className={css.hoverV} style={{ left: `${(cur / (BUCKET_N - 1)) * 100}%` }} />
+                      <span className={css.hoverDot} style={{ left: `${(cur / (BUCKET_N - 1)) * 100}%`, top: `${pts[cur]?.[1] ?? 0}%` }} />
+                    </>
                   )}
-                </svg>
-                {hover != null && (
-                  <>
-                    <span className={css.hoverV} style={{ left: `${(cur / (BUCKET_N - 1)) * 100}%` }} />
-                    <span className={css.hoverDot} style={{ left: `${(cur / (BUCKET_N - 1)) * 100}%`, top: `${pts[cur]?.[1] ?? 0}%` }} />
-                  </>
-                )}
-                <div className={css.hitRow}>
-                  {vals.map((_, i) => {
-                    const b = buckets[i]
-                    const title = b
-                      ? `${bucketRangeLabel(b.start, now)} · ${b.mbps == null ? '无数据' : `${b.mbps} Mbps`}`
-                      : '无数据'
-                    return (
-                      <span key={i} className={css.hitCell} onMouseEnter={() => setHover(i)} title={title} />
-                    )
-                  })}
+                  <div className={css.hitRow}>
+                    {vals.map((_, i) => {
+                      const b = buckets[i]
+                      const title = b
+                        ? `${bucketRangeLabel(b.start, now)} · ${b.mbps == null ? '无数据' : `${b.mbps} Mbps`}`
+                        : '无数据'
+                      return (
+                        <span key={i} className={css.hitCell} onMouseEnter={() => setHover(i)} title={title} />
+                      )
+                    })}
+                  </div>
+                </div>
+                <span />
+                <div className={css.xLabels} style={{ gridColumn: 2 }}>
+                  {axis.map((t) => (
+                    <span key={t.index} style={{ left: `${(t.index / (BUCKET_N - 1)) * 100}%` }}>
+                      {t.label}
+                    </span>
+                  ))}
                 </div>
               </div>
-              <span />
-              <div className={css.xLabels} style={{ gridColumn: 2 }}>
-                {axis.map((t) => (
-                  <span key={t.index} style={{ left: `${(t.index / (BUCKET_N - 1)) * 100}%` }}>
-                    {t.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </QueryView>
+            )}
+          </QueryView>
+        </div>
       </div>
     </div>
   )

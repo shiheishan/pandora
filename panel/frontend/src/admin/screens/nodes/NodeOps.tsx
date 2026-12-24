@@ -8,7 +8,7 @@ import { Button, ConfirmModal, Input, Modal, Region, Select, useToast } from '..
 import { Callout, DangerRow } from '../../kit'
 import css from './detail.module.css'
 import x from './infra.module.css'
-import { activateBlock, canActivate, revokeScope, UNBOUND_HINT } from './logic'
+import { activateBlock, canActivate, revokeScope } from './logic'
 import { activationHint, bindBlock, bindBody, freePort, serverPickOptions, portHint, usedPorts, validateBind } from './bind'
 import { endsIntent, fetchNodeRow, useFailure, useIntentKey, useInvalidateNodes, useNodes, usePools, useServers } from './queries'
 import { adminNodeSchema, batchStatusResponse, deletedResponse, okResponse, type NodeRow } from './schemas'
@@ -145,7 +145,7 @@ function NodeServerBinding({
 
   const desc = bound
     ? `当前：${node.server_name ?? '服务器'}${node.server_port ? ` · 端口 ${node.server_port}` : ''}`
-    : UNBOUND_HINT
+    : '还没绑定，绑定后才能显示给用户'
   const descWithBlock = block ? `${desc} · ${block}` : desc
   const selectedServer = (servers.data ?? []).find((s) => s.id === serverId)
 

@@ -61,9 +61,10 @@
 
 .chartHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-12);
+  gap: var(--space-2) var(--space-12);
 }
 
 .chartTitle {
@@ -77,12 +78,13 @@
   gap: var(--space-8);
   font-size: var(--fs-body-sm);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .chartCurLine {
   width: 14px;
   height: 2px;
-  background: var(--text-2);
+  background: var(--chart-1);
 }
 
 .chartCurLabel {
@@ -94,9 +96,14 @@
   color: var(--text);
 }
 
+/* 加载时先占好曲线的高度，数据回来不跳 */
+.chartBody {
+  min-height: 174px;
+}
+
 .chartGrid {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   grid-template-rows: 150px auto;
   column-gap: var(--space-8);
   row-gap: var(--space-8);
@@ -138,6 +145,10 @@
   overflow: visible;
 }
 
+.chartArea {
+  fill: color-mix(in srgb, var(--chart-1) 14%, transparent);
+}
+
 .hoverV {
   position: absolute;
   top: 0;
@@ -151,7 +162,8 @@
   position: absolute;
   width: 8px;
   height: 8px;
-  border: 2px solid var(--text);
+  border: 2px solid var(--chart-1);
+  border-radius: 50%;
   background: var(--surface);
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -203,13 +215,6 @@
   gap: var(--space-16);
 }
 
-.infoVal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
 .mono {
   font-family: var(--font-mono);
   font-size: var(--fs-body-sm);
@@ -240,12 +245,17 @@
   text-align: center;
 }
 
-.okText {
-  color: var(--text);
+/* 右栏状态下面的原因 */
+.sideNote {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body);
 }
 
-.warnText {
-  color: var(--warn);
+.sideTag {
+  margin-left: var(--space-8);
 }
 
 /* 曲线标题里的小字（峰值等） */
@@ -254,11 +264,6 @@
   color: var(--text-2);
   font-size: var(--fs-body-sm);
   font-weight: var(--fw-regular);
-}
-
-/* 四格指标（12-06：面板里不再套框，只留格间发丝线与上下 1px 线） */
-.kpisBoxed {
-  border-radius: 0;
 }
 
 /* 曲线块（12-06：不套框），与指标块拉开一段 */

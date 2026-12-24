@@ -18,6 +18,7 @@ import {
   Status,
   type StatusTone,
   StatusBanner,
+  useNow,
 } from '../../kit'
 import {
   meterEmptyText,
@@ -41,7 +42,9 @@ import { ServerCutoverModal } from './ServerCutoverModal'
 import { ServerProxyRotateModal } from './ServerProxyRotateModal'
 import { ServerInstances } from './ServerInstances'
 import { ServerPeerLoss } from './ServerPeerLoss'
-import { addressLabel, heartbeatLabel, nodeState, protocolLabel, regionLead, type Tone } from '../nodes/logic'
+import { headStatus, lineStatus } from '../nodes/diagnose'
+import { addressLabel, heartbeatLabel, protocolLabel, regionLead, STATUS_TONE } from '../nodes/logic'
+import { certBadge, runState } from '../nodes/runtime'
 import css from '../nodes/nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from '../nodes/queries'
 import { serverSchema, type Server } from './schemas'
@@ -152,12 +155,6 @@ export function serverStatusTone(s: Server): StatusTone {
   const tone = serverStateView(s).tone
   if (tone === 'ok') return 'ok'
   if (tone === 'warn') return 'warn'
-  if (tone === 'danger') return 'danger'
-  return 'off'
-}
-
-function nodeStatusTone(tone: Tone): StatusTone {
-  if (tone === 'ok') return 'ok'
   if (tone === 'danger') return 'danger'
   return 'off'
 }
@@ -291,6 +288,7 @@ function ServerDetailBody({
   const meters = serverMeters(s)
   const allMetersNull = meters.every((m) => m.percent === null)
   const lines = serverNodeLines(nodes, s.id)
+  const now = useNow().getTime()
   const offer = upgradeOffer(s)
   const blockNote = upgradeBlockNote(s)
   const lastUp = lastUpgradeDetail(s)
@@ -412,7 +410,10 @@ function ServerDetailBody({
             ) : (
               <RowList label="这台服务器上的节点">
                 {lines.map((n) => {
-                  const state = nodeState(n)
+                  const run = runState(n)
+                  const cert = certBadge(n.cert, now)
+                  // 和节点列表同一句话：有问题写问题；列表里留空的已隐藏，这里没有开关，要写出来
+                  const state = lineStatus(n, run, cert) ?? headStatus(n, run, cert)
                   const region = [formatRegion(n.region_code), n.city?.trim()].filter(Boolean).join(' · ')
                   return (
                     <Row
@@ -426,7 +427,7 @@ function ServerDetailBody({
                       }
                       title={n.name}
                       meta={`${protocolLabel(n.node_type)} · ${addressLabel(n)}`}
-                      value={<Status tone={nodeStatusTone(state.tone)}>{state.label}</Status>}
+                      value={<Status tone={STATUS_TONE[state.tone]}>{state.text}</Status>}
                       onClick={() => navigate(`/nodes/nodes/${n.id}`)}
                     />
                   )
