@@ -54,13 +54,6 @@
   min-height: 40px;
 }
 
-/* 详情弹窗底部那排动作 */
-.detailActs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
-}
-
 /* 回到顶部：kit 的白底小按钮，这里只管浮在哪 */
 .toTop {
   position: fixed;

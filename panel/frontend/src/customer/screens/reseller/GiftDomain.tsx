@@ -43,8 +43,8 @@ export function GiftDomain({ active, url, platform, query }: { active: boolean; 
   }
   return (
     <section className={g.stack} aria-label="兑换入口">
-      {url ? <CopyLine label={url === platform ? '兑换地址' : '本店管理的兑换码地址'} value={url} /> : <Meta>暂时没有可用的兑换地址</Meta>}
-      {platform && platform !== url && <CopyLine label="平台备用地址（密码卡只能用此地址）" value={platform} />}
+      {url ? <CopyLine label="兑换地址" value={url} /> : <Meta>暂时没有可用的兑换地址</Meta>}
+      {platform && platform !== url && <CopyLine label="平台备用地址" value={platform} />}
       {/* 生产的分销订阅域名挂着 CDN 代理，店铺域名签不出证书，不再开放新绑定；已绑定的只能管理或解绑 */}
       {(bound || query.isError) && <div className={g.line}>
         <Meta>{bound ? `${domain.host} · ${labels[domain.status]}` : '域名信息加载失败'}</Meta>

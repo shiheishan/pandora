@@ -74,7 +74,7 @@ function Apply({ me }: { me: ResellerMe }) {
 
   if (app?.status === 'pending') {
     return (
-      <section className={css.card} aria-label="申请进度">
+      <section className={`${css.card} max-w-[720px]`} aria-label="申请进度">
         <Tag tone="neutral">审核中</Tag>
         <h2 className={css.h}>申请已提交</h2>
         <Meta>
@@ -103,7 +103,7 @@ function Apply({ me }: { me: ResellerMe }) {
   }
 
   return (
-    <section className={css.card} aria-label="申请成为分销商">
+    <section className={`${css.card} max-w-[720px]`} aria-label="申请成为分销商">
       <h2 className={css.h}>成为分销商</h2>
       <Meta size="sm" className={css.terms}>
         <b>{discountText(me.discount_bp)}</b> · 每天最多开 {me.daily_limit} 份 · 人工审核
@@ -201,7 +201,8 @@ function Center({ me }: { me: ResellerMe }) {
         ]}
       />
 
-      <div role="tabpanel" id={`reseller-${tab}`} aria-labelledby={`reseller-tab-${tab}`}>
+      {/* 换页签时换 key 重挂，新内容自下淡入 */}
+      <div key={tab} role="tabpanel" id={`reseller-${tab}`} aria-labelledby={`reseller-tab-${tab}`} className="animate-enter">
         {tab === 'subs' && <SubsTab me={me} total={total} canSell={canSell} onOpen={() => setSheet('open')} onExport={setExporting} initialSearch={subscription} />}
         {tab === 'gift' && <GiftTab me={me} fresh={freshGift} onFreshDone={() => setFreshGift(null)} onOpen={() => setSheet('gift')} onManage={(id) => { setSubscription(id); navigate('/reseller', { replace: true }) }} />}
         {tab === 'stats' && <StatsPanel />}
@@ -227,7 +228,7 @@ function Center({ me }: { me: ResellerMe }) {
         )}
       </div>
 
-      <OpenSheet open={sheet === 'open'} onClose={() => setSheet(null)} me={me} onOpened={(ids, sum) => setExporting({ kind: 'batch', ids, total: sum })} />
+      <OpenSheet open={sheet === 'open'} onClose={() => setSheet(null)} me={me} />
       <ExportSheet source={exporting} onClose={() => setExporting(null)} />
       <GiftOpenSheet open={sheet === 'gift'} onClose={() => setSheet(null)} me={me} onOpened={(cards) => { setSubscription(''); setTab('gift'); setFreshGift(cards) }} />
       <IntroSheet open={sheet === 'intro'} onClose={() => setSheet(null)} tagline={me.tagline} intro={me.intro} />

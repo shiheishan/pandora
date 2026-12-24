@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { giftCodesText, giftFileName, giftPickable, giftPickSummary, giftStatusText, giftTailQuery, giftWhen, parseGiftCount } from './gift-logic'
+import { giftCodesText, giftFileName, giftPickable, giftPickSummary, giftStatusText, giftTailQuery, giftWhen, isFullGiftCode, parseGiftCount } from './gift-logic'
 
 describe('gift-logic', () => {
   it('卡号末尾与 Go 同口径：去掉横线、空白、前缀，转大写，取最后 4 位', () => {
     expect(giftTailQuery(' pd-ab c9 ')).toBe('ABC9')
     expect(giftTailQuery('PD-7K3M-Q9XA-2BHC-w5rt')).toBe('W5RT')
     expect(giftTailQuery('-_')).toBe('')
+    // 四位以内是尾号，再长就当完整兑换码去查订阅
+    expect(isFullGiftCode('w5-rt')).toBe(false)
+    expect(isFullGiftCode('PD-7K3M-Q9XA-2BHC-W5RT')).toBe(true)
   })
 
   it('复制文本第一行是兑换页，没有兑换页时只有卡密', () => {

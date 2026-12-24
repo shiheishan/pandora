@@ -1,3 +1,4 @@
+import type { StatusTagTone } from '../../../ui'
 import type { GiftCard, GiftStatus } from './schemas'
 
 /** 一次开卡、取卡密、作废最多几张（Go ResellerBatchMax、GiftCardPickMax） */
@@ -15,11 +16,12 @@ export const GIFT_STATUS_TEXT: Readonly<Record<GiftStatus, string>> = {
 
 export const giftStatusText = (status: GiftStatus, payOnRedeem: boolean) => status === 'voided' && !payOnRedeem ? '已退款' : GIFT_STATUS_TEXT[status]
 
-export const GIFT_STATUS_TONE: Readonly<Record<GiftStatus, 'brand' | 'warn' | 'neutral' | 'danger'>> = {
-  stock: 'brand',
-  revealed: 'warn',
-  redeemed: 'neutral',
-  voided: 'danger',
+// 状态颜色照 design-spec 第 3 节：没取出、已作废灰，已取出蓝（等买家兑换），已兑换绿
+export const GIFT_STATUS_TONE: Readonly<Record<GiftStatus, StatusTagTone>> = {
+  stock: 'neutral',
+  revealed: 'info',
+  redeemed: 'ok',
+  voided: 'neutral',
 }
 
 /** 列表上显示的卡号：前缀-…-末尾 4 位（列表里没有完整卡密） */
@@ -38,9 +40,13 @@ export const giftPickable = (s: GiftStatus) => s === 'stock' || s === 'revealed'
 
 /** 卡号末尾的查找词：只留字母数字、转大写、最多取最后 4 位（与 Go GiftCards 的 tail 同口径） */
 export function giftTailQuery(raw: string): string {
-  const s = raw.toUpperCase().replace(/[^0-9A-Z]/g, '')
-  return s.slice(-4)
+  return giftChars(raw).slice(-4)
 }
+
+const giftChars = (raw: string) => raw.toUpperCase().replace(/[^0-9A-Z]/g, '')
+
+/** 查找框里填的比尾号长：当成完整兑换码，拿去查它开出的订阅 */
+export const isFullGiftCode = (raw: string) => giftChars(raw).length > 4
 
 /** 复制与下载的文本：第一行是兑换页地址（有的话），下面一行一张卡密 */
 export function giftCodesText(codes: readonly string[], redeemUrl: string): string {

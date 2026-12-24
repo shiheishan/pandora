@@ -17,7 +17,6 @@ import { cardText, isPicked, itemActions, NO_SELECTION, pauseAction, pickedCount
 import { RenewSheet } from './OpenSheets'
 import { filterFromUrl, filterToUrl, PAGE_SIZE, usePauseLink, usePlanChoices, useResellerList, type ListFilter, type ListSort } from './queries'
 import type { ListState, ResellerItem } from './schemas'
-import sheetCss from './Reseller.module.css'
 import css from './SubsTab.module.css'
 import { SubsList, SubsListSkeleton, type ItemOps } from './SubsList'
 import { loadView, saveView, type ListView } from './view-pref'
@@ -29,8 +28,8 @@ const SORTS: readonly { value: ListSort; label: string }[] = [
 ]
 
 const VIEWS: readonly { value: ListView; label: string }[] = [
+  { value: 'compact', label: '列表' },
   { value: 'card', label: '卡片' },
-  { value: 'compact', label: '紧凑' },
 ]
 
 /** 「筛选」菜单里的「只看」：一次一个。已暂停在接口上是状态，别的是快捷筛选 */
@@ -41,7 +40,7 @@ const ONLY: readonly { key: string; label: string; on: Pick<ListFilter, 'state' 
   { key: 'paused', label: '已暂停', on: { state: 'paused', quick: '' } },
 ]
 
-/** 卡片 / 紧凑：记在本机（view-pref） */
+/** 列表 / 卡片：记在本机（view-pref） */
 function useListView(): [ListView, (v: ListView) => void] {
   const [view, setView] = useState<ListView>(loadView)
   return [
@@ -179,7 +178,7 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
 
   const sheets = (
     <>
-      <DetailSheet item={detailItem} active={active} onClose={() => setOpened(null)} actions={detailItem && <DetailActions ops={opsOf(detailItem)} />} />
+      <DetailSheet item={detailItem} active={active} onClose={() => setOpened(null)} ops={detailItem && opsOf(detailItem)} />
       <RotateSheet item={itemIn('rotate')} onClose={() => setOpened(null)} />
       <DestroyConfirm item={itemIn('destroy')} onClose={() => setOpened(null)} />
       <RenewSheet
@@ -360,28 +359,5 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
       )}
       {sheets}
     </>
-  )
-}
-
-/** 详情弹窗底部那排：复制、续费、重置链接、暂停、销毁 */
-function DetailActions({ ops }: { ops: ItemOps }) {
-  return (
-    <div className={css.detailActs}>
-      {ops.copy && (
-        <Btn tone="text" size="sm" onClick={ops.copy}>
-          复制
-        </Btn>
-      )}
-      {ops.renew && (
-        <Btn tone="text" size="sm" onClick={ops.renew}>
-          续费
-        </Btn>
-      )}
-      {ops.rare.map((e) => (
-        <button key={e.key} type="button" className={`${sheetCss.textBtn} ${e.danger ? sheetCss.danger : ''}`} onClick={e.onSelect}>
-          {e.label}
-        </button>
-      ))}
-    </div>
   )
 }

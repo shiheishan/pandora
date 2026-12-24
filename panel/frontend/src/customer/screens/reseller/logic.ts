@@ -268,12 +268,6 @@ export function itemActions(item: Pick<ResellerItem, 'state' | 'plan_id'>, oneTi
   }
 }
 
-/** 「开出」下面的小字：讲清开出含待激活与已销毁的，有续费再带上续费份数 */
-export function openedNote(renewed: number): string {
-  const base = '含还没激活、后来销毁的'
-  return renewed > 0 ? `${base}；另续费 ${renewed} 份` : base
-}
-
 /** 暂停标签的文字（12-08）：没暂停为 null */
 export function pausedTag(item: Pick<ResellerItem, 'paused_by'>): string | null {
   switch (item.paused_by) {

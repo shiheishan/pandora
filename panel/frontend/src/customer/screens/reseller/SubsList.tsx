@@ -52,7 +52,7 @@ export function SubsList({ view, items, busy = false, opsOf, isPicked, onPick }:
 }
 
 const titleOf = (item: ResellerItem) => item.label || item.plan_name
-const TONE_CLASS = { bad: 'text-destructive', warn: 'text-warn', '': '' } as const
+export const TONE_CLASS = { bad: 'text-destructive', warn: 'text-warn', '': '' } as const
 
 function Tags({ item }: { item: ResellerItem }) {
   const paused = pausedTag(item)
@@ -73,7 +73,7 @@ function Email({ item, className }: { item: ResellerItem; className?: string }) 
 }
 
 /** 流量条：用到九成变红；不能点，所以不用品牌色 */
-function Meter({ item, className }: { item: ResellerItem; className?: string }) {
+export function Meter({ item, className }: { item: ResellerItem; className?: string }) {
   const ratio = trafficRatio(item)
   if (ratio === null) return null
   return (

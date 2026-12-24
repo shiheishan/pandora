@@ -9,6 +9,7 @@ import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { periodLabel } from '../common/purchase'
 import { useOpen, useRenew } from './queries'
+import { ExportPanel } from './Export'
 import { BATCH_MAX, parseLinks, parseOpen, resellerUnitPrice } from './logic'
 import css from './Reseller.module.css'
 import pick from './OpenSheets.module.css'
@@ -16,7 +17,8 @@ import pick from './OpenSheets.module.css'
 // ---------------------------------------------------------------------------
 // 弹层：批量开、按链接续费、续费勾选的、品牌名、重置链接；销毁走长按确认
 // ---------------------------------------------------------------------------
-export function OpenSheet({ open, onClose, me, onOpened }: { open: boolean; onClose: () => void; me: ResellerMe; onOpened: (ids: string[], total: number) => void }) {
+/** 开订阅：选好开通后，同一个弹层换成「开好了」，直接复制或存文件 */
+export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () => void; me: ResellerMe }) {
   const plans = usePlans()
   const mutation = useOpen()
   const key = useIntentKey()
@@ -25,6 +27,13 @@ export function OpenSheet({ open, onClose, me, onOpened }: { open: boolean; onCl
   const [count, setCount] = useState('1')
   const [labels, setLabels] = useState('')
   const [errors, setErrors] = useState<{ plan?: string; price?: string; count?: string; labels?: string; form?: string }>({})
+  const [done, setDone] = useState<{ ids: string[]; total: number } | null>(null)
+  // 再次打开时才回到表单：关的时候就换，退出动效里会闪一下表单
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setDone(null)
+  }
   // 先选套餐（下拉），再选买多久（xiaobai 12-08 定：一行一个「套餐 × 时长」太长，找不到）
   const openable = (plans.data ?? []).filter((p) => p.allow_new_purchase && p.prices.length > 0)
   const plan = openable.find((p) => p.id === planId)
@@ -61,8 +70,7 @@ export function OpenSheet({ open, onClose, me, onOpened }: { open: boolean; onCl
           key.reset()
           setCount('1')
           setLabels('')
-          close()
-          onOpened(r.subscription_ids, r.total)
+          setDone({ ids: r.subscription_ids, total: r.total })
         },
         onError: (e) => {
           if (endsIntent(e)) key.reset()
@@ -70,6 +78,27 @@ export function OpenSheet({ open, onClose, me, onOpened }: { open: boolean; onCl
           setErrors({ count: f?.count, labels: f?.labels, plan: f?.plan_id, price: f?.price_id, form: f && Object.keys(f).length > 0 ? undefined : e.message || '没开成，请稍后再试' })
         },
       },
+    )
+  }
+
+  if (done) {
+    return (
+      <Sheet
+        open={open}
+        onClose={close}
+        title={`开好了 ${done.ids.length} 份`}
+        size={480}
+        actions={
+          <Btn tone="soft" onClick={close}>
+            完成
+          </Btn>
+        }
+      >
+        <p className={css.p}>
+          从余额扣了 <b>{formatMoney(done.total)}</b>。第一次使用时开始计时，你自己试用也算。
+        </p>
+        <ExportPanel source={{ kind: 'batch', ids: done.ids }} />
+      </Sheet>
     )
   }
 

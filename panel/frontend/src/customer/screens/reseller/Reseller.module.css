@@ -99,10 +99,6 @@
   margin-top: var(--space-16);
 }
 
-.mono {
-  font-family: var(--font-mono);
-}
-
 .link {
   display: block;
   flex: 1;
@@ -116,171 +112,7 @@
   white-space: nowrap;
 }
 
-/* 详情弹窗：分块，块内是「名称 值 动作」一行行 */
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-24);
-  min-width: 0;
-}
-
-.block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
-.blockTitle {
-  margin: 0;
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-}
-
-.kv {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-  min-height: 28px;
-  font-size: var(--fs-body-sm);
-}
-
-.kv > span:first-child {
-  flex: none;
-  width: 4em;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-.kvVal {
-  flex: 1;
-  min-width: 0;
-  /* 长链接、长 ID 不参与撑宽弹层（手机上弹层按内容最宽那行定宽） */
-  contain: inline-size;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.kvVal.wrap {
-  white-space: normal;
-  word-break: break-all;
-}
-
-.pwForm {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  align-items: flex-start;
-}
-
-.pwForm > :first-child {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-@media (min-width: 640px) {
-  .pwForm > :first-child {
-    flex-basis: 0;
-  }
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-body-sm);
-}
-
-.rows > li {
-  display: flex;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-2);
-  min-width: 0;
-}
-
-.rows > li + li {
-  box-shadow: 0 -1px 0 var(--border);
-}
-
-.rows > li > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rows .grow {
-  flex: 1;
-  min-width: 0;
-  contain: inline-size;
-}
-
-.bad {
-  color: var(--danger);
-}
-
-.exportOpts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
-}
-
-.exportOpt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.exportPreview {
-  margin: 0;
-  padding: var(--space-8) var(--space-12);
-  border-radius: 10px;
-  background: var(--surface-2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.textBtn {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--link);
-  font: inherit;
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-
-.textBtn.danger {
-  color: var(--danger);
-}
-
-.usage {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-12);
-  margin: 0;
-}
-
-.usage dt {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.usage dd {
-  margin: var(--space-2) 0 0;
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-}
-
-/* 批量开：套餐与时长单选行（样稿 .pays 的样子） */
+/* 手机：卡片内边距收一档 */
 @media (max-width: 959px) {
   .card {
     padding: var(--space-16);
@@ -293,10 +125,4 @@
     flex: 1;
     justify-content: center;
   }
-}
-
-/* 导出弹层的两个存文件按钮并排 */
-.exportBtns {
-  display: flex;
-  gap: var(--space-8);
 }

@@ -5,11 +5,12 @@ import { copyText } from '../../../core/clipboard'
 import { saveFile } from '../../../core/download'
 import { formatMoney } from '../../../core/format'
 import { HoldButton, Input, Select, Skeleton, useToast } from '../../../ui'
-import { Btn, Meta, Num, Sheet } from '../../kit'
+import { Btn, Num, Sheet } from '../../kit'
 import type { ResellerMe } from '../../queries'
 import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { periodLabel } from '../common/purchase'
+import { Fold } from './Fold'
 import { GIFT_BATCH_MAX, giftCodesText, giftFileName, giftPickSummary, parseGiftCount } from './gift-logic'
 import { resellerUnitPrice } from './logic'
 import { useGiftOpen, useGiftReveal, useGiftVoid } from './queries'
@@ -127,10 +128,11 @@ export function GiftOpenSheet({ open, onClose, me, onOpened }: { open: boolean; 
           onChange={(e) => setCount(e.target.value)}
           error={errors.count}
         />
-        <p className={css.p}>生成不占额度。客户兑换时，按当时的套餐价格和你的折扣从余额扣款，占用兑换当天的开通额度。余额或额度不足、套餐停售时暂停兑换。</p>
-        <Meta size="sm">
-          兑换码由本店管理，买家无需设置密码。兑换码永不过期，App 第一次连上才开始计时。
-        </Meta>
+        <Fold title="客户兑换时才扣款">
+          <p>按兑换那天的套餐价格和你的折扣从余额扣，占用当天的开通额度。</p>
+          <p>余额或额度不够、套餐停售时，暂时兑换不了。</p>
+          <p>兑换码永不过期，App 第一次连上才开始计时。</p>
+        </Fold>
         {errors.form && (
           <p className={css.error} role="alert">
             {errors.form}
@@ -190,14 +192,14 @@ export function GiftRevealSheet({ cards, fresh = false, redeemUrl, onClose }: { 
       actions={
         codes ? (
           <>
-            <Btn tone="soft" onClick={() => void copy()}>
-              复制全部
+            <Btn tone="soft" onClick={onClose}>
+              好了
             </Btn>
             <Btn tone="soft" onClick={download}>
-              下载卡密 txt
+              存成 txt
             </Btn>
-            <Btn tone="hot" onClick={onClose}>
-              好了
+            <Btn tone="hot" onClick={() => void copy()}>
+              复制全部
             </Btn>
           </>
         ) : (
@@ -214,14 +216,17 @@ export function GiftRevealSheet({ cards, fresh = false, redeemUrl, onClose }: { 
     >
       {codes ? (
         <>
-          <p className={css.p}>免密码兑换一次，订阅由本店管理。{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '暂时没有可用的兑换地址。'}</p>
+          <p className={css.p}>{redeemUrl ? <>兑换页：<span className={g.mono}>{redeemUrl}</span></> : '暂时没有可用的兑换地址。'}</p>
           <pre className={g.codes}>{codes.join('\n')}</pre>
-          <Meta size="sm">txt 一行一张卡密，可以直接在独角鲸、异次元等发卡网批量添加卡密；兑换页地址写在商品说明里。复制全部时开头带兑换页地址，方便直接发给买家。</Meta>
+          <Fold title="怎么发给买家">
+            <p>直接发：点「复制全部」，开头带着兑换页地址。</p>
+            <p>放到发卡网：点「存成 txt」，一行一个，可以批量添加；兑换页地址写进商品说明。</p>
+          </Fold>
         </>
       ) : fresh && !error ? (
         <Skeleton height={120} />
       ) : (
-        <p className={css.p}>取出不扣款。未使用的兑换码可以再次查看或作废。请只把兑换码发给买家，兑换时会从你的余额扣款。</p>
+        <p className={css.p}>取出不扣款，买家兑换时才从你的余额扣。请只发给买家。</p>
       )}
       {error && (
         <p className={css.error} role="alert">
@@ -278,7 +283,7 @@ export function GiftVoidSheet({ cards, onClose }: { cards: GiftCard[] | null; on
       }
     >
       <p className={css.p}>{giftPickSummary(list)}</p>
-      <p className={css.warn}>这些兑换码还没扣款，作废不退款。兑换码会立即失效，已收到的买家也不能再兑换。作废后无法恢复。</p>
+      <p className={css.warn}>立即失效且不能恢复，已收到的买家也不能再兑换。还没扣过款，所以没有退款。</p>
       {error && (
         <p className={css.error} role="alert">
           {error}

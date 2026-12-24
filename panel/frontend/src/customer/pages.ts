@@ -33,7 +33,7 @@ const TAB_LABELS: Readonly<Partial<Record<PageKey, string>>> = { subs: '套餐' 
 export const tabLabel = (page: PageKey) => TAB_LABELS[page] ?? PAGES[page]
 
 /** 内容列 1040 宽的页面（样稿 .col.wide）；其余 720 */
-export const WIDE_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['plans', 'checkout', 'tickets', 'help'])
+export const WIDE_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['plans', 'checkout', 'reseller', 'tickets', 'help'])
 /** 页标题只给读屏、不显示的页面：手机「我的」页顶上直接是资料卡 */
 export const HIDDEN_TITLE_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['me'])
 
