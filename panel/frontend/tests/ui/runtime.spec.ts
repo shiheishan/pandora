@@ -271,6 +271,21 @@ test('admin：列表行不截断（佣金页待复核，375 / 1280）', async ({
   }
 })
 
+// 手机上行右侧的按钮放不下就落到下一行，不挤主文。行在桌面共用列宽，12-24 发现手机上也共用：
+// 主题页有一行带「激活」加菜单，三行的名字都只剩 146 宽，「默认 · 森林绿」折成 5 行
+test('admin：手机上列表行的主文不被右侧按钮挤窄（主题、Webhook，375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/system/theme', width: 375 })
+  for (const path of ['/system/theme', '/system/hooks']) {
+    await visit(page, { path, width: 375 })
+    const narrow = await page.evaluate(() =>
+      [...document.querySelectorAll('main [role="list"] > [role="listitem"]')]
+        .map((row) => ({ title: (row.querySelector('b')?.textContent ?? '').trim().slice(0, 20), share: (row.querySelector('b')?.parentElement?.getBoundingClientRect().width ?? 0) / row.getBoundingClientRect().width }))
+        .filter((row) => row.share > 0 && row.share < 0.55),
+    )
+    expect(narrow, `${path} 主文不到行宽 55% 的行`).toEqual([])
+  }
+})
+
 // 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
 test('admin：打款弹窗里按回车不提交，长按才提交', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/payment/withdraw', width: 1280 })
