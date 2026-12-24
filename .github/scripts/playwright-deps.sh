@@ -10,9 +10,17 @@
 #   3. 缺的包在缓存目录里有 .deb（上一次联网时留下，随浏览器一起进 branch-cache）→ dpkg -i 离线装，不碰网络。
 #   4. 还缺才联网：只装缺的那几个（不顺带升级已装的库），apt 自带重试与超时，失败再试，
 #      第三次加上 Ubuntu 官方源兜底；下载的 .deb 落进缓存目录，写缓存的分支（dev）随这次的缓存存下来。
+#      每次尝试限时，到点没装完就掐掉、把镜像表里排第一的镜像摘掉再试。镜像慢但不报错时 apt 不会自己换源，
+#      Acquire::http::Timeout 也只管一点数据都收不到：12-24 缓存被配额挤掉那次，Azure 镜像 22 kB/s，21.9 MB 的字体包
+#      第一次尝试就耗完了整步的 10 分钟，后面的重试与官方源一次都没轮到。
+#      runner 的源是 mirror+file:/etc/apt/apt-mirrors.txt（actions/runner-images 的 configure-apt-sources.sh）：
+#      第一行是云厂商的镜像，后面是 Ubuntu 官方源；摘掉第一行，下一次 apt 就从官方源下（12-24 在 ubuntu:24.04 容器里核过）。
 #
 # 用法（在 panel/frontend 下，node_modules 已装好）：playwright-deps.sh <.deb 缓存目录>
 # 走了哪条路写进 $GITHUB_STEP_SUMMARY（没有这个变量时只打到标准输出）。
+# 契约用例 playwright-deps_test.sh 用这两个变量换掉限时与镜像表：
+#   APT_ATTEMPT_SECONDS  三次尝试各限几秒，缺省 "120 180 180"（调用它的步骤超时是 10 分钟，三次合计要落在里面）
+#   APT_MIRRORS          镜像表的路径，缺省 /etc/apt/apt-mirrors.txt
 set -euo pipefail
 debs="$1"
 mkdir -p "$debs"
@@ -69,6 +77,19 @@ fi
 opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
   -o Acquire::Languages=none -o "Dir::Cache::Archives=$debs")
 mkdir -p "$debs/partial"
+read -r -a limits <<<"${APT_ATTEMPT_SECONDS:-120 180 180}"
+mirrors="${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}"
+# 一次尝试：update 加 install 合起来限时 $1 秒。到点先 TERM，10 秒后还在就 KILL；超时的退出码是 124 或 137。
+# 下了一半的 .deb 留在 partial 里，下一次接着下
+apt_try() {
+  local limit="$1" start=$SECONDS left
+  sudo timeout -k 10 "$limit" apt-get "${opts[@]}" -q update || return
+  left=$((limit - (SECONDS - start)))
+  if [ "$left" -le 0 ]; then return 124; fi
+  # shellcheck disable=SC2086 # need 是空白分隔的包名
+  sudo DEBIAN_FRONTEND=noninteractive timeout -k 10 "$left" \
+    apt-get "${opts[@]}" -q -y --no-install-recommends --fix-broken install $need
+}
 for attempt in 1 2 3; do
   . /etc/os-release
   if [ "$attempt" = 3 ] && [ "$ID" = ubuntu ]; then
@@ -87,17 +108,24 @@ Components: main universe
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
   fi
-  # shellcheck disable=SC2086 # need 是空白分隔的包名
-  if sudo apt-get "${opts[@]}" -q update \
-    && sudo DEBIAN_FRONTEND=noninteractive apt-get "${opts[@]}" -q -y --no-install-recommends --fix-broken install $need; then
-    break
-  fi
+  rc=0
+  apt_try "${limits[attempt - 1]}" || rc=$?
+  if [ "$rc" = 0 ]; then break; fi
   if [ "$attempt" = 3 ]; then
     echo "::error::apt 三次都没装上：$(echo $need)"
     exit 1
   fi
-  echo "第 $attempt 次 apt 失败，$((attempt * 15)) 秒后重试"
-  sleep $((attempt * 15))
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+    # 慢不是抽风，等一会儿再试同一个镜像没有用：马上换源重试，不睡
+    echo "第 $attempt 次 apt ${limits[attempt - 1]} 秒没装完（镜像太慢）"
+    if [ "$attempt" = 1 ] && [ -f "$mirrors" ] && [ "$(grep -c . "$mirrors")" -gt 1 ]; then
+      echo "::warning::apt 镜像 $(head -n 1 "$mirrors" | cut -f1) 太慢，摘掉它，改走 $(sed -n 2p "$mirrors" | cut -f1)"
+      sudo sed -i 1d "$mirrors"
+    fi
+  else
+    echo "第 $attempt 次 apt 失败，$((attempt * 15)) 秒后重试"
+    sleep $((attempt * 15))
+  fi
 done
 sudo chown -R "$(id -u):$(id -g)" "$debs"
 rm -rf -- "$debs/partial" "$debs/lock"
