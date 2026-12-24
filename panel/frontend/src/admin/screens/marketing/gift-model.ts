@@ -81,7 +81,7 @@ export function codeFilterQuery(batchId: string, status: CodeStatusFilter): { ba
 export const codesReportFileName = (batchId: string) => `gift-codes-report-${batchId.slice(0, 8)}.csv`
 
 export const CODE_STATUS: Readonly<Record<string, { label: string; tone: Tone }>> = {
-  unused: { label: '可用', tone: 'neutral' },
+  unused: { label: '可用', tone: 'ok' },
   used: { label: '已兑换', tone: 'neutral' },
   disabled: { label: '已停用', tone: 'danger' },
   expired: { label: '已过期', tone: 'warn' },
@@ -134,6 +134,13 @@ export function emptyTemplateForm(): TemplateForm {
   }
 }
 export { emptyPrize }
+
+/** 「兑换条件」收起时的一行现状 */
+export function conditionSummary(f: Pick<TemplateForm, 'newUserOnly' | 'paidUserOnly' | 'maxUsePerUser'>): string {
+  const max = parseCount(f.maxUsePerUser)
+  const who = [f.newUserOnly && '仅新用户', f.paidUserOnly && '仅付费用户'].filter(Boolean).join('、') || '所有用户'
+  return Number.isNaN(max) ? who : `${who} · ${max ? `每人 ${max} 次` : '每人次数不限'}`
+}
 
 /** GB 输入（可带一位以上小数）→ 字节；空串 → 0，非法 → null */
 function gbToBytes(input: string): number | null {

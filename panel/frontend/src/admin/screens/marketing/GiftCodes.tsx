@@ -29,7 +29,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: CodeStatusFilter; label: string }> 
   ...(['unused', 'used', 'disabled', 'expired'] as const).map((v) => ({ value: v, label: CODE_STATUS[v]!.label })),
 ]
 
-export function BatchCodes({ batch }: { batch: Batch }) {
+export function BatchCodes({ batch, onExport }: { batch: Batch; onExport: () => void }) {
   const [offset, setOffset] = useState(0)
   const [status, setStatus] = useState<CodeStatusFilter>('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -43,6 +43,8 @@ export function BatchCodes({ batch }: { batch: Batch }) {
   // 掩码报表不含明文，直接导出不再确认（第 3 批轻量化）
   const report = useCodesReport()
   const pickedRows = (codes.data?.codes ?? []).filter((c) => picked.has(c.id))
+  // 批量条只给一个主按钮：排在前面、对选中的卡能做的那个
+  const primaryKind = (['disable', 'restore'] as const).find((k) => codeBulkPlan(pickedRows, k).todo.length > 0)
 
   const bulk = async (kind: CodeBulkKind) => {
     const plan = codeBulkPlan(pickedRows, kind)
@@ -95,7 +97,7 @@ export function BatchCodes({ batch }: { batch: Batch }) {
       key: 'user',
       header: '兑换人',
       hideOnMobile: true,
-      render: (c) => <span className={css.muted}>{c.used_email ? `兑换人 ${c.used_email}` : '—'}</span>,
+      render: (c) => <span className={css.muted}>{c.used_email || '—'}</span>,
     },
     {
       key: 'action',
@@ -108,7 +110,7 @@ export function BatchCodes({ batch }: { batch: Batch }) {
   return (
     <Card
       flush
-      title={<><span className={css.mono}>{batchLabel(batch)}</span> 的卡码</>}
+      title={<><span className={css.mono}>{batchLabel(batch)}</span> · {batch.template_name}</>}
       extra={
         <>
           <Select
@@ -131,13 +133,18 @@ export function BatchCodes({ batch }: { batch: Batch }) {
           >
             导出当前筛选
           </Button>
+          {batch.exported_at === null && (
+            <Button size="sm" variant="primary" onClick={onExport}>
+              一次性导出
+            </Button>
+          )}
         </>
       }
     >
       {picked.size > 0 && (
         <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
           {(['disable', 'restore'] as const).map((k) => (
-            <BulkAction key={k} busy={busy} onClick={() => void bulk(k)} disabled={codeBulkPlan(pickedRows, k).todo.length === 0}>
+            <BulkAction key={k} primary={k === primaryKind} busy={busy} onClick={() => void bulk(k)} disabled={codeBulkPlan(pickedRows, k).todo.length === 0}>
               批量{CODE_BULK_LABEL[k]}
             </BulkAction>
           ))}

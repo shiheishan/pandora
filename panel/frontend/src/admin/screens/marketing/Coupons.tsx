@@ -74,6 +74,8 @@ export function Coupons({ rest }: { rest: string[] }) {
 
   const selectedCoupon = list.data?.coupons.find((c) => c.id === selectedId) ?? null
   const pickedRows = (list.data?.coupons ?? []).filter((c) => picked.has(c.id))
+  // 批量条只给一个主按钮：排在前面、对选中的券能做的那个
+  const primaryKind = (['enable', 'disable'] as const).find((k) => couponBulkPlan(pickedRows, k).todo.length > 0)
 
   const bulk = async (kind: CouponBulkKind) => {
     const plan = couponBulkPlan(pickedRows, kind)
@@ -134,7 +136,7 @@ export function Coupons({ rest }: { rest: string[] }) {
       {picked.size > 0 && (
         <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
           {(['enable', 'disable'] as const).map((k) => (
-            <BulkAction key={k} busy={busy} onClick={() => void bulk(k)} disabled={couponBulkPlan(pickedRows, k).todo.length === 0}>
+            <BulkAction key={k} primary={k === primaryKind} busy={busy} onClick={() => void bulk(k)} disabled={couponBulkPlan(pickedRows, k).todo.length === 0}>
               批量{COUPON_BULK_LABEL[k]}
             </BulkAction>
           ))}

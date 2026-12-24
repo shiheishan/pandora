@@ -45,6 +45,7 @@ export function Gifts({ rest }: { rest: string[] }) {
   const stats = useGiftStats()
   const [generated, setGenerated] = useState<CodesGenerated | null>(null)
   const [templateModalOpen, setTemplateModalOpen] = useState(false)
+  const [generating, setGenerating] = useState<{ template: GiftTemplate; fresh: boolean } | null>(null)
   const [usageTemplateId, setUsageTemplateId] = useState('')
   const catalog = usePlanCatalog()
   const templates = useGiftTemplates()
@@ -85,11 +86,28 @@ export function Gifts({ rest }: { rest: string[] }) {
         )}
       </div>
 
-      {view === 'templates' && <Templates onGenerated={setGenerated} />}
+      {view === 'templates' && <Templates onGen={(template) => setGenerating({ template, fresh: false })} />}
       {view === 'batches' && <Batches selected={rest[1] ?? null} />}
       {view === 'usages' && <Usages templateId={usageTemplateId} />}
 
-      <TemplateModal open={templateModalOpen} plans={plans} onClose={() => setTemplateModalOpen(false)} />
+      <TemplateModal
+        open={templateModalOpen}
+        plans={plans}
+        onClose={() => setTemplateModalOpen(false)}
+        onCreated={(template) => {
+          setTemplateModalOpen(false)
+          setGenerating({ template, fresh: true })
+        }}
+      />
+      <GenerateModal
+        template={generating?.template ?? null}
+        fresh={generating?.fresh ?? false}
+        onClose={() => setGenerating(null)}
+        onGenerated={(result) => {
+          setGenerating(null)
+          setGenerated(result)
+        }}
+      />
       <OneTimeModal
         result={generated}
         onClose={() => {
@@ -104,14 +122,12 @@ export function Gifts({ rest }: { rest: string[] }) {
 // ---------------------------------------------------------------------------
 // 模板视图（逐行列表）
 // ---------------------------------------------------------------------------
-function Templates({ onGenerated }: { onGenerated: (result: CodesGenerated) => void }) {
+function Templates({ onGen }: { onGen: (template: GiftTemplate) => void }) {
   const list = useGiftTemplates()
   const catalog = usePlanCatalog()
   const plans = catalog.isSuccess ? catalog.data : undefined
-  const [generating, setGenerating] = useState<GiftTemplate | null>(null)
 
   return (
-    <>
       <QueryView
         query={list}
         rows={3}
@@ -122,21 +138,12 @@ function Templates({ onGenerated }: { onGenerated: (result: CodesGenerated) => v
           <Card flush>
             <RowList label="礼品卡模板">
               {templates.map((t) => (
-                <TemplateRowItem key={t.id} template={t} plans={plans} onGen={() => setGenerating(t)} />
+                <TemplateRowItem key={t.id} template={t} plans={plans} onGen={() => onGen(t)} />
               ))}
             </RowList>
           </Card>
         )}
       </QueryView>
-      <GenerateModal
-        template={generating}
-        onClose={() => setGenerating(null)}
-        onGenerated={(result) => {
-          setGenerating(null)
-          onGenerated(result)
-        }}
-      />
-    </>
   )
 }
 
@@ -188,7 +195,7 @@ function TemplateRowItem({
       }
       meta={`${TEMPLATE_TYPE_LABEL[t.type]} · 兑换后 ${face.after} · 已发 ${t.code_total.toLocaleString('zh-CN')} 张 · 已兑 ${t.code_used.toLocaleString('zh-CN')}`}
       actions={
-        <>
+        <span className={local.templateActs}>
           <Button size="sm" onClick={onGen}>
             生成卡码
           </Button>
@@ -199,7 +206,7 @@ function TemplateRowItem({
           >
             {isPaused ? '恢复兑换' : '暂停兑换'}
           </Button>
-        </>
+        </span>
       }
     />
   )
@@ -214,7 +221,7 @@ function Batches({ selected }: { selected: string | null }) {
   const [offset, setOffset] = useState(0)
   const list = useGiftBatches({ limit: BATCH_PAGE, offset })
   const items = list.isError ? [] : (list.data?.items ?? [])
-  const current = items.find((b) => b.id === selected) ?? (selected ? undefined : items[0])
+  const current = items.find((b) => b.id === selected)
   const [exportBatchTarget, setExportBatchTarget] = useState<Batch | null>(null)
   const exporter = useBatchExport(() => setExportBatchTarget(null))
 
@@ -256,7 +263,6 @@ function Batches({ selected }: { selected: string | null }) {
         ) : (
           <span>
             <span className={local.warnText}>未导出</span>
-            <span className={css.faint}> · 完整卡码仍可一次性导出</span>
           </span>
         ),
     },
@@ -264,21 +270,19 @@ function Batches({ selected }: { selected: string | null }) {
       key: 'actions',
       header: '',
       align: 'right',
-      render: (b) => {
-        const isExported = b.exported_at !== null
-        return (
+      // 导出过的不再放灰按钮：「导出」列已经写明
+      render: (b) =>
+        b.exported_at === null && (
           <Button
             size="sm"
-            disabled={isExported}
             onClick={(e) => {
               e.stopPropagation()
-              if (!isExported) setExportBatchTarget(b)
+              setExportBatchTarget(b)
             }}
           >
-            {isExported ? '已导出过' : '一次性导出'}
+            一次性导出
           </Button>
-        )
-      },
+        ),
     },
   ]
 
@@ -287,29 +291,41 @@ function Batches({ selected }: { selected: string | null }) {
 
   return (
     <div className={css.stack}>
-      <QueryView
-        query={list}
-        isEmpty={(d) => d.items.length === 0}
-        empty={<Empty bare title="还没有批次" description="在「模板」里生成一批卡码后，这里就会出现。" />}
-      >
-        {(data) => (
-          <Table<Batch>
-            label="批次"
-            boxed
-            columns={batchColumns}
-            rows={data.items}
-            rowKey={(b) => b.id}
-            onRowClick={(b) => navigate(giftPath('batches', b.id))}
-            rowClassName={(b) => (b.id === current?.id ? local.cur : undefined)}
-            footer={batchFooter}
-          />
-        )}
-      </QueryView>
-
-      {current ? (
-        <BatchCodes key={current.id} batch={current} />
+      {selected ? (
+        <>
+          <div>
+            <Button size="sm" variant="text" onClick={() => navigate(giftPath('batches'))}>
+              ← 全部批次
+            </Button>
+          </div>
+          <QueryView query={list} empty={null}>
+            {() =>
+              current ? (
+                <BatchCodes key={current.id} batch={current} onExport={() => setExportBatchTarget(current)} />
+              ) : (
+                <Empty title="批次不在这一页" description="它可能在别的分页里，或者已经不存在。" />
+              )
+            }
+          </QueryView>
+        </>
       ) : (
-        list.isSuccess && selected && <Empty title="批次不在这一页" description="它可能在别的分页里，或者已经不存在。" />
+        <QueryView
+          query={list}
+          isEmpty={(d) => d.items.length === 0}
+          empty={<Empty bare title="还没有批次" description="在「模板」里生成一批卡码后，这里就会出现。" />}
+        >
+          {(data) => (
+            <Table<Batch>
+              label="批次"
+              boxed
+              columns={batchColumns}
+              rows={data.items}
+              rowKey={(b) => b.id}
+              onRowClick={(b) => navigate(giftPath('batches', b.id))}
+              footer={batchFooter}
+            />
+          )}
+        </QueryView>
       )}
 
       <ConfirmModal

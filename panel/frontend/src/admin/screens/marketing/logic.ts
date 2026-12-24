@@ -179,6 +179,50 @@ export function unshownCouponErrors(errors: FieldErrors): string[] {
     .map(([, v]) => v)
 }
 
+/** 收进「使用限制」的字段：这些有错时要把它展开。名称只有单张券收进去，批量时它是主字段 */
+export function hasLimitError(errors: FieldErrors, batch: boolean): boolean {
+  return ['max_discount', 'max_redemptions', 'max_redemptions_per_user', 'min_order_amount', 'valid_from', 'applicable_plan_ids', ...(batch ? [] : ['name'])].some((k) => errors[k])
+}
+
+/** 「使用限制」收起时的一行现状；填错的项不写，提交时会展开标红 */
+export function couponLimitSummary(f: CouponForm, plans: readonly Plan[] | undefined): string {
+  const parts: string[] = []
+  const perUser = parseCount(f.perUser)
+  if (perUser) parts.push(`每人 ${perUser} 次`)
+  const max = parseCount(f.maxRedemptions)
+  if (max === null) parts.push('总次数不限')
+  else if (max) parts.push(`每码共 ${max} 次`)
+  const min = yuanToMinor(f.minOrder)
+  if (min) parts.push(`满 ${formatMoney(min)}`)
+  const cap = f.kind === 'percent' ? yuanToMinor(f.maxDiscount) : null
+  if (cap) parts.push(`最多减 ${formatMoney(cap)}`)
+  const from = localInputToIso(f.validFrom)
+  if (from) parts.push(`${formatShortDateTime(from)} 起`)
+  parts.push(planScopeLabel(f.planIds, plans))
+  return parts.join(' · ')
+}
+
+/** 折扣填的是「减百分之几」，和口头的「打几折」相反：旁边换算出来，免得想打九折却填成 90 */
+export function percentHint(input: string): string | undefined {
+  const bp = percentToBasisPoints(input)
+  if (bp === null || bp < 1 || bp > 10000) return undefined
+  return bp === 10000 ? '全免' : `相当于打 ${Number(((10000 - bp) / 1000).toFixed(3))} 折`
+}
+
+/** 与后端批量生成同一套字符（promo/service/rules.go 的 couponAlphabet）：去掉 I、L、O、0、1，人工抄写易混 */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+/** 随机 8 位优惠码。248 是 31 的倍数，超出的字节丢掉重取，各字符概率相等 */
+export function randomCouponCode(): string {
+  let code = ''
+  while (code.length < 8) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if (b < 248 && code.length < 8) code += CODE_ALPHABET[b % CODE_ALPHABET.length]
+    }
+  }
+  return code
+}
+
 /** 批量生成前端上限 500（设计），后端 1000 */
 export const COUPON_BATCH_MAX = 500
 

@@ -56,6 +56,11 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [more, setMore] = useState(false)
+  // 收起的字段有错就展开并留着：只跟着 errors 展开的话，管理员一改那个框错误就清空，折叠块当场收起
+  const showErrors = (next: Record<string, string>) => {
+    setErrors(next)
+    if (hasMoreError(next)) setMore(true)
+  }
   const testProvider = useTestProvider()
   const [testing, setTesting] = useState(false)
   const [tested, setTested] = useState<ReturnType<typeof providerTestText> | null>(null)
@@ -73,7 +78,7 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
     try {
       setTested(providerTestText(await testProvider(editing.code, providerBody(form, 'edit'))))
     } catch (e) {
-      fail(e, { fields: setErrors })
+      fail(e, { fields: showErrors })
     } finally {
       setTesting(false)
     }
@@ -85,7 +90,7 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
       mode,
       editing ? { hasCredentials: editing.has_credentials, hasWebhookSecret: editing.has_webhook_secret, baseURL: editing.base_url } : undefined,
     )
-    if (Object.keys(problems).length) return setErrors(problems)
+    if (Object.keys(problems).length) return showErrors(problems)
     const body = providerBody(form, mode)
     setBusy(true)
     try {
@@ -103,7 +108,7 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
         await onCreated(r.code)
       }
     } catch (e) {
-      fail(e, { fields: setErrors, intent })
+      fail(e, { fields: showErrors, intent })
     } finally {
       setBusy(false)
       void invalidate()
@@ -213,7 +218,7 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
           />
         )}
         <CredentialNote adapter={form.adapter} />
-        <Fold title="更多设置" hint={moreSummary(form)} open={more || hasMoreError(errors)} onToggle={setMore}>
+        <Fold title="更多设置" hint={moreSummary(form)} open={more} onToggle={setMore}>
           {form.adapter === 'epay' && (
             <div className={css.grid2}>
               <Input

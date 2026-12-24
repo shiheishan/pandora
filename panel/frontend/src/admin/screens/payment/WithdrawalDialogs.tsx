@@ -1,7 +1,6 @@
 // 提现的驳回与记录打款两个弹窗。
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { isApiError } from '../../../core/api-error'
 import { formatMoney } from '../../../core/format'
 import { isUSDTMethod, looksLikeTxHash, payoutReferenceHint } from '../../../core/withdraw-methods'
 import { useApi } from '../../../shell/runtime'
@@ -9,14 +8,10 @@ import { Button, HoldButton, Input, Modal, TextArea, useToast } from '../../../u
 import { CopyButton } from '../../kit'
 import { type FieldErrors } from '../marketing/logic'
 import css from '../marketing/marketing.module.css'
-import { endsIntent } from '../../actions'
 import { useFailure, useIntentKey, useInvalidateMarketing } from '../marketing/queries'
 import { paidResponse, reviewResponse, type Withdrawal } from '../marketing/schemas'
 import local from './Commission.module.css'
 import { payoutParts } from './commission-model'
-
-// 409 都是「这笔已处理过」或「佣金账户余额不足」，再操作一次也没用：原样说服务端的话，不接通用的「请再操作一次」，免得引人重复打款
-const isSettled = (error: unknown) => isApiError(error, 'conflict')
 
 export function RejectDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | null; onClose: () => void }) {
   const api = useApi()
@@ -38,10 +33,7 @@ export function RejectDialog({ withdrawal, onClose }: { withdrawal: Withdrawal |
       close()
     },
     onError: (error) => {
-      if (isSettled(error)) {
-        toast(error.message, 'danger')
-        close()
-      } else if (!fail(error, setErrors)) close()
+      if (!fail(error, setErrors)) close()
       void invalidate()
     },
   })
@@ -118,11 +110,7 @@ export function PayDialog({ withdrawal, onClose }: { withdrawal: Withdrawal | nu
       close()
     },
     onError: (error) => {
-      if (isSettled(error)) {
-        if (endsIntent(error)) intent.reset()
-        toast(error.message, 'danger')
-        close()
-      } else if (!fail(error, { fields: setErrors, intent })) close()
+      if (!fail(error, { fields: setErrors, intent })) close()
       void invalidate()
     },
   })

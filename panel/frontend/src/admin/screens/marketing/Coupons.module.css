@@ -144,6 +144,28 @@
   gap: var(--space-8);
 }
 
+/* 「随机生成」放在优惠码标签那一行的右端：框下面留给报错 */
+.codeField {
+  position: relative;
+}
+
+.generate {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+}
+
+.generate:hover {
+  text-decoration: underline;
+}
+
 /* 行末：「详情」文字动作 + 「⋯」菜单，靠右排一行（同用户列表） */
 .rowActs {
   display: inline-flex;

@@ -57,7 +57,8 @@ export function useCodesReport() {
   })
 }
 
-export function GenerateModal({ template, onClose, onGenerated }: { template: GiftTemplate | null; onClose: () => void; onGenerated: (result: CodesGenerated) => void }) {
+/** fresh：刚建完模板接着来的，标题说清模板已经建好，取消也不会丢 */
+export function GenerateModal({ template, fresh, onClose, onGenerated }: { template: GiftTemplate | null; fresh: boolean; onClose: () => void; onGenerated: (result: CodesGenerated) => void }) {
   const api = useApi()
   const fail = useFailure()
   const invalidate = useInvalidateMarketing()
@@ -89,12 +90,12 @@ export function GenerateModal({ template, onClose, onGenerated }: { template: Gi
       open={template !== null}
       onClose={onClose}
       dismissible={!generate.isPending}
-      title="生成卡码"
+      title={fresh ? '模板已建好，生成多少张？' : '生成卡码'}
       subtitle={template?.name ?? ''}
       actions={
         <>
           <Button size="dialog" onClick={onClose} disabled={generate.isPending}>
-            取消
+            {fresh ? '先不生成' : '取消'}
           </Button>
           <Button size="dialog" variant="primary" type="submit" form="gift-generate" busy={generate.isPending}>
             生成
@@ -103,8 +104,7 @@ export function GenerateModal({ template, onClose, onGenerated }: { template: Gi
       }
     >
       <form id="gift-generate" className={css.stack} onSubmit={submit} noValidate>
-        <div className={css.muted}>生成后只显示前 4 张作样例，完整卡码只能一次性导出。</div>
-        <Input label="数量（1–5000）" inputMode="numeric" value={form.count} onChange={(e) => setForm({ ...form, count: e.target.value })} error={errors.count} data-autofocus="" />
+        <Input label="数量" suffix="张" placeholder="1–5000" inputMode="numeric" value={form.count} onChange={(e) => setForm({ ...form, count: e.target.value })} error={errors.count} data-autofocus="" />
         <Input label="前缀（可选）" mono maxLength={8} value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value.toUpperCase() })} error={errors.prefix} placeholder="大写字母和数字，最多 8 位" />
         <Input label="有效期至（可选）" type="datetime-local" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} error={errors.expires_at} hint="留空则长期有效" />
       </form>
@@ -147,7 +147,7 @@ export function OneTimeModal({ result, onClose }: { result: CodesGenerated | nul
               ))}
             </div>
           </div>
-          <div className={css.muted}>关闭后完整卡码不再显示，只能看到掩码；批次在导出前还能从「批次与卡码」里一次性导出。</div>
+          <div className={css.muted}>完整卡码只能导出一次。现在不导出，之后也能在「批次与卡码」里导出。</div>
         </div>
       )}
     </Modal>

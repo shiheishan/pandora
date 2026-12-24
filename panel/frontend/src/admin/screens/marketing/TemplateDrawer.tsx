@@ -1,29 +1,38 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Select, Switch, useToast } from '../../../ui'
-import { TEMPLATE_TYPES, buildTemplateRequest, emptyPrize, emptyTemplateForm, priceLabel, type PrizeForm, type TemplateForm } from './gift-model'
+import { Button, Input, Modal, Segmented, Select, Switch } from '../../../ui'
+import { Fold } from '../../kit'
+import { TEMPLATE_TYPES, buildTemplateRequest, conditionSummary, emptyPrize, emptyTemplateForm, priceLabel, type PrizeForm, type TemplateForm } from './gift-model'
 import local from './Gifts.module.css'
 import type { FieldErrors } from './logic'
 import css from './marketing.module.css'
 import { useFailure, useInvalidateMarketing } from './queries'
-import { templateSaved, type Plan } from './schemas'
+import { templateSaved, type GiftTemplate, type Plan } from './schemas'
 
 export function TemplateModal({
   open,
   plans,
   onClose,
+  onCreated,
 }: {
   open: boolean
   plans: readonly Plan[] | undefined
   onClose: () => void
+  /** 建好后接着问生成多少张，不用回列表再找这一行 */
+  onCreated: (template: GiftTemplate) => void
 }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateMarketing()
   const [form, setForm] = useState<TemplateForm>(emptyTemplateForm)
   const [errors, setErrors] = useState<FieldErrors>({})
+  const [conditions, setConditions] = useState(false)
+  // 收起的字段有错就展开并留着
+  const showErrors = (next: FieldErrors) => {
+    setErrors(next)
+    if (next.conditions || next.limits) setConditions(true)
+  }
 
   // 每次打开都从空表单开始（渲染期按 open 的变化重置，不在 effect 里 setState）
   const [prevOpen, setPrevOpen] = useState(open)
@@ -32,26 +41,29 @@ export function TemplateModal({
     if (open) {
       setForm(emptyTemplateForm())
       setErrors({})
+      setConditions(false)
     }
   }
 
-  const set = <K extends keyof TemplateForm>(key: K, value: TemplateForm[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const set = <K extends keyof TemplateForm>(key: K, value: TemplateForm[K]) => {
+    setForm((f) => ({ ...f, [key]: value }))
+    setErrors({})
+  }
   const setPrize = (i: number, patch: Partial<PrizeForm>) => set('pool', form.pool.map((p, j) => (j === i ? { ...p, ...patch } : p)))
 
   const save = useMutation({
     mutationFn: (body: object) => api.post('v1/gift-cards', templateSaved, { body }),
-    onSuccess: () => {
-      toast('模板已创建，可以生成卡码了')
+    onSuccess: ({ template }) => {
       void invalidate()
-      onClose()
+      onCreated(template)
     },
-    onError: (error) => fail(error, setErrors),
+    onError: (error) => fail(error, showErrors),
   })
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const built = buildTemplateRequest(form, plans)
-    if (!built.ok) return setErrors(built.errors)
+    if (!built.ok) return showErrors(built.errors)
     setErrors({})
     save.mutate(built.body)
   }
@@ -82,36 +94,16 @@ export function TemplateModal({
       }
     >
       <form id="new-template-form" className={css.stack} onSubmit={submit} noValidate>
-        {/* 基本 */}
-        <section className={local.formSection}>
-          <div className={local.secTitle}>基本</div>
-          <Input label="名称" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} maxLength={120} placeholder="如「50 元余额卡」" data-autofocus="" />
-          <div className={local.fieldGroup}>
-            <span className={local.fieldLabel}>类型</span>
-            <div className={local.radioGroup} role="radiogroup" aria-label="类型">
-              {TEMPLATE_TYPES.map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  role="radio"
-                  aria-checked={val === form.type}
-                  className={local.radioOption}
-                  onClick={() => {
-                    set('type', val)
-                    setErrors((errs) => {
-                      const next = { ...errs }
-                      delete next.rewards
-                      return next
-                    })
-                  }}
-                >
-                  <span className={val === form.type ? `${local.radioBox} ${local.radioBoxOn}` : local.radioBox} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
+        <Input label="名称" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} maxLength={120} placeholder="如「50 元余额卡」" data-autofocus="" />
+        <div>
+          <Segmented<TemplateForm['type']>
+            label="类型"
+            size="sm"
+            value={form.type}
+            onChange={(type) => set('type', type)}
+            options={TEMPLATE_TYPES.map(([value, label]) => ({ value, label }))}
+          />
+        </div>
 
         {/* 兑换后获得 */}
         <section className={local.formSection}>
@@ -142,6 +134,7 @@ export function TemplateModal({
                       const p = livePlans.find((x) => x.id === newPlanId)
                       const firstActivePriceId = p?.kind === 'one_time' ? (p.prices.find((pr) => pr.status === 'active')?.id ?? '') : ''
                       setForm((f) => ({ ...f, planId: newPlanId, priceId: firstActivePriceId }))
+                      setErrors({})
                     }}
                     options={livePlans.map((p) => ({ value: p.id, label: p.name }))}
                   />
@@ -196,16 +189,14 @@ export function TemplateModal({
           {errors.rewards && <div className={css.error}>{errors.rewards}</div>}
         </section>
 
-        {/* 兑换条件 */}
-        <section className={local.formSection}>
-          <div className={local.secTitle}>兑换条件</div>
+        <Fold title="兑换条件" hint={conditionSummary(form)} open={conditions} onToggle={setConditions}>
           <div className={local.condSwitches}>
             <Switch label="仅新用户" checked={form.newUserOnly} onChange={(e) => set('newUserOnly', e.target.checked)} />
             <Switch label="仅付费用户" checked={form.paidUserOnly} onChange={(e) => set('paidUserOnly', e.target.checked)} />
           </div>
           {errors.conditions && <div className={css.error}>{errors.conditions}</div>}
-          <Input label="每人限兑次数" inputMode="numeric" value={form.maxUsePerUser} onChange={(e) => set('maxUsePerUser', e.target.value)} placeholder="不限" error={errors.limits} />
-        </section>
+          <Input label="每人限兑" suffix="次" inputMode="numeric" value={form.maxUsePerUser} onChange={(e) => set('maxUsePerUser', e.target.value)} placeholder="不限" error={errors.limits} />
+        </Fold>
       </form>
     </Modal>
   )

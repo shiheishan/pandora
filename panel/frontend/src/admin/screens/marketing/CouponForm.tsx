@@ -2,8 +2,20 @@ import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Segmented, Switch } from '../../../ui'
-import { COUPON_BATCH_MAX, buildCouponRequest, emptyCouponForm, unshownCouponErrors, type CouponForm as Form, type FieldErrors } from './logic'
+import { Button, Checkbox, Input, Modal, Segmented } from '../../../ui'
+import { Fold } from '../../kit'
+import {
+  COUPON_BATCH_MAX,
+  buildCouponRequest,
+  couponLimitSummary,
+  emptyCouponForm,
+  hasLimitError,
+  percentHint,
+  randomCouponCode,
+  unshownCouponErrors,
+  type CouponForm as Form,
+  type FieldErrors,
+} from './logic'
 import local from './Coupons.module.css'
 import css from './marketing.module.css'
 import { useFailure, useIntentKey, useInvalidateMarketing } from './queries'
@@ -83,14 +95,15 @@ function CouponFormInner({
 
   const [form, setForm] = useState<Form>(() => emptyCouponForm(batch))
   const [errors, setErrors] = useState<FieldErrors>({})
+  const [limits, setLimits] = useState(false)
+  // 收起的字段有错就展开并留着：改字段会清掉它的错误，只跟着 errors 展开的话会当场收起
+  const showErrors = (next: FieldErrors) => {
+    setErrors(next)
+    if (hasLimitError(next, batch)) setLimits(true)
+  }
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
-    setErrors((e) => {
-      if (!e[key]) return e
-      const copy = { ...e }
-      delete copy[key]
-      return copy
-    })
+    setErrors({})
   }
 
   const submit = useMutation({
@@ -111,14 +124,14 @@ function CouponFormInner({
     onError: (error) => {
       // 409「这个优惠码已经存在（可能是已删除的券），换一个」落在码输入框下，而不是一闪而过的 Toast
       if (!batch && isApiError(error, 'conflict')) return setErrors({ code: error.message })
-      fail(error, { fields: setErrors, intent })
+      fail(error, { fields: showErrors, intent })
     },
   })
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
     const built = buildCouponRequest(form, batch)
-    if (!built.ok) return setErrors(built.errors)
+    if (!built.ok) return showErrors(built.errors)
     setErrors({})
     submit.mutate(built.body)
   }
@@ -137,7 +150,6 @@ function CouponFormInner({
             {msg}
           </div>
         ))}
-        <div className={local.section}>券码</div>
         {batch ? (
           <>
             <Input
@@ -146,121 +158,71 @@ function CouponFormInner({
               onChange={(e) => set('name', e.target.value)}
               error={errors.name}
               placeholder="如「KOL 渠道 10 月」，靠它找回这一批"
+              data-autofocus=""
             />
             <div className={css.formGrid}>
               <Input
-                label="码前缀"
-                mono
-                value={form.prefix}
-                onChange={(e) => set('prefix', e.target.value.toUpperCase())}
-                error={errors.prefix}
-                placeholder="可留空，如 VIP"
-                maxLength={8}
-              />
-              <Input
-                label="数量（1–500）"
+                label="数量"
+                suffix="张"
                 inputMode="numeric"
                 value={form.count}
                 onChange={(e) => set('count', e.target.value)}
                 error={errors.count}
                 placeholder={`1–${COUPON_BATCH_MAX}`}
               />
+              <Input
+                label="码前缀（可选）"
+                mono
+                value={form.prefix}
+                onChange={(e) => set('prefix', e.target.value.toUpperCase())}
+                error={errors.prefix}
+                placeholder="如 VIP"
+                maxLength={8}
+              />
             </div>
           </>
         ) : (
-          <div className={css.formGrid}>
+          <div className={local.codeField}>
             <Input
               label="优惠码"
               mono
+              autoComplete="off"
               value={form.code}
               onChange={(e) => set('code', e.target.value.toUpperCase())}
               error={errors.code}
               placeholder="如 AUTUMN26"
+              data-autofocus=""
             />
-            <Input
-              label="名称（可选）"
-              value={form.name}
-              onChange={(e) => set('name', e.target.value)}
-              error={errors.name}
-              placeholder="默认同优惠码"
-            />
+            <button type="button" className={local.generate} onClick={() => set('code', randomCouponCode())}>
+              随机生成
+            </button>
           </div>
         )}
 
-        <div className={local.section}>优惠</div>
         <div className={local.fieldCol}>
-          <span className={css.groupLabel}>类型</span>
           <Segmented<'percent' | 'fixed'>
-            label="类型"
+            label="优惠方式"
             size="sm"
             value={form.kind}
             onChange={(val) => set('kind', val)}
             options={[
-              { value: 'percent', label: '折扣 %' },
-              { value: 'fixed', label: '立减金额' },
+              { value: 'percent', label: '按比例减' },
+              { value: 'fixed', label: '减固定金额' },
             ]}
           />
         </div>
-
         <div className={css.formGrid}>
           <Input
-            label={form.kind === 'percent' ? '折扣（%）' : '立减金额（¥）'}
+            label={form.kind === 'percent' ? '减多少' : '立减金额'}
+            suffix={form.kind === 'percent' ? '%' : '元'}
             inputMode="decimal"
             value={form.value}
             onChange={(e) => set('value', e.target.value)}
             error={errors.discount_value}
-          />
-          {form.kind === 'percent' && (
-            <Input
-              label="封顶优惠（¥，可选）"
-              inputMode="decimal"
-              value={form.maxDiscount}
-              onChange={(e) => set('maxDiscount', e.target.value)}
-              error={errors.max_discount}
-              placeholder="不封顶"
-            />
-          )}
-        </div>
-
-        <div className={local.section}>限制</div>
-        <div className={css.formGrid}>
-          <Input
-            label="每码可用次数"
-            inputMode="numeric"
-            value={form.maxRedemptions}
-            onChange={(e) => set('maxRedemptions', e.target.value)}
-            error={errors.max_redemptions}
-            placeholder="不限"
+            hint={form.kind === 'percent' ? percentHint(form.value) : undefined}
           />
           <Input
-            label="每人限用"
-            inputMode="numeric"
-            value={form.perUser}
-            onChange={(e) => set('perUser', e.target.value)}
-            error={errors.max_redemptions_per_user}
-          />
-        </div>
-        <Input
-          label="门槛金额（可选）"
-          inputMode="decimal"
-          value={form.minOrder}
-          onChange={(e) => set('minOrder', e.target.value)}
-          error={errors.min_order_amount}
-          placeholder="无门槛"
-        />
-
-        <div className={local.section}>有效期</div>
-        <div className={css.formGrid}>
-          <Input
-            label="开始时间"
-            type="datetime-local"
-            value={form.validFrom}
-            onChange={(e) => set('validFrom', e.target.value)}
-            error={errors.valid_from}
-            hint="留空为创建后立即生效"
-          />
-          <Input
-            label="结束时间"
+            label="结束时间（可选）"
             type="datetime-local"
             value={form.validUntil}
             onChange={(e) => set('validUntil', e.target.value)}
@@ -269,28 +231,77 @@ function CouponFormInner({
           />
         </div>
 
-        <div className={local.section}>适用套餐（不选即全部套餐）</div>
-        {plans === undefined ? (
-          <div className={local.faint}>读不到套餐目录，只能创建适用全部套餐的券。</div>
-        ) : (
-          <div className={local.plansGrid}>
-            {activePlans.map((p) => (
-              <Switch
-                key={p.id}
-                label={p.name}
-                checked={form.planIds.includes(p.id)}
-                onChange={(e) => togglePlan(p.id, e.target.checked)}
+        <Fold title="使用限制" hint={couponLimitSummary(form, plans)} open={limits} onToggle={setLimits}>
+          <div className={css.formGrid}>
+            <Input
+              label="每人限用"
+              suffix="次"
+              inputMode="numeric"
+              value={form.perUser}
+              onChange={(e) => set('perUser', e.target.value)}
+              error={errors.max_redemptions_per_user}
+            />
+            <Input
+              label="每码总次数"
+              suffix="次"
+              inputMode="numeric"
+              value={form.maxRedemptions}
+              onChange={(e) => set('maxRedemptions', e.target.value)}
+              error={errors.max_redemptions}
+              placeholder="不限"
+            />
+            <Input
+              label="订单满多少可用"
+              suffix="元"
+              inputMode="decimal"
+              value={form.minOrder}
+              onChange={(e) => set('minOrder', e.target.value)}
+              error={errors.min_order_amount}
+              placeholder="无门槛"
+            />
+            {form.kind === 'percent' && (
+              <Input
+                label="最多减"
+                suffix="元"
+                inputMode="decimal"
+                value={form.maxDiscount}
+                onChange={(e) => set('maxDiscount', e.target.value)}
+                error={errors.max_discount}
+                placeholder="不封顶"
               />
-            ))}
-            {activePlans.length === 0 && <span className={local.faint}>还没有在售套餐。</span>}
+            )}
+            <Input
+              label="开始时间"
+              type="datetime-local"
+              value={form.validFrom}
+              onChange={(e) => set('validFrom', e.target.value)}
+              error={errors.valid_from}
+              hint="留空为立即生效"
+            />
+            {!batch && (
+              <Input label="名称" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="默认同优惠码" />
+            )}
           </div>
-        )}
-        {/* 后端拒绝套餐（有套餐已不存在、超过 200 个）时原因落在勾选区下面；改前没有位置显示，点「创建」毫无反应 */}
-        {errors.applicable_plan_ids && (
-          <div role="alert" className={local.formError}>
-            {errors.applicable_plan_ids}
+          <div>
+            <div className={css.groupLabel}>适用套餐（不选即全部）</div>
+            {plans === undefined ? (
+              <div className={local.faint}>读不到套餐目录，只能创建适用全部套餐的券。</div>
+            ) : (
+              <div className={local.plansGrid}>
+                {activePlans.map((p) => (
+                  <Checkbox key={p.id} label={p.name} checked={form.planIds.includes(p.id)} onChange={(e) => togglePlan(p.id, e.target.checked)} />
+                ))}
+                {activePlans.length === 0 && <span className={local.faint}>还没有在售套餐。</span>}
+              </div>
+            )}
+            {/* 后端拒绝套餐（有套餐已不存在、超过 200 个）时原因落在勾选区下面 */}
+            {errors.applicable_plan_ids && (
+              <div role="alert" className={local.formError}>
+                {errors.applicable_plan_ids}
+              </div>
+            )}
           </div>
-        )}
+        </Fold>
       </form>
     </>
   )

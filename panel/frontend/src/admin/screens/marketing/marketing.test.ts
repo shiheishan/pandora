@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GB, basisPointsToPercent, buildCouponRequest, couponBatchLabel, couponPeriodLabel, couponState, couponUnusable, discountLabel, emptyCouponForm, formatGB, minorToYuan, parseCount, percentToBasisPoints, planScopeLabel, usage, yuanToMinor, unshownCouponErrors } from './logic'
+import { GB, basisPointsToPercent, buildCouponRequest, couponBatchLabel, couponLimitSummary, couponPeriodLabel, couponState, couponUnusable, discountLabel, emptyCouponForm, formatGB, minorToYuan, parseCount, percentHint, percentToBasisPoints, planScopeLabel, usage, yuanToMinor, unshownCouponErrors } from './logic'
 import { couponSchema, type Plan } from './schemas'
 
 const PLANS: Plan[] = [
@@ -170,6 +170,24 @@ describe('coupons', () => {
       discounted_total: 0,
     })
     expect(row.applicable_plan_ids).toEqual([])
+  })
+})
+
+describe('新建券表单的提示', () => {
+  it('percentHint：填的是减多少，换算成打几折', () => {
+    expect(percentHint('10')).toBe('相当于打 9 折')
+    expect(percentHint('90')).toBe('相当于打 1 折')
+    expect(percentHint('15.5')).toBe('相当于打 8.45 折')
+    expect(percentHint('100')).toBe('全免')
+    expect(percentHint('100.01')).toBeUndefined()
+    expect(percentHint('0')).toBeUndefined()
+  })
+
+  it('couponLimitSummary：收起时说清限制；立减券不提封顶', () => {
+    expect(couponLimitSummary(emptyCouponForm(false), undefined)).toBe('每人 1 次 · 总次数不限 · 全部套餐')
+    const f = { ...emptyCouponForm(false), perUser: '2', maxRedemptions: '100', minOrder: '50', maxDiscount: '30', planIds: ['a', 'b'] }
+    expect(couponLimitSummary(f, undefined)).toBe('每人 2 次 · 每码共 100 次 · 满 ¥50.00 · 最多减 ¥30.00 · 2 个套餐')
+    expect(couponLimitSummary({ ...f, kind: 'fixed' }, undefined)).toBe('每人 2 次 · 每码共 100 次 · 满 ¥50.00 · 2 个套餐')
   })
 })
 

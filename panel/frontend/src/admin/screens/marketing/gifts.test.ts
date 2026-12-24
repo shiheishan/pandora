@@ -13,7 +13,7 @@ import {
   priceLabel,
   redeemRate,
   templateFace,
-  templateStatusBody,
+  templateStatusBody, conditionSummary,
 } from './gift-model'
 import { templatesResponse, type GiftTemplate, type Plan } from './schemas'
 
@@ -248,5 +248,14 @@ describe('卡码批量停用与恢复', () => {
   it('停用只动未使用的，恢复只动已停用的', () => {
     expect(codeBulkPlan(rows, 'disable')).toEqual({ todo: [rows[0]], skipped: [rows[1], rows[2], rows[3]] })
     expect(codeBulkPlan(rows, 'restore')).toEqual({ todo: [rows[2]], skipped: [rows[0], rows[1], rows[3]] })
+  })
+})
+
+describe('conditionSummary', () => {
+  it('收起时说清谁能兑、能兑几次；留空和 0 都是不限', () => {
+    const f = emptyTemplateForm()
+    expect(conditionSummary(f)).toBe('所有用户 · 每人 1 次')
+    expect(conditionSummary({ ...f, newUserOnly: true, maxUsePerUser: '' })).toBe('仅新用户 · 每人次数不限')
+    expect(conditionSummary({ ...f, paidUserOnly: true, maxUsePerUser: '0' })).toBe('仅付费用户 · 每人次数不限')
   })
 })
