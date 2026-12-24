@@ -86,7 +86,7 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 复用 panel-newstack 的依赖缓存。各组从当前提交构建用到的版本，只有 good 两组都用。
+      # 只读 panel-build（panel-newstack.yml 的 node-e2e 存）。各组从当前提交构建用到的版本，只有 good 两组都用。
       - uses: ./.github/actions/go-cache
         with:
           name: panel-build

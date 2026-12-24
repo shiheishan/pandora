@@ -85,6 +85,7 @@ jobs:
       - name: Dead code
         working-directory: .
         run: bash .github/scripts/deadcode.sh pdnd . ./cmd/... ./release/...
+      - uses: ./.github/actions/go-cache/save
 
   # 节点端的 race、vet 与构建、互通测试拆成并行的几个 job（10-21 提速）：原来串在一个 job 里约 12 分钟。
   # race 分五片：kernel 一个包的测试本身就要 6 分钟上下，按测试耗时均分成三片；其余包原来一片要 5 分多钟
@@ -108,10 +109,10 @@ jobs:
         with:
           go-version-file: pdnd/go.mod
           cache: false
-      # -race 的编译产物与普通构建不通用，单独一个名字（各分片共用；ARM64 按架构另成一份）
+      # -race 的编译产物与普通构建不通用，单独的名字（按分片分，见本 job 最后一步；ARM64 按架构另成一份）
       - uses: ./.github/actions/go-cache
         with:
-          name: pdnd-race
+          name: ${{ startsWith(matrix.shard, 'kernel-') && 'pdnd-race-kernel' || format('pdnd-race-{0}', matrix.shard) }}
           files: |
             pdnd/go.sum
       - name: Race tests
@@ -125,6 +126,9 @@ jobs:
           name: pandora-native-linux-race-${{ matrix.shard }}
           path: pdnd/amd64-race-${{ matrix.shard }}.log
           if-no-files-found: warn
+      # kernel 的几片编的是同一个包，共用 pdnd-race-kernel、由第 1 片存；rest 各片编的包不同，各存各的
+      - uses: ./.github/actions/go-cache/save
+        if: ${{ !startsWith(matrix.shard, 'kernel-') || startsWith(matrix.shard, 'kernel-1of') }}
 
   # 跨平台 vet 原先在 linux-vet 里串着跑四个平台（约 4.5 分钟），拆成两片并行。
   # 别的平台的编译产物对其他 job 没用，各片单独一个缓存名（11-30 起开缓存：冷编时是 dev 上最长的 job）
@@ -163,6 +167,7 @@ jobs:
             echo "== vet ${target}"
             GOOS="${target%/*}" GOARCH="${target#*/}" go vet -mod=readonly -p 1 ./...
           done
+      - uses: ./.github/actions/go-cache/save
 
   linux-vet:
     # linux/amd64 的 go vet 由 pdnd-lint 里 golangci-lint 的 govet 覆盖（同一套缺省分析器，含测试文件），这里不再单跑
@@ -245,6 +250,7 @@ jobs:
             pdnd/native-self-check.json
             pdnd/native-build-info.json
           if-no-files-found: warn
+      - uses: ./.github/actions/go-cache/save
 
   linux-interop:
     name: Linux interoperability (H3 probe, Xray, AnyTLS, Mihomo)
@@ -298,6 +304,7 @@ jobs:
           go test -mod=readonly -tags interop_mihomo -run 'TestExternalMihomo' -count=1 -v ./kernel 2>&1 | tee mihomo-interop.log
           # 没设上二进制时这些测试会跳过而不是失败：逐协议那组必须真的跑过
           grep -q -- '--- PASS: TestExternalMihomoProtocolsInterop' mihomo-interop.log
+      - uses: ./.github/actions/go-cache/save
 
   linux-arm64-runtime:
     name: Native ARM64 race (${{ matrix.shard }})
@@ -324,10 +331,10 @@ jobs:
         with:
           go-version-file: pdnd/go.mod
           cache: false
-      # -race 的编译产物与普通构建不通用，单独一个名字（各分片共用；ARM64 按架构另成一份）
+      # -race 的编译产物与普通构建不通用，单独的名字（按分片分，见本 job 最后一步；ARM64 按架构另成一份）
       - uses: ./.github/actions/go-cache
         with:
-          name: pdnd-race
+          name: ${{ startsWith(matrix.shard, 'kernel-') && 'pdnd-race-kernel' || format('pdnd-race-{0}', matrix.shard) }}
           files: |
             pdnd/go.sum
       - name: Confirm runner architecture
@@ -343,6 +350,9 @@ jobs:
           name: pandora-native-arm64-evidence-${{ matrix.shard }}
           path: pdnd/arm64-race-${{ matrix.shard }}.log
           if-no-files-found: warn
+      # kernel 的几片编的是同一个包，共用 pdnd-race-kernel、由第 1 片存；rest 各片编的包不同，各存各的
+      - uses: ./.github/actions/go-cache/save
+        if: ${{ !startsWith(matrix.shard, 'kernel-') || startsWith(matrix.shard, 'kernel-1of') }}
 
   # vet 与真机构建原先挂在 kernel-1of2 片上，那一片要 9 分多钟、是整个 workflow 的关键路径（12-03 量的）；
   # 单拆一个 job 与 race 并行（不带 -race，构建缓存单独一份）。名字以「Native ARM64」开头：release-gate.sh 按这个前缀认 ARM64 job
@@ -391,6 +401,7 @@ jobs:
             pdnd/arm64-capabilities.json
             pdnd/pandora-native-linux-arm64
           if-no-files-found: warn
+      - uses: ./.github/actions/go-cache/save
 
   # 原先另有 linux-release（amd64、arm64 两个 job）单编这两个二进制：build.sh 在这里已用更严的参数编了同样的四个文件
   release-manifest:
@@ -441,3 +452,4 @@ jobs:
           bash pdnd/release/runtime-acceptance.sh \
             "$RUNNER_TEMP/pandora-release/pandora-native-linux-amd64" \
             "$RUNNER_TEMP/pandora-native-runtime"
+      - uses: ./.github/actions/go-cache/save

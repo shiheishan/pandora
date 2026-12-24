@@ -134,10 +134,11 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 单独的缓存名：这里还编上一个 Release 的源码，不往 panel-build 里掺
+      # 只读 panel-build（panel-newstack.yml 的 node-e2e 存）：这个 job 只在 PR 上跑，PR 不写缓存，单独起一个名字就永远是空的。
+      # 上一个 Release 的源码里没变的包同样能命中
       - uses: ./.github/actions/go-cache
         with:
-          name: rollback-compat
+          name: panel-build
           files: |
             panel/go.sum
             pdnd/go.sum

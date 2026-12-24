@@ -1,17 +1,27 @@
 name: Go build and module cache
 description: >-
-  缓存 GOCACHE 与 GOMODCACHE，各存一份。替代 setup-go 自带的缓存（它只认完整键，go.sum 或 Go 版本一变就整份冷编）：
-  构建缓存的键是 名字 + Go 版本 + 依赖文件的哈希，模块缓存的键是 依赖文件所在的模块 + 依赖文件的哈希，
-  没有完全命中时都按前缀退回最近一份（Go 的构建缓存按内容寻址，旧缓存里没变的依赖照样能用）。
-  模块源码与编译参数无关，按模块组合共用一份（同一组 files 的 job 读同一份），不再每个缓存名各带一份：
-  12-01 量的，pdnd 的模块源码压缩后约 260 MB，原来在 8 个缓存名里各存一遍。
-  写入的规矩（只有 branch-cache/writers 里种类含 go 的分支写，现在只有 dev；其余只读）与 branch-cache 同一个判断脚本；写缓存的分支上模块缓存没有完全命中时，
-  先 go mod download 补全再存，存进去的总是整份，不取决于哪个 job 先跑完。
-  调用前先 setup-go 并设 cache: false。
+  恢复 GOCACHE 与 GOMODCACHE，各一份。替代 setup-go 自带的缓存（它只认完整键，go.sum 或 Go 版本一变就整份冷编）。
+  调用前先 setup-go 并设 cache: false；一个 job 里只调一次。
+
+  构建缓存这里只恢复，不存。要存的 job 在最后一步调 ./.github/actions/go-cache/save，规矩三条（12-24 定，量出来的数字在 save 的说明里）：
+  一、每个缓存名只有一个 job 存，就是编的东西最全的那个；别的同名 job 只读。原来是谁先跑完谁存，存下来的是最快那个 job 的内容：
+  race 测试三个分片共用一个名字时，存的是最小分片那份，另外两片每次几乎从头编。分片各编各的包时，名字带上分片。
+  二、键带提交，写缓存的分支上每次推送都能重存一份。原来键只跟 go.sum 走，完全命中就不再存，缓存停在 go.sum 上次变的那天，
+  而缓存落后 4 个提交就和落后十几个提交一样慢。旧的一份由 cache-gc.yml 在面板门禁跑完后清掉。
+  三、存之前裁掉这次没用到的条目（prune.sh），不让它按前缀恢复、再整份存回去地越滚越大。
+
+  构建缓存的键是 名字 + Go 版本 + 依赖文件的哈希 + 提交，没有完全命中时先退回同一份依赖的最近一份，再退回同名的最近一份
+  （Go 的构建缓存按内容寻址，旧缓存里没变的包照样能用）。只读的 job 传的 files 可以和存的那个 job 不一样，按名字照样读得到。
+
+  模块缓存的键是 依赖文件所在的模块 + 依赖文件的哈希。模块源码与编译参数无关，按模块组合共用一份（同一组 files 的 job 读同一份）：
+  12-01 量的，pdnd 的模块源码压缩后约 260 MB，原来在 8 个缓存名里各存一遍。写缓存的分支上没有完全命中时先 go mod download 补全再存，
+  存进去的总是整份，不取决于哪个 job 先跑完，所以它不用指定谁存。
+
+  哪些分支写缓存看 branch-cache/writers（种类 go，现在只有 dev；其余只读），与 branch-cache 同一个判断脚本。
 
 inputs:
   name:
-    description: 构建缓存名。产物不通用的构建（-race、lint、不同 GOOS）各用一个名字；同名的 job 编译参数要一致
+    description: 构建缓存名。产物不通用的构建（-race、lint、不同 GOOS、不同分片）各用一个名字；同名的 job 编译参数要一致
     required: true
   files:
     description: 参与算键的依赖文件（各模块的 go.sum），一行一个，相对仓库根；模块缓存按它们所在的目录分组
@@ -36,12 +46,14 @@ runs:
         hash=$(cat "${files[@]}" | sha256sum | cut -c1-16)
         # 前缀以 -go 收尾：名字互为前缀时（pdnd 与 pdnd-race）不会退回到别人的缓存
         prefix="go-${RUNNER_OS}-${RUNNER_ARCH}-${NAME}-go"
+        deps="${prefix}$(go env GOVERSION | sed 's/^go//')-${hash}-"
         # 模块组合：各 go.sum 所在目录，/ 换成 .，用 _ 连起来，如 panel_pdnd；以 - 收尾，组合互为前缀时不会退回到别人的
         set_name=$(for f in "${files[@]}"; do dirname "$f"; done | tr '/' '.' | paste -sd_)
         modprefix="gomod-${RUNNER_OS}-${RUNNER_ARCH}-${set_name}-"
         {
           echo "prefix=$prefix"
-          echo "key=${prefix}$(go env GOVERSION | sed 's/^go//')-${hash}"
+          echo "deps=$deps"
+          echo "key=${deps}${GITHUB_SHA}"
           echo "modprefix=$modprefix"
           echo "modkey=${modprefix}${hash}"
           echo "dirs=$(for f in "${files[@]}"; do dirname "$f"; done | paste -sd' ')"
@@ -66,18 +78,25 @@ runs:
         key: ${{ steps.key.outputs.modkey }}
         restore-keys: ${{ steps.key.outputs.modprefix }}
         path: ${{ steps.key.outputs.gomodcache }}
-    - if: steps.writer.outputs.write != 'true'
+    - id: build
       uses: actions/cache/restore@v6
       with:
         key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.key.outputs.prefix }}
+        restore-keys: |
+          ${{ steps.key.outputs.deps }}
+          ${{ steps.key.outputs.prefix }}
         path: ${{ steps.key.outputs.gocache }}
-    - if: steps.writer.outputs.write == 'true'
-      uses: actions/cache@v6
-      with:
-        key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.key.outputs.prefix }}
-        path: ${{ steps.key.outputs.gocache }}
+    # 给 go-cache/save 留话：存哪个键、存哪个目录、能不能存（写缓存的分支上这个提交还没存过）；顺手给恢复出来的条目打上旧时间戳
+    - shell: bash
+      env:
+        KEY: ${{ steps.key.outputs.key }}
+        GOCACHE_DIR: ${{ steps.key.outputs.gocache }}
+        SAVE: ${{ steps.writer.outputs.write == 'true' && steps.build.outputs.cache-hit != 'true' }}
+      run: |
+        state="${RUNNER_TEMP}/go-cache"
+        mkdir -p "$state"
+        printf 'key=%s\ngocache=%s\nsave=%s\n' "$KEY" "$GOCACHE_DIR" "$SAVE" > "$state/state"
+        bash "${GITHUB_ACTION_PATH}/prune.sh" mark "$GOCACHE_DIR" "$state/marker"
     # 写缓存的分支上模块缓存没有完全命中：补全这组模块的全部依赖再存（job 自己只下用到的那部分）
     - if: steps.mod-save.outcome == 'success' && steps.mod-save.outputs.cache-hit != 'true'
       shell: bash

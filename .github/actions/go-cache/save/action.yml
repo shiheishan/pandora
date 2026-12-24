@@ -1,0 +1,39 @@
+name: Save the Go build cache
+description: >-
+  把这个 job 的 GOCACHE 存成同一个 job 里 ./.github/actions/go-cache 算好的键。放在 job 的最后一步：前面有步骤失败就不会跑到，
+  失败的构建不存。只有写缓存的分支（branch-cache/writers，种类 go）且这个提交还没存过时才可能存，其余情况什么都不做，
+  所以 PR 与别的分支带着这一步也不写。存之前先裁掉这次没用到的条目（../prune.sh）；裁完以后这次新写的内容不到一成就不存：
+  恢复出来的那份还够新，不为它再传一遍几百 MB。
+
+  每个缓存名只让一个 job 调它：编的东西最全的那个。别的同名 job 只调 go-cache。
+
+  12-24 量的（4 核，与 ubuntu-latest 同核数）。编 pandora：全冷 122 秒，缓存落后 16 个提交 59 秒，落后 4 个提交 50 到 60 秒，
+  落后 1 个提交 11 秒，全中 3 秒。race 测试 rest 分片的编译（不含跑用例）：全冷 297 秒，缓存是别的分片存的那份 231 秒，
+  自己存的、落后 1 个提交 93 秒，全中 75 秒。所以要跟着提交存，一天存一次不够。
+
+runs:
+  using: composite
+  steps:
+    - id: state
+      shell: bash
+      run: |
+        state="${RUNNER_TEMP}/go-cache/state"
+        [ -f "$state" ] || { echo "::error::没有 go-cache 留下的状态：这个 job 要先调 ./.github/actions/go-cache"; exit 1; }
+        cat "$state" >> "$GITHUB_OUTPUT"
+    - id: prune
+      if: steps.state.outputs.save == 'true'
+      shell: bash
+      env:
+        GOCACHE_DIR: ${{ steps.state.outputs.gocache }}
+        # 这次新写的内容占留下内容的百分比，达到它才存。12-24 量的 pandora 普通构建：缓存落后 1 个提交新写 5%（编 12 秒），
+        # 落后 2 个、4 个提交都是 51%（编 57 秒），同一个提交再编 0%
+        MIN_NEW_PERCENT: "10"
+      run: |
+        marker="${RUNNER_TEMP}/go-cache/marker"
+        bash "${GITHUB_ACTION_PATH}/../prune.sh" prune "$GOCACHE_DIR" "$marker"
+        if (( $(cat "$marker.new-percent") >= MIN_NEW_PERCENT )); then echo "worth=true"; else echo "worth=false"; fi >> "$GITHUB_OUTPUT"
+    - if: steps.prune.outputs.worth == 'true'
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.state.outputs.key }}
+        path: ${{ steps.state.outputs.gocache }}

@@ -2,6 +2,7 @@
 # cache-gc.sh plan 的契约用例：一份造出来的缓存列表，逐条核「留 / 删」。
 #   - Go：名字互为前缀的（pdnd 与 pdnd-lint、pdnd-race）、两个架构，各算各的；同名下 go.sum 或 Go 版本变了的旧份删掉
 #   - golangci：按工作目录分组，换了周期号（2968 → 2969）的旧份删掉；playwright 换了版本的旧份删掉；npm 换了锁文件哈希的删掉
+#   - Go 带提交的键（go-cache 每次推送重存一份）：同名下只留最新创建的，没带提交的旧格式与它同组、一起删；名字只差分片的（panel-race-app 与 panel-race-rest）各算各的
 #   - 模块缓存 gomod-<OS>-<ARCH>-<模块组合>-<哈希>：组合互为前缀的（panel 与 panel_pdnd）各算各的
 #   - 同一前缀下 version 不同（缓存路径改过）也只留最新一份；同一个键前缀在不同 ref 下互不影响；写缓存的分支上认不出的键不动
 #   - 不写缓存的 ref 下全删：main、PR ref、别的分支（哪怕名字以写缓存的分支开头）、标签
@@ -17,6 +18,7 @@ printf 'dev go npm playwright\nfeat/frontend npm playwright\n' > "$T/writers"
 export CACHE_GC_WRITERS_FILE="$T/writers"
 
 H40=3a907b65cd519d2ec0aeed0b40ed7673fc2b4292
+H40B=0000000000000000000000000000000000000001
 H64=44fb9f613a19906389828a47c285263c583fc772c0bf42c8be0bec59ec1dafad
 H64B=0000000000000000000000000000000000000000000000000000000000000001
 # id 编号：期望留下的是 1xx，期望删掉的是 2xx
@@ -30,6 +32,11 @@ cat > "$T/caches.json" <<EOF
   {"id":104,"ref":"refs/heads/dev","key":"go-Linux-ARM64-pdnd-race-go1.26.11-aaaaaaaaaaaaaaaa","version":"v1","sizeInBytes":1,"createdAt":"2026-10-01T00:00:00Z","lastAccessedAt":"2026-10-01T00:00:00Z"},
   {"id":214,"ref":"refs/heads/main","key":"go-Linux-X64-pdnd-go1.26.11-aaaaaaaaaaaaaaaa","version":"v1","sizeInBytes":1,"createdAt":"2026-10-01T00:00:00Z","lastAccessedAt":"2026-10-01T00:00:00Z"},
   {"id":212,"ref":"refs/heads/dev","key":"go-Linux-X64-pdnd-go1.26.10-dddddddddddddddd","version":"v2","sizeInBytes":1,"createdAt":"2026-10-01T00:00:00Z","lastAccessedAt":"2026-10-01T00:00:00Z"},
+  {"id":120,"ref":"refs/heads/dev","key":"go-Linux-X64-panel-race-rest-go1.26.12-aaaaaaaaaaaaaaaa-${H40}","version":"v1","sizeInBytes":1,"createdAt":"2026-12-24T00:10:00Z","lastAccessedAt":"2026-12-24T00:10:00Z"},
+  {"id":218,"ref":"refs/heads/dev","key":"go-Linux-X64-panel-race-rest-go1.26.12-aaaaaaaaaaaaaaaa-${H40B}","version":"v1","sizeInBytes":1,"createdAt":"2026-12-23T00:10:00Z","lastAccessedAt":"2026-12-24T00:09:00Z"},
+  {"id":219,"ref":"refs/heads/dev","key":"go-Linux-X64-panel-race-rest-go1.26.12-bbbbbbbbbbbbbbbb","version":"v1","sizeInBytes":1,"createdAt":"2026-12-20T00:00:00Z","lastAccessedAt":"2026-12-20T00:00:00Z"},
+  {"id":121,"ref":"refs/heads/dev","key":"go-Linux-X64-panel-race-app-go1.26.12-aaaaaaaaaaaaaaaa-${H40B}","version":"v1","sizeInBytes":1,"createdAt":"2026-12-23T00:10:00Z","lastAccessedAt":"2026-12-23T00:10:00Z"},
+  {"id":122,"ref":"refs/heads/dev","key":"go-Linux-X64-pdnd-race-kernel-go1.26.11-aaaaaaaaaaaaaaaa-${H40}","version":"v1","sizeInBytes":1,"createdAt":"2026-10-15T00:00:00Z","lastAccessedAt":"2026-10-15T00:00:00Z"},
   {"id":107,"ref":"refs/heads/dev","key":"golangci-lint.cache-Linux-panel-2969-${H40}","version":"v1","sizeInBytes":1,"createdAt":"2026-12-01T00:00:00Z","lastAccessedAt":"2026-12-01T00:00:00Z"},
   {"id":203,"ref":"refs/heads/dev","key":"golangci-lint.cache-Linux-panel-2968-${H40}","version":"v1","sizeInBytes":1,"createdAt":"2026-11-25T00:00:00Z","lastAccessedAt":"2026-12-03T00:00:00Z"},
   {"id":108,"ref":"refs/heads/dev","key":"golangci-lint.cache-Linux-pdnd-2968-${H40}","version":"v1","sizeInBytes":1,"createdAt":"2026-11-25T00:00:00Z","lastAccessedAt":"2026-11-25T00:00:00Z"},

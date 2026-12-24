@@ -33,6 +33,7 @@ on:
       - ".github/actions/go-cache/**"
       - ".github/actions/branch-cache/**"
       - ".github/scripts/deadcode.sh"
+      - ".github/scripts/go-cache_test.sh"
       - "pdnd/panel/**"
       - "pdnd/release/nodesim/**"
       # node_kick_e2e 跑真 pdnd：删人断线走 node 的名单 diff 与 NativeCore（kernel）的按用户踢线
@@ -64,6 +65,7 @@ on:
       - ".github/actions/go-cache/**"
       - ".github/actions/branch-cache/**"
       - ".github/scripts/deadcode.sh"
+      - ".github/scripts/go-cache_test.sh"
       - "pdnd/panel/**"
       - "pdnd/release/nodesim/**"
       # node_kick_e2e 跑真 pdnd：删人断线走 node 的名单 diff 与 NativeCore（kernel）的按用户踢线
@@ -95,13 +97,18 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # lint 只做类型检查，产物对构建没用，单独一个名字
+      # 只读 test job 的 binary 分片存的 panel-binary（同是缺省 CGO 的非 race 构建）。lint 只做类型检查，自己另存一份（433 MB）并不更快：
+      # 12-24 实测 golangci-lint 那一步自己存时 118 到 130 秒，读 panel-binary 127 秒，原来那份落后几天的缓存下中位 114 秒
       - id: gocache
         uses: ./.github/actions/go-cache
         with:
-          name: panel-lint
+          name: panel-binary
           files: |
             panel/go.sum
+      # 缓存裁剪靠 Go「用到条目就刷新 mtime」的行为，升 Go 后变了的话缓存悄悄失效、CI 只变慢不变红：用这里装好的 Go 真编一遍核对（约 4 秒）
+      - name: go-cache prune contract
+        working-directory: .
+        run: bash .github/scripts/go-cache_test.sh
       - name: depguard rules match module directories
         run: go run ./tools/depguardgen -check
       - uses: golangci/golangci-lint-action@v9
@@ -170,10 +177,12 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 普通构建复用 e2e 的缓存；race 分片各带独立的 PG 和 Redis。
+      # 四个分片各编各的东西，缓存名带分片、各存各的：共用一个名字时存下来的是最先跑完的 services 那份，app 与 rest 每次几乎从头编。
+      # binary 不读 panel-build：它还要按 dev 标签编测试，那份缓存里没有，读它的话这一步要 140 秒（自己存一份时 13 秒）；lint job 也读它这份。
+      # 各分片带独立的 PG 和 Redis。
       - uses: ./.github/actions/go-cache
         with:
-          name: ${{ matrix.shard == 'binary' && 'panel-build' || 'panel-race' }}
+          name: ${{ matrix.shard == 'binary' && 'panel-binary' || format('panel-race-{0}', matrix.shard) }}
           files: |
             panel/go.sum
       - name: Build pandora
@@ -242,6 +251,8 @@ jobs:
           test -n "$ok"
           # SIGTERM 后应干净退出
           test "$rc" = 0
+      # app 分片的缓存里连同 TestReleaseBinaryHasNoDevTools 按发布参数真编的两次一起存
+      - uses: ./.github/actions/go-cache/save
 
   e2e:
     name: E2E on the new binary (auth, customer, chain, epay, admin, support, risk, invariants)
@@ -303,8 +314,8 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 与面板其他非 race 构建共用（panel-newstack、panel-deploy、panel-smoke 同名）：同名缓存谁先跑完谁写，
-      # 所以这几个 job 一律用同一组参数编 pandora（CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
+      # 面板的非 race 构建共用 panel-build，只有下面的 node-e2e 存（pandora、nodesim、pandora-native 它都编），这里只读；
+      # 读它的 job 一律用同一组参数编 pandora（CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
       - uses: ./.github/actions/go-cache
         with:
           name: panel-build
@@ -424,8 +435,9 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 与面板其他非 race 构建共用（panel-newstack、panel-deploy、panel-smoke 同名）：同名缓存谁先跑完谁写，
-      # 所以这几个 job 一律用同一组参数编 pandora（CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
+      # 面板的非 race 构建共用 panel-build（panel-newstack、panel-deploy、panel-smoke、rollback-compat、两个升级演练都读），
+      # 由这个 job 存：pandora、nodesim、pandora-native 三个它都编，内容最全。读它的 job 一律用同一组参数编 pandora
+      # （CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
       - uses: ./.github/actions/go-cache
         with:
           name: panel-build
@@ -495,3 +507,4 @@ jobs:
             echo "::group::worker.log"; tail -n 150 "$RUNNER_TEMP/worker.log"; echo "::endgroup::"
             exit 1
           fi
+      - uses: ./.github/actions/go-cache/save

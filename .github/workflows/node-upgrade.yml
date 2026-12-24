@@ -56,6 +56,7 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
+      # 只读 panel-build（panel-newstack.yml 的 node-e2e 存）
       - uses: ./.github/actions/go-cache
         with:
           name: panel-build
