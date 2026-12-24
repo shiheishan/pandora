@@ -2,6 +2,7 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { Fold } from '../../kit'
 import { useAdminMe } from '../../me'
 import { useNodeTraffic, useOverview } from './queries'
+import { ChurnReasons } from './ChurnReasons'
 import { RenewalsCard, SourcesCard } from './Growth'
 import { Kpis } from './Kpis'
 import { asOfText, greeting } from './logic'
@@ -43,7 +44,7 @@ export default function Dash() {
       <Trend />
       <Fold
         title="更多数据"
-        hint="销售、到期、来源、续费、流量排行"
+        hint="销售、到期、来源、续费与没续原因、流量排行"
         open={more}
         onToggle={(open) => navigate(loc.path, { query: { more: open ? '1' : null }, replace: true })}
       >
@@ -63,6 +64,7 @@ function MoreData({ nodesOnline }: { nodesOnline: { online: number; total: numbe
       <div className="grid items-start gap-4 min-[1800px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <SourcesCard />
+          <ChurnReasons />
           <TrafficRank nodes={nodeTraffic} nodesOnline={nodesOnline} />
         </div>
         <RenewalsCard />

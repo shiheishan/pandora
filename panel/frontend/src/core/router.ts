@@ -69,9 +69,26 @@ export function matchPath(pattern: string, path: string): Record<string, string>
   return params
 }
 
+/** 离开前的拦截：要拦就自己把地址退回去并回 true。同一时刻最多一个（设置页的保存条） */
+let leaveGuard: (() => boolean) | null = null
+
+export function setLeaveGuard(guard: () => boolean): () => void {
+  leaveGuard = guard
+  return () => {
+    if (leaveGuard === guard) leaveGuard = null
+  }
+}
+
+/**
+ * 拦截放在这里而不是另挂一个监听：浏览器对直接发到 window 的事件按登记先后触发，不先走捕获阶段，
+ * 后挂的监听跑到时页面已经换掉了。第一个订阅者拦下后地址已退回，其余订阅者读到的还是原地址，不会重画。
+ */
 export function subscribeHash(notify: () => void): () => void {
-  window.addEventListener('hashchange', notify)
-  return () => window.removeEventListener('hashchange', notify)
+  const onHash = () => {
+    if (!leaveGuard?.()) notify()
+  }
+  window.addEventListener('hashchange', onHash)
+  return () => window.removeEventListener('hashchange', onHash)
 }
 
 const readHash = () => window.location.hash

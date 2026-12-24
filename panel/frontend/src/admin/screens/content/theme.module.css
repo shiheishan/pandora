@@ -1,38 +1,10 @@
 /* ThemeTab 与 ThemeEditor 共用；后台直角、细线风格，颜色只用变量 */
 
-/* ---- 页面：三张 Card 竖排 ---- */
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
 /* 页签最外层：组与组之间 32（规范：组内紧、组间 24–32）；卡片不画框，只靠这段留白分组 */
 .sections {
   display: flex;
   flex-direction: column;
   gap: var(--space-32);
-}
-
-/* ---- 站点设置 ---- */
-.siteRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-12);
-  /* 时区下有一行提示，顶端对齐才让两个输入框齐平 */
-  align-items: start;
-}
-
-.siteGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.siteSeo {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
 }
 
 /* ---- 主题行（lead 色块条） ---- */
@@ -95,13 +67,15 @@
 }
 
 .slotKey {
-  margin: var(--space-2) 0 var(--space-8);
+  margin-top: var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--fs-body-sm);
   color: var(--text-2);
 }
 
+
 .slotSwl {
+  margin-top: var(--space-8);
   font-size: var(--fs-body-sm);
   color: var(--text-2);
 }
@@ -112,12 +86,14 @@
   line-height: var(--lh-body);
 }
 
-@media (max-width: 639px) {
-  .siteRow {
-    grid-template-columns: 1fr;
-  }
+/* 没内容的插槽只占一行：名字 | 添加内容 */
+.slots .slotFolded {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
 
-  .slots .slot {
+@media (max-width: 639px) {
+  .slots .slot:not(.slotFolded) {
     grid-template-columns: 1fr;
     gap: var(--space-8);
   }
@@ -188,38 +164,4 @@ label.chip {
 
 .colorInput {
   width: 110px;
-}
-
-/* 域名分工卡（DomainsCard.tsx）：官网与订阅域名两行只读事实 */
-.facts {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: var(--space-8) var(--space-16);
-  margin: 0;
-}
-
-.facts dt {
-  color: var(--text-2);
-}
-
-.facts dd {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.faint {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
-}
-
-@media (max-width: 639px) {
-  .facts {
-    grid-template-columns: 1fr;
-    gap: var(--space-2);
-  }
 }

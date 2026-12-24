@@ -2,7 +2,7 @@ import { Tag, type TagTone } from '../../../ui'
 import type { Tone } from './logic'
 
 const TONE_MAP: Record<Tone, TagTone> = {
-  ok: 'neutral',
+  ok: 'ok',
   warn: 'warn',
   muted: 'neutral',
 }

@@ -1,6 +1,6 @@
 /* 邮件模板：渠道筛选 + 三列表格 + 720 编辑弹窗（10-16 设计稿） */
 
-/* 表格：模板列（加粗单行省略）与标识列（等宽灰字） */
+/* 表格：模板列（加粗单行省略）与主题列（灰字） */
 .name {
   display: block;
   overflow: hidden;
@@ -9,26 +9,12 @@
   white-space: nowrap;
 }
 
-.code {
+.subject {
   display: block;
   overflow: hidden;
   color: var(--text-2);
-  font-family: var(--font-mono);
   font-size: var(--fs-body-sm);
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 状态列：默认是 --text-3 灰字，警告状态（如未保存）用 --warn */
-.statusDefault {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  white-space: nowrap;
-}
-
-.statusWarn {
-  color: var(--warn);
-  font-size: var(--fs-body-sm);
   white-space: nowrap;
 }
 

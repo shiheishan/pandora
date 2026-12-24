@@ -1,8 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId } from 'react'
+import { useSaveForm } from '../../../components/ui/save-scope'
+import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Input, QueryView, Select, useToast } from '../../../ui'
+import { Card, Input, QueryView, Select } from '../../../ui'
 import {
   domainsSchema,
   hostOf,
@@ -19,7 +21,6 @@ import {
 } from './domains-model'
 import { useFailure, useSiteSettings } from './queries'
 import { siteSettingsSchema } from './schemas'
-import css from './theme.module.css'
 
 const DOMAINS_KEY = ['admin', 'content', 'domains'] as const
 const SUBS_KEY = ['admin', 'content', 'domains', 'subscription'] as const
@@ -43,7 +44,7 @@ export function DomainsCard() {
   })
   return (
     <Card data-focus="domains" title="域名分工">
-      <QueryView query={domains} rows={4} empty={null}>
+      <QueryView query={domains} shape="settings" rows={5} empty={null}>
         {(d) => (
           <DomainsBody
             node={d.node}
@@ -75,7 +76,7 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
   const sub = groups ? simpleSubscription(groups) : null
 
   return (
-    <div className={css.stack}>
+    <SettingLines>
       {site && (
         <DomainEditor
           label="官网域名"
@@ -83,7 +84,6 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
           saved={site.stored}
           placeholder={site.fallback || 'https://www.example.com'}
           save={(v) => api.post('v1/settings/site', siteSettingsSchema, { body: { url: v } })}
-          done={(v) => (v ? `官网域名已改为 ${hostOf(v)}` : '官网域名已恢复为安装时的地址')}
           after={refresh}
         />
       )}
@@ -95,20 +95,17 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
           saved={sub.baseUrl}
           placeholder={siteUrl || 'https://sub.example.com'}
           save={(v) => api.put('v1/subscription-domains', subscriptionHostsSchema, { body: subscriptionSaveBody(groups, v) })}
-          done={(v) => (v ? `订阅域名已改为 ${hostOf(v)}；还要登记到 PANDORA_SUB_DOMAINS 并配证书` : '订阅域名已清掉，订阅链接沿用官网域名')}
+          next={(v) => (v ? `订阅域名已改为 ${hostOf(v)}；还要登记到 PANDORA_SUB_DOMAINS 并配证书` : undefined)}
           after={refresh}
         />
       )}
       {sub && !sub.editable && (
-        <dl className={css.facts}>
-          <dt>订阅域名</dt>
-          <dd>
-            <code>{subHosts.join('、')}</code>
-            <span className={css.faint}>
-              到 <a href={href('/subscription/templates')}>订阅下发 › 模板与域名</a> 管理
-            </span>
-          </dd>
-        </dl>
+        <SettingLine label="订阅域名" hint="订阅链接与导入页用它">
+          <span className="text-body wrap-anywhere">{subHosts.join('、')}</span>
+          <a className="mt-0.5 block text-label text-(--link) hover:text-(--link-hover)" href={href('/subscription/templates')}>
+            到「模板与域名」管理
+          </a>
+        </SettingLine>
       )}
 
       <DomainEditor
@@ -117,7 +114,6 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
         saved={node.stored}
         placeholder={node.fallback || 'https://node.example.com'}
         save={(v) => api.post('v1/settings/domains', domainsSchema, { body: { node_url: v } })}
-        done={(v) => (v ? `通信域名已改为 ${hostOf(v)}，新签发的安装命令用它` : '通信域名已恢复为安装时的地址')}
         after={refresh}
       />
 
@@ -130,49 +126,34 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
           saved={payment.stored}
           placeholder={siteUrl || 'https://pay.example.com'}
           save={(v) => api.put('v1/payment-settings', paymentBaseSchema, { body: { notify_base_url: v } })}
-          done={(v) => (v ? `支付域名已改为 ${hostOf(v)}；渠道后台登记的回调地址要同步改，原地址先别停` : '支付域名已清掉，回调沿用官网域名；渠道后台登记的地址要同步改')}
+          next={(v) => (v ? `支付域名已改为 ${hostOf(v)}；渠道后台登记的回调地址要同步改，原地址先别停` : '支付域名已清掉，回调沿用官网域名；渠道后台登记的地址要同步改')}
           after={refresh}
         />
       )}
-    </div>
+    </SettingLines>
   )
 }
 
-/** 节点通道的主用传输：选中即存；其余两条按缺省顺序兜底，节点下一次建流（重连）时按新顺序走 */
-function TransportPicker({ order, after }: { order: NodeTransport[]; after: () => unknown }) {
+/** 节点通道的主用传输：其余两条按缺省顺序兜底，节点下一次建流（重连）时按新顺序走 */
+function TransportPicker({ order, after }: { order: NodeTransport[]; after: () => Promise<unknown> }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
-  const [error, setError] = useState('')
-  const primary = order[0] ?? 'grpc'
-  const mutation = useMutation({
-    mutationFn: (p: NodeTransport) =>
-      api.post('v1/settings/domains', domainsSchema, { body: { transport_order: transportOrderWithPrimary(p) } }),
-    onSuccess: async (_r, p) => {
-      toast(`节点主用通道已改为 ${NODE_TRANSPORTS.find((t) => t.value === p)?.label ?? p}，各节点重连后生效`)
-      setError('')
+  const labelOf = (v: NodeTransport) => NODE_TRANSPORTS.find((t) => t.value === v)?.label ?? v
+  const form = useSaveForm({
+    saved: { primary: order[0] ?? 'grpc' },
+    build: (f: { primary: NodeTransport }, saved) => (f.primary === saved.primary ? null : { body: f.primary }),
+    send: async (primary: NodeTransport) => {
+      await api.post('v1/settings/domains', domainsSchema, { body: { transport_order: transportOrderWithPrimary(primary) } })
       await after()
+      return `节点主用通道已改为 ${labelOf(primary)}，各节点重连后生效`
     },
-    onError: (e) => fail(e, (f) => setError(f.transport_order ?? Object.values(f)[0] ?? '')),
+    fail,
   })
-  const fallback = order
-    .slice(1)
-    .map((v) => NODE_TRANSPORTS.find((t) => t.value === v)?.label ?? v)
-    .join(' → ')
+  const picked = NODE_TRANSPORTS.find((t) => t.value === form.form.primary)
   return (
-    <Select
-      label="节点主用通道"
-      hint={`不通时换到 ${fallback}`}
-      options={NODE_TRANSPORTS.map((t) => ({ value: t.value, label: `${t.label} — ${t.hint}` }))}
-      value={primary}
-      error={error}
-      status={mutation.isPending ? '保存中…' : undefined}
-      disabled={mutation.isPending}
-      onChange={(e) => {
-        const v = e.target.value as NodeTransport
-        if (v !== primary) mutation.mutate(v)
-      }}
-    />
+    <SettingLine label="节点主用通道" hint={`${picked?.hint ?? ''}。不通时自动换另外两条`}>
+      <Select aria-label="节点主用通道" options={NODE_TRANSPORTS.map((t) => ({ value: t.value, label: t.label }))} {...form.text('primary', 'transport_order')} />
+    </SettingLine>
   )
 }
 
@@ -183,62 +164,47 @@ interface EditorProps {
   saved: string
   placeholder: string
   save: (value: string) => Promise<unknown>
-  done: (value: string) => string
-  after: () => unknown
+  /** 存成后管理员还要接着做的事；没有就不写 */
+  next?: (value: string) => string | undefined
+  after: () => Promise<unknown>
 }
 
-/** 一类域名的输入框与保存按钮：本地先校验格式，服务端的字段错误显示在输入框下面 */
-function DomainEditor({ label, hint, saved, placeholder, save, done, after }: EditorProps) {
-  const toast = useToast()
+/** 一类域名：各自一个接口，所以各登记一块；本地先校验格式，服务端的字段错误显示在输入框下面 */
+function DomainEditor({ label, hint, saved, placeholder, save, next, after }: EditorProps) {
   const fail = useFailure()
-  const [draft, setDraft] = useState<string | null>(null)
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const value = draft ?? saved
-  const dirty = draft !== null && draft.trim() !== saved
-  const error = errors.url ?? errors.node_url ?? errors.notify_base_url ?? errors.base_url ?? Object.values(errors)[0]
-
-  const mutation = useMutation({
-    mutationFn: (v: string) => save(v),
-    onSuccess: (_r, v) => {
-      toast(done(v))
-      setDraft(null)
-      setErrors({})
-      void after()
+  const id = useId()
+  const form = useSaveForm({
+    saved: { url: saved },
+    build: (f, was) => {
+      const url = f.url.trim()
+      if (url === was.url) return null
+      const problem = nodeUrlProblem(url)
+      return problem ? { errors: { url: problem } } : { body: url }
     },
-    onError: (e) => fail(e, (f) => setErrors(f)),
+    send: async (url: string) => {
+      await save(url)
+      await after()
+      return next?.(url)
+    },
+    fail,
   })
-
-  const submit = () => {
-    const msg = nodeUrlProblem(value)
-    if (msg) {
-      setErrors({ url: msg })
-      return
-    }
-    setErrors({})
-    mutation.mutate(value.trim())
-  }
-
+  // 四个接口的字段名不同（url / node_url / notify_base_url / base_url），这一行只有一个输入框，取第一条
+  const error = Object.values(form.errors).find((v) => v !== '')
   return (
-    <div className={css.stack}>
+    <SettingLine label={label} hint={hint} htmlFor={id}>
       <Input
-        label={label}
+        id={id}
         placeholder={placeholder}
-        hint={hint}
-        value={value}
+        value={form.form.url}
         inputMode="url"
         spellCheck={false}
         error={error}
-        disabled={mutation.isPending}
+        disabled={form.busy}
         onChange={(e) => {
-          setDraft(e.target.value)
-          if (error) setErrors({})
+          form.edit({ url: e.target.value })
+          form.clearErrors()
         }}
       />
-      <div>
-        <Button variant="primary" size="sm" disabled={!dirty} busy={mutation.isPending} onClick={submit}>
-          保存{label}
-        </Button>
-      </div>
-    </div>
+    </SettingLine>
   )
 }

@@ -4,7 +4,6 @@ import {
   telegramAutoBuild,
   extrasAutoBuild,
   registrationAutoBuild,
-  adminAlertBody,
   deliveryRow,
   durationLabel,
   eventsLabel,
@@ -148,12 +147,6 @@ describe('telegram extras', () => {
 
   it('keeps the daily report switch when the dialog saves', () => {
     expect(extrasBody(extrasFormFrom(extras), extras)).toMatchObject({ admin_daily_report: true })
-    expect(adminAlertBody(extras, 'admin_daily_report', false)).toEqual({ ...extras, admin_daily_report: false })
-  })
-
-  it('flips one admin alert and sends the other keys unchanged', () => {
-    expect(adminAlertBody(extras, 'admin_ticket_notify', true)).toEqual({ ...extras, admin_ticket_notify: true })
-    expect(adminAlertBody(extras, 'admin_paid_notify', false)).toEqual({ ...extras, admin_paid_notify: false })
   })
 })
 
@@ -218,7 +211,7 @@ describe('registrationAutoBuild', () => {
   })
 })
 
-describe('改完即存的构造函数', () => {
+describe('保存前的检查与请求体', () => {
   it('smtpAutoBuild：没改 null；端口不对给错误；改了带完整六字段', () => {
     const base = smtpFormFrom(mail)
     expect(smtpAutoBuild(base, base)).toBeNull()

@@ -1,54 +1,7 @@
-/* 通知渠道页（tab=notify）：行列表标题、管理员提醒开关行、弹窗内表单 */
+/* 通知渠道页（tab=notify）：弹窗内表单、注册卡 */
 
 .mono {
   font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
-}
-
-/* 管理员提醒：样稿 .swr */
-.swrList {
-  display: flex;
-  flex-direction: column;
-}
-
-.swr {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  padding: var(--space-12) var(--row-pad-inline);
-  border-bottom: 1px solid var(--border);
-}
-
-.swr:last-child {
-  border-bottom: 0;
-}
-
-.alertDim {
-  opacity: 0.45;
-}
-
-.swrMain {
-  flex: 1;
-  min-width: 0;
-}
-
-.swrLabel {
-  display: block;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-regular);
-}
-
-.swrDesc {
-  display: block;
-  margin-top: var(--space-2);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.warnText {
-  display: block;
-  margin-top: var(--space-8);
-  color: var(--warn);
   font-size: var(--fs-body-sm);
 }
 
@@ -57,12 +10,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12);
-}
-
-.dirtyNote {
-  color: var(--warn);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
 }
 
 .notePlain {

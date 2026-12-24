@@ -5,7 +5,6 @@ import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, FilterTabs, Input, Modal, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
 import { CHANNEL_LABEL, insertVariable, templateKey, templateMeta, templateName, validateTemplate, type Draft } from './logic'
 import { SK, useFailure, useTemplates } from './queries'
-import { ChurnReasons } from './ChurnReasons'
 import { CHANNELS, templatePreview, templateReset, templateSaved, templateTested, type Channel, type Template, type TemplateRow } from './schemas'
 import css from './templates.module.css'
 import sysCss from './system.module.css'
@@ -13,7 +12,6 @@ import sysCss from './system.module.css'
 interface TableItem {
   template: Template
   name: string
-  code: string
   status: { label: string; tone: 'ok' | 'warn' | 'muted' }
 }
 
@@ -31,12 +29,10 @@ export function TemplatesTab() {
         const rows: TableItem[] = inChannel.map((t) => ({
           template: t,
           name: templateName(t.code),
-          code: t.code,
           status: templateMeta(t, drafts[templateKey(t)]),
         }))
         return (
           <div className={sysCss.stack}>
-            <ChurnReasons />
             <FilterTabs
               label="渠道"
               value={channel}
@@ -52,21 +48,14 @@ export function TemplatesTab() {
               empty={<Empty bare title="这个渠道目前没有可编辑的模板。" />}
               columns={[
                 { key: 'name', header: '模板', render: (r) => <span className={css.name}>{r.name}</span> },
-                { key: 'code', header: '标识', hideOnMobile: true, render: (r) => <span className={css.code}>{r.code}</span> },
+                { key: 'subject', header: '主题', hideOnMobile: true, render: (r) => <span className={css.subject}>{r.template.subject}</span> },
                 {
                   key: 'status',
                   header: '状态',
                   width: '112px',
                   align: 'right',
-                  render: (r) => {
-                    if (r.status.label === '已自定义') {
-                      return <Tag tone="neutral">已自定义</Tag>
-                    }
-                    if (r.status.tone === 'warn') {
-                      return <span className={css.statusWarn}>{r.status.label}</span>
-                    }
-                    return <span className={css.statusDefault}>{r.status.label}</span>
-                  },
+                  // 只标和默认不一样的：一列全是「默认」等于没写
+                  render: (r) => (r.status.label === '默认' ? null : <Tag tone={r.status.tone === 'warn' ? 'warn' : r.status.label === '已自定义' ? 'info' : 'neutral'}>{r.status.label}</Tag>),
                 },
               ]}
             />
@@ -90,7 +79,6 @@ export function TemplatesTab() {
     </QueryView>
   )
 }
-
 
 function TemplateEditor({ template: t, draft, onDraft, onClose }: { template: Template; draft: Draft | undefined; onDraft: (d: Draft | null) => void; onClose: () => void }) {
   const api = useApi()

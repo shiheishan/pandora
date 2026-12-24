@@ -20,7 +20,6 @@ import {
   knownCategories,
   SEVERITY,
   SEVERITY_OPTIONS,
-  slotDirty,
   timezoneOptions,
   toLocalInput,
   utcOffsetLabel,
@@ -252,10 +251,7 @@ describe('site timezone', () => {
 })
 
 describe('slots', () => {
-  it('saves only real changes and reports dropped fragments', () => {
-    expect(slotDirty(undefined, { content: 'a' })).toBe(false)
-    expect(slotDirty('a', { content: 'a' })).toBe(false)
-    expect(slotDirty('b', { content: 'a' })).toBe(true)
+  it('reports dropped fragments', () => {
     expect(droppedMessage(null)).toBeNull()
     expect(droppedMessage([])).toBeNull()
     expect(droppedMessage(['<script> 元素已删除', '事件属性'])).toBe('部分内容已被过滤：<script> 元素已删除；事件属性')

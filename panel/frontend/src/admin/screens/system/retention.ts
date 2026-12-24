@@ -62,8 +62,9 @@ export function shortenedItems(form: RetentionForm, items: RetentionItem[]): { f
     .map((it) => ({ field: it.field, label: retentionLabel(it.field), from: it.days, to: Number(form.days[it.field]) }))
 }
 
-export function isDirty(form: RetentionForm, r: Retention): boolean {
-  return form.weekly !== r.weekly_full_backup || r.items.some((it) => (form.days[it.field] ?? '').trim() !== String(it.days))
+/** 改了几处（保存条上的数字）；0 = 没改 */
+export function dirtyCount(form: RetentionForm, r: Retention): number {
+  return r.items.filter((it) => (form.days[it.field] ?? '').trim() !== String(it.days)).length + (form.weekly !== r.weekly_full_backup ? 1 : 0)
 }
 
 /** 一项管的表现在一共占多少字节；不单独占表的项（如按小时的那一档与按天的共用一张表）回 null */

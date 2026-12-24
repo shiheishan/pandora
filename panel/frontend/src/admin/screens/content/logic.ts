@@ -1,5 +1,5 @@
 import { formatDateTime } from '../../../core/format'
-import { SEVERITIES, type Announcement, type AnnStatus, type Kind, type Page, type Severity, type Slot, type Visibility } from './schemas'
+import { SEVERITIES, type Announcement, type AnnStatus, type Kind, type Page, type Severity, type Visibility } from './schemas'
 
 const runes = (s: string) => [...s.trim()].length
 
@@ -389,10 +389,6 @@ export function timezoneOptions(current: string | undefined, at: Date = new Date
 // ---------------------------------------------------------------------------
 // 插槽：失焦时只在内容真的变了才保存（每次保存都用新幂等键）
 // ---------------------------------------------------------------------------
-export function slotDirty(draft: string | undefined, slot: Pick<Slot, 'content'>): boolean {
-  return draft !== undefined && draft !== slot.content
-}
-
 /** 净化丢掉的标签 / 属性说明；null 或空 = 没丢东西 */
 export function droppedMessage(dropped: readonly string[] | null): string | null {
   return dropped && dropped.length > 0 ? `部分内容已被过滤：${dropped.join('；')}` : null

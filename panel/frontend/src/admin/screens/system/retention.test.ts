@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isDirty, itemBytes, retentionBody, retentionErrors, retentionFormFrom, shortenedItems } from './retention'
+import { dirtyCount, itemBytes, retentionBody, retentionErrors, retentionFormFrom, shortenedItems } from './retention'
 import type { Retention } from './schemas'
 
 const item = (field: string, days: number, min: number, max: number, tables: string[] = []) => ({ field, days, default: days, min, max, tables })
@@ -24,14 +24,14 @@ const at = (field: string) => {
 describe('retention form', () => {
   it('round-trips the saved values and sends every item as a number', () => {
     const form = retentionFormFrom(saved)
-    expect(isDirty(form, saved)).toBe(false)
+    expect(dirtyCount(form, saved)).toBe(0)
     form.days.access_days = '30'
-    expect(isDirty(form, saved)).toBe(true)
+    expect(dirtyCount(form, saved)).toBe(1)
     expect(retentionBody(form, saved.items)).toEqual({
       days: { traffic_reports_days: 7, user_traffic_hourly_days: 8, user_traffic_daily_days: 90, access_days: 30, audit_days: 400, audit_session_days: 90 },
       weekly_full_backup: false,
     })
-    expect(isDirty({ ...retentionFormFrom(saved), weekly: true }, saved)).toBe(true)
+    expect(dirtyCount({ ...form, weekly: true }, saved)).toBe(2)
   })
 
   it('checks each range on both sides with the same keys and wording as the server', () => {

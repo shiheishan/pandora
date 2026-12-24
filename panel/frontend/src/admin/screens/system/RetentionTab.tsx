@@ -1,99 +1,97 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { SaveScopeProvider, useSaveSection } from '../../../components/ui/save-scope'
+import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
 import { formatBytes } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../../ui'
-import { SettingRow } from '../../kit'
+import { Card, ConfirmModal, Input, QueryView, Switch } from '../../../ui'
 import { useFailure } from '../../actions'
 import { SK } from './queries'
-import { isDirty, itemBytes, RETENTION_LABELS, retentionBody, retentionErrors, retentionFormFrom, retentionLabel, shortenedItems, type RetentionForm } from './retention'
+import { dirtyCount, itemBytes, RETENTION_LABELS, retentionBody, retentionErrors, retentionFormFrom, retentionLabel, shortenedItems, type RetentionForm } from './retention'
 import css from './retention.module.css'
 import sys from './system.module.css'
 import { retentionSchema, tableSizesSchema, type Retention } from './schemas'
 
 const RETENTION_KEY = [...SK, 'retention'] as const
 
-// 设置 › 数据保留：各类数据留多少天（整份保存）与每周一份全量备份的开关；旁边列各类现在占多少
+// 设置 › 数据保留：各类数据留多少天与每周一份全量备份的开关，整份从保存条提交；旁边列各类现在占多少
 export function RetentionTab() {
   const api = useApi()
   const q = useQuery({ queryKey: RETENTION_KEY, queryFn: ({ signal }) => api.get('v1/settings/retention', retentionSchema, { signal }) })
   return (
-    <QueryView query={q} rows={8} empty={null}>
-      {(saved) => <RetentionCard key={JSON.stringify(saved)} saved={saved} />}
-    </QueryView>
+    <SaveScopeProvider>
+      <QueryView query={q} rows={8} empty={null}>
+        {(saved) => <RetentionCard key={JSON.stringify(saved)} saved={saved} />}
+      </QueryView>
+    </SaveScopeProvider>
   )
 }
 
 function RetentionCard({ saved }: { saved: Retention }) {
   const api = useApi()
   const client = useQueryClient()
-  const toast = useToast()
   const fail = useFailure()
   // 占用只在打开这一页时读一次（只查系统目录）；读不到不挡保存
   const sizes = useQuery({ queryKey: [...SK, 'table-sizes'], queryFn: ({ signal }) => api.get('v1/system/table-sizes', tableSizesSchema, { signal }), staleTime: 60_000 })
   const [form, setForm] = useState<RetentionForm>(() => retentionFormFrom(saved))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [confirming, setConfirming] = useState(false)
-
-  const save = useMutation({
-    mutationFn: () => api.post('v1/settings/retention', retentionSchema, { body: retentionBody(form, saved.items) }),
-    onSuccess: (r) => {
-      toast('数据保留已保存，下一次清理按新的天数')
-      client.setQueryData(RETENTION_KEY, r)
-    },
-    onError: (e) => fail(e, (f) => setErrors(f)),
-  })
-  const dirty = isDirty(form, saved)
+  const [busy, setBusy] = useState(false)
+  // 调短要先确认：保存条的「保存」等在这里，确认框关掉时回它一声
+  const [answer, setAnswer] = useState<((ok: boolean) => void) | null>(null)
   const shortened = shortenedItems(form, saved.items)
+  const largest = Math.max(1, ...saved.items.map((it) => itemBytes(it, sizes.data) ?? 0))
 
-  const submit = () => {
+  const save = async (): Promise<SaveResult> => {
     const local = retentionErrors(form, saved.items)
     setErrors(local)
-    if (Object.keys(local).length) return
-    if (shortened.length) return setConfirming(true)
-    save.mutate()
+    if (Object.keys(local).length > 0) return false
+    if (shortened.length > 0 && !(await new Promise<boolean>((resolve) => setAnswer(() => resolve)))) return false
+    setBusy(true)
+    try {
+      const r = await api.post('v1/settings/retention', retentionSchema, { body: retentionBody(form, saved.items) })
+      client.setQueryData(RETENTION_KEY, r)
+      return '数据保留已保存，下一次清理按新的天数'
+    } catch (e) {
+      fail(e, (f) => setErrors(f))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  useSaveSection({
+    count: dirtyCount(form, saved),
+    save,
+    reset: () => {
+      setForm(retentionFormFrom(saved))
+      setErrors({})
+    },
+  })
+  const settle = (ok: boolean) => {
+    answer?.(ok)
+    setAnswer(null)
   }
 
   return (
     <div className={sys.stack} data-focus="retention">
-      <Card
-        title="各类数据留多久"
-        subtitle="账本、订单与支付不会删"
-        flush
-        footer={
-          <div className={css.footer}>
-            <span className={css.faint}>{dirty ? '有没保存的改动' : ''}</span>
-            <span>
-              {dirty && (
-                <Button
-                  onClick={() => {
-                    setForm(retentionFormFrom(saved))
-                    setErrors({})
-                  }}
-                  disabled={save.isPending}
-                >
-                  还原
-                </Button>
-              )}{' '}
-              <Button variant="primary" busy={save.isPending} disabled={!dirty} onClick={submit}>
-                保存
-              </Button>
-            </span>
-          </div>
-        }
-      >
+      <Card title="各类数据留多久" subtitle="账本、订单与支付不会删" flush>
         <div className={css.list}>
           {saved.items.map((it) => {
             const bytes = itemBytes(it, sizes.data)
             const hint = RETENTION_LABELS[it.field]?.hint
             return (
               <div key={it.field} className={css.item}>
-                <div>
-                  <div className={css.name}>{retentionLabel(it.field)}</div>
-                  {hint && <div className={css.hint}>{hint}</div>}
+                <div className={css.what}>
+                  <span>{retentionLabel(it.field)}</span>
+                  {hint && <span className={css.hint}>{hint}</span>}
                 </div>
                 <div className={css.size} title={bytes == null ? '和别的项共用表，占用算在那一项里' : '这一类的表现在一共占多少（含索引）'}>
-                  {bytes == null ? '—' : formatBytes(bytes)}
+                  {bytes != null && (
+                    <span className={css.track} aria-hidden="true">
+                      <span className={css.fill} style={{ width: `${(bytes / largest) * 100}%` }} />
+                    </span>
+                  )}
+                  <span className={css.bytes}>{bytes == null ? '—' : formatBytes(bytes)}</span>
                 </div>
                 <Input
                   size="sm"
@@ -102,7 +100,7 @@ function RetentionCard({ saved }: { saved: Retention }) {
                   value={form.days[it.field] ?? ''}
                   suffix="天"
                   error={errors[`days.${it.field}`]}
-                  disabled={save.isPending}
+                  disabled={busy}
                   onChange={(e) => {
                     setForm({ ...form, days: { ...form.days, [it.field]: e.target.value } })
                     if (errors[`days.${it.field}`]) setErrors((prev) => ({ ...prev, [`days.${it.field}`]: '' }))
@@ -113,17 +111,15 @@ function RetentionCard({ saved }: { saved: Retention }) {
           })}
         </div>
       </Card>
-      <Card title="备份">
-        <SettingRow
-          title="每周一份全量备份"
-          description="每周在本机多留一份整库备份"
-          checked={form.weekly}
-          disabled={save.isPending}
-          onChange={(v) => setForm({ ...form, weekly: v })}
-        />
+      <Card flush title="备份">
+        <SettingLines>
+          <SettingLine toggle label="每周一份全量备份" hint="在本机多留一份整库备份">
+            <Switch aria-label="每周一份全量备份" checked={form.weekly} disabled={busy} onChange={(e) => setForm({ ...form, weekly: e.target.checked })} />
+          </SettingLine>
+        </SettingLines>
       </Card>
       <ConfirmModal
-        open={confirming}
+        open={answer !== null}
         title="调短保留期"
         tone="danger"
         body={
@@ -139,11 +135,8 @@ function RetentionCard({ saved }: { saved: Retention }) {
           </>
         }
         confirmLabel="调短并保存"
-        onCancel={() => setConfirming(false)}
-        onConfirm={async () => {
-          setConfirming(false)
-          await save.mutateAsync().catch(() => undefined)
-        }}
+        onCancel={() => settle(false)}
+        onConfirm={() => settle(true)}
       />
     </div>
   )

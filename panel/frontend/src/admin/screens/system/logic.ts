@@ -151,7 +151,7 @@ export const TOPIC_FIELDS = [
 
 type TopicForm = (typeof TOPIC_FIELDS)[number]['form']
 
-/** Telegram 弹窗「机器人与群组」一节的草稿；管理员提醒开关不在这里，放在页面「管理员提醒」里即时保存 */
+/** Telegram 弹窗「机器人与群组」一节的草稿；管理员提醒开关不在这里，放在页面「管理员提醒」里 */
 export interface ExtrasForm extends Record<TopicForm, string> {
   subCommand: boolean
   startMessage: string
@@ -203,9 +203,9 @@ export function extrasBody(f: ExtrasForm, saved: TelegramExtras): TelegramExtras
 
 export type AdminAlert = 'admin_paid_notify' | 'admin_ticket_notify' | 'admin_daily_report'
 
-/** 管理员提醒开关：即时保存，其余键照已保存的原样带上 */
-export function adminAlertBody(saved: TelegramExtras, key: AdminAlert, on: boolean): TelegramExtras {
-  return { ...saved, [key]: on }
+/** 页面上「管理员提醒」管的三个键；保存时其余键照已保存的原样带上 */
+export function adminAlertsFrom(e: TelegramExtras): Record<AdminAlert, boolean> {
+  return { admin_paid_notify: e.admin_paid_notify, admin_ticket_notify: e.admin_ticket_notify, admin_daily_report: e.admin_daily_report }
 }
 
 // ---------------------------------------------------------------------------
@@ -414,7 +414,7 @@ export function registrationAutoBuild(
   return { body: registrationBody(saved, form.mode, form.verify) }
 }
 
-/** SMTP 改完即存：没改给 null；端口、发件人格式不对给错误、不发请求 */
+/** SMTP 保存前：没改给 null；端口、发件人格式不对给错误、不发请求 */
 export function smtpAutoBuild(form: SmtpForm, base: SmtpForm): { body: ReturnType<typeof smtpBody> } | { errors: Record<string, string> } | null {
   if (JSON.stringify(form) === JSON.stringify(base)) return null
   const errors = validateSmtp(form)
@@ -423,7 +423,7 @@ export function smtpAutoBuild(form: SmtpForm, base: SmtpForm): { body: ReturnTyp
 
 type TelegramMainBody = Exclude<ReturnType<typeof telegramBody>, { error: string }>
 
-/** Telegram 主设置改完即存：没改给 null；启用前要有 Bot 用户名，群组 chat id 格式不对给错误、不发请求 */
+/** Telegram 主设置保存前：没改给 null；启用前要有 Bot 用户名，群组 chat id 格式不对给错误、不发请求 */
 export function telegramAutoBuild(form: TelegramForm, base: TelegramForm, saved: TelegramSettings): { body: TelegramMainBody } | { errors: Record<string, string> } | null {
   if (JSON.stringify(form) === JSON.stringify(base)) return null
   const body = telegramBody(form, saved)
@@ -432,7 +432,7 @@ export function telegramAutoBuild(form: TelegramForm, base: TelegramForm, saved:
   return { body }
 }
 
-/** Telegram 扩展设置改完即存：没改给 null，chat id 格式不对给错误 */
+/** Telegram 扩展设置保存前：没改给 null，chat id 格式不对给错误 */
 export function extrasAutoBuild(form: ExtrasForm, base: ExtrasForm, saved: TelegramExtras): { body: TelegramExtras } | { errors: Record<string, string> } | null {
   if (JSON.stringify(form) === JSON.stringify(base)) return null
   const body = extrasBody(form, saved)

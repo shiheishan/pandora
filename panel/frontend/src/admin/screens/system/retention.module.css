@@ -5,10 +5,10 @@
 
 .item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 120px;
-  align-items: start;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--row-pad-inline);
+  grid-template-columns: minmax(0, 1fr) 168px 112px;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-4) var(--row-pad-inline);
   border-top: 1px solid var(--border);
 }
 
@@ -16,34 +16,46 @@
   border-top: 0;
 }
 
-.name {
-  font-weight: var(--fw-regular);
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-8);
 }
 
 .hint {
-  margin-top: var(--space-2);
   color: var(--text-2);
   font-size: var(--fs-body-sm);
 }
 
+/* 占用：条长按最大的那一类算，一眼看出谁占地方 */
 .size {
-  padding-top: var(--space-8);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.faint {
+  gap: var(--space-8);
   color: var(--text-2);
   font-size: var(--fs-body-sm);
+}
+
+.track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+}
+
+.bytes {
+  min-width: 64px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .changes {
@@ -53,13 +65,12 @@
 
 @media (max-width: 639px) {
   .item {
-    grid-template-columns: minmax(0, 1fr) 124px;
+    grid-template-columns: minmax(0, 1fr) 112px;
+    padding-block: var(--space-8);
   }
 
   .size {
     grid-column: 1;
     grid-row: 2;
-    padding-top: 0;
-    text-align: left;
   }
 }

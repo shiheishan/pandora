@@ -17,10 +17,12 @@ const GROUPS: ReadonlyArray<{ level: SetupItem['level']; title: string; sub: str
   { level: 'optional', title: '可选', sub: '按需要开' },
 ]
 
-/** 按重要程度分三组（组内保持后端给的顺序）；空组不出 */
+/** 还没做完的按重要程度分三组（组内保持后端给的顺序）；空组不出。配好的由 setupDone 单独收着 */
 export function setupGroups(list: SetupList): SetupGroup[] {
-  return GROUPS.map((g) => ({ ...g, items: list.items.filter((i) => i.level === g.level) })).filter((g) => g.items.length > 0)
+  return GROUPS.map((g) => ({ ...g, items: list.items.filter((i) => i.level === g.level && i.state !== 'done') })).filter((g) => g.items.length > 0)
 }
+
+export const setupDone = (list: SetupList): SetupItem[] => list.items.filter((i) => i.state === 'done')
 
 export const STATE_LABEL: Readonly<Record<SetupItem['state'], string>> = {
   done: '已配好',

@@ -1,9 +1,10 @@
 import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { RowMenu } from '../../../components/ui/row-menu'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Empty, QueryView, Switch, useToast } from '../../../ui'
-import { EmptyArt, PageActions, Row, RowList, Status } from '../../kit'
+import { Button, Card, ConfirmModal, Empty, QueryView, Switch, Tag, useToast } from '../../../ui'
+import { EmptyArt, PageActions, Row, RowList } from '../../kit'
 import { useSaveHook, useTestHook } from './hook-actions'
 import { CreateHookModal, HookModal, SecretModal } from './HookDialogs'
 import { deliveryRow, eventsLabel, hookBody, hookFormFrom, hookHealth, hookTone } from './logic'
@@ -13,6 +14,8 @@ import css from './hooks.module.css'
 import shared from './system.module.css'
 
 const TONE_CLASS: Record<string, string | undefined> = { ok: css.toneOk, warn: css.toneWarn, muted: css.toneMuted }
+
+const HEALTH_TONE = { ok: 'ok', warn: 'danger', muted: 'neutral' } as const
 
 export function HooksTab() {
   const hooks = useHooks()
@@ -103,23 +106,12 @@ function HookRowItem({ hook: h, events, removing, onEdit, onRemove }: { hook: Ho
     toggle.mutate(hookBody(h.code, { ...hookFormFrom(h), enabled: on }))
   }
 
-  const tone = hookTone(h)
-  const statusTone = tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'off'
-  const healthText = hookHealth(h)
-  const healthToneClass = tone === 'ok' ? css.healthOk : tone === 'warn' ? css.healthWarn : css.healthMuted
-
   return (
     <>
       <Row
-        align="start"
-        lead={
-          <Status tone={statusTone}>
-            <span className={css.srOnly}>{healthText}</span>
-          </Status>
-        }
         title={
-          <span>
-            {h.name} <span className={`${css.health} ${healthToneClass}`}>{healthText}</span>
+          <span className={css.name}>
+            {h.name} <Tag tone={HEALTH_TONE[hookTone(h)]}>{hookHealth(h)}</Tag>
           </span>
         }
         meta={
@@ -130,19 +122,19 @@ function HookRowItem({ hook: h, events, removing, onEdit, onRemove }: { hook: Ho
         extra={<span className={css.events}>{eventsLabel(h.events, events)}</span>}
         actions={
           <span className={css.actions}>
-            <Switch aria-label={`启用钩子 ${h.name}`} checked={h.enabled} disabled={toggle.isPending} onChange={(e) => flip(e.target.checked)} />
             <Button size="sm" variant="text" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
               {open ? '收起记录' : '投递记录'}
             </Button>
-            <Button size="sm" variant="text" disabled={test.isPending} aria-busy={test.isPending} onClick={() => test.mutate(h.code)}>
-              {test.isPending ? '发送中…' : '发送测试'}
-            </Button>
-            <Button size="sm" variant="text" onClick={onEdit}>
-              编辑
-            </Button>
-            <Button size="sm" variant="danger" disabled={removing} onClick={onRemove}>
-              删除
-            </Button>
+            <Switch aria-label={`启用钩子 ${h.name}`} checked={h.enabled} disabled={toggle.isPending} onChange={(e) => flip(e.target.checked)} />
+            <RowMenu
+              name={h.name}
+              entries={[
+                { key: 'edit', label: '编辑', onSelect: onEdit },
+                { key: 'test', label: test.isPending ? '发送中…' : '发送测试', disabled: test.isPending, onSelect: () => test.mutate(h.code) },
+                { kind: 'separator', key: 'sep' },
+                { key: 'delete', label: '删除', danger: true, disabled: removing, onSelect: onRemove },
+              ]}
+            />
           </span>
         }
       />

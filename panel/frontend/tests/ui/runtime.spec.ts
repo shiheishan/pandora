@@ -487,6 +487,23 @@ test('customer：手机上弹窗不比屏幕宽', async ({ browser }) => {
   await context.close()
 })
 
+// 不能关的弹窗连按 Esc 也不关。中间没有别的操作时，浏览器第二次 Esc 会跳过 cancel 直接关掉 <dialog>，
+// 页面还以为它开着，之后点「配置」再也打不开（12-24，邮件设置改了一半连按两次 Esc）。
+test('admin：有没保存的内容时连按 Esc 弹窗还在，取消后能重开', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/system/notify', width: 1280 })
+  const open = page.locator('[data-focus=mail]').getByRole('button', { name: '配置' })
+  await open.click()
+  const dialog = page.getByRole('dialog', { name: 'SMTP 邮件' })
+  await dialog.getByLabel('服务器').pressSequentially('x')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('服务器')).toHaveValue(/x/)
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toBeHidden()
+  await open.click()
+  await expect(dialog).toBeVisible()
+})
+
 // 换页签的动效不由 JS 一帧帧改写样式。点下去的那一刻页面正在挂新内容、主线程忙，JS 算的进场和滑动在这时掉帧：
 // 12-24 用户在 90Hz 的手机上看到选购页换页签只有每秒 50 来次更新，像 30 帧。改成 CSS 动画（合成线程播）以后，
 // 换一次页签只有选中块对位时写一次 style；之前卡片进场、价格、选中块都由 motion 逐帧写，一次 58 到 350 次。

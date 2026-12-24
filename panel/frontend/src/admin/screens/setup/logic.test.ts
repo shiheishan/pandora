@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { itemPath, itemTone, progressText, requiredLeft, setupGroups } from './logic'
+import { itemPath, itemTone, progressText, requiredLeft, setupDone, setupGroups } from './logic'
 import { setupSchema, type SetupItem } from './schemas'
 
 const item = (over: Partial<SetupItem>): SetupItem => ({ key: 'k', level: 'required', title: 't', state: 'todo', hint: '', module: 'payment', tab: 'providers', ...over })
@@ -23,6 +23,12 @@ describe('setup checklist model', () => {
     expect(groups.map((g) => g.level)).toEqual(['required', 'recommended', 'optional'])
     expect(groups[0]!.items.map((i) => i.key)).toEqual(['b', 'd'])
     expect(setupGroups({ items: [item({ key: 'z', level: 'optional' })], done: 0, total: 0 }).map((g) => g.level)).toEqual(['optional'])
+  })
+
+  it('配好的不占分组，单独收着', () => {
+    const list = { items: [item({ key: 'a', state: 'done' }), item({ key: 'b', state: 'unknown' }), item({ key: 'c', level: 'optional', state: 'done' })], done: 1, total: 2 }
+    expect(setupGroups(list).map((g) => g.items.map((i) => i.key))).toEqual([['b']])
+    expect(setupDone(list).map((i) => i.key)).toEqual(['a', 'c'])
   })
 
   it('没配的可选项用灰点，必做项用红点；配好是绿点，有问题是黄点', () => {
