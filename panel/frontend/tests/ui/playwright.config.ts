@@ -68,7 +68,7 @@ export default defineConfig({
     navigationTimeout: 30_000,
   },
   projects: [
-    { name: 'runtime', testMatch: 'runtime.spec.ts' },
+    { name: 'runtime', testMatch: ['runtime.spec.ts', 'steady.spec.ts'] },
     { name: 'screens', testMatch: 'screens.spec.ts' },
   ],
   webServer: [server('customer'), server('admin')],

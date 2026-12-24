@@ -1,0 +1,164 @@
+import { expect, type Page } from '@playwright/test'
+import { openApp, visit } from './pages.ts'
+import { test } from './test.ts'
+
+// 操作之后不挪位（.agents/rules/design-spec.md 第 16 节）：量被点元素和旁边内容的位移，用真实鼠标点
+
+test.describe.configure({ mode: 'parallel' })
+
+// 勾选后批量条浮在面板底部、筛选条留在原处：被勾的那一行不能挪位，否则下一次点击就点到别的行。
+// 12-24 之前批量条顶替筛选条，两条不一样高，表格上下跳 12 到 131px；服务器页的「N 台可升级」勾选时收起，上跳 75px
+test('admin：勾选一行后列表不挪位（用户、节点、服务器、优惠券、提现、待处理到账，1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/users/list', width: 1280 })
+  for (const width of [1280, 375]) {
+    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons', '/payment/withdraw', '/billing/arrears']) {
+      await visit(page, { path, width })
+      // 第一行的勾选框（跳过表头的全选）；量它外面那层的位置，输入框本身是藏起来的
+      const top = () =>
+        page.evaluate(() => {
+          const box = [...document.querySelectorAll<HTMLInputElement>('main input[type="checkbox"]:not([role="switch"]):not(:disabled)')].find((el) => !/全选|全部/.test(el.getAttribute('aria-label') ?? ''))
+          const r = box?.parentElement?.getBoundingClientRect()
+          return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+        })
+      const before = await top()
+      expect(before, `${path} 有可勾选的行`).not.toBeNull()
+      // 用真实的鼠标点：locator.click 会先把元素滚进视野，量出来的位移里混着它的滚动
+      await page.mouse.click(before!.x, before!.y)
+      await expect(page.getByRole('toolbar', { name: '批量操作' })).toBeVisible()
+      const after = await top()
+      expect(Math.abs(after!.y - before!.y), `${path} @${width} 勾选后这一行的纵向位移`).toBeLessThan(1)
+      await page.getByRole('button', { name: '取消选择' }).click()
+      await expect(page.getByRole('toolbar', { name: '批量操作' })).toHaveCount(0)
+    }
+  }
+})
+
+// 弹窗居中，里面多一行字整个弹窗就上下跳，正在点的按钮跟着挪走：切换、测试的结果都要有固定的位置
+test('admin：弹窗里切换选项、测试连通后不变高（1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
+  const dialog = page.getByRole('dialog')
+  const height = async () => (await dialog.locator('form, [class*="dialogBody"]').first().boundingBox())!.height
+  await page.getByRole('button', { name: '人工开单' }).click()
+  const manual = await height()
+  await dialog.getByRole('radio', { name: '线下已收款' }).click()
+  await expect(dialog.getByLabel('线下凭证号')).toBeVisible()
+  expect(Math.abs((await height()) - manual), '人工开单切到线下已收款').toBeLessThan(1)
+  await visit(page, { path: '/payment/providers', width: 1280 })
+  await page.getByRole('button', { name: '编辑' }).first().click()
+  const provider = await height()
+  const result = dialog.getByRole('status').last()
+  const idle = await result.textContent()
+  await dialog.getByRole('button', { name: '测试连通' }).click()
+  await expect(result).not.toHaveText(idle!)
+  expect(Math.abs((await height()) - provider), '渠道测试连通').toBeLessThan(1)
+})
+
+// 当前页签不带数，别的页签带：数字的位置一直留着，换页签时其余页签不能横移，否则连点两个页签会点偏。
+// 12-24 之前数字跟着当前页签出现、消失，每换一次后面的页签横移 12px
+test('admin：换页签时其余页签不横移（订单、支付、节点，1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
+  for (const path of ['/billing/orders', '/payment/channels', '/nodes/nodes']) {
+    await visit(page, { path, width: 1280 })
+    const bar = page.getByRole('tablist').first()
+    // 每个页签标签文字的左缘（数字不算）
+    const lefts = () => bar.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => tab.firstElementChild!.getBoundingClientRect().left))
+    const count = await bar.getByRole('tab').count()
+    let badged = 0
+    for (let i = 0; i < count; i++) {
+      const before = await lefts()
+      await bar.getByRole('tab').nth(i).click()
+      await expect(bar.getByRole('tab').nth(i)).toHaveAttribute('aria-selected', 'true')
+      const after = await lefts()
+      const moved = Math.max(...after.map((x, n) => Math.abs(x - before[n]!)))
+      expect(moved, `${path} 点第 ${i + 1} 个页签后其余页签的横向位移`).toBeLessThan(1)
+      badged += await bar.getByRole('tab').nth(i).locator('[data-hidden]').count()
+    }
+    expect(badged, `${path} 假后端里至少有一个带数的页签（否则这条量不出东西）`).toBeGreaterThan(0)
+  }
+})
+
+test('customer：分销中心换筛选、换时间段、选套餐，旁边的东西不挪位（1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/reseller', width: 1280 })
+  const box = async (name: string, locator: ReturnType<Page['locator']>) => {
+    const r = await locator.boundingBox()
+    expect(r, `${name} 看得见`).not.toBeNull()
+    return r!
+  }
+  const stays = async (name: string, locator: ReturnType<Page['locator']>, act: () => Promise<void>) => {
+    const before = await box(name, locator)
+    await act()
+    // 进场动效播完再量
+    await page.waitForTimeout(400)
+    const after = await box(name, locator)
+    expect(Math.max(Math.abs(after.x - before.x), Math.abs(after.y - before.y)), `${name} 的位移`).toBeLessThan(1)
+  }
+  for (const width of [1280, 375]) {
+    await visit(page, { path: '/reseller', width })
+    // 「只看」以前在状态筛选前面插一个标签，又去掉各项的份数，整排右移 83px
+    await stays(`状态筛选 @${width}`, page.getByRole('radio', { name: /^待激活/ }), async () => {
+      await page.getByRole('button', { name: '筛选', exact: true }).click()
+      await page.getByRole('menuitemcheckbox', { name: '还没账号' }).click()
+    })
+    await visit(page, { path: '/reseller', width })
+    await page.getByRole('button', { name: '开订阅', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await stays(`开订阅弹窗的标题 @${width}`, dialog.getByRole('heading', { name: '开订阅' }), async () => {
+      await dialog.getByRole('combobox', { name: '套餐' }).click()
+      await page.getByRole('option', { name: '标准版' }).click()
+      await expect(dialog.getByRole('radio', { name: /1 个月/ })).toBeEnabled()
+    })
+    await dialog.getByRole('button', { name: '再想想' }).click()
+    await expect(dialog).toHaveCount(0)
+    await visit(page, { path: '/reseller?tab=stats', width })
+    await stays(`统计的柱图 @${width}`, page.getByRole('slider', { name: '近 30 天每天扣款' }), () => page.getByRole('radio', { name: '今天' }).click())
+  }
+})
+
+// 点开一笔订单：地址带上了那一笔，外框当成换页把人甩回页首，刚点的那行跑出去几百像素（12-24）；
+// 上面开着的一张同时收起，也会把下面的行往上拽
+test('customer：订单页点开一笔，被点的那行不挪位（375 与 1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/orders', width: 375 })
+  for (const width of [375, 1280]) {
+    await visit(page, { path: '/orders', width })
+    const rows = page.locator('main button[aria-expanded]')
+    for (const i of [1, 3]) {
+      const row = rows.nth(i)
+      await row.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+      const before = (await row.boundingBox())!
+      await page.mouse.click(before.x + 40, before.y + before.height / 2)
+      await expect(row).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('button', { name: '复制订单号' })).toHaveCount(1)
+      const after = (await row.boundingBox())!
+      expect(Math.abs(after.y - before.y), `@${width} 第 ${i + 1} 行点开后的纵向位移`).toBeLessThan(1)
+    }
+  }
+})
+
+// 换优惠码时页面留着上一份报价（不退回占位、不清掉填过的东西），那份的金额已经不对了，这段时间不能拿它下单
+test('customer：换优惠码等新报价时，点按钮不下单，起的名字还在', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/checkout?new=6f1c2a10-0000-4000-8000-000000000003', width: 1280 })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/v1/me/checkout/quote', async (route) => {
+    if (route.request().postData()?.includes('AUTUMN26')) await held
+    await route.continue()
+  })
+  const placed: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/v1\/(orders|me\/subscriptions)/.test(r.url())) placed.push(r.postData() ?? '')
+  })
+  const name = page.getByRole('textbox', { name: /名字|备注/ })
+  await name.fill('爸爸的手机')
+  await page.getByRole('button', { name: '有优惠码？' }).click()
+  await page.getByRole('textbox', { name: '优惠码' }).fill('autumn26')
+  await page.getByRole('button', { name: '使用', exact: true }).click()
+  await page.locator('#btn-submit').click({ force: true })
+  await expect(page.locator('#btn-submit')).toBeDisabled()
+  expect(placed, '新报价没回来就下单了').toEqual([])
+  release()
+  await expect(page.getByText('已用优惠码 AUTUMN26')).toBeVisible()
+  await expect(name).toHaveValue('爸爸的手机')
+  await page.locator('#btn-submit').click()
+  await expect.poll(() => placed.length).toBe(1)
+  expect(placed[0]).toContain('AUTUMN26')
+})

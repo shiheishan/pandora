@@ -1,7 +1,8 @@
-import { chromium, expect, test as base, type Browser, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { MOCK_ACCOUNTS } from '../../dev/mock-api.ts'
 import { APPS, baseURL, type App } from './env.ts'
 import { IMPORT_SCENES, IMPORT_WIDTHS, NARROW, openApp, openImport, openRedeem, openState, openStates, runtimeVisits, visit } from './pages.ts'
+import { test } from './test.ts'
 
 // ============================================================================
 //  运行时检查（两端）：读浏览器算出的样式，只管看不清就会出事的（.agents/rules/design-spec.md 第 3 节的文字对比度，守卫清单在第 11 节）。
@@ -13,26 +14,6 @@ import { IMPORT_SCENES, IMPORT_WIDTHS, NARROW, openApp, openImport, openRedeem, 
 //  违例签名 = `<标签>.<首个类名> <量到的值>`，CSS Modules 的类名去掉 vite 加的哈希，只留源码里的名字；
 //  元素自己没有类名时前面带上最近一个有类名的祖先（`button.tab span contrast=3.90`）
 // ============================================================================
-
-const test = base.extend<{ closeContexts: void; scrollbars: Browser }>({
-  // 每条用例在共用浏览器里开的上下文（openApp 每次新开一个、登录、停在应用里），用例结束时由夹具关掉，失败、超时也关。
-  // 每个 worker 的浏览器依次跑分到它的用例，不关的话前面每一条的应用都还开着（轮询、实时事件流照跑），越往后内存越紧：
-  // 3.8G、没有 swap 的 orb 上跑到佣金页、工单页那几条时导航 30 秒超时或进程被 OOM 杀掉（12-07）
-  closeContexts: [
-    async ({ browser }, use) => {
-      await use()
-      await Promise.all(browser.contexts().map((c) => c.close()))
-    },
-    { auto: true },
-  ],
-  // 无头 Chromium 缺省藏滚动条，列表自己的滚动条不占宽；要量的用例用这个显示滚动条的浏览器，用完（含失败）由夹具关掉
-  // eslint-disable-next-line no-empty-pattern
-  scrollbars: async ({}, use) => {
-    const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
-    await use(browser)
-    await browser.close()
-  },
-})
 
 // 并行跑（fullyParallel: false 只为截图对比）。假后端只记登录不清，同设备另有 6 次登录后账户页多出「再看 N 条」：用户端「文字对比度…」须排最前（另一路先跑后台几条），也不能用 --repeat-each 压测
 test.describe.configure({ mode: 'parallel' })
@@ -286,114 +267,6 @@ test('admin：手机上列表行的主文不被右侧按钮挤窄（主题、Web
   }
 })
 
-// 勾选后批量条浮在面板底部、筛选条留在原处：被勾的那一行不能挪位，否则下一次点击就点到别的行。
-// 12-24 之前批量条顶替筛选条，两条不一样高，表格上下跳 12 到 131px；服务器页的「N 台可升级」勾选时收起，上跳 75px
-test('admin：勾选一行后列表不挪位（用户、节点、服务器、优惠券、提现、待处理到账，1280 与 375）', async ({ browser }) => {
-  const page = await openApp(browser, 'admin', { path: '/users/list', width: 1280 })
-  for (const width of [1280, 375]) {
-    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons', '/payment/withdraw', '/billing/arrears']) {
-      await visit(page, { path, width })
-      // 第一行的勾选框（跳过表头的全选）；量它外面那层的位置，输入框本身是藏起来的
-      const top = () =>
-        page.evaluate(() => {
-          const box = [...document.querySelectorAll<HTMLInputElement>('main input[type="checkbox"]:not([role="switch"]):not(:disabled)')].find((el) => !/全选|全部/.test(el.getAttribute('aria-label') ?? ''))
-          const r = box?.parentElement?.getBoundingClientRect()
-          return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
-        })
-      const before = await top()
-      expect(before, `${path} 有可勾选的行`).not.toBeNull()
-      // 用真实的鼠标点：locator.click 会先把元素滚进视野，量出来的位移里混着它的滚动
-      await page.mouse.click(before!.x, before!.y)
-      await expect(page.getByRole('toolbar', { name: '批量操作' })).toBeVisible()
-      const after = await top()
-      expect(Math.abs(after!.y - before!.y), `${path} @${width} 勾选后这一行的纵向位移`).toBeLessThan(1)
-      await page.getByRole('button', { name: '取消选择' }).click()
-      await expect(page.getByRole('toolbar', { name: '批量操作' })).toHaveCount(0)
-    }
-  }
-})
-
-// 弹窗居中，里面多一行字整个弹窗就上下跳，正在点的按钮跟着挪走：切换、测试的结果都要有固定的位置
-test('admin：弹窗里切换选项、测试连通后不变高（1280）', async ({ browser }) => {
-  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
-  const dialog = page.getByRole('dialog')
-  const height = async () => (await dialog.locator('form, [class*="dialogBody"]').first().boundingBox())!.height
-  await page.getByRole('button', { name: '人工开单' }).click()
-  const manual = await height()
-  await dialog.getByRole('radio', { name: '线下已收款' }).click()
-  await expect(dialog.getByLabel('线下凭证号')).toBeVisible()
-  expect(Math.abs((await height()) - manual), '人工开单切到线下已收款').toBeLessThan(1)
-  await visit(page, { path: '/payment/providers', width: 1280 })
-  await page.getByRole('button', { name: '编辑' }).first().click()
-  const provider = await height()
-  const result = dialog.getByRole('status').last()
-  const idle = await result.textContent()
-  await dialog.getByRole('button', { name: '测试连通' }).click()
-  await expect(result).not.toHaveText(idle!)
-  expect(Math.abs((await height()) - provider), '渠道测试连通').toBeLessThan(1)
-})
-
-// 当前页签不带数，别的页签带：数字的位置一直留着，换页签时其余页签不能横移，否则连点两个页签会点偏。
-// 12-24 之前数字跟着当前页签出现、消失，每换一次后面的页签横移 12px
-test('admin：换页签时其余页签不横移（订单、支付、节点，1280）', async ({ browser }) => {
-  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
-  for (const path of ['/billing/orders', '/payment/channels', '/nodes/nodes']) {
-    await visit(page, { path, width: 1280 })
-    const bar = page.getByRole('tablist').first()
-    // 每个页签标签文字的左缘（数字不算）
-    const lefts = () => bar.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => tab.firstElementChild!.getBoundingClientRect().left))
-    const count = await bar.getByRole('tab').count()
-    let badged = 0
-    for (let i = 0; i < count; i++) {
-      const before = await lefts()
-      await bar.getByRole('tab').nth(i).click()
-      await expect(bar.getByRole('tab').nth(i)).toHaveAttribute('aria-selected', 'true')
-      const after = await lefts()
-      const moved = Math.max(...after.map((x, n) => Math.abs(x - before[n]!)))
-      expect(moved, `${path} 点第 ${i + 1} 个页签后其余页签的横向位移`).toBeLessThan(1)
-      badged += await bar.getByRole('tab').nth(i).locator('[data-hidden]').count()
-    }
-    expect(badged, `${path} 假后端里至少有一个带数的页签（否则这条量不出东西）`).toBeGreaterThan(0)
-  }
-})
-
-test('customer：分销中心换筛选、换时间段、选套餐，旁边的东西不挪位（1280 与 375）', async ({ browser }) => {
-  const page = await openApp(browser, 'customer', { path: '/reseller', width: 1280 })
-  const box = async (name: string, locator: ReturnType<Page['locator']>) => {
-    const r = await locator.boundingBox()
-    expect(r, `${name} 看得见`).not.toBeNull()
-    return r!
-  }
-  const stays = async (name: string, locator: ReturnType<Page['locator']>, act: () => Promise<void>) => {
-    const before = await box(name, locator)
-    await act()
-    // 进场动效播完再量
-    await page.waitForTimeout(400)
-    const after = await box(name, locator)
-    expect(Math.max(Math.abs(after.x - before.x), Math.abs(after.y - before.y)), `${name} 的位移`).toBeLessThan(1)
-  }
-  for (const width of [1280, 375]) {
-    await visit(page, { path: '/reseller', width })
-    // 「只看」以前在状态筛选前面插一个标签，又去掉各项的份数，整排右移 83px
-    await stays(`状态筛选 @${width}`, page.getByRole('radio', { name: /^待激活/ }), async () => {
-      await page.getByRole('button', { name: '筛选', exact: true }).click()
-      await page.getByRole('menuitemcheckbox', { name: '还没账号' }).click()
-    })
-    await visit(page, { path: '/reseller', width })
-    await page.getByRole('button', { name: '开订阅', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await stays(`开订阅弹窗的标题 @${width}`, dialog.getByRole('heading', { name: '开订阅' }), async () => {
-      await dialog.getByRole('combobox', { name: '套餐' }).click()
-      await page.getByRole('option', { name: '标准版' }).click()
-      await expect(dialog.getByRole('radio', { name: /1 个月/ })).toBeEnabled()
-    })
-    await dialog.getByRole('button', { name: '再想想' }).click()
-    await expect(dialog).toHaveCount(0)
-    await visit(page, { path: '/reseller?tab=stats', width })
-    await stays(`统计的柱图 @${width}`, page.getByRole('slider', { name: '近 30 天每天扣款' }), () => page.getByRole('radio', { name: '今天' }).click())
-  }
-})
-
 // 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
 test('admin：打款弹窗里按回车不提交，长按才提交', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/payment/withdraw', width: 1280 })
@@ -626,55 +499,6 @@ test('customer：手机上弹窗不比屏幕宽', async ({ browser }) => {
   expect(box.left, '弹窗左边在屏幕外').toBeGreaterThanOrEqual(0)
   expect(box.right, '弹窗右边在屏幕外').toBeLessThanOrEqual(box.viewport)
   await context.close()
-})
-
-// 点开一笔订单：地址带上了那一笔，外框当成换页把人甩回页首，刚点的那行跑出去几百像素（12-24）；
-// 上面开着的一张同时收起，也会把下面的行往上拽
-test('customer：订单页点开一笔，被点的那行不挪位（375 与 1280）', async ({ browser }) => {
-  const page = await openApp(browser, 'customer', { path: '/orders', width: 375 })
-  for (const width of [375, 1280]) {
-    await visit(page, { path: '/orders', width })
-    const rows = page.locator('main button[aria-expanded]')
-    for (const i of [1, 3]) {
-      const row = rows.nth(i)
-      await row.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-      const before = (await row.boundingBox())!
-      await page.mouse.click(before.x + 40, before.y + before.height / 2)
-      await expect(row).toHaveAttribute('aria-expanded', 'true')
-      await expect(page.getByRole('button', { name: '复制订单号' })).toHaveCount(1)
-      const after = (await row.boundingBox())!
-      expect(Math.abs(after.y - before.y), `@${width} 第 ${i + 1} 行点开后的纵向位移`).toBeLessThan(1)
-    }
-  }
-})
-
-// 换优惠码时页面留着上一份报价（不退回占位、不清掉填过的东西），那份的金额已经不对了，这段时间不能拿它下单
-test('customer：换优惠码等新报价时，点按钮不下单，起的名字还在', async ({ browser }) => {
-  const page = await openApp(browser, 'customer', { path: '/checkout?new=6f1c2a10-0000-4000-8000-000000000003', width: 1280 })
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/v1/me/checkout/quote', async (route) => {
-    if (route.request().postData()?.includes('AUTUMN26')) await held
-    await route.continue()
-  })
-  const placed: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && /\/v1\/(orders|me\/subscriptions)/.test(r.url())) placed.push(r.postData() ?? '')
-  })
-  const name = page.getByRole('textbox', { name: /名字|备注/ })
-  await name.fill('爸爸的手机')
-  await page.getByRole('button', { name: '有优惠码？' }).click()
-  await page.getByRole('textbox', { name: '优惠码' }).fill('autumn26')
-  await page.getByRole('button', { name: '使用', exact: true }).click()
-  await page.locator('#btn-submit').click({ force: true })
-  await expect(page.locator('#btn-submit')).toBeDisabled()
-  expect(placed, '新报价没回来就下单了').toEqual([])
-  release()
-  await expect(page.getByText('已用优惠码 AUTUMN26')).toBeVisible()
-  await expect(name).toHaveValue('爸爸的手机')
-  await page.locator('#btn-submit').click()
-  await expect.poll(() => placed.length).toBe(1)
-  expect(placed[0]).toContain('AUTUMN26')
 })
 
 // 两步验证的密钥以后端最后写入的那把为准。关掉弹层再打开时上一次签发还没到，两个请求并行就可能先发的后到，

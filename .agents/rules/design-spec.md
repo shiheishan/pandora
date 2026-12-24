@@ -173,7 +173,7 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 - 数据回来页面不跳：占位和内容同形状（第 14 节）。
 - 点一下展开一段是允许的挪位，但要平滑：展开收起包在 `ui` 的 `Reveal` 里（`<Reveal open={…}>`，高度在 `--motion-dur-base` 内变过去，收起时不挂载内容，要留草稿给 `keepMounted`）。内容和上一项之间的间距写在 `Reveal` 的 `className` 里（`padding-top`；`className` 落在被裁切那层的里面，收起时连内边距一起压到 0），不靠父容器的 `gap`：`gap` 会在展开的第一帧先跳出来，收起后（`keepMounted`）还留着。输入框的报错（`ui` 的 `Field`）、后台的折叠组（kit `Fold`）已经用它。
 - 会在有和没有之间变的小东西先留位：`FilterTabs` 的 `count: null` 留出一位数的宽度不显示数字（数据没回来，或这个数会回到 0）。
-- 守卫：`tests/ui/runtime.spec.ts`「勾选一行后列表不挪位」。新页面有同类操作时照它量一次：记下被点元素的位置，点完再量，位移不到 1px。量的时候用 `page.mouse.click`，`locator.click` 会自己滚动。
+- 守卫：`tests/ui/steady.spec.ts`「勾选一行后列表不挪位」。新页面有同类操作时照它量一次：记下被点元素的位置，点完再量，位移不到 1px。量的时候用 `page.mouse.click`，`locator.click` 会自己滚动。
 
 ## 15. 共用件放哪
 
