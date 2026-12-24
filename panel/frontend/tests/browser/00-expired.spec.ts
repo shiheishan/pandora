@@ -47,11 +47,11 @@ COMMIT;`,
   await step(page, 'EXPb', async () => {
     await card(page, std.name).getByRole('link', { name: /^续费，恢复使用/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: '恢复使用' })).toBeVisible()
-    const callout = await seen(page, /^付款后马上恢复使用。从今天起算/)
+    const until = await seen(page, /^今天起，到 (\d+年)?\d+月\d+日$/)
     await submit(page, page.getByRole('button', { name: '恢复使用，付 ¥30.00' }))
     const paid = await payByCashier(page, world, '30.00')
     await expect(page.getByRole('heading', { name: '已恢复使用' })).toBeVisible({ timeout: 20_000 })
     const lines = await happened(page)
-    return `确认页「恢复使用」「${callout}」；${paid}；完成页「已恢复使用」「${lines[0]}」`
+    return `确认页「恢复使用」，到期日「${until}」；${paid}；完成页「已恢复使用」「${lines[0]}」`
   })
 })

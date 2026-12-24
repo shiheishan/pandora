@@ -1,6 +1,4 @@
-import * as m from 'motion/react-m'
 import type { ReactNode } from 'react'
-import { DUR, EASE, SHIFT } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { href } from '../../../core/router'
 import { Input, Switch, useToast } from '../../../ui'
@@ -77,15 +75,9 @@ function Due({ sum, total, updated }: { sum: PayCopy['sum']; total: number | und
     <p id="pay-summary" className={cn('text-label', big && 'flex items-baseline justify-between gap-4')}>
       {sum.text}
       {amount && (
-        <m.b
-          key={amount}
-          className={cn('inline-block tabular-nums', big ? 'text-figure' : 'text-heading')}
-          initial={{ opacity: 0, y: SHIFT }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: DUR.base, ease: EASE.out }}
-        >
+        <b key={amount} className={cn('inline-block animate-enter tabular-nums', big ? 'text-figure' : 'text-heading')}>
           {amount}
-        </m.b>
+        </b>
       )}
       {sum.after}
       {updated && <span className="ml-2 inline-block rounded-full bg-warn-soft px-2 text-label text-warn">{updated === 'price' ? '原价格已调整' : '已更新'}</span>}

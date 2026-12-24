@@ -1,8 +1,6 @@
 // 付款方式：单选列表、方式标记、改用余额（从 PayFlow.tsx 拆出）
 
-import * as m from 'motion/react-m'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { DUR, EASE, SHIFT } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
@@ -161,7 +159,7 @@ export function PayMethodPicker({
   if (sheet && view) return body
 
   const firstUsable = list.find((x) => !belowMethodMinimum(x, amount))
-  const enter = { initial: opened === null ? (false as const) : { opacity: 0, y: -SHIFT }, animate: { opacity: 1, y: 0 }, transition: { duration: DUR.base, ease: EASE.out } }
+  const enter = opened === null ? undefined : 'animate-enter'
 
   return (
     <div data-slot="pay-method" ref={box} className="max-[959px]:scroll-mb-28">
@@ -177,7 +175,7 @@ export function PayMethodPicker({
       ) : rows.length === 0 ? (
         <div className="text-label text-muted-foreground">暂无可用的支付方式，请稍后再试。</div>
       ) : !open ? (
-        <m.div key="row" {...enter}>
+        <div key="row" className={enter}>
           <button type="button" aria-expanded={false} aria-label={`付款方式：${selected.label}，更换`} className={cn(ROW, 'rounded-xl border border-border')} onClick={() => setOpened(true)}>
             <MethodMark method={isChain(selected) ? 'usdt' : selected.method} />
             <span className="min-w-0 flex-1 wrap-anywhere">
@@ -189,9 +187,9 @@ export function PayMethodPicker({
             </span>
             <span className="flex-none text-label font-medium text-brand">更换</span>
           </button>
-        </m.div>
+        </div>
       ) : (
-        <m.div key="list" {...enter}>
+        <div key="list" className={enter}>
           <div role="radiogroup" aria-label="付款方式" onKeyDown={moveRadio} className="divide-y divide-border overflow-hidden rounded-xl border border-border">
             {list.map((x) => {
               const off = belowMethodMinimum(x, amount)
@@ -236,7 +234,7 @@ export function PayMethodPicker({
               付不了？换条线路
             </button>
           )}
-        </m.div>
+        </div>
       )}
       {!sheet && <Sheet open={!!view} title={view ?? ''} onClose={close}>{body}</Sheet>}
     </div>
