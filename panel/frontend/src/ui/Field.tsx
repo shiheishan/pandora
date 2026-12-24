@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { cx } from './cx'
 import css from './Field.module.css'
+import { Reveal } from './Reveal'
 
 /** 各输入控件共用的字段参数 */
 export interface FieldControlProps {
@@ -42,11 +43,14 @@ export function Field(props: FieldControlProps & { controlId: string; messageId:
         </div>
       )}
       {props.children}
-      {message != null && (
-        <span id={props.messageId} className={failed ? css.error : css.hint} role={failed ? 'alert' : undefined}>
-          {message}
-        </span>
-      )}
+      {/* 报错出现、消失时下面的内容平滑让开，不是一帧跳 27px（节点线程 12-24 量的）；一开始就有的说明不播 */}
+      <div className={css.messageSlot}>
+        <Reveal open={message != null} className={css.message}>
+          <span id={props.messageId} className={failed ? css.error : css.hint} role={failed ? 'alert' : undefined}>
+            {message}
+          </span>
+        </Reveal>
+      </div>
     </div>
   )
 }

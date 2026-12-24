@@ -55,3 +55,8 @@
   font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
 }
+
+/* 留位的计数：占一位数的宽度，看不见 */
+.count[data-empty] {
+  visibility: hidden;
+}

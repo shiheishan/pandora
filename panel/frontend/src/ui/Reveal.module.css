@@ -1,0 +1,45 @@
+/* 展开收起：一行的网格从 0fr 过渡到 1fr，里面那层 min-height: 0 才压得扁。
+ * 时长取 --motion-dur-base（用户端 220ms，后台 140ms；减少动态效果时由 base.css 压到接近 0） */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  transition: grid-template-rows var(--motion-dur-base) var(--motion-ease-standard);
+}
+
+.reveal[data-open] {
+  grid-template-rows: 1fr;
+}
+
+.inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--motion-dur-base) var(--motion-ease-standard);
+}
+
+.reveal[data-open] > .inner {
+  opacity: 1;
+}
+
+/* 新挂载进来的那一下从收起的样子起步（从收起变成展开时才带 data-enter；一挂载就打开的不带，不播） */
+@starting-style {
+  .reveal[data-enter] {
+    grid-template-rows: 0fr;
+  }
+
+  .reveal[data-enter] > .inner {
+    opacity: 0;
+  }
+}
+
+/* 展开稳定后不裁：里面的焦点圈、阴影、下拉不被切掉 */
+.reveal[data-settled] > .inner {
+  overflow: visible;
+}
+
+/* keepMounted 收起后：内容还挂着，但不占位、读屏和查找都碰不到 */
+.reveal[data-closed] > .inner {
+  visibility: hidden;
+}

@@ -220,7 +220,7 @@ const ADMIN_STATES: OpenState[] = [
     path: '/system/site',
     widths: [WIDE],
     steps: [(p) => p.getByText('搜索收录', { exact: true }).click()],
-    shows: (p) => p.locator('details[open]', { hasText: '搜索收录' }),
+    shows: (p) => p.locator('[data-open]:has(> button[aria-expanded="true"])', { hasText: '搜索收录' }),
     inline: true,
   },
 ]

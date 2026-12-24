@@ -23,6 +23,17 @@
   color: var(--text-2);
 }
 
+/* 说明与报错的位置：一直在，没有内容时高度是 0。负边距抵掉 .field 的行距，行距改由里面的 .message 自己留，
+ * 这样报错出现时是从 0 长到「行距 + 文字」，不会先跳出一个行距 */
+.messageSlot {
+  margin-top: calc(-1 * var(--space-8));
+}
+
+.message {
+  display: flex;
+  padding-top: var(--space-8);
+}
+
 .hint,
 .error {
   font-size: var(--fs-body-sm);

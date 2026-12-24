@@ -6,7 +6,8 @@ export interface FilterTabItem<T extends string> {
   value: T
   label: ReactNode
   /** 计数；不给就不显示数字 */
-  count?: number
+  /** 计数；null 表示先留出一位数的宽度、不显示数字（数据还没回来，或这一项的数会在 0 和非 0 之间变），后面的页签不跟着左右挪 */
+  count?: number | null
 }
 
 export interface FilterTabsProps<T extends string> {
@@ -63,7 +64,11 @@ export function FilterTabs<T extends string>({ items, value, onChange, label, cl
             }}
           >
             <span>{t.label}</span>
-            {t.count != null && <span className={css.count}>{t.count}</span>}
+            {t.count !== undefined && (
+              <span className={css.count} aria-hidden={t.count === null || undefined} data-empty={t.count === null || undefined}>
+                {t.count ?? 0}
+              </span>
+            )}
           </button>
         )
       })}

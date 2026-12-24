@@ -3,12 +3,13 @@
   align-items: center;
   gap: var(--space-8);
   min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
-  list-style: none;
-}
-
-.head::-webkit-details-marker {
-  display: none;
 }
 
 .title {
@@ -29,7 +30,7 @@
   transition: transform var(--motion-dur-fast) var(--motion-ease-out);
 }
 
-.fold[open] > .head .chevron {
+.fold[data-open] > .head .chevron {
   transform: rotate(180deg);
 }
 
