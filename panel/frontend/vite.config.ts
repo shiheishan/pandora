@@ -162,6 +162,10 @@ export default defineConfig(({ mode, command }) => {
     // 后台挂在 nginx 高熵前缀后面，入口与资源一律相对引用
     base: './',
     publicDir: false,
+    // 预打包依赖的缓存每个入口一份：两端用到的依赖不一样（用户端多 motion/react-m 等），共用一个目录时后启动的那端
+    // 会按自己的依赖表重建缓存，先启动的那端再取它独有的依赖就是 504 Outdated Optimize Dep，用到它的页面整页进错误边界
+    //（12-24：两端假后端一起启动、界面守卫同时起两份 vite 时必现）
+    cacheDir: here(`./node_modules/.vite-${entry}`),
     resolve: { alias: [srcAlias] },
     plugins: [
       react(),

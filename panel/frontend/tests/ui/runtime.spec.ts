@@ -147,6 +147,8 @@ for (const app of APPS) {
       const landed = await page.evaluate(() => location.hash.slice(1).split('?')[0]!)
       const want = v.path.split('?')[0]!
       if (landed !== want && !landed.startsWith(`${want}/`)) broken.push(`${v.path}（${v.width} 宽）被改写成了 ${landed}`)
+      // 页面分包没取到或渲染抛错时外框照常、只有内容区是错误提示：不拦的话下面查的是那句提示的对比度，整页坏了也是绿的
+      if ((await page.getByText('页面出错了', { exact: true }).count()) > 0) broken.push(`${v.path}（${v.width} 宽）落进了错误边界`)
       const found = await collect(page, app)
       for (const rule of RULES) for (const sig of found[rule]) bad.push(`[${rule}] ${v.path} ${sig}`)
     }
