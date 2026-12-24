@@ -95,7 +95,8 @@
   outline-offset: -2px;
 }
 
-/* 批量条：样稿 .bulk。后台 --accent 是墨色、--on-accent 是反色 */
+/* 批量条：浅底加描边，和它顶替的筛选条一样轻；整条里只有主操作（BulkAction primary）是实心的。
+ * 12-24 之前整条是墨绿实底：一勾选，页面上最重的一块就成了它，主操作反而和别的操作分不开 */
 .bulk {
   display: flex;
   align-items: center;
@@ -103,9 +104,10 @@
   height: 44px;
   padding: 0 var(--space-8) 0 var(--space-12);
   margin-bottom: var(--space-12);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--surface);
+  color: var(--text);
   font-size: var(--fs-body-sm);
 }
 
@@ -116,18 +118,30 @@
 .action {
   height: 28px;
   padding: 0 var(--space-8);
-  border: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--on-accent);
+  color: var(--text);
   font: inherit;
   font-size: var(--fs-body-sm);
   font-weight: var(--fw-regular);
   cursor: pointer;
 }
 
-.action:hover {
-  background: color-mix(in srgb, var(--on-accent) 12%, transparent);
+.action:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--fw-medium);
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 .action:disabled {
@@ -145,17 +159,18 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--on-accent);
+  color: var(--text-2);
   cursor: pointer;
 }
 
 .clear:hover {
-  background: color-mix(in srgb, var(--on-accent) 12%, transparent);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .action:focus-visible,
 .clear:focus-visible {
-  outline: 2px solid var(--on-accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 

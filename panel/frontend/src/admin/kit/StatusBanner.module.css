@@ -50,7 +50,7 @@
   cursor: default;
 }
 
-/* 正常、进行中现在与 neutral 同一外观：要处理的要比正常的显眼（design-spec-admin 第 10 节） */
+/* 正常与 neutral 同一外观：要处理的要比正常的显眼（design-spec-admin 第 10 节） */
 .ok {
   background: var(--surface);
 }
@@ -65,8 +65,10 @@
   background: var(--danger-soft);
 }
 
+/* 进行中、等对方：蓝（design-spec 第 3 节语气与状态），和「没事」的白底分得开 */
 .info {
-  background: var(--surface);
+  border-color: var(--info-line);
+  background: var(--info-soft);
 }
 
 .neutral {

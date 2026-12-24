@@ -37,7 +37,7 @@
   inset: 0;
   margin: 0;
   border: 1px solid var(--border-hover);
-  border-radius: var(--radius-tag);
+  border-radius: 4px; /* 几何：14px 的框配 6px 圆角看着是圆的，像单选；多选要看得出是方的 */
   background: var(--surface);
   cursor: inherit;
 }

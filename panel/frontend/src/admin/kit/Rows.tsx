@@ -78,7 +78,7 @@ export function Row({ lead, title, meta, extra, value, actions, onClick, align, 
 }
 
 // ---------------------------------------------------------------------------
-// 批量条（样稿 .bulk）：节点列表勾选后出现的实心条，count 为 0 不渲染。
+// 批量条：列表勾选后顶替筛选条出现，浅底描边；count 为 0 不渲染。
 // ---------------------------------------------------------------------------
 
 export interface BulkBarProps {
@@ -90,7 +90,7 @@ export interface BulkBarProps {
   onClear: () => void
 }
 
-/** 对应样稿 .bulk */
+/** 批量条 */
 export function BulkBar({ count, children, onClear }: BulkBarProps) {
   if (count <= 0) return null
   return (
@@ -110,14 +110,16 @@ export interface BulkActionProps {
   onClick: () => void
   disabled?: boolean
   busy?: boolean
+  /** 这一条里最常用的那个操作：实心。一条批量条里最多一个 */
+  primary?: boolean
 }
 
-/** 对应样稿 .bulk 里的按钮 */
-export function BulkAction({ children, onClick, disabled, busy }: BulkActionProps) {
+/** 批量条里的按钮：缺省是描边的，primary 是实心的 */
+export function BulkAction({ children, onClick, disabled, busy, primary }: BulkActionProps) {
   return (
     <button
       type="button"
-      className={css.action}
+      className={cx(css.action, primary && css.primary)}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onClick={onClick}
