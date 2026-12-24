@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Menu, Switch } from '../../../ui'
+import { Menu, Reveal, Switch } from '../../../ui'
 import { chainGroupSchema, chainMemberSchema, memberLabel, moveMember, moveTo, orderMembers, type ChainGroup, type ChainMember } from './chain'
 import { externalSummary } from './chain-external'
 import s from './ChainMembers.module.css'
@@ -159,11 +159,9 @@ export function ChainFold({ group, nodeById, disabled = false }: { group: ChainG
           链式组「{group.name}」· {group.members.length} 个落地，启用 {on} 个{group.enabled ? '' : '（整组已停用）'}
         </span>
       </button>
-      {open && !disabled && (
-        <div className={s.foldBody}>
-          <ChainMemberList group={group} nodeById={nodeById} />
-        </div>
-      )}
+      <Reveal open={open && !disabled} className={s.foldBody}>
+        <ChainMemberList group={group} nodeById={nodeById} />
+      </Reveal>
     </div>
   )
 }

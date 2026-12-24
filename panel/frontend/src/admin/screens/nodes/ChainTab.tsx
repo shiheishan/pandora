@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Reveal, Select, Switch, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions, Status } from '../../kit'
 import { formatDateTime } from '../../../core/format'
 import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, ROUTE_EXIT_LABEL, type RouteExit, chainGroupSchema, memberRoutePatch, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
@@ -403,14 +403,14 @@ function RuleChecks({ code, groupId, off, disabled, onChange }: { code: number; 
           <span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span>
         </Button>
       </span>
-      {open && (
-        <div className={edit.rules}>
+      <div className={edit.rules}>
+        <Reveal open={open} className={edit.rulesBody}>
           <div className={css.faint}>不勾的规则，这个落地不用</div>
           {rules.map((r, i) => (
             <Checkbox key={`${r.key}-${i}`} label={ruleBrief(r)} checked={!off.includes(r.key!)} disabled={disabled} onChange={(e) => toggle(r.key!, e.target.checked)} />
           ))}
-        </div>
-      )}
+        </Reveal>
+      </div>
     </>
   )
 }

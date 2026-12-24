@@ -323,7 +323,7 @@ export function NodesTab() {
           value={filter === 'cert' ? 'all' : filter}
           onChange={(v) => setParams({ f: v })}
           // 只给要处理的「离线」带数（设计规范第 6 节：不放总数）；超过一页走服务端时本地只取到一部分，不显示计数，免得数不对
-          items={FILTERS.map((f) => ({ value: f.value, label: f.label, ...(f.value === 'offline' && !serverMode && counts.offline > 0 ? { count: counts.offline } : {}) }))}
+          items={FILTERS.map((f) => ({ value: f.value, label: f.label, ...(f.value === 'offline' && !serverMode ? { count: counts.offline || null } : {}) }))}
           className={sorting ? s.dimmed : undefined}
         />
         {!sorting && (

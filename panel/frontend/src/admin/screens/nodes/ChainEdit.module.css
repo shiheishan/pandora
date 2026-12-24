@@ -3,7 +3,8 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1.4fr) 80px minmax(0, 1.2fr) 104px;
   align-items: start;
-  gap: var(--space-8) var(--space-12);
+  /* 不用行距：规则没点开时那一行高度为 0，行距会让这一行凭空高一截 */
+  gap: 0 var(--space-12);
   padding: var(--space-8) 0;
   border-bottom: 1px solid var(--border);
 }
@@ -23,8 +24,12 @@
 /* 点开的规则占满整行，与线路名对齐 */
 .rules {
   grid-column: 2 / -1;
+}
+
+.rulesBody {
   display: grid;
   gap: var(--space-8);
+  padding-top: var(--space-8);
 }
 
 @media (max-width: 639px) {
@@ -34,6 +39,10 @@
 
   .row > :nth-child(n + 4) {
     grid-column: 2 / -1;
+  }
+
+  .row > :nth-child(n + 4):not(.rules) {
+    margin-top: var(--space-8);
   }
 
   .head > :nth-child(n + 4) {

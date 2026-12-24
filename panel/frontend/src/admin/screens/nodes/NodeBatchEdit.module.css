@@ -21,6 +21,10 @@
   min-height: var(--h-control);
 }
 
+.batchCell {
+  min-width: 0;
+}
+
 .batchField {
   display: grid;
   gap: var(--space-8);

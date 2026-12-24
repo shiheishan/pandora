@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, Input, Modal, Segmented, useToast } from '../../../ui'
+import { Button, Checkbox, Input, Modal, Reveal, Segmented, useToast } from '../../../ui'
 import { batchEditBody, batchEditError } from './logic'
 import batchCss from './NodeBatchEdit.module.css'
 import { PoolPicker } from './PoolPicker'
@@ -333,7 +333,11 @@ function BatchItem({ label, checked, disabled, onCheck, children }: { label: str
       <div className={batchCss.batchCheck}>
         <Checkbox label={label} checked={checked} disabled={disabled} onChange={(e) => onCheck(e.target.checked)} />
       </div>
-      {checked && <div className={batchCss.batchField}>{children}</div>}
+      <div className={batchCss.batchCell}>
+        <Reveal open={checked} className={batchCss.batchField}>
+          {children}
+        </Reveal>
+      </div>
     </div>
   )
 }

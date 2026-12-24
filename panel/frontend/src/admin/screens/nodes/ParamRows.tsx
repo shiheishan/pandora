@@ -1,7 +1,7 @@
 // 节点表单的协议参数行：按后端协议定义出字段、按条件显示、高级参数折叠（从 NodeForm.tsx 拆出）
 
-import type { ReactNode } from 'react'
-import { Button, Input, Select, Switch, TextArea } from '../../../ui'
+import { useState, type ReactNode } from 'react'
+import { Button, Input, Reveal, Select, Switch, TextArea } from '../../../ui'
 import { protocolLabel } from './logic'
 import {
   REALITY_KEYS,
@@ -64,6 +64,13 @@ export function ParamRows({
 }) {
   const visible = visibleFields(fields, values)
   const advancedCount = visible.filter((f) => f.advanced).length
+  // 因为里面有错才自动展开的，换一个 key 直接展开到位、不播过渡：高度还在长时滚不到出错的那一项
+  const [wasOpen, setWasOpen] = useState(showAdvanced)
+  const [jumps, setJumps] = useState(0)
+  if (wasOpen !== showAdvanced) {
+    setWasOpen(showAdvanced)
+    if (showAdvanced && visible.some((f) => f.advanced && errors[f.path])) setJumps(jumps + 1)
+  }
   const notices = protocolNotices(nodeType, values)
 
   if (!fields.length) return <div className={css.faint}>这个协议没有可配置的参数。</div>
@@ -198,7 +205,7 @@ export function ParamRows({
           {showAdvanced ? '收起高级参数' : `显示高级参数（${advancedCount} 项）`}
         </button>
       )}
-      {showAdvanced && visible.filter((f) => f.advanced).map(renderRow)}
+      <Reveal key={jumps} open={showAdvanced}>{visible.filter((f) => f.advanced).map(renderRow)}</Reveal>
     </div>
   )
 }

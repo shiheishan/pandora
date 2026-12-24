@@ -297,12 +297,14 @@
 .ruleCell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
   min-width: 0;
   padding-bottom: var(--space-4);
 }
 
-.ruleCell .error {
+.ruleError {
+  padding-top: var(--space-4);
+  color: var(--danger);
+  font-size: var(--fs-body-sm);
   line-height: var(--lh-body);
 }
 
@@ -380,25 +382,39 @@
 }
 
 /* 机器行的能力清单：缺项时折叠，展开逐项写原因与影响 */
-.caps > summary {
-  width: fit-content;
+.caps > button {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--warn);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.caps > summary:focus-visible {
+.caps > button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-tag);
 }
 
-.caps > ul {
+.caps ul {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  margin: var(--space-8) 0 0;
-  padding-left: var(--space-16);
+  margin: 0;
+  padding: var(--space-8) 0 0 var(--space-16);
   color: var(--text-2);
   font-size: var(--fs-body-sm);
   overflow-wrap: anywhere;
+}
+
+/* 导入外部落地的解析结果：没有时高度为 0，负边距抵掉行距 */
+.parsed {
+  margin-top: calc(-1 * var(--space-12));
+}
+
+.parsedBody {
+  padding-top: var(--space-12);
 }

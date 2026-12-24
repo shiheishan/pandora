@@ -4,7 +4,7 @@ import { useSaveSection } from '../../../components/ui/save-scope'
 import type { SaveResult } from '../../../components/ui/save-scope-logic'
 import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Empty, IconClose, Input, Menu, QueryView, Select, Table } from '../../../ui'
+import { Button, Card, Empty, IconClose, Input, Menu, QueryView, Reveal, Select, Table } from '../../../ui'
 import {
   MATCH_KINDS,
   MATCH_PLACEHOLDERS,
@@ -260,7 +260,9 @@ export function RuleRows({
                   ) : (
                     <Input aria-label="匹配值" aria-invalid={errors[i] ? true : undefined} size="sm" mono value={r.value} disabled={disabled || r.kind === 'fallback'} placeholder={r.kind === 'fallback' ? '全部流量' : (MATCH_PLACEHOLDERS[r.kind] ?? '多个用逗号分隔')} onChange={(e) => update(i, { value: e.target.value })} />
                   )}
-                  {errors[i] && <span className={css.error}>{errors[i]}</span>}
+                  <Reveal open={!!errors[i]} className={css.ruleError}>
+                    {errors[i]}
+                  </Reveal>
                 </div>
               ),
             },

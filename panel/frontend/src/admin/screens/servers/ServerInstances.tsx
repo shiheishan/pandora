@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { formatDateTime } from '../../../core/format'
-import { Button, ConfirmModal, QueryView, Time } from '../../../ui'
+import { Button, ConfirmModal, QueryView, Reveal, Time } from '../../../ui'
 import { Row, RowList, SectionTitle, Status, useNow } from '../../kit'
 import { InstallModal } from './InstallModal'
 import { groupHealthLines, instancePreflightLine, instanceUpgradeConfirmBody, instanceUpgradeOffer, lastUpgradeLine, type GroupHealthLine } from './upgrade'
@@ -31,13 +31,23 @@ function instanceState(i: ServerInstance): { tone: 'ok' | 'danger' | 'off'; labe
   return i.online ? { tone: 'ok', label: '在线' } : { tone: 'danger', label: '离线' }
 }
 
+/** 机器行下面一条点得开的提示：标题一直在，说明展开收起有过渡 */
+function InstanceNote({ title, initialOpen = false, children }: { title: string; initialOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(initialOpen)
+  return (
+    <div className={css.caps}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span> {title}
+      </button>
+      <Reveal open={open}>{children}</Reveal>
+    </div>
+  )
+}
+
 /** 一台在线机器缺了哪些可选能力：逐项写原因与影响（折叠，键盘可展开） */
 function InstanceCapabilities({ missing }: { missing: ServerInstance['capabilities'] }) {
   return (
-    <details className={css.caps}>
-      <summary>
-        缺 {missing.length} 项能力：{missing.map((c) => c.label).join('、')}
-      </summary>
+    <InstanceNote title={`缺 ${missing.length} 项能力：${missing.map((c) => c.label).join('、')}`}>
       <ul>
         {missing.map((c) => (
           <li key={c.code}>
@@ -45,7 +55,7 @@ function InstanceCapabilities({ missing }: { missing: ServerInstance['capabiliti
           </li>
         ))}
       </ul>
-    </details>
+    </InstanceNote>
   )
 }
 
@@ -53,8 +63,7 @@ function InstanceCapabilities({ missing }: { missing: ServerInstance['capabiliti
 function InstanceGroups({ lines }: { lines: GroupHealthLine[] }) {
   const down = lines.reduce((n, l) => n + l.down, 0)
   return (
-    <details className={css.caps} open>
-      <summary>出站组有 {down} 个成员不通，正被跳过</summary>
+    <InstanceNote title={`出站组有 ${down} 个成员不通，正被跳过`} initialOpen>
       <ul>
         {lines.map((l) => (
           <li key={l.group}>
@@ -62,7 +71,7 @@ function InstanceGroups({ lines }: { lines: GroupHealthLine[] }) {
           </li>
         ))}
       </ul>
-    </details>
+    </InstanceNote>
   )
 }
 
@@ -129,52 +138,57 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
       <QueryView query={query} rows={2} isEmpty={(list) => list.length === 0} empty={<div className={css.faint}>还没有机器接入</div>}>
         {(all) => {
           // 已吊销的机器（多半是轮换掉的旧 VPS）默认折叠，点开才看
-          const revokedCount = all.filter((i) => i.identity_status === 'revoked').length
-          const list = showRevoked ? all : all.filter((i) => i.identity_status !== 'revoked')
-          return (
-          <>
-          <RowList label="这台服务器上接入的机器">
-            {list.map((i) => {
-              const state = instanceState(i)
-              const offer = instanceUpgradeOffer(i)
-              return (
-                <Row
-                  key={i.id}
-                  // 顶端对齐：展开能力、出站组时右边的状态和按钮不跟着往下移
-                  align="start"
-                  title={
+          const revoked = all.filter((i) => i.identity_status === 'revoked')
+          const active = all.filter((i) => i.identity_status !== 'revoked')
+          const rows = (list: ServerInstance[]) => list.map((i) => {
+            const state = instanceState(i)
+            const offer = instanceUpgradeOffer(i)
+            return (
+              <Row
+                key={i.id}
+                // 顶端对齐：展开能力、出站组时右边的状态和按钮不跟着往下移
+                align="start"
+                title={
+                  <>
+                    {instanceLabel(i)}
+                    {i.main ? '（主）' : ''}
+                  </>
+                }
+                meta={instanceMeta(i, all.length === 1)}
+                extra={instanceExtra(i, now)}
+                value={<Status tone={state.tone}>{state.label}</Status>}
+                actions={
+                  i.identity_status === 'active' ? (
                     <>
-                      {instanceLabel(i)}
-                      {i.main ? '（主）' : ''}
-                    </>
-                  }
-                  meta={instanceMeta(i, all.length === 1)}
-                  extra={instanceExtra(i, now)}
-                  value={<Status tone={state.tone}>{state.label}</Status>}
-                  actions={
-                    i.identity_status === 'active' ? (
-                      <>
-                        {offer ? (
-                          <Button size="sm" disabled={upgrade.isPending} onClick={() => setUpgrading({ instance: i, version: offer })}>
-                            升级到 {offer}
-                          </Button>
-                        ) : null}
-                        <Button size="sm" variant="danger" disabled={revoke.isPending} onClick={() => setRevoking(i)}>
-                          吊销
+                      {offer ? (
+                        <Button size="sm" disabled={upgrade.isPending} onClick={() => setUpgrading({ instance: i, version: offer })}>
+                          升级到 {offer}
                         </Button>
-                      </>
-                    ) : undefined
-                  }
-                />
-              )
-            })}
-          </RowList>
-          {revokedCount > 0 && (
-            <Button size="sm" variant="text" onClick={() => setShowRevoked(!showRevoked)}>
-              {showRevoked ? '收起已吊销的机器' : `已吊销 ${revokedCount} 台（点开查看）`}
-            </Button>
-          )}
-          </>
+                      ) : null}
+                      <Button size="sm" variant="danger" disabled={revoke.isPending} onClick={() => setRevoking(i)}>
+                        吊销
+                      </Button>
+                    </>
+                  ) : undefined
+                }
+              />
+            )
+          })
+          return (
+            <>
+            {active.length > 0 && <RowList label="这台服务器上接入的机器">{rows(active)}</RowList>}
+            {revoked.length > 0 && (
+              <>
+                {/* 名单接在按钮下面：点开、收起时按钮留在原处 */}
+                <Button size="sm" variant="text" aria-expanded={showRevoked} onClick={() => setShowRevoked(!showRevoked)}>
+                  {showRevoked ? '收起已吊销的机器' : `已吊销 ${revoked.length} 台（点开查看）`}
+                </Button>
+                <Reveal open={showRevoked}>
+                  <RowList label="已吊销的机器">{rows(revoked)}</RowList>
+                </Reveal>
+              </>
+            )}
+            </>
           )
         }}
       </QueryView>

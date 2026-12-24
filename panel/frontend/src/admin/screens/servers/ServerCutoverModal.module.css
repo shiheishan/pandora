@@ -5,6 +5,18 @@
   gap: var(--space-16);
 }
 
+/* 选了机器才展开：没展开时高度为 0，负边距抵掉行距 */
+.cutoverRest {
+  margin-top: calc(-1 * var(--space-16));
+}
+
+.cutoverBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding-top: var(--space-16);
+}
+
 .cutoverRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);

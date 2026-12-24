@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Select, Table, Tag, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Reveal, Select, Table, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
 import { UK, useUserGroups } from '../users/queries'
 import { assignableGroups, groupOptionLabel } from '../users/groups'
@@ -104,7 +104,9 @@ export function PoolsTab() {
                         </span>
                       </span>
                       {/* 展开的节点放在名称格里（不用表格的展开行：手机上收起的列会让跨列算错、把表挤窄） */}
-                      {open.has(p.id) && <PoolMembers pool={p} />}
+                      <Reveal open={open.has(p.id)}>
+                        <PoolMembers pool={p} />
+                      </Reveal>
                     </span>
                   )
                 },

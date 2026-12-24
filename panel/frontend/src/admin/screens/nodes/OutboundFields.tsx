@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Checkbox, Input, PasswordInput, Select, TextArea } from '../../../ui'
+import { Button, Checkbox, Input, PasswordInput, Reveal, Select, TextArea } from '../../../ui'
 import type { OutboundRow } from './routing'
 import css from './outbound.module.css'
 import { GROUP_STRATEGIES, PROXY_KINDS, SEND_THROUGH, applyProxyForm, groupMembersOf, parseProxyLink, parseSettings, proxyFormFrom, proxyFormUsable, proxyKindOf, sendThroughProblem, splitGroupMembers, switchProxyKind, withSendThrough, type ProxyForm, type ProxyKind } from './outbound-proxy'
@@ -91,14 +91,16 @@ export function OutboundFields({
           </div>
           <Input label="服务器" mono value={form.server} disabled={disabled} placeholder="proxy.example.com 或 IP" onChange={(e) => edit({ server: e.target.value })} />
           <Input label="端口" mono inputMode="numeric" value={form.port} disabled={disabled} placeholder="1080" onChange={(e) => edit({ port: e.target.value })} />
-          <Input label="用户名（选填）" mono value={form.username} disabled={disabled} autoComplete="off" onChange={(e) => edit({ username: e.target.value })} />
-          <PasswordInput label="密码（选填）" mono value={form.password} disabled={disabled} autoComplete="new-password" onChange={(e) => edit({ password: e.target.value })} />
-          {formKind === 'https' && (
-            <>
+          <div className={css.account}>
+            <div className={css.pair}>
+              <Input label="用户名（选填）" mono value={form.username} disabled={disabled} autoComplete="off" onChange={(e) => edit({ username: e.target.value })} />
+              <PasswordInput label="密码（选填）" mono value={form.password} disabled={disabled} autoComplete="new-password" onChange={(e) => edit({ password: e.target.value })} />
+            </div>
+            <Reveal open={formKind === 'https'} className={css.tlsBody}>
               <Input label="SNI（选填）" mono value={form.sni} disabled={disabled} placeholder="不填就用服务器地址" onChange={(e) => edit({ sni: e.target.value })} />
               <Checkbox label="跳过证书校验（只给自签证书的代理用）" checked={form.insecure} disabled={disabled} onChange={(e) => edit({ insecure: e.target.checked })} />
-            </>
-          )}
+            </Reveal>
+          </div>
         </>
       )}
       {showSendThrough && settings && (
@@ -126,7 +128,9 @@ export function OutboundFields({
           <Button size="xs" variant="text" onClick={() => setJsonOpen(!jsonOpen)} aria-expanded={jsonOpen}>
             {jsonOpen ? '收起高级设置（JSON）' : '高级设置（JSON）'}
           </Button>
-          {jsonOpen && <TextArea label="settings（JSON）" mono rows={5} value={row.settings} disabled={disabled} onChange={(e) => onChange({ settings: e.target.value })} />}
+          <Reveal open={jsonOpen}>
+            <TextArea label="settings（JSON）" mono rows={5} value={row.settings} disabled={disabled} onChange={(e) => onChange({ settings: e.target.value })} />
+          </Reveal>
         </div>
       ) : (
         <div className={css.json}>

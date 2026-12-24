@@ -15,6 +15,23 @@
   align-items: end;
 }
 
+/* 账号两项和选 HTTPS 才有的两项包在一格里：后两项没有时不多出行距 */
+.account {
+  grid-column: 1 / -1;
+}
+
+.pair,
+.tlsBody {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-12);
+  align-items: start;
+}
+
+.tlsBody {
+  padding-top: var(--space-8);
+}
+
 .json,
 .note,
 .error {
@@ -36,7 +53,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .linkRow {
+  .linkRow,
+  .pair,
+  .tlsBody {
     grid-template-columns: minmax(0, 1fr);
   }
 }

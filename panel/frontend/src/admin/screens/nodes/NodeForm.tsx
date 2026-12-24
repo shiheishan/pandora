@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Input, Select, useToast } from '../../../ui'
+import { Button, ConfirmModal, focusFirstError, Input, Select, useToast } from '../../../ui'
 import { basicFromRow, clearedSecrets, patchBody, protocolChanged, validateBasic, type BasicForm } from './basic-form'
 import { REGIONS, protocolLabel } from './logic'
 import {
@@ -87,6 +87,14 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
     setShowAdvanced(false)
   }
 
+  // 标出错误并带到第一处；出错的在高级参数里就先展开，不然按了保存什么都看不到
+  const formRef = useRef<HTMLFormElement>(null)
+  const showErrors = (all: Record<string, string>) => {
+    setErrors(all)
+    if (fields.some((f) => f.advanced && all[f.path])) setShowAdvanced(true)
+    focusFirstError(formRef.current ?? undefined)
+  }
+
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.request(`v1/nodes/${node.id}`, adminNodeSchema, { method: 'PATCH', body }),
     onSuccess: (saved) => {
@@ -100,7 +108,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
     onError: (error) => {
       if (isApiError(error) && error.status === 422 && Object.keys(error.fields).length) {
         const { byField, rest } = mapProtocolErrors(fields, error.fields)
-        setErrors({ ...rest, ...byField })
+        showErrors({ ...rest, ...byField })
         if (Object.keys(rest).length) toast(error.message, 'danger')
         return
       }
@@ -110,7 +118,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
         return
       }
       if (isApiError(error, 'conflict') && error.fields.server_port) {
-        setErrors({ server_port: error.fields.server_port })
+        showErrors({ server_port: error.fields.server_port })
         return
       }
       fail(error)
@@ -133,7 +141,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
     const { config, errors: protoErrors } = toProtocolConfig(fields, current, schema?.property_types, { keepSecrets, cleared: liveCleared })
     if (!schema && basic.nodeType) basicErrors.node_type = '这是旧协议，请重新选择协议'
     const all = { ...basicErrors, ...protoErrors }
-    if (Object.keys(all).length) return setErrors(all)
+    if (Object.keys(all).length) return showErrors(all)
     setErrors({})
     const changed = protocolChanged(fields, initial, current, liveCleared, schema?.property_types) || basic.nodeType !== node.node_type
     const clearing = clearedSecrets(fields, current, liveCleared)
@@ -146,7 +154,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
   const disabled = save.isPending
 
   return (
-    <form className={css.editWrap} onSubmit={submit} noValidate>
+    <form ref={formRef} className={css.editWrap} onSubmit={submit} noValidate>
       <section>
         <h4 className={css.editSectionTitle}>连接信息</h4>
         <div className={css.editGrid}>

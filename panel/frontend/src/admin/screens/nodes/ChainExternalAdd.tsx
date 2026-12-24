@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, Modal, TextArea, useToast } from '../../../ui'
+import { Button, Checkbox, Modal, Reveal, TextArea, useToast } from '../../../ui'
 import { chainMemberSchema, type ChainGroup } from './chain'
 import { externalSummary, parseExternalText } from './chain-external'
 import css from './nodes.module.css'
@@ -90,21 +90,23 @@ export function ChainExternalAdd({ group: g, onClose }: { group: ChainGroup; onC
           placeholder={'ss://...#香港\nsocks5://user:pass@a.example:1080#日本'}
           data-autofocus=""
         />
-        {parsed.length > 0 && (
-          <div className={css.stack} role="list" aria-label="解析结果">
-            {parsed.map((p, i) =>
-              p.item ? (
-                <div key={i} role="listitem">
-                  <Checkbox label={`${p.item.name} · ${externalSummary(p.item)}${done.has(i) ? '（已加入）' : ''}`} checked={!off.has(i)} disabled={save.isPending || done.has(i)} onChange={() => flip(i)} />
-                </div>
-              ) : (
-                <div key={i} role="listitem" className={css.faint}>
-                  跳过 {p.where}：{p.error}
-                </div>
-              ),
-            )}
-          </div>
-        )}
+        <div className={css.parsed}>
+          <Reveal open={parsed.length > 0} className={css.parsedBody}>
+            <div className={css.stack} role="list" aria-label="解析结果">
+              {parsed.map((p, i) =>
+                p.item ? (
+                  <div key={i} role="listitem">
+                    <Checkbox label={`${p.item.name} · ${externalSummary(p.item)}${done.has(i) ? '（已加入）' : ''}`} checked={!off.has(i)} disabled={save.isPending || done.has(i)} onChange={() => flip(i)} />
+                  </div>
+                ) : (
+                  <div key={i} role="listitem" className={css.faint}>
+                    跳过 {p.where}：{p.error}
+                  </div>
+                ),
+              )}
+            </div>
+          </Reveal>
+        </div>
         <div className={css.faint}>支持 ss、socks5、http(s)、vless、vmess、trojan 链接（可整段 BASE64 订阅）与 Clash 配置里的 proxies；只收裸 TCP 承载（ws、grpc 等传输暂不支持），vless 等新协议要入口节点端已升级。</div>
         <div className={css.faint}>外部落地不经我们的落地节点：订阅里一个一条线路，用量照旧在入口按倍率扣；之后可在编辑里改名称和倍率。</div>
       </div>

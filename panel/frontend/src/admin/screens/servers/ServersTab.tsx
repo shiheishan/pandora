@@ -150,7 +150,7 @@ export function ServersTab() {
           // 与节点列表同一套：只给要处理的「离线」「维护中」带数。几项固定，不随有没有而增减，免得后面的页签左右挪
           items={SERVER_FILTERS.filter((f) => f.value !== 'retired').map((f) => ({
             ...f,
-            ...((f.value === 'offline' || f.value === 'maintenance') && counts[f.value] > 0 ? { count: counts[f.value] } : {}),
+            ...(f.value === 'offline' || f.value === 'maintenance' ? { count: counts[f.value] || null } : {}),
           }))}
         />
         <FilterMenu

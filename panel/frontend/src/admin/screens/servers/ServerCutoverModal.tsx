@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Checkbox, HoldButton, Input, Modal, QueryView, Select } from '../../../ui'
+import { Button, Checkbox, HoldButton, Input, Modal, QueryView, Reveal, Select } from '../../../ui'
 import { missingCapabilities } from './logic'
 import css from '../nodes/nodes.module.css'
 import cutoverCss from './ServerCutoverModal.module.css'
@@ -97,59 +97,58 @@ export function ServerCutoverModal({ server, nodes, onClose }: {
         {missing > 0 ? <div className={css.trafficWarn}>这台机器缺 {missing} 项可选能力，所选节点用得到时会切换失败</div> : null}
 
         {/* 选了机器才知道新地址填什么 */}
-        {target ? (
-          <div>
-            <div className={cutoverCss.cutoverRow} aria-hidden="true">
-              <span className={css.faint}>切换哪些节点</span>
-              <span className={css.faint}>现在的地址</span>
-              <span className={css.faint}>新地址（IP 或域名）</span>
-            </div>
-            {drafts.map((n) => (
-              <div key={n.id} className={cutoverCss.cutoverRow}>
-                <Checkbox checked={n.selected} disabled={cutover.isPending} label={n.name} onChange={(e) => setDraft(n.id, { selected: e.target.checked })} />
-                <span className={`${css.mono} ${css.muted} ${css.breakAll}`}><span className="m-only-inline">现在 </span>{n.from_host || '—'}</span>
-                <Input
-                  aria-label={`${n.name} 的新地址`}
-                  size="sm"
-                  mono
-                  value={n.to_host}
-                  disabled={!n.selected || cutover.isPending}
-                  error={errors[n.id]}
-                  onChange={(e) => setDraft(n.id, { to_host: e.target.value })}
-                />
-              </div>
-            ))}
-            {errors.nodes ? <div className={css.error}>{errors.nodes}</div> : null}
-          </div>
-        ) : null}
-
-        {revokeCandidates.length > 0 ? (
-          <div className={css.stack}>
+        <div className={cutoverCss.cutoverRest}>
+          <Reveal open={target !== null && target !== undefined} className={cutoverCss.cutoverBody}>
             <div>
-              <div className={css.sectionTitle}>切换后吊销旧机器</div>
-              <div className={css.faint}>吊销后上面的节点立即断开、不能恢复；想留着切回来就别勾</div>
+              <div className={cutoverCss.cutoverRow} aria-hidden="true">
+                <span className={css.faint}>切换哪些节点</span>
+                <span className={css.faint}>现在的地址</span>
+                <span className={css.faint}>新地址（IP 或域名）</span>
+              </div>
+              {drafts.map((n) => (
+                <div key={n.id} className={cutoverCss.cutoverRow}>
+                  <Checkbox checked={n.selected} disabled={cutover.isPending} label={n.name} onChange={(e) => setDraft(n.id, { selected: e.target.checked })} />
+                  <span className={`${css.mono} ${css.muted} ${css.breakAll}`}><span className="m-only-inline">现在 </span>{n.from_host || '—'}</span>
+                  <Input
+                    aria-label={`${n.name} 的新地址`}
+                    size="sm"
+                    mono
+                    value={n.to_host}
+                    disabled={!n.selected || cutover.isPending}
+                    error={errors[n.id]}
+                    onChange={(e) => setDraft(n.id, { to_host: e.target.value })}
+                  />
+                </div>
+              ))}
+              <Reveal open={!!errors.nodes} className={css.error}>
+                {errors.nodes}
+              </Reveal>
             </div>
-            {revokeCandidates.map((i) => (
-              <Checkbox
-                key={i.id}
-                checked={revokeIds.includes(i.id)}
-                disabled={cutover.isPending}
-                label={cutoverMachineName(i)}
-                onChange={(e) => setRevokeChecked((old) => ({ ...old, [i.id]: e.target.checked }))}
-              />
-            ))}
-          </div>
-        ) : null}
-        {target ? (
-          <>
+            {revokeCandidates.length > 0 ? (
+              <div className={css.stack}>
+                <div>
+                  <div className={css.sectionTitle}>切换后吊销旧机器</div>
+                  <div className={css.faint}>吊销后上面的节点立即断开、不能恢复；想留着切回来就别勾</div>
+                </div>
+                {revokeCandidates.map((i) => (
+                  <Checkbox
+                    key={i.id}
+                    checked={revokeIds.includes(i.id)}
+                    disabled={cutover.isPending}
+                    label={cutoverMachineName(i)}
+                    onChange={(e) => setRevokeChecked((old) => ({ ...old, [i.id]: e.target.checked }))}
+                  />
+                ))}
+              </div>
+            ) : null}
             <div className={cutoverCss.cutoverWarning}>
               {revokeIds.length > 0
                 ? '切换后马上用真实客户端连一次。勾选的旧机器会立即断开，连不上时不能再切回它。'
                 : '切换后马上用真实客户端连一次；连不上就重新打开这里，把地址切回旧值。'}
             </div>
             <Input label="原因（选填）" maxLength={500} value={reason} disabled={cutover.isPending} onChange={(e) => setReason(e.target.value)} />
-          </>
-        ) : null}
+          </Reveal>
+        </div>
       </div>
     </Modal>
   )
