@@ -122,7 +122,7 @@ export const HIGH_RISK: Risk[] = [
   { op: '取消订单', call: 'post v1/orders/:x/cancel', confirmIn: ['screens/billing/OrderActions.tsx'] },
   { op: '驳回提现', call: 'post v1/withdrawals/:x/review', confirmIn: ['screens/payment/WithdrawalDialogs.tsx'], label: '按住驳回' },
   { op: '提现标记已打款', call: 'post v1/withdrawals/:x/paid', confirmIn: ['screens/payment/WithdrawalDialogs.tsx'], label: '按住记录打款' },
-  { op: '登记收入调整', call: 'post v1/revenue/adjustments', confirmIn: ['screens/billing/AdjustTab.tsx'], label: '登记' },
+  { op: '登记收入调整', call: 'post v1/revenue/adjustments', confirmIn: ['screens/billing/AdjustTab.tsx'], label: '按住登记' },
   { op: '冲销收入调整', call: 'post v1/revenue/adjustments/:x/reverse', confirmIn: ['screens/billing/AdjustTab.tsx'] },
   { op: '处理待处理到账（入余额 / 补单）', call: 'post v1/late-payments/:x/:x', confirmIn: ['screens/billing/ArrearsTab.tsx'] },
   { op: '一次性导出礼品卡码', call: 'raw v1/gift-cards/batches/:x/export', confirmIn: ['screens/marketing/Gifts.tsx'], label: '导出 CSV' },

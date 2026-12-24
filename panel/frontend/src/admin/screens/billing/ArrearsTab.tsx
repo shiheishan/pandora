@@ -101,35 +101,38 @@ export function ArrearsTab({ now }: { now: Date }) {
       },
     },
     {
-      key: 'status',
-      header: '状态',
-      hideOnMobile: true,
-      width: '100px',
+      // 处理结果与按钮共用一列（同提现）：只看待处理时每行都一样的「待处理」不写
+      key: 'act',
+      header: filter === 'suspense' ? '' : '处理结果',
+      // 按内容定宽：手机上两个按钮上下叠，把宽度让给用户那一列
+      width: '1%',
+      align: 'right',
       render: (c) => {
+        if (c.status === 'suspense') {
+          return (
+            <span className={css.lateActions}>
+              <Button size="sm" onClick={() => setActing({ c, mode: 'apply' })}>
+                转入余额
+              </Button>
+              <Button size="sm" onClick={() => setActing({ c, mode: 'refund' })}>
+                渠道已退款
+              </Button>
+            </span>
+          )
+        }
         const v = LATE_STATUS_VIEW[c.status]
         return (
-          <span title={c.resolution_reason ? `${c.resolved_at ? formatDateTime(c.resolved_at) : ''} ${c.resolution_reason}` : undefined}>
-            <Tag tone={v.tone}>{v.label}</Tag>
+          <span className={css.outcome}>
+            {filter === 'all' && <Tag tone={v.tone}>{v.label}</Tag>}
+            {c.resolution_reason && (
+              <span className={css.outcomeReason} title={c.resolution_reason}>
+                {c.resolution_reason}
+              </span>
+            )}
+            {c.resolved_at && <span className={css.small}>{formatDateTime(c.resolved_at)}</span>}
           </span>
         )
       },
-    },
-    {
-      key: 'act',
-      header: '',
-      width: '200px',
-      align: 'right',
-      render: (c) =>
-        c.status === 'suspense' ? (
-          <span className={css.rowActions}>
-            <Button size="sm" onClick={() => setActing({ c, mode: 'apply' })}>
-              转入余额
-            </Button>
-            <Button size="sm" onClick={() => setActing({ c, mode: 'refund' })}>
-              渠道已退款
-            </Button>
-          </span>
-        ) : null,
     },
   ]
 
@@ -152,11 +155,11 @@ export function ArrearsTab({ now }: { now: Date }) {
 
       {selectable && (
         <BulkBar count={pickedRows.length} onClear={() => setPicked(new Set())}>
-          <BulkAction onClick={() => setBatch('apply')} disabled={pickedRows.length === 0}>
-            批量转入余额
+          <BulkAction primary onClick={() => setBatch('apply')} disabled={pickedRows.length === 0}>
+            转入余额
           </BulkAction>
           <BulkAction onClick={() => setBatch('refund')} disabled={pickedRows.length === 0}>
-            批量标记已退款
+            标记已退款
           </BulkAction>
         </BulkBar>
       )}
@@ -164,12 +167,13 @@ export function ArrearsTab({ now }: { now: Date }) {
       <QueryView
         query={late}
         rows={4}
+        shape="table"
         isEmpty={(d) => d.cases.length === 0}
         empty={
           <Empty
             bare
             title={LATE_EMPTY_TITLE[filter]}
-            description="这里空着是好事：只有「钱已经到账、却找不到可以对应的订单」才会出现，例如订单取消后才到账、续费时订阅已结束。出现后点「转入余额」，这笔钱记给用户。"
+            description={filter === 'suspense' || filter === 'all' ? '钱到了却对不上订单时才会出现，例如订单取消后才到账。' : undefined}
           />
         }
       >
@@ -204,7 +208,7 @@ export function ArrearsTab({ now }: { now: Date }) {
           canConfirm={reasonProblem(reason, '处理原因') === null}
           summary={
             batch === 'refund'
-              ? `这批 ${pickedRows.length} 笔共 ${formatMoney(sumMinor(pickedRows.map((c) => c.amount)))} 已由支付渠道原路退回用户：只冲销挂账、不进余额。请先在渠道后台确认都已退款。`
+              ? `这批 ${pickedRows.length} 笔共 ${formatMoney(sumMinor(pickedRows.map((c) => c.amount)))} 只关闭到账记录，不进用户余额。请先在渠道后台确认都已退款。`
               : `这批 ${pickedRows.length} 笔共 ${formatMoney(sumMinor(pickedRows.map((c) => c.amount)))} 将分别记入各用户余额，记录后不能撤销。`
           }
           batch={{
@@ -289,8 +293,8 @@ function LateDialog({ c, mode, onClose }: { c: LateCase; mode: LateAction; onClo
       <div className={css.dialogBody}>
         <p className={css.dialogText}>
           {mode === 'apply'
-            ? `${c.user_email} 的余额将增加 ${formatMoney(c.amount)}，这笔待处理到账关闭。（${lateKindLabel(c.case_kind)}）`
-            : `这笔 ${formatMoney(c.amount)} 已由支付渠道原路退回给用户：冲销挂账分录并关闭，不会进 ${c.user_email} 的余额。请先在渠道后台确认确实已退款。`}
+            ? `${c.user_email} 的余额增加 ${formatMoney(c.amount)}，记录后不能撤销。（${lateKindLabel(c.case_kind)}）`
+            : `只关闭这笔到账记录，不进用户余额。请先在渠道后台确认 ${formatMoney(c.amount)} 已退给 ${c.user_email}。`}
         </p>
         <TextArea
           label="处理原因（写入审计）"

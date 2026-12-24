@@ -4,9 +4,10 @@ import { z } from 'zod'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, FilterTabs, Input, Menu, Modal, Pager, QueryView, SearchField, Table, Tag, TextArea, Toolbar, useToast } from '../../../ui'
+import { KvList, KvRow } from '../../kit'
 import { formatShortDateTime } from '../marketing/logic'
 import { PAGE, useFailure, useInvalidateReseller, useResellerSettings, useResellers, type Reseller, type ResellerSettings } from './queries'
-import { aboveUnified, aboveUnifiedText, bpToPercent, discountText, memberDailyLimitText, memberDiscountText, noteProblem, ownDailyLimitBody, resellerRowEntries, ownDiscountBody, parseFilter, unifiedFromConflict } from './logic'
+import { aboveUnified, aboveUnifiedText, bpToPercent, discountText, memberDailyLimit, memberDiscount, noteProblem, ownDailyLimitBody, resellerRowEntries, ownDiscountBody, parseFilter, unifiedFromConflict } from './logic'
 import { LinesDialog } from './LinesDialog'
 import css from './reseller.module.css'
 
@@ -33,6 +34,7 @@ export function Resellers() {
   const [noting, setNoting] = useState<Reseller | null>(null)
   const [lining, setLining] = useState<Reseller | null>(null)
   const [pricing, setPricing] = useState<Reseller | null>(null)
+  const [viewing, setViewing] = useState<Reseller | null>(null)
   // 没设专属折扣的分销商跟统一折扣：列表与弹窗都要显示统一值
   const unifiedSettings = useResellerSettings().data
   const unified = unifiedSettings?.discount_bp
@@ -56,11 +58,13 @@ export function Resellers() {
         ]}
       />
       </Toolbar>
-      <QueryView query={list} empty={null}>
+      <QueryView query={list} empty={null} shape="table">
         {(data) => (
           <Table<Reseller>
             label="分销商"
+            boxed
             fixedLayout
+            onRowClick={setViewing}
             rows={data.items}
             rowKey={(m) => m.user_id}
             empty={<div className={css.empty}>{filter ? '没有符合的分销商' : '还没有分销商：通过一条申请就会出现在这里'}</div>}
@@ -68,65 +72,50 @@ export function Resellers() {
               {
                 key: 'user',
                 header: '分销商',
-                render: (m) => (
-                  <span className={css.cell}>
-                    {/* 常态不标，只标例外；标签固定在这一格右端，各行对齐 */}
-                    <span className="tag-end">
-                      <a className={css.main} href={href(`/users/list/${m.user_id}`)} title={`${formatShortDateTime(m.approved_at)} 通过 · 点开看余额、订单、调整余额`}>
-                        {m.email || '已注销的用户'}
-                      </a>
-                      <span>{m.status === 'suspended' && <Tag tone="warn">已暂停</Tag>}</span>
+                render: (m) => {
+                  const discount = memberDiscount(m.discount_bp, unified)
+                  const limit = memberDailyLimit(m.daily_limit, unifiedSettings?.daily_limit)
+                  return (
+                    <span className={css.cell}>
+                      {/* 常态不标，只标例外；标签固定在这一格右端，各行对齐 */}
+                      <span className="tag-end">
+                        <a className={css.main} href={href(`/users/list/${m.user_id}`)} title={m.email} onClick={(e) => e.stopPropagation()}>
+                          {m.email || '已注销的用户'}
+                        </a>
+                        <span>{m.status === 'suspended' && <Tag tone="warn">已暂停</Tag>}</span>
+                      </span>
+                      {m.brand_name && <span className={`${css.sub} m-only`}>{m.brand_name}</span>}
+                      <span className={`${css.sub} m-only`}>
+                        {discount.value}（{discount.from}）· 每天 {limit.value}
+                      </span>
                     </span>
-                    <span className={`${css.sub} m-only`}>品牌名：{m.brand_name || '没设（用套餐名）'}</span>
-                    {m.telegram_url && <span className={`${css.sub} ${css.main} m-only`}>TG 群：{m.telegram_url.replace(/^https:\/\//, '')}</span>}
-                    {m.custom_lines.length > 0 && <span className={`${css.sub} m-only`}>自定义线路：{m.custom_lines.join(' · ')}</span>}
-                    <span className={`${css.sub} m-only`}>
-                      折扣：{memberDiscountText(m.discount_bp, unified)}
-                      {aboveUnified(m.discount_bp, unified) && '，比统一更优惠'}
-                    </span>
-                  </span>
-                ),
+                  )
+                },
               },
               {
                 key: 'brand',
-                header: '品牌名 · TG 群 · 线路',
+                header: '品牌名',
+                width: '14%',
                 hideOnMobile: true,
                 render: (m) => (
-                  <span className={css.cell}>
-                    <span className={css.clip} title={m.brand_name ? undefined : '没设，客户看到的是套餐名'}>{m.brand_name || <span className={css.muted}>—</span>}</span>
-                    {m.telegram_url ? (
-                      <a className={`${css.sub} ${css.main}`} href={m.telegram_url} target="_blank" rel="noopener noreferrer" title={`${m.telegram_url}\n分销商填的群链接，客户的导入页上会出「一键加入」${m.status === 'suspended' ? '（暂停中不显示）' : ''}`}>
-                        {m.telegram_url.replace(/^https:\/\//, '')}
-                      </a>
-                    ) : (
-                      <span className={css.sub}>—</span>
-                    )}
-                    {m.custom_lines.length > 0 && (
-                      <span className={`${css.sub} ${css.clip}`} title={`${m.custom_lines.join('\n')}\n分销商填的自定义线路，客户订阅里只显示名字${m.status === 'suspended' ? '（暂停中不显示）' : ''}`}>
-                        线路：{m.custom_lines.join(' · ')}
-                      </span>
-                    )}
+                  <span className={css.clip} title={m.brand_name || '没设，客户看到的是套餐名'}>
+                    {m.brand_name || <span className={css.muted}>—</span>}
                   </span>
                 ),
               },
               {
                 key: 'discount',
-                header: '折扣 · 每天上限',
+                header: '折扣',
                 width: '150px',
                 hideOnMobile: true,
-                render: (m) => (
-                  <span className={css.cell}>
-                    {/* 比统一更优惠的不另起一行标签，折扣字标黄、悬停说明（每格两行，与左右列对齐） */}
-                    {aboveUnified(m.discount_bp, unified) ? (
-                      <span className={css.warnText} title="比统一折扣更优惠，开通与续费照专属折扣算">
-                        {memberDiscountText(m.discount_bp, unified)}
-                      </span>
-                    ) : (
-                      <span className={m.discount_bp === null ? css.muted : css.main}>{memberDiscountText(m.discount_bp, unified)}</span>
-                    )}
-                    <span className={css.sub}>{memberDailyLimitText(m.daily_limit, unifiedSettings?.daily_limit)}</span>
-                  </span>
-                ),
+                render: (m) => <Term {...memberDiscount(m.discount_bp, unified)} />,
+              },
+              {
+                key: 'limit',
+                header: '每天上限',
+                width: '96px',
+                hideOnMobile: true,
+                render: (m) => <Term {...memberDailyLimit(m.daily_limit, unifiedSettings?.daily_limit)} />,
               },
               {
                 key: 'note',
@@ -134,7 +123,7 @@ export function Resellers() {
                 hideOnMobile: true,
                 render: (m) => (
                   <span className={css.clip} title={m.note}>
-                    {m.note || <span className={css.sub}>—</span>}
+                    {m.note || <span className={css.muted}>—</span>}
                   </span>
                 ),
               },
@@ -144,7 +133,8 @@ export function Resellers() {
                 width: '96px',
                 align: 'right',
                 render: (m) => (
-                  <span className={css.acts}>
+                  // 菜单浮层的点击照组件树冒泡，一起拦住，不触发整行的详情
+                  <span className={css.acts} onClick={(e) => e.stopPropagation()}>
                     <Button size="sm" variant="text" onClick={() => setPricing(m)}>
                       折扣
                     </Button>
@@ -178,10 +168,72 @@ export function Resellers() {
           />
         )}
       </QueryView>
+      <ResellerDetail reseller={viewing} onClose={() => setViewing(null)} />
       <NoteDialog key={`note-${noting?.user_id ?? ''}`} reseller={noting} onClose={() => setNoting(null)} />
       <LinesDialog key={`lines-${lining?.user_id ?? ''}`} reseller={lining} onClose={() => setLining(null)} />
       <DiscountDialog key={`discount-${pricing?.user_id ?? ''}`} reseller={pricing} unified={unifiedSettings} onClose={() => setPricing(null)} />
     </div>
+  )
+}
+
+/** 生效值在上、来源在下：专属还是跟统一 */
+function Term({ value, from }: { value: string; from: string }) {
+  return (
+    <span className={css.cell}>
+      <span>{value}</span>
+      <span className={css.sub}>{from}</span>
+    </span>
+  )
+}
+
+/** 点整行看的：分销商自己填、客户会看到的内容。没填的不列 */
+function ResellerDetail({ reseller: m, onClose }: { reseller: Reseller | null; onClose: () => void }) {
+  const filled = m !== null && (m.telegram_url !== '' || m.custom_lines.length > 0 || m.tagline !== '' || m.intro !== '')
+  return (
+    <Modal
+      open={m !== null}
+      onClose={onClose}
+      title={m?.email || '已注销的用户'}
+      actions={
+        <Button size="dialog" onClick={onClose}>
+          关闭
+        </Button>
+      }
+    >
+      {m && (
+        <div className={css.stack}>
+          <KvList labelWidth={88}>
+            <KvRow label="品牌名">{m.brand_name || '没设，客户看到的是套餐名'}</KvRow>
+            {m.telegram_url && (
+              <KvRow label="TG 群">
+                <a href={m.telegram_url} target="_blank" rel="noopener noreferrer">
+                  {m.telegram_url.replace(/^https:\/\//, '')}
+                </a>
+              </KvRow>
+            )}
+            {m.custom_lines.length > 0 && (
+              <KvRow label="自定义线路">
+                <span className={css.lines}>{m.custom_lines.join('\n')}</span>
+              </KvRow>
+            )}
+            {m.tagline && <KvRow label="简介">{m.tagline}</KvRow>}
+            {m.intro && (
+              <KvRow label="介绍">
+                <span className={css.lines}>{m.intro}</span>
+              </KvRow>
+            )}
+            {m.note && (
+              <KvRow label="后台备注">
+                <span className={css.lines}>{m.note}</span>
+              </KvRow>
+            )}
+            <KvRow label="通过时间">{formatShortDateTime(m.approved_at)}</KvRow>
+          </KvList>
+          {!filled && <p className={css.sub}>还没填 TG 群、自定义线路和介绍。</p>}
+          {filled && m.status === 'suspended' && <p className={css.sub}>暂停期间，客户看不到 TG 群和自定义线路。</p>}
+        </div>
+      )}
+    </Modal>
   )
 }
 

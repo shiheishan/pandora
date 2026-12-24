@@ -21,8 +21,9 @@
   overflow-wrap: anywhere;
 }
 
-/* 销售渠道可能是几段话：列表里只留一行，悬停看全文 */
+/* 长文字在列表里只留一行，点开这一行看全文 */
 .clip {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -95,6 +96,9 @@
   font-size: var(--fs-body);
 }
 
-.warnText {
-  color: var(--warn);
+/* 分行填的内容照原样换行 */
+.lines {
+  display: block;
+  padding-block: var(--space-8);
+  white-space: pre-line;
 }

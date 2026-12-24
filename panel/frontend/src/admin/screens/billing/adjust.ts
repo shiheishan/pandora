@@ -37,6 +37,13 @@ export function adjustProblems(f: AdjustForm, today: string): Fields {
   return out
 }
 
+/** 金额框下的一句：填的数会让收入增加还是减少；没填或填错时说怎么写 */
+export function adjustEffect(amount: string): string {
+  const cents = parseYuan(amount)
+  if (cents === null) return '减少收入填负数，如 -12'
+  return `收入${cents > 0 ? '增加' : '减少'} ${formatMoney(Math.abs(cents))}`
+}
+
 export function adjustBody(f: AdjustForm) {
   return { amount: parseYuan(f.amount) ?? 0, reason: f.reason.trim(), ...(f.effectiveOn ? { effective_on: f.effectiveOn } : {}) }
 }

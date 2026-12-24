@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, FilterTabs, Input, Modal, Pager, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
-import { PageCount } from '../../kit'
+import { KvList, KvRow } from '../../kit'
 import { formatShortDateTime } from '../marketing/logic'
 import { PAGE, useApplications, useFailure, useInvalidateReseller, useResellerSettings, type Application } from './queries'
 import { APPLICATION_STATUS, aboveUnified, aboveUnifiedText, approveBody, discountText, parseFilter, rejectReasonProblem, unifiedFromConflict, type ApproveBody } from './logic'
@@ -22,6 +22,7 @@ export function Applications() {
   const list = useApplications(filter, offset)
   const [approving, setApproving] = useState<Application | null>(null)
   const [rejecting, setRejecting] = useState<Application | null>(null)
+  const [viewing, setViewing] = useState<Application | null>(null)
 
   const pick = (next: Filter) => {
     setOffset(0)
@@ -30,7 +31,6 @@ export function Applications() {
 
   return (
     <div className={css.stack}>
-      {list.data && <PageCount value={list.data.pending} />}
       <FilterTabs<Filter>
         label="按状态筛选"
         value={filter}
@@ -42,11 +42,13 @@ export function Applications() {
           { value: '', label: '全部' },
         ]}
       />
-      <QueryView query={list} empty={null}>
+      <QueryView query={list} empty={null} shape="table">
         {(data) => (
           <Table<Application>
             label="分销申请"
+            boxed
             fixedLayout
+            onRowClick={setViewing}
             rows={data.items}
             rowKey={(a) => a.id}
             empty={<div className={css.empty}>{filter === 'pending' ? '没有待审核的申请' : '没有申请'}</div>}
@@ -54,26 +56,21 @@ export function Applications() {
               {
                 key: 'user',
                 header: '申请人',
-                width: '300px',
                 // 12-06：两列都是「主文字一行 + 灰字一行」，行高一致、首行对齐；不写「联系方式：」「预计：」前缀
                 render: (a) => (
                   <span className={css.cell}>
-                    <a className={css.main} href={href(`/users/list/${a.user_id}`)} title={a.email}>
+                    <a className={css.main} href={href(`/users/list/${a.user_id}`)} title={a.email} onClick={(e) => e.stopPropagation()}>
                       {a.email || '已注销的用户'}
                     </a>
                     <span className={css.sub}>{a.contact}</span>
                     <span className={`${css.sub} m-only`}>{formatShortDateTime(a.created_at)}</span>
-                    {/* 手机上销售渠道列收起，接在这里（改前 375 宽这一列只剩 7 px，「预计」被挤成 11 行） */}
-                    {a.channel && <span className={`${css.sub} m-only`}>{a.channel}</span>}
-                    {a.expected_volume && <span className={`${css.sub} m-only`}>{a.expected_volume}</span>}
-                    {/* 手机上状态列收起：待审核的行有「通过 / 驳回」按钮，不必再写；已处理的写在这里 */}
-                    {a.status !== 'pending' && <span className={`${css.sub} m-only`}>{APPLICATION_STATUS[a.status].label}</span>}
                   </span>
                 ),
               },
               {
                 key: 'channel',
                 header: '销售渠道 · 预计销量',
+                width: '38%',
                 hideOnMobile: true,
                 render: (a) => {
                   const sub = [a.expected_volume, a.status === 'rejected' && a.reject_reason ? `驳回：${a.reject_reason}` : ''].filter(Boolean).join(' · ')
@@ -97,20 +94,15 @@ export function Applications() {
               },
               { key: 'at', header: '提交时间', width: '120px', hideOnMobile: true, render: (a) => formatShortDateTime(a.created_at) },
               {
-                key: 'status',
-                header: '状态',
-                width: '84px',
-                hideOnMobile: true,
-                render: (a) => <Tag tone={APPLICATION_STATUS[a.status].tone}>{APPLICATION_STATUS[a.status].label}</Tag>,
-              },
-              {
+                // 状态与按钮共用一列：按状态筛过时每行都一样，只在「全部」里写
                 key: 'actions',
-                header: '',
+                header: filter === '' ? '状态' : '',
                 width: '150px',
                 align: 'right',
-                render: (a) =>
-                  a.status === 'pending' ? (
-                    <span className={css.acts}>
+                render: (a) => {
+                  if (a.status !== 'pending') return filter === '' ? <Tag tone={APPLICATION_STATUS[a.status].tone}>{APPLICATION_STATUS[a.status].label}</Tag> : null
+                  return (
+                    <span className={css.acts} onClick={(e) => e.stopPropagation()}>
                       <Button size="sm" variant="primary" onClick={() => setApproving(a)}>
                         通过
                       </Button>
@@ -118,16 +110,80 @@ export function Applications() {
                         驳回
                       </Button>
                     </span>
-                  ) : null,
+                  )
+                },
               },
             ]}
             footer={data.total > PAGE ? <Pager inline total={data.total} limit={PAGE} offset={offset} onChange={setOffset} /> : undefined}
           />
         )}
       </QueryView>
+      <ApplicationDetail
+        application={viewing}
+        onClose={() => setViewing(null)}
+        onApprove={(a) => {
+          setViewing(null)
+          setApproving(a)
+        }}
+        onReject={(a) => {
+          setViewing(null)
+          setRejecting(a)
+        }}
+      />
       <ApproveDialog key={approving?.id ?? ''} application={approving} onClose={() => setApproving(null)} />
       <RejectDialog application={rejecting} onClose={() => setRejecting(null)} />
     </div>
+  )
+}
+
+/** 点整行看申请全文（列表里销售渠道只留一行）；待审核的看完直接在这里通过或驳回 */
+function ApplicationDetail({
+  application: a,
+  onClose,
+  onApprove,
+  onReject,
+}: {
+  application: Application | null
+  onClose: () => void
+  onApprove: (a: Application) => void
+  onReject: (a: Application) => void
+}) {
+  return (
+    <Modal
+      open={a !== null}
+      onClose={onClose}
+      title="分销申请"
+      subtitle={a?.email}
+      actions={
+        a?.status === 'pending' ? (
+          <>
+            <Button size="dialog" onClick={() => onReject(a)}>
+              驳回
+            </Button>
+            <Button size="dialog" variant="primary" onClick={() => onApprove(a)}>
+              通过
+            </Button>
+          </>
+        ) : (
+          <Button size="dialog" onClick={onClose}>
+            关闭
+          </Button>
+        )
+      }
+    >
+      {a && (
+        <KvList labelWidth={88}>
+          <KvRow label="联系方式">{a.contact}</KvRow>
+          <KvRow label="销售渠道">
+            <span className={css.lines}>{a.channel || '没填'}</span>
+          </KvRow>
+          <KvRow label="预计销量">{a.expected_volume || '没填'}</KvRow>
+          <KvRow label="提交时间">{formatShortDateTime(a.created_at)}</KvRow>
+          {a.reviewed_at && <KvRow label="审核时间">{formatShortDateTime(a.reviewed_at)}</KvRow>}
+          {a.reject_reason && <KvRow label="驳回原因">{a.reject_reason}</KvRow>}
+        </KvList>
+      )}
+    </Modal>
   )
 }
 

@@ -295,26 +295,42 @@
  * ========================================================================= */
 
 /* 行内表单：960 宽时原因框收窄，按钮放不下就换到下一行 */
-.adjForm {
+/* 待处理到账行末的两个按钮：桌面并排，手机上下叠 */
+.lateActions {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-8);
-  padding: var(--space-12) var(--space-16);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
+  white-space: nowrap;
 }
 
-.adjAmount {
-  width: 130px;
+@media (max-width: 639px) {
+  .lateActions {
+    flex-direction: column;
+  }
 }
 
-.adjReason {
-  flex: 1 1 200px;
-  min-width: 0;
+/* 待处理到账的处理结果：标签、原因、时间靠右叠放，原因至多两行，悬停看全文 */
+.outcome {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+  width: 200px;
+  margin-inline-start: auto;
+  text-align: right;
 }
 
-.adjDate {
-  width: 150px;
+.outcomeReason {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (max-width: 639px) {
+  .outcome {
+    width: 140px;
+  }
 }
 
 /* 行内灰字操作，悬停变红（样稿 .link-d） */

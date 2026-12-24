@@ -32,7 +32,7 @@ export function lateFilterQuery(f: LateFilter): string | undefined {
 
 export const LATE_STATUS_VIEW: Record<LateStatus, { label: string; tone: Tone }> = {
   suspense: { label: '待处理', tone: 'warn' },
-  applied: { label: '已转入余额', tone: 'neutral' },
+  applied: { label: '已转入余额', tone: 'ok' },
   refunded: { label: '渠道已退款', tone: 'neutral' },
 }
 
