@@ -112,7 +112,7 @@ export const guardBehavior: MockModule = {
       const v = ctx.query.get('verdict') ?? ''
       const pending = ctx.query.get('pending') === '1'
       const { limit, offset } = pageRange(ctx, 20)
-      const rows = verdicts.filter((x) => (!v || x.verdict === v) && (!pending || !x.review))
+      const rows = verdicts.filter((x) => (!v || x.verdict === v) && (!pending || (!x.review && x.archive_only_note === '')))
       ctx.send(200, { verdicts: rows.slice(offset, offset + limit), total: rows.length })
     },
     'POST /v1/guard/verdicts/:user_id/review': idempotentRoute('guard_verdict_review', async (ctx) => {

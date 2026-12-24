@@ -3,6 +3,7 @@ import type { Attention, CanaryBinding, V2Evidence } from './behavior-schemas'
 
 export const VERDICT_NAME: Record<string, string> = { watch: '关注', would_ban: '建议封禁' }
 export const CASE_STATUS: Record<string, string> = { open: '处理中', confirmed: '已确认', false_positive: '误报', closed: '已关闭' }
+export const caseTitle = (c: { title: string }): string => c.title || '未命名案件'
 
 /** Guard v2 三轨名称 */
 export const TRACK_LABEL: Record<string, string> = {

@@ -196,6 +196,12 @@
     display: block;
     margin-top: var(--space-4);
   }
+
+  /* 处置标签带剩余时间，一行放不下就折行，不伸出屏幕 */
+  .wrapTag > span {
+    height: auto;
+    white-space: normal;
+  }
 }
 
 .reasons {
@@ -308,27 +314,13 @@
   justify-items: start;
 }
 
-/* 总览顶部：没事时一行绿色结论；有事时逐条列出，严重的在前 */
+/* 总览顶部：没事时一行绿色结论；有事时逐条列出，严重的在前（服务器自己的问题只在结论表里） */
 .calm {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   color: var(--text-2);
   font-size: var(--fs-body-sm);
-}
-
-.attention {
-  padding: var(--space-12) var(--space-16);
-  border: 1px solid var(--warn-line);
-  border-radius: var(--radius-lg);
-  background: var(--warn-soft);
-}
-
-.attentionTitle {
-  margin: 0 0 var(--space-8);
-  color: var(--text);
-  font-size: var(--fs-body);
-  font-weight: var(--fw-regular);
 }
 
 .attentionList {

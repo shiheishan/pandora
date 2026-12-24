@@ -6,6 +6,7 @@ import { Fold, KvList, KvRow, useNow } from '../../kit'
 import { asnLine, classTitle, evidenceLine, intelNote, kindText, kindTone, listsNote, riskText, riskTone, sortedEvidence } from './sources'
 import {
   ATTENTION_PATH,
+  beyondServers,
   calmLine,
   clampWindow,
   dispositionOf,
@@ -19,6 +20,7 @@ import {
   verdictLabel,
   MIN_WINDOW_CAP_HOURS,
   windowOptions,
+  worstFirst,
 } from './overview'
 import { kernelFWView, parseEffective, serverSync } from './sync'
 import { LEVELS, MODE_LABEL } from './logic'
@@ -50,14 +52,14 @@ export function OverviewTab() {
   )
 }
 
-/** 从上到下：要你做什么 → 来源分三类 → 每台节点一句话 → 陌生来源排行 → 哪个节点被探 → 折起来的趋势与场景 */
+/** 从上到下：要你做什么 → 每台节点一句话 → 来源分三类 → 陌生来源排行 → 哪个节点被探 → 折起来的趋势与场景 */
 function OverviewBody({ o, settings }: { o: DefenseOverview; settings: DefenseSettings | undefined }) {
   const [trendOpen, setTrendOpen] = useState(false)
   return (
     <>
       <AttentionPanel a={o.attention} />
-      <Roles o={o} />
       <ServerCard o={o} settings={settings} />
+      <Roles o={o} />
       <SourceCard o={o} />
       <InboundCard rows={o.inbounds} />
       <Fold title="事件趋势与场景分布" hint={`最近 ${o.window_hours} 小时共 ${formatCount(o.totals.events)} 次`} open={trendOpen} onToggle={setTrendOpen}>
@@ -73,19 +75,21 @@ function OverviewBody({ o, settings }: { o: DefenseOverview; settings: DefenseSe
 }
 
 function AttentionPanel({ a }: { a: DefenseAttention }) {
+  const items = beyondServers(a)
   if (a.items.length === 0) {
     return (
       <div className={css.calm} role="status">
-        <Tag tone="neutral">正常</Tag>
+        <Tag tone="ok">正常</Tag>
         <span>{calmLine(a)}</span>
       </div>
     )
   }
+  // 只有服务器有事：下面的「节点结论」就是全部
+  if (items.length === 0) return null
   return (
-    <section className={css.attention} aria-label="需要你看的">
-      <h2 className={css.attentionTitle}>需要你看的 {a.items.length} 件事</h2>
+    <section aria-label="需要你看的">
       <ul className={css.attentionList}>
-        {a.items.map((i) => (
+        {items.map((i) => (
           <li key={i.key} className={css.attentionItem}>
             <Tag tone={severityTone(i.severity)}>{i.severity === 'bad' ? '要处理' : i.severity === 'warn' ? '要看' : '知道'}</Tag>
             <span className={css.attentionText}>{i.text}</span>
@@ -187,7 +191,7 @@ function ServerCard({ o, settings }: { o: DefenseOverview; settings: DefenseSett
       subtitle={o.servers.length === 0 ? undefined : notOk === 0 ? `${o.servers.length} 台都正常` : `${notOk} 台要看 · 共 ${o.servers.length} 台`}
       flush
     >
-      <Table columns={columns} rows={o.servers} rowKey={(r) => r.server_id} label="节点结论" empty="还没有节点上报防御数据" onRowClick={setPicked} />
+      <Table columns={columns} rows={worstFirst(o.servers, o.attention.verdicts)} rowKey={(r) => r.server_id} label="节点结论" empty="还没有节点上报防御数据" onRowClick={setPicked} />
       <ServerDetail server={picked} settings={settings} onClose={() => setPicked(null)} />
     </Card>
   )
@@ -268,9 +272,11 @@ function SourceCard({ o }: { o: DefenseOverview }) {
       render: (r) => {
         const d = dispositionOf(r, now)
         return (
-          <Tag tone={d.tone} title={d.title}>
-            {d.label}
-          </Tag>
+          <span className={css.wrapTag}>
+            <Tag tone={d.tone} title={d.title}>
+              {d.label}
+            </Tag>
+          </span>
         )
       },
     },

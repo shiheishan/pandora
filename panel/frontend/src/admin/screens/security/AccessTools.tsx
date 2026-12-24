@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { ArrowDown01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useMutation } from '@tanstack/react-query'
 import { filenameFromDisposition, saveFile } from '../../../core/download'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Select, useToast } from '../../../ui'
+import { Button, Input, Menu, Modal, Select, useToast } from '../../../ui'
 import { useInvalidateGuard } from '../guard/queries'
 import { EXPIRY_OPTIONS, SCOPE_LABEL } from '../guard/logic'
 import { addRulesResponse, RULE_SCOPES, type RuleAction, type RuleScope } from '../guard/schemas'
@@ -39,31 +41,31 @@ export function AccessExportButton({ filter }: { filter: AccessFilter }) {
   )
 }
 
-/** 预设条：已存的预设一键套用，「存为预设」把当前筛选存下，「管理」里删除 */
-export function AccessPresetBar({ filter, onApply }: { filter: AccessFilter; onApply: (f: AccessFilter) => void }) {
+/** 常用筛选：点开选一个就套用，也在这里把当前筛选存下、删掉旧的 */
+export function AccessPresetMenu({ filter, onApply }: { filter: AccessFilter; onApply: (f: AccessFilter) => void }) {
   const presets = useAccessPresets()
   const [dialog, setDialog] = useState<'save' | 'manage' | null>(null)
   return (
-    <div className={css.presetBar}>
-      <span className={css.faint}>常用筛选</span>
-      {presets.length === 0 && <span className={css.faint}>还没有，设好筛选后点「存为预设」</span>}
-      {presets.map((p) => (
-        <button key={p.name} type="button" className={css.presetChip} title={presetSummary(p.filter)} onClick={() => onApply(p.filter)}>
-          {p.name}
-        </button>
-      ))}
-      <span className={css.spacer} />
-      <button type="button" className={css.inlineClear} onClick={() => setDialog('save')}>
-        存为预设
-      </button>
-      {presets.length > 0 && (
-        <button type="button" className={css.inlineClear} onClick={() => setDialog('manage')}>
-          管理
-        </button>
-      )}
+    <>
+      <Menu
+        label="常用筛选"
+        trigger={
+          <>
+            常用筛选
+            <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.6} aria-hidden="true" />
+          </>
+        }
+        triggerClassName="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[var(--radius-control)] border border-border-strong bg-card px-3 text-label text-foreground hover:bg-sunken"
+        entries={[
+          ...presets.map((p) => ({ key: `preset:${p.name}`, label: p.name, onSelect: () => onApply(p.filter) })),
+          ...(presets.length > 0 ? [{ kind: 'separator' as const, key: 'sep' }] : []),
+          { key: 'save', label: '把当前筛选存为预设…', onSelect: () => setDialog('save') },
+          ...(presets.length > 0 ? [{ key: 'manage', label: '管理预设…', onSelect: () => setDialog('manage') }] : []),
+        ]}
+      />
       {dialog === 'save' && <SavePresetDialog filter={filter} onClose={() => setDialog(null)} />}
       {dialog === 'manage' && <ManagePresetsDialog onClose={() => setDialog(null)} />}
-    </div>
+    </>
   )
 }
 

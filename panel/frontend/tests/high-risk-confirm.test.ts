@@ -87,7 +87,7 @@ export const HIGH_RISK: Risk[] = [
   // 踢人下线、影响他人
   { op: '停用 / 封禁用户', call: 'post v1/users/:x/status', confirmIn: ['screens/users/UserActions.tsx', 'screens/users/status-action.tsx'] },
   { op: '批量封禁', call: 'post v1/users/bulk/ban', confirmIn: ['screens/users/BulkBanForm.tsx'], label: '封禁' },
-  { op: '风控案件停用账号', call: 'post v1/guard/cases/:x/suspend', confirmIn: ['screens/guard/CasesTab.tsx'], label: '停用' },
+  { op: '风控案件停用账号', call: 'post v1/guard/cases/:x/suspend', confirmIn: ['screens/guard/CasePanel.tsx'], label: '停用' },
   { op: '共享 IP 聚类停用账号', call: 'post v1/ip-clusters/:x/disable-accounts', confirmIn: ['screens/security/RiskTab.tsx'] },
   { op: '重置用户密码', call: 'post v1/users/:x/reset-password', confirmIn: ['screens/users/dialogs.tsx'] },
   { op: '重置用户两步验证', call: 'post v1/users/:x/two-factor/reset', confirmIn: ['screens/users/UserEditDialogs.tsx'] },

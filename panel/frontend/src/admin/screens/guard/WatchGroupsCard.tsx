@@ -68,7 +68,6 @@ export function WatchGroupsCard() {
   const close = () => setDialog(null)
   return (
     <div className={css.stack}>
-      {list.data && !enabled && <p className={css.faint}>观察组诱饵关着：到「设置 › 降级开关」打开「观察组诱饵」</p>}
       <Toolbar
         end={
           <>
@@ -81,7 +80,7 @@ export function WatchGroupsCard() {
           </>
         }
       >
-        <h3 className={css.sectionTitle}>观察组</h3>
+        {list.data && !enabled && <p className={css.faint}>诱饵关着：到「设置 › 降级开关」打开「观察组诱饵」</p>}
       </Toolbar>
       <Card flush>
         <QueryView query={list} rows={3} isEmpty={(d) => d.groups.length === 0} empty={<p className={css.reasonRow}><span className={css.muted}>还没有观察组。</span></p>}>

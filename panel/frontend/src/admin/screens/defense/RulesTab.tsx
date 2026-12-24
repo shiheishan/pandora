@@ -53,6 +53,7 @@ function RulesBody({ v, onDialog }: { v: RulesOverview; onDialog: (d: Dialog) =>
   return (
     <>
       {!v.signer_ready && <div className={css.noteWarn}>主密钥封存器没有装配：规则可以管理，但不能签发给节点，节点保持原样。</div>}
+      {pending.length > 0 && <PendingCard rows={pending} onConfirm={(rule) => onDialog({ kind: 'confirm', rule })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} onRejectAll={() => onDialog({ kind: 'rejectAll', rules: pending })} />}
       <StatStrip
         label="规则包"
         count={4}
@@ -65,7 +66,6 @@ function RulesBody({ v, onDialog }: { v: RulesOverview; onDialog: (d: Dialog) =>
       />
       <PolicyCard v={v} onEdit={() => onDialog({ kind: 'policy' })} />
       <GreylistCard g={v.greylist} onEdit={() => onDialog({ kind: 'greylist' })} />
-      {pending.length > 0 && <PendingCard rows={pending} onConfirm={(rule) => onDialog({ kind: 'confirm', rule })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} onRejectAll={() => onDialog({ kind: 'rejectAll', rules: pending })} />}
       <RuleCard rows={others} onAdd={() => onDialog({ kind: 'add' })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} />
       <NodesCard nodes={v.nodes} bundle={v.bundle} />
     </>
@@ -164,26 +164,26 @@ function PendingCard({ rows, onConfirm, onRevoke, onRejectAll }: { rows: Defense
       render: (r) => (
         <>
           <span className={css.nowrap}>{r.prefix}</span>
-          <span className={css.mobileKind}>被封 {formatCount(r.strikes)} 次</span>
+          <span className={css.mobileKind}>被封 {formatCount(r.strikes)} 次 · 封 {ttlText(r.ttl_seconds)}</span>
         </>
       ),
     },
     { key: 'why', header: '依据', hideOnMobile: true, render: (r) => evidenceBrief(r) || '—' },
     { key: 'strikes', header: '被封次数', align: 'right', hideOnMobile: true, render: (r) => <span className="num">{formatCount(r.strikes)}</span> },
-    { key: 'ttl', header: '提议有效期', render: (r) => ttlText(r.ttl_seconds) },
+    { key: 'ttl', header: '提议有效期', hideOnMobile: true, render: (r) => ttlText(r.ttl_seconds) },
     {
       key: 'act',
       header: '',
       align: 'right',
       render: (r) => (
-        <>
+        <span className={css.acts}>
           <Button size="sm" variant="primary" onClick={() => onConfirm(r)}>
             确认
-          </Button>{' '}
+          </Button>
           <Button size="sm" variant="secondary" onClick={() => onRevoke(r)}>
             驳回
           </Button>
-        </>
+        </span>
       ),
     },
   ]

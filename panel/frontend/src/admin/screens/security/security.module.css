@@ -286,34 +286,6 @@
 }
 
 /* 访问日志工具（11-10 第 3 批）：常用筛选条、勾选 IP、加名单弹窗 */
-.presetBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.presetChip {
-  height: 26px;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--fs-body-sm);
-  white-space: nowrap;
-}
-
-.presetChip:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-2);
-}
-
-.presetChip:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .presetList {
   display: grid;
   gap: var(--space-8);

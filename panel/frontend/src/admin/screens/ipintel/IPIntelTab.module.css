@@ -22,38 +22,31 @@
   font-size: var(--fs-body-sm);
 }
 
-/* 六列网格：第一行趋势、排行各占三列；第二行原因、时长、来源网络各占两列（窄一点的屏幕上来源网络独占一行） */
+/* 两列等宽：趋势与原因；「更多统计」里是来源排行与封禁时长、网络 */
 .charts {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--space-12);
-  align-items: stretch;
-}
-
-.charts > :nth-child(1),
-.charts > :nth-child(2) {
-  grid-column: span 3;
-}
-
-.charts > :nth-child(n + 3) {
-  grid-column: span 2;
-}
-
-@media (max-width: 1279px) {
-  .charts > :nth-child(3),
-  .charts > :nth-child(4) {
-    grid-column: span 3;
-  }
-
-  .charts > :nth-child(5) {
-    grid-column: span 6;
-  }
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+  align-items: start;
 }
 
 @media (max-width: 959px) {
-  .charts > :nth-child(n) {
-    grid-column: span 6;
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.column {
+  display: grid;
+  gap: var(--space-16);
+}
+
+/* 指标值旁的小字 */
+.statSub {
+  margin-left: var(--space-8);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  font-weight: var(--fw-regular);
 }
 
 .seg {
@@ -182,10 +175,6 @@
 
 /* 柔和感：更松的间距、更细的条、悬停与筛选的缓动 */
 .stack {
-  gap: var(--space-16);
-}
-
-.charts {
   gap: var(--space-16);
 }
 

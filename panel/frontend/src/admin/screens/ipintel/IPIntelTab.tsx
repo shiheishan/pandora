@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { agoText, formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Card, FilterTabs, Pager, QueryView, SearchField, Segmented, Select, StatStrip, Table, Tag, type StatItem, type TableColumn } from '../../../ui'
+import { Fold } from '../../kit'
 import { NETWORK_KIND_LABEL } from '../../network-kind'
 import { kindTone } from '../defense/sources'
 import { scenarioLabel } from '../defense/overview'
@@ -52,6 +53,7 @@ export function IPIntelTab() {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<SortKey>('recent')
   const [offset, setOffset] = useState(0)
+  const [moreOpen, setMoreOpen] = useState(false)
   const archiveRef = useRef<HTMLDivElement>(null)
   const summary = useIPSummary(days)
   const sources = useIPSources({ status: statusParam(status), kind: kind || undefined, category: category || undefined, q: q.trim() || undefined, sort, limit: PAGE, offset })
@@ -85,11 +87,19 @@ export function IPIntelTab() {
             <StatStrip label="IP 情报关键数" items={cardItems(s)} count={6} />
             <div className={tabCss.charts}>
               <TrendCard s={s} />
-              <TopCard days={days} onSearch={searchArchive} />
               <ReasonCard s={s} active={category} onPick={pickCategory} />
-              <DurationCard s={s} />
-              <KindCard s={s} active={kind} onPick={pickKind} />
             </div>
+            <Fold title="更多统计" hint="最常被拦的来源、封多久、来源网络" open={moreOpen} onToggle={setMoreOpen}>
+              {moreOpen && (
+                <div className={tabCss.charts}>
+                  <TopCard days={days} onSearch={searchArchive} />
+                  <div className={tabCss.column}>
+                    <DurationCard s={s} />
+                    <KindCard s={s} active={kind} onPick={pickKind} />
+                  </div>
+                </div>
+              )}
+            </Fold>
             {s.truncated && <p className={css.note}>规则太多，只读了最近的一部分</p>}
           </>
         )}
@@ -141,9 +151,9 @@ function cardItems(s: IPSummary): StatItem[] {
   const c = s.cards
   return [
     { label: '正被封', value: formatCount(c.active) },
-    { label: '今日新增', value: `${formatCount(c.new_today)}（较昨日 ${deltaText(c.new_today, c.new_yesterday)}）` },
+    { label: '今日新增', value: <>{formatCount(c.new_today)}<span className={tabCss.statSub}>较昨日 {deltaText(c.new_today, c.new_yesterday)}</span></> },
     { label: '重复被封', value: formatCount(c.repeat) },
-    { label: '规则已丢弃（开机累计）', value: `${formatCount(c.dropped)}（本来会丢 ${formatCount(c.would_drop)}）` },
+    { label: '开机以来已丢弃', value: <>{formatCount(c.dropped)}<span className={tabCss.statSub}>本来会丢 {formatCount(c.would_drop)}</span></> },
     { label: '最长封禁', value: formatSpan(c.longest_seconds) },
     { label: '待确认', value: formatCount(c.pending) },
   ]
@@ -221,7 +231,7 @@ function ReasonCard({ s, active, onPick }: { s: IPSummary; active: string; onPic
               国内机房策略
             </span>
             <span className={tabCss.faint}>{s.policy.mode === 'enforce' ? '强制执行中' : s.policy.mode === 'monitor' ? '只观察' : '已关闭'}，不计入上面的个数</span>
-            <span className={css.barNum}>{formatCount(s.policy.prefixes)} 个网段</span>
+            <span className={css.barNum}>{formatCount(s.policy.prefixes)} 段</span>
           </div>
         </>
       )}
@@ -335,14 +345,19 @@ function columns(): TableColumn<IPSource>[] {
             {s.owner ? <span>{s.owner}</span> : <span>{s.net.asn ? `AS${s.net.asn}` : '归属未知'}</span>}
             {s.owner_from && <span className={css.from}>{OWNER_FROM_LABEL[s.owner_from]}</span>}
           </span>
+          <span className="m-only">
+            <span className={css.sub2}>
+              被封 {s.bans} 次{s.max_strikes >= 2 && ` · 累犯 ${s.max_strikes}`} · {banSpanText(s)}
+            </span>
+          </span>
         </div>
       ),
     },
     {
       key: 'reason',
       header: '为什么被封',
-      width: '150px',
-      hideBelow: 'tight',
+      width: '188px',
+      hideOnMobile: true,
       render: (s) => (
         <>
           <span data-cat={s.category} className={tabCss.key}>
@@ -377,6 +392,7 @@ function columns(): TableColumn<IPSource>[] {
       key: 'bans',
       header: '被封次数',
       width: '130px',
+      hideOnMobile: true,
       render: (s) => (
         <>
           <span className="tag-end">
@@ -393,13 +409,10 @@ function columns(): TableColumn<IPSource>[] {
       width: '150px',
       render: (s) => (
         <>
-          <Tag tone={statusTone(s.status)}>{STATUS_LABEL[s.status]}</Tag>
+          <Tag tone={statusTone(s.status)} title={s.last_seen ? `最近出现 ${agoText(relativeTime(s.last_seen))} · ${s.servers} 台` : undefined}>
+            {STATUS_LABEL[s.status]}
+          </Tag>
           <span className={css.sub2}>{untilText(s, formatDateTime) || `上次 ${agoText(relativeTime(s.last_ban))}`}</span>
-          {s.last_seen && (
-            <span className={css.sub2}>
-              最近出现 {agoText(relativeTime(s.last_seen))} · {s.servers} 台
-            </span>
-          )}
         </>
       ),
     },

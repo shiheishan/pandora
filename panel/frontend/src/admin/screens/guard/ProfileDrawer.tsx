@@ -11,8 +11,9 @@ import { actionLabel } from '../security/logic'
 import { useIPRecentActions } from '../security/queries'
 import type { AccessItem } from '../security/schemas'
 import { caseSchema, type AccountProfile, type IPProfile } from './behavior-schemas'
-import { useAccountProfile, useIPProfile } from './behavior-queries'
-import { CASE_STATUS, evidenceText, VERDICT_NAME, v2DispositionLabel, v2DispositionTone } from './behavior-logic'
+import { useAccountProfile, useCaseDetail, useIPProfile } from './behavior-queries'
+import { CasePanel } from './CasePanel'
+import { CASE_STATUS, caseTitle, evidenceText, VERDICT_NAME, v2DispositionLabel, v2DispositionTone } from './behavior-logic'
 import { clientFamilyLabel, fetchResultLabel } from '../security/trace'
 import { LoginSourcesCard, NodeIPCard, NodeUsageCards } from './NodeSideCards'
 import { RequestNumber } from '../security/RequestNumber'
@@ -23,25 +24,30 @@ import css from './guard.module.css'
 import { NETWORK_KIND_LABEL } from '../../network-kind'
 
 export type ProfileTarget = TraceTarget
+/** 抽屉里走过的一步：IP 或账号画像，或者从账号画像点进去的案件 */
+type Step = ProfileTarget | { kind: 'case'; key: string }
 
 /**
  * 溯源抽屉：IP 画像与账号画像互相跳转，记着走过的路，能退回上一个。
  * 外框挂一个给全后台的 IpLink / AccountLink 原地弹出（xiaobai 12-11）；溯源页自己也挂一个。
+ * 立案后案件就在这里接着处理，不用关掉再去「案件」页找。
  * 卡里的 IpLink / AccountLink 经内层 TraceProvider 在卡内前进一层；去别的页面（用户详情、访问日志）先关卡再跳。
  */
 export function ProfileDrawer({ start, onClose }: { start: ProfileTarget | null; onClose: () => void }) {
-  const [trail, setTrail] = useState<ProfileTarget[]>([])
+  const [trail, setTrail] = useState<Step[]>([])
   const [seen, setSeen] = useState<ProfileTarget | null>(null)
   if (start !== seen) {
     setSeen(start)
     setTrail(start ? [start] : [])
   }
   const cur = trail[trail.length - 1] ?? null
-  const open = (t: ProfileTarget) => setTrail((s) => [...s, t])
+  const open = (t: Step) => setTrail((s) => [...s, t])
   const back = trail.length > 1 ? () => setTrail((s) => s.slice(0, -1)) : null
   const ip = useIPProfile(cur?.kind === 'ip' ? cur.key : null)
   const acc = useAccountProfile(cur?.kind === 'account' ? cur.key : null)
-  const title = cur?.kind === 'ip' ? `来源 ${cur.key}` : acc.data ? acc.data.email || '账号' : '账号'
+  const kase = useCaseDetail(cur?.kind === 'case' ? cur.key : null).data?.case
+  const title =
+    cur?.kind === 'ip' ? `来源 ${cur.key}` : cur?.kind === 'case' ? (kase ? caseTitle(kase) : '案件') : acc.data?.email || '账号'
   const leave = (path: string, query?: Record<string, string>) => {
     onClose()
     navigate(path, query ? { query } : undefined)
@@ -57,7 +63,7 @@ export function ProfileDrawer({ start, onClose }: { start: ProfileTarget | null;
     </>
   )
   return (
-    <Drawer open={start !== null} onClose={onClose} title={title} width={640} extra={extra}>
+    <Drawer open={start !== null} onClose={onClose} title={title} subtitle={cur?.kind === 'case' && kase ? `${kase.email} · ${CASE_STATUS[kase.status] ?? kase.status}` : undefined} width={640} extra={extra}>
       <TraceProvider open={open} inDrawer>
         {cur?.kind === 'ip' && (
           <QueryView query={ip} rows={5} isEmpty={() => false} empty={null}>
@@ -69,6 +75,7 @@ export function ProfileDrawer({ start, onClose }: { start: ProfileTarget | null;
             {(p) => <AccountBody p={p} onOpen={open} />}
           </QueryView>
         )}
+        {cur?.kind === 'case' && <CasePanel id={cur.key} />}
       </TraceProvider>
     </Drawer>
   )
@@ -186,7 +193,7 @@ function EventList({ events }: { events: IPProfile['events'] }) {
   )
 }
 
-function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarget) => void }) {
+function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: Step) => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -210,10 +217,11 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
       const body = { user_id: p.user_id, title: '', note: '' }
       return api.post('v1/guard/cases', caseSchema, { body, idempotencyKey: caseIntent.keyFor(body) })
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       caseIntent.reset()
-      toast('已立案，到「案件」页继续处理')
+      toast('已立案')
       void invalidate()
+      onOpen({ kind: 'case', key: created.id })
     },
     onError: (e) => fail(e, { intent: caseIntent }),
   })
@@ -230,7 +238,11 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
               <Button size="sm" busy={review.isPending} onClick={() => review.mutate('confirmed')}>确认违规</Button>
               <Button size="sm" busy={review.isPending} onClick={() => review.mutate('false_positive')}>标记误报（30 天）</Button>
               {v.review && <Button size="sm" busy={review.isPending} onClick={() => review.mutate('')}>撤销复核</Button>}
-              {!v.open_case && <Button size="sm" variant="primary" busy={openCase.isPending} onClick={() => openCase.mutate()}>立案</Button>}
+              {v.open_case ? (
+                <Button size="sm" variant="primary" onClick={() => onOpen({ kind: 'case', key: v.open_case! })}>处理案件</Button>
+              ) : (
+                <Button size="sm" variant="primary" busy={openCase.isPending} onClick={() => openCase.mutate()}>立案</Button>
+              )}
             </>
           ) : undefined
         }
@@ -261,11 +273,12 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
       )}
       {p.cases.length > 0 && (
         <Card title="案件" flush>
-          <p className={css.reasonRow}>
-            {p.cases.map((c) => (
-              <span key={c.id}>{c.title || '未命名案件'}（{CASE_STATUS[c.status] ?? c.status}）</span>
-            ))}
-          </p>
+          {p.cases.map((c) => (
+            <div key={c.id} className={css.reasonRow}>
+              <button type="button" className={css.link} onClick={() => onOpen({ kind: 'case', key: c.id })}>{caseTitle(c)}</button>
+              <span className={css.muted}>{CASE_STATUS[c.status] ?? c.status}</span>
+            </div>
+          ))}
         </Card>
       )}
       <Card title="AI 画像" extra={<Tag>待接入</Tag>}>

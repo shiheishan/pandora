@@ -79,9 +79,9 @@ describe('labels', () => {
     expect([1, 2, 3, 4, 5, 6].map(reasonText)).toEqual(['手工', '画像评分', '国内机房策略', '重犯升级', '公开扫描器名单', 'CrowdSec 决定'])
     expect(reasonText(99)).toBe('原因 99')
   })
-  it('status tones: only pending draws attention', () => {
+  it('status tones: pending asks for a decision, active is a ban in force, ended is grey', () => {
     expect(statusTone('pending')).toBe('warn')
-    expect(statusTone('active')).toBe('neutral')
+    expect(statusTone('active')).toBe('danger')
     expect(statusTone('revoked')).toBe('neutral')
     expect(statusTone('expired')).toBe('neutral')
   })
@@ -305,7 +305,7 @@ describe('greyListHealth', () => {
     expect(greyListHealth(greyList({ failures: 3, last_error: '规模过小' }))).toMatchObject({ label: '拉取失败 3 次', detail: '规模过小' })
     expect(greyListHealth(greyList({ failures: 1 })).detail).toContain('沿用上一版')
     expect(greyListHealth(greyList({ stale: true })).label).toBe('数据过期')
-    expect(greyListHealth(greyList())).toMatchObject({ label: '正常', tone: 'neutral' })
+    expect(greyListHealth(greyList())).toMatchObject({ label: '正常', tone: 'ok' })
   })
   it('labels drop the grey_ prefix only at the start', () => {
     expect(greyListLabel('grey_scanners')).toBe('scanners')
@@ -321,7 +321,7 @@ describe('crowdsecHealth', () => {
     expect(crowdsecHealth(cs({ last_error: 'LAPI 返回 500' }), now)).toMatchObject({ label: '同步失败', tone: 'warn' })
     expect(crowdsecHealth(cs({ last_error: 'LAPI 返回 500' }), now).detail).toContain('LAPI 返回 500')
     expect(crowdsecHealth(cs({ synced_at: null }), now)).toMatchObject({ label: '等待同步', tone: 'neutral' })
-    expect(crowdsecHealth(cs(), now)).toMatchObject({ label: '正常', tone: 'neutral' })
+    expect(crowdsecHealth(cs(), now)).toMatchObject({ label: '正常', tone: 'ok' })
   })
   it('10 minutes without a successful sync is the stale boundary', () => {
     expect(CROWDSEC_STALE_MS).toBe(600_000)

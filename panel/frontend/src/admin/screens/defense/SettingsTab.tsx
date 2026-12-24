@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react'
+import { SaveScopeProvider, useSaveSection } from '../../../components/ui/save-scope'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
+import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { useApi } from '../../../shell/runtime'
 import { noContent } from '../../../core/api'
 import { Button, Card, ConfirmModal, HoldButton, Input, Menu, Modal, QueryView, Segmented, Select, Tag, useToast } from '../../../ui'
-import { Fold, SaveBar } from '../../kit'
-import { buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, effectiveLine, effectiveMode, formOf, groupSummary, LEVELS, MODE_LABEL, MODE_OPTIONS, presetOf, PRESETS, sameForm, weakens, type LevelDef, type PresetKey, type SettingsForm } from './logic'
+import { Fold, RadioCards } from '../../kit'
+import { buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, effectiveLine, effectiveMode, formOf, groupSummary, LEVELS, MODE_LABEL, MODE_OPTIONS, presetOf, PRESETS, weakens, type PresetKey, type SettingsForm } from './logic'
 import { useDefenseGroups, useDefenseSettings, useFailure, useIntentKey, useInvalidateDefense } from './queries'
 import { groupSchema, settingsResponse, type DefenseGroup, type DefenseMode, type DefenseSettings } from './schemas'
 import { formatDateTime } from '../../../core/format'
@@ -11,18 +14,31 @@ import { usePools } from '../nodes/queries'
 import type { Pool } from '../nodes/schemas'
 import css from './defense.module.css'
 
+const WORDING = { verb: '保存', button: '保存并下发', done: '防御开关已保存，在线节点会很快应用' }
+
 export function SettingsTab() {
   const settings = useDefenseSettings()
+  const [groupsOpen, setGroupsOpen] = useState(false)
   return (
-    <QueryView query={settings} rows={5} isEmpty={() => false} empty={null}>
-      {(s) => <SettingsEditor key={s.revision} saved={s} />}
-    </QueryView>
+    <SaveScopeProvider wording={WORDING}>
+      <div className={css.stack}>
+        <QueryView query={settings} rows={5} isEmpty={() => false} empty={null}>
+          {(s) => (
+            <>
+              <SettingsEditor key={s.revision} saved={s} />
+              <Fold title="按权限组覆盖" hint="给某个权限组的节点单独设档" open={groupsOpen} onToggle={setGroupsOpen}>
+                <GroupOverrides saved={s} />
+              </Fold>
+            </>
+          )}
+        </QueryView>
+      </div>
+    </SaveScopeProvider>
   )
 }
 
 function SettingsEditor({ saved }: { saved: DefenseSettings }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
   const intent = useIntentKey()
   const invalidate = useInvalidateDefense()
@@ -30,107 +46,99 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
   const [form, setForm] = useState<SettingsForm>(base)
   const [note, setNote] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [confirming, setConfirming] = useState(false)
-  const dirty = !sameForm(form, base)
+  // 每次保存都先列出改了什么：保存条的「保存」等在这里，确认框关掉时回它一声
+  const [answer, setAnswer] = useState<((ok: boolean) => void) | null>(null)
   const set = <K extends keyof SettingsForm>(key: K, value: DefenseMode) => setForm((f) => ({ ...f, [key]: value }))
   const preset = presetOf(form)
   // 当前不是任何预设时默认把分级开关展开，免得“自定义”的内容藏起来
   const [advancedOpen, setAdvancedOpen] = useState(presetOf(base) === null)
-  const [groupsOpen, setGroupsOpen] = useState(false)
-  const presetOptions: { value: PresetKey | 'custom'; label: string }[] = PRESETS.map((p) => ({ value: p.key, label: p.label }))
-  if (preset === null) presetOptions.push({ value: 'custom', label: '自定义' })
+  const options: { value: PresetKey | 'custom'; title: string; description: string }[] = PRESETS.map((p) => ({ value: p.key, title: p.label, description: p.summary }))
+  if (preset === null) options.push({ value: 'custom', title: '自定义', description: effectiveLine(form) })
   const pickPreset = (key: PresetKey | 'custom') => {
     const p = PRESETS.find((x) => x.key === key)
     if (p) setForm(p.form)
   }
-
-  const submit = async () => {
-    const built = buildSettingsBody(form, note)
-    if (!built.ok) {
-      setErrors(built.errors)
-      setConfirming(false)
-      return
-    }
-    try {
-      await api.put('v1/node-defense/settings', settingsResponse, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
-      intent.reset()
-      toast('防御开关已保存，在线节点会很快应用')
-      setConfirming(false)
-    } catch (e) {
-      setConfirming(false)
-      fail(e, { fields: setErrors, intent })
-    } finally {
-      void invalidate()
-    }
-  }
-
   const lines = changeLines(base, form)
   const weaker = weakens(base, form)
 
+  const save = async (): Promise<SaveResult> => {
+    const built = buildSettingsBody(form, note)
+    setErrors(built.ok ? {} : built.errors)
+    if (!built.ok) return false
+    if (!(await new Promise<boolean>((resolve) => setAnswer(() => resolve)))) return false
+    try {
+      await api.put('v1/node-defense/settings', settingsResponse, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
+      intent.reset()
+      return true
+    } catch (e) {
+      fail(e, { fields: setErrors, intent })
+      return false
+    } finally {
+      await invalidate()
+    }
+  }
+  useSaveSection({
+    count: lines.length,
+    save,
+    reset: () => {
+      setForm(base)
+      setNote('')
+      setErrors({})
+    },
+  })
+  const settle = (ok: boolean) => {
+    answer?.(ok)
+    setAnswer(null)
+  }
+
   return (
-    <div className={css.stack}>
-      <Card title="防御档位" subtitle={`第 ${saved.revision} 版 · 更新于 ${formatDateTime(saved.updated_at)}`} extra={<Tag tone="neutral">{MODE_LABEL[form.mode]}</Tag>}>
-        <div className={css.presetBox}>
-          <Segmented label="防御档位" options={presetOptions} value={preset?.key ?? 'custom'} onChange={pickPreset} />
-          <div className={css.rowDesc}>{preset ? preset.summary : `自定义：${effectiveLine(form)}。`}</div>
-          {saved.note !== '' && <div className={css.noteQuiet}>上次修改原因：{saved.note}</div>}
-        </div>
+    <>
+      <Card title="防御档位" subtitle={`第 ${saved.revision} 版 · 更新于 ${formatDateTime(saved.updated_at)}`}>
+        <RadioCards label="防御档位" columns={2} options={options} value={preset?.key ?? 'custom'} onChange={pickPreset} />
+        <SettingLines>
+          <SettingLine label="修改原因" htmlFor="defense-note" hint={saved.note === '' ? '选填，和这次改动一起记进审计' : `选填 · 上次写的是：${saved.note}`}>
+            <Input
+              id="defense-note"
+              size="sm"
+              placeholder="例：压测前临时降档"
+              value={note}
+              error={errors.note || undefined}
+              onChange={(e) => {
+                setNote(e.target.value)
+                setErrors((x) => ({ ...x, note: '' }))
+              }}
+            />
+          </SettingLine>
+        </SettingLines>
       </Card>
 
-      <Fold title="高级：总开关与分级开关" open={advancedOpen} onToggle={setAdvancedOpen}>
-        <div className={css.stack}>
-      <Card flush title="总开关">
-        <div className={css.row}>
-          <div className={css.rowMain}>
-            <div className={css.rowTitle}>节点防御引擎</div>
-            <div className={css.rowDesc}>各级档位的上限</div>
-          </div>
-          <Segmented label="总开关" options={MODE_OPTIONS} value={form.mode} onChange={(v) => set('mode', v)} />
-        </div>
-      </Card>
-
-      <Card title="分级处置" flush>
-        {LEVELS.map((l) => (
-          <LevelRow key={l.key} level={l} value={form[l.key]} effective={effectiveMode(form, l.key)} onChange={(v) => set(l.key, v)} />
-        ))}
-      </Card>
-        </div>
+      <Fold title="逐级设置" hint="总开关与 L2 到 L5 分开调" open={advancedOpen} onToggle={setAdvancedOpen}>
+        <SettingLines>
+          <SettingLine label="总开关" hint="各级档位的上限">
+            <ModeSwitch label="总开关" value={form.mode} onChange={(v) => set('mode', v)} />
+          </SettingLine>
+          {LEVELS.map((l) => {
+            const effective = effectiveMode(form, l.key)
+            return (
+              <SettingLine
+                key={l.key}
+                label={
+                  <span className="tag-end">
+                    <span>{l.name}</span>
+                    <span>{effective !== form[l.key] && <Tag tone="warn">受总开关限制，实际{MODE_LABEL[effective]}</Tag>}</span>
+                  </span>
+                }
+                hint={l.desc}
+              >
+                <ModeSwitch label={l.name} value={form[l.key]} onChange={(v) => set(l.key, v)} />
+              </SettingLine>
+            )
+          })}
+        </SettingLines>
       </Fold>
 
-      <Card title="修改原因">
-        <Input
-          label="原因（选填）"
-          placeholder="例：压测前临时把 L3 降到仅观察，压完恢复"
-          value={note}
-          error={errors.note}
-          onChange={(e) => {
-            setNote(e.target.value)
-            setErrors((x) => ({ ...x, note: '' }))
-          }}
-        />
-      </Card>
-
-      <SaveBar
-        dirty={dirty}
-        onSave={() => {
-          const built = buildSettingsBody(form, note)
-          if (!built.ok) {
-            setErrors(built.errors)
-            return
-          }
-          setErrors({})
-          setConfirming(true)
-        }}
-        onReset={() => {
-          setForm(base)
-          setNote('')
-          setErrors({})
-        }}
-        saveLabel="保存并下发"
-      />
-
       <ConfirmModal
-        open={confirming}
+        open={answer !== null}
         tone={weaker ? 'danger' : 'primary'}
         title={weaker ? '调低防御档位？' : '保存防御开关？'}
         body={
@@ -138,18 +146,22 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
             {lines.map((l) => (
               <li key={l}>{l}</li>
             ))}
-            <li className={css.changesNote}>原因：{note.trim()}</li>
+            {note.trim() !== '' && <li className={css.changesNote}>原因：{note.trim()}</li>}
             <li className={css.changesNote}>{weaker ? '节点上的处置会立即减弱。' : '下发给全部节点，离线的上线后补发。'}</li>
           </ul>
         }
         confirmLabel="保存并下发"
-        onCancel={() => setConfirming(false)}
-        onConfirm={submit}
+        onCancel={() => settle(false)}
+        onConfirm={() => settle(true)}
       />
+    </>
+  )
+}
 
-      <Fold title="高级：按权限组覆盖" open={groupsOpen} onToggle={setGroupsOpen}>
-        <GroupOverrides saved={saved} />
-      </Fold>
+function ModeSwitch({ label, value, onChange }: { label: string; value: DefenseMode; onChange: (v: DefenseMode) => void }) {
+  return (
+    <div className="flex sm:justify-end">
+      <Segmented label={label} options={MODE_OPTIONS} value={value} onChange={onChange} />
     </div>
   )
 }
@@ -185,7 +197,7 @@ function GroupOverrides({ saved }: { saved: DefenseSettings }) {
 
   return (
     <Card
-      title="按权限组覆盖"
+      title="已设的覆盖"
       extra={
         <Button size="sm" variant="secondary" onClick={() => setEditing('new')}>
           新增覆盖
@@ -388,21 +400,5 @@ function GroupRemoveDialog({ group, onCancel, onConfirm }: { group: DefenseGroup
         />
       </div>
     </Modal>
-  )
-}
-
-function LevelRow({ level, value, effective, onChange }: { level: LevelDef; value: DefenseMode; effective: DefenseMode; onChange: (v: DefenseMode) => void }) {
-  const capped = effective !== value
-  return (
-    <div className={css.row}>
-      <div className={css.rowMain}>
-        <div className="tag-end">
-          <span className={css.rowTitle}>{level.name}</span>
-          <span>{capped && <Tag tone="warn">受总开关限制，实际{MODE_LABEL[effective]}</Tag>}</span>
-        </div>
-        <div className={css.rowDesc}>{level.desc}</div>
-      </div>
-      <Segmented label={level.name} options={MODE_OPTIONS} value={value} onChange={onChange} />
-    </div>
   )
 }

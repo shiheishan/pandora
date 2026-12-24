@@ -23,8 +23,6 @@ import {
   type AddForm,
 } from './logic'
 import { addRulesResponse, RULE_ACTIONS, RULE_KINDS, RULE_SCOPES, type GuardRule, type RuleAction, type RuleKind, type RuleScope } from './schemas'
-import { InsidersCard } from './InsidersCard'
-import { WatchGroupsCard } from './WatchGroupsCard'
 import css from './guard.module.css'
 
 const PAGE = 50
@@ -110,8 +108,6 @@ export function ListsTab() {
       </Card>
       {adding && <AddModal onClose={() => setAdding(false)} />}
       <RemoveConfirm target={removing} onClose={() => setRemoving(null)} />
-      <InsidersCard />
-      <WatchGroupsCard />
     </div>
   )
 }

@@ -9,26 +9,16 @@
 .boxHead {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-8);
-  height: 48px;
-  padding: 0 var(--row-pad-inline);
-  border-bottom: 1px solid var(--border);
-  flex: none;
-}
-
-.boxHeadSub {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-@media (max-width: 639px) {
-  .boxHeadSub {
-    display: none;
-  }
+  padding: 0 var(--row-pad-inline) var(--space-8);
 }
 
 .boxFilter {
-  height: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
   padding: var(--space-8) var(--row-pad-inline);
   border-bottom: 1px solid var(--border);
 }
@@ -41,7 +31,7 @@
 .logRow {
   display: grid;
   /* 时间列放得下跨天的「MM-DD HH:mm:ss」（等宽 12px 约 101px）；当天只有 HH:mm:ss */
-  grid-template-columns: 104px 64px 72px minmax(0, 220px) minmax(0, 1fr);
+  grid-template-columns: 104px 104px 56px minmax(0, 220px) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-12);
   min-height: 38px;
@@ -145,13 +135,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-}
-
-.logCode {
-  margin-left: var(--space-8);
-  color: var(--text-2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-body-sm);
 }
 
 .empty {

@@ -26,9 +26,6 @@ export function InsidersCard() {
   ]
   return (
     <div className={css.stack}>
-      <h3 className={css.sectionTitle}>
-        内鬼名单{list.data ? <span className={css.muted}>（邮箱 {list.data.emails} · IP {list.data.ips}）</span> : null}
-      </h3>
       <Toolbar>
         <SearchField aria-label="搜索内鬼名单" placeholder="邮箱、IP 或标签" value={q} onChange={(next) => { setQ(next); setOffset(0) }} />
         <Select aria-label="按类型筛选内鬼名单" emptyOption="全部类型" options={KIND_OPTIONS} value={kind} onChange={(e) => { setKind(e.target.value); setOffset(0) }} />
@@ -41,7 +38,7 @@ export function InsidersCard() {
               columns={columns}
               rows={d.insiders}
               rowKey={(r) => r.id}
-              footer={d.total > PAGE ? <Pager inline total={d.total} limit={PAGE} offset={offset} onChange={setOffset} /> : <span className={css.footText}>共 {d.total} 条 · 只记录，不拦截，不能删除</span>}
+              footer={d.total > PAGE ? <Pager inline total={d.total} limit={PAGE} offset={offset} onChange={setOffset} /> : <span className={css.footText}>邮箱 {d.emails} 个 · IP {d.ips} 个 · 只记录，不拦截，不能删除</span>}
             />
           )}
         </QueryView>

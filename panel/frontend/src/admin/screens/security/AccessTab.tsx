@@ -4,7 +4,7 @@ import { Button, Checkbox, Empty, FilterTabs, QueryView, Tag } from '../../../ui
 import { BulkAction, BulkBar, IpLink, Status } from '../../kit'
 import { reasonLabel as guardReasonLabel } from '../guard/logic'
 import type { RuleAction } from '../guard/schemas'
-import { AccessExportButton, AccessPresetBar, AddIpsDialog } from './AccessTools'
+import { AccessExportButton, AccessPresetMenu, AddIpsDialog } from './AccessTools'
 import { DebouncedInput } from './DebouncedInput'
 import {
   ACCESS_PAGE,
@@ -70,7 +70,7 @@ export function AccessTab() {
     <div className={css.stack}>
       {ips.length > 0 && (
         <BulkBar count={ips.length} onClear={() => setPicked(new Set())}>
-          <BulkAction onClick={() => setAdding('deny')}>加入拦截名单</BulkAction>
+          <BulkAction primary onClick={() => setAdding('deny')}>加入拦截名单</BulkAction>
           <BulkAction onClick={() => setAdding('allow')}>加入放行名单</BulkAction>
         </BulkBar>
       )}
@@ -85,34 +85,6 @@ export function AccessTab() {
           }}
         />
       )}
-      <div className={css.toolbar}>
-        <DebouncedInput
-          value={filter.ip}
-          onChange={(ip) => go({ ...filter, ip }, 0)}
-          mono
-          aria-label="按 IP 筛选"
-          fieldClassName={css.prefix}
-          placeholder="IP（精确匹配）"
-        />
-        <DebouncedInput
-          value={filter.user}
-          onChange={(user) => go({ ...filter, user }, 0)}
-          aria-label="按账号筛选"
-          fieldClassName={css.search}
-          placeholder="账号邮箱片段或用户 ID（含冲着他的登录失败）"
-        />
-        <span className={css.spacer} />
-        <span className={css.faint}>{log.data?.length ?? 0} 条</span>
-        {hasBoxes && (
-          <button type="button" className={css.inlineClear} onClick={clearBoxes}>
-            清空筛选
-          </button>
-        )}
-        <AccessExportButton filter={filter} />
-      </div>
-
-      <AccessPresetBar filter={filter} onApply={(f) => go(f, 0)} />
-
       {userFilterEmail && (
         <p className={css.faint}>
           只看 <span className={css.strong}>{userFilterEmail}</span> 的记录（含冲着这个账号的登录失败）
@@ -121,9 +93,15 @@ export function AccessTab() {
 
       <section className={accessCss.box} aria-label="安全事件实时监控">
         <header className={accessCss.boxHead}>
-          {tailing ? <Status tone="ok">实时监控</Status> : <Status tone="off">{offset > 0 ? '查看更早的记录' : '已暂停'}</Status>}
-          <span className={accessCss.boxHeadSub}>登录 / 注册 / 订阅拉取 / 管理动作 · 每 5 秒刷新</span>
+          <FilterTabs label="事件分段" items={VIEW_ITEMS} value={filter.view} onChange={pick} />
           <span className={css.spacer} />
+          {tailing ? (
+            <span title="每 5 秒刷新">
+              <Status tone="ok">实时监控</Status>
+            </span>
+          ) : (
+            <Status tone="off">{offset > 0 ? '查看更早的记录' : '已暂停'}</Status>
+          )}
           {offset === 0 && (
             <Button size="sm" onClick={() => setPaused((v) => !v)}>
               {paused ? '继续' : '暂停'}
@@ -131,7 +109,30 @@ export function AccessTab() {
           )}
         </header>
         <div className={accessCss.boxFilter}>
-          <FilterTabs label="事件分段" items={VIEW_ITEMS} value={filter.view} onChange={pick} />
+          <DebouncedInput
+            value={filter.ip}
+            onChange={(ip) => go({ ...filter, ip }, 0)}
+            mono
+            aria-label="按 IP 筛选"
+            fieldClassName={css.prefix}
+            placeholder="IP（精确匹配）"
+          />
+          <DebouncedInput
+            value={filter.user}
+            onChange={(user) => go({ ...filter, user }, 0)}
+            aria-label="按账号筛选"
+            fieldClassName={css.search}
+            placeholder="账号邮箱片段或用户 ID"
+          />
+          {hasBoxes && (
+            <button type="button" className={css.inlineClear} onClick={clearBoxes}>
+              清空筛选
+            </button>
+          )}
+          <span className={css.spacer} />
+          <span className={css.faint}>{log.data?.length ?? 0} 条</span>
+          <AccessPresetMenu filter={filter} onApply={(f) => go(f, 0)} />
+          <AccessExportButton filter={filter} />
         </div>
         <QueryView
           query={log}
@@ -200,7 +201,7 @@ function AccessRow({ item, picked, onPick }: { item: AccessItem; picked: boolean
         <span className={accessCss.logAccountText}>
           {acc.prefix && <span className={accessCss.logAction}>{acc.prefix}</span>}
           {acc.userId ? <a className={css.logLink} href={href(`/users/list/${encodeURIComponent(acc.userId)}`)}>{acc.label}</a> : acc.label}
-          {actionText && <span className={accessCss.logAction}> · {actionText}{actionText !== item.action && <span className={accessCss.logCode}>{item.action}</span>}</span>}
+          {actionText && <span className={accessCss.logAction}> · {actionText}</span>}
           {item.reason && <span className={accessCss.logAction}>{` · ${guardReasonLabel(item.reason)}`}</span>}
         </span>
         <div className={accessCss.logCorrelation}><RequestNumber id={item.request_id} /></div>

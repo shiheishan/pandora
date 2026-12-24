@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  beyondServers,
   calmLine,
   clampWindow,
   dispositionOf,
@@ -11,6 +12,7 @@ import {
   sourceReason,
   verdictLabel,
   windowOptions,
+  worstFirst,
   ATTENTION_PATH,
   barSpanHours,
   hourBars,
@@ -36,7 +38,7 @@ describe('总览结论层', () => {
     expect(severityTone('bad')).toBe('danger')
     expect(severityTone('warn')).toBe('warn')
     expect(severityTone('info')).toBe('neutral')
-    expect(severityTone('ok')).toBe('neutral')
+    expect(severityTone('ok')).toBe('ok')
   })
 
   it('names every server verdict code the Go side emits, and admits unknown ones', () => {
@@ -48,6 +50,19 @@ describe('总览结论层', () => {
 
   it('links attention targets into the node defense pages', () => {
     expect(ATTENTION_PATH).toEqual({ overview: '/security/nodeguard/overview', rules: '/security/nodeguard/rules', settings: '/security/nodeguard/settings' })
+  })
+
+  it('keeps only the items the server table does not already show', () => {
+    const item = (key: string): DefenseAttention['items'][number] => ({ key, severity: 'warn', text: key, target: 'rules' })
+    expect(beyondServers(attention({ items: [item('server:a:offline'), item('pending_l5'), item('server:b:breaker')] })).map((i) => i.key)).toEqual(['pending_l5'])
+  })
+
+  it('puts troubled servers first and keeps the given order within a level', () => {
+    const v = (server_id: string, severity: DefenseAttention['verdicts'][number]['severity']) => ({ server_id, severity, code: 'ok', summary: '' })
+    const rows = ['a', 'b', 'c', 'd', 'e'].map((server_id) => ({ server_id }))
+    const sorted = worstFirst(rows, [v('a', 'ok'), v('b', 'info'), v('c', 'warn'), v('d', 'bad')])
+    // e 还没有结论，和正常的排在一起
+    expect(sorted.map((r) => r.server_id)).toEqual(['d', 'c', 'b', 'a', 'e'])
   })
 
   it('says the rules are running when nothing needs attention', () => {

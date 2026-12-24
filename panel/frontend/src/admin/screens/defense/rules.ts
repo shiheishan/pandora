@@ -19,6 +19,8 @@ export const STATUS_LABEL: Readonly<Record<RuleStatus, string>> = { pending: '�
 
 export function statusTone(s: RuleStatus): TagTone {
   if (s === 'pending') return 'warn'
+  // 来源正被封着：和 IP 情报、来源排行同一种红（design-spec 第 3 节「已封禁」）
+  if (s === 'active') return 'danger'
   return 'neutral'
 }
 
@@ -205,7 +207,7 @@ export function greyListHealth(l: GreyList): Health {
   if (l.fell_back) return { label: '已回滚', tone: 'warn', detail: '最新一版数据读不出来，正在用上一版。' }
   if (l.failures > 0) return { label: `拉取失败 ${l.failures} 次`, tone: 'warn', detail: l.last_error || '最近一次拉取失败，沿用上一版数据。' }
   if (l.stale) return { label: '数据过期', tone: 'warn', detail: '很久没有成功拉取了，沿用旧数据。' }
-  return { label: '正常', tone: 'neutral', detail: '最近一次拉取成功。' }
+  return { label: '正常', tone: 'ok', detail: '最近一次拉取成功。' }
 }
 
 /** CrowdSec 每分钟同步一次；超过这么久没成功就算过期 */
@@ -216,7 +218,7 @@ export function crowdsecHealth(c: Greylist['crowdsec'], now: Date): Health {
   if (c.last_error) return { label: '同步失败', tone: 'warn', detail: `${c.last_error}。已有的决定继续生效，到期自然回落。` }
   if (!c.synced_at) return { label: '等待同步', tone: 'neutral', detail: '还没有成功同步过。' }
   if (now.getTime() - new Date(c.synced_at).getTime() > CROWDSEC_STALE_MS) return { label: '同步过期', tone: 'warn', detail: '超过 10 分钟没有成功同步。' }
-  return { label: '正常', tone: 'neutral', detail: '最近一次同步成功。' }
+  return { label: '正常', tone: 'ok', detail: '最近一次同步成功。' }
 }
 
 /** 节点列：真的抬了分数的次数 / 仅观察时本来会降级的次数 */
@@ -242,9 +244,9 @@ export function nodeRulesSync(n: RulesNode, bundle: RulesBundle | null, now: Dat
     return { kind: 'none', label: '未收到', tone: 'neutral', detail: '节点还没有应用过规则包（版本较旧、没协商 defense_v1，或刚连上）。' }
   }
   if (n.rules_seq < bundle.seq) {
-    return { kind: 'behind', label: '待应用', tone: 'neutral', detail: `面板规则包是第 ${bundle.seq} 版，节点停在第 ${n.rules_seq} 版；它在线时会很快跟上。` }
+    return { kind: 'behind', label: '待应用', tone: 'info', detail: `面板规则包是第 ${bundle.seq} 版，节点停在第 ${n.rules_seq} 版；它在线时会很快跟上。` }
   }
-  return { kind: 'synced', label: '已同步', tone: 'neutral', detail: `节点已应用第 ${n.rules_seq} 版规则包。` }
+  return { kind: 'synced', label: '已同步', tone: 'ok', detail: `节点已应用第 ${n.rules_seq} 版规则包。` }
 }
 
 /** 节点拒收过规则包（验签、断路器、格式）时给运维一个提醒 */

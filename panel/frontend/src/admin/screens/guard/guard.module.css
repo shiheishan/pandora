@@ -261,13 +261,6 @@
   font-size: var(--fs-body-sm);
 }
 
-/* 名单页里第二块（内鬼名单）的小标题 */
-.sectionTitle {
-  margin: var(--space-12) 0 0;
-  font-size: var(--fs-h3);
-  font-weight: var(--fw-semibold);
-}
-
 /* 保存确认框里这次新打开的几项风险，一项一行 */
 .riskList {
   margin: 0;
@@ -294,12 +287,16 @@
   font-weight: var(--fw-semibold);
 }
 
-.rowActions {
+.reviewCell {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--space-8);
+}
+
+@media (max-width: 639px) {
+  .reviewCell {
+    flex-wrap: wrap;
+  }
 }
 
 .modalFields {

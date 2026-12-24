@@ -80,6 +80,7 @@ export const scenarioHint = (name: string): string => SCENARIO_HINT[name] ?? '�
 export function severityTone(s: AttentionSeverity): TagTone {
   if (s === 'bad') return 'danger'
   if (s === 'warn') return 'warn'
+  if (s === 'ok') return 'ok'
   return 'neutral'
 }
 
@@ -103,6 +104,15 @@ export const ATTENTION_PATH: Readonly<Record<DefenseAttention['items'][number]['
   overview: '/security/nodeguard/overview',
   rules: '/security/nodeguard/rules',
   settings: '/security/nodeguard/settings',
+}
+
+/** 顶上只列「节点结论」表里没有的事；每台服务器的那几条（键以 server: 开头）与表里逐字相同，只留在表里 */
+export const beyondServers = (a: DefenseAttention): DefenseAttention['items'] => a.items.filter((i) => !i.key.startsWith('server:'))
+
+/** 结论表：有问题的排前面，同档照后端给的顺序 */
+export function worstFirst<T extends { server_id: string }>(servers: readonly T[], verdicts: DefenseAttention['verdicts']): T[] {
+  const rank = new Map(verdicts.map((v) => [v.server_id, ['bad', 'warn', 'info', 'ok'].indexOf(v.severity)]))
+  return [...servers].sort((a, b) => (rank.get(a.server_id) ?? 3) - (rank.get(b.server_id) ?? 3))
 }
 
 /** 没有要看的事时的那一句：给出规则在不在跑，免得「什么都没有」被当成「什么都没做」 */

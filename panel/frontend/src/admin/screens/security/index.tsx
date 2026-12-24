@@ -14,8 +14,10 @@ import { TraceTab as GuardTraceTab } from '../guard/TraceTab'
 import { GeoTab } from '../guard/GeoTab'
 import { ProbesTab } from '../guard/ProbesTab'
 import { GuardSettingsTab } from '../guard/GuardSettingsTab'
+import { InsidersCard } from '../guard/InsidersCard'
 import { ListsTab } from '../guard/ListsTab'
 import { ScopeView, type ScopeViewKind } from '../guard/ScopeView'
+import { WatchGroupsCard } from '../guard/WatchGroupsCard'
 import guardCss from '../guard/guard.module.css'
 import { ExemptTab } from '../defense/ExemptTab'
 import { OverviewTab } from '../defense/OverviewTab'
@@ -49,6 +51,12 @@ const VIEWS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> 
     ['overview', '概况'],
     ['settings', '节点防御设置'],
   ],
+  // 三张互不相干的表，12-24 起一次只看一张
+  'lists/lists': [
+    ['rules', '访问名单'],
+    ['insiders', '内鬼名单'],
+    ['watch', '观察组'],
+  ],
 }
 
 function body(tab: string, sub: string | null, view: string | null) {
@@ -73,7 +81,7 @@ function body(tab: string, sub: string | null, view: string | null) {
     case 'lists/exempt':
       return <ExemptTab />
     case 'lists/lists':
-      return <ListsTab />
+      return view === 'insiders' ? <InsidersCard /> : view === 'watch' ? <WatchGroupsCard /> : <ListsTab />
     case 'logs/audit':
       return <AuditTab />
     case 'logs/access':
@@ -154,6 +162,8 @@ export default function Security({ tab, rest }: AdminScreenProps) {
   }, [movedToSystem])
   if (movedToSystem) return null
   const page = body(current, sub, view)
+  // 地址点名了「高级」里的某一面（如风控页的「账号综合排行」链接）：放到最前面，点过来就看得到，不用翻过整页日志
+  const fold = panes.length > 0 && <AdvancedFold key={`${current}/${fromAddress ?? ''}`} tab={current} panes={panes} fromAddress={fromAddress} />
   return (
     <div className={guardCss.stack}>
       {current === 'protect' && <AttentionBar />}
@@ -184,8 +194,9 @@ export default function Security({ tab, rest }: AdminScreenProps) {
           />
         </Toolbar>
       )}
+      {fromAddress && fold}
       {page}
-      {panes.length > 0 && <AdvancedFold key={`${current}/${fromAddress ?? ''}`} tab={current} panes={panes} fromAddress={fromAddress} />}
+      {!fromAddress && fold}
     </div>
   )
 }
