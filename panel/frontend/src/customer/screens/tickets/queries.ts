@@ -158,7 +158,6 @@ function useRefresh() {
 }
 
 interface NewTicket {
-  subject: string
   category: string
   body: string
   order_id?: string

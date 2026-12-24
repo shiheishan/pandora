@@ -9,6 +9,11 @@
   font-size: var(--fs-body);
   font-weight: var(--fw-semibold);
   line-height: var(--lh-heading);
+  /* 标题是正文首行，最长 120 字：最多两行，全文就在下面第一条消息里 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .headMeta {
@@ -180,6 +185,7 @@
 @media (max-width: 959px) {
 
   .subject {
+    display: block;
     font-size: var(--fs-body);
     overflow: hidden;
     white-space: nowrap;

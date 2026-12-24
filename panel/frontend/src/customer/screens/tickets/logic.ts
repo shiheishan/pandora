@@ -118,29 +118,24 @@ export function listTime(at: string, now: Date = new Date()): string {
 }
 
 // ---------------------------------------------------------------------------
-// 新建表单：与 support.create 同口径（去首尾空白、按字数计），设计稿只要求标题，后端要求正文 ≥ 10 字
+// 新建表单：与 support.create 同口径（去首尾空白、按字数计）；没有标题，后端取正文首行（xiaobai 12-24 定）
 // ---------------------------------------------------------------------------
-const SUBJECT_RANGE = [4, 120] as const
 const BODY_RANGE = [10, 5000] as const
 export const REPLY_MAX = 5000
 
 export interface TicketErrors {
   category?: string
-  subject?: string
   body?: string
 }
 
 const runes = (s: string) => [...s.trim()].length
 
-export function validateTicket(input: { category: string; subject: string; body: string }): TicketErrors {
+export function validateTicket(input: { category: string; body: string }): TicketErrors {
   const errors: TicketErrors = {}
   // 分类必选：后端不再补默认分类，空的回 422
   if (!input.category) errors.category = '请选择问题分类'
-  const s = runes(input.subject)
   const b = runes(input.body)
-  if (s === 0) errors.subject = '请填写标题'
-  else if (s < SUBJECT_RANGE[0] || s > SUBJECT_RANGE[1]) errors.subject = `标题需在 ${SUBJECT_RANGE[0]}–${SUBJECT_RANGE[1]} 字之间`
   if (b < BODY_RANGE[0]) errors.body = `至少写 ${BODY_RANGE[0]} 个字，客服才好判断`
-  else if (b > BODY_RANGE[1]) errors.body = `详细描述最多 ${BODY_RANGE[1]} 字`
+  else if (b > BODY_RANGE[1]) errors.body = `问题描述最多 ${BODY_RANGE[1]} 字`
   return errors
 }

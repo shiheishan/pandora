@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api-error'
 import { href, navigate } from '../../../core/router'
-import { ImageDraftStrip, Input, Select, Skeleton, TextArea, imageDropHandlers, useImageDrafts, useToast } from '../../../ui'
+import { ImageDraftStrip, Select, Skeleton, TextArea, imageDropHandlers, useImageDrafts, useToast } from '../../../ui'
 import { Btn, Icon } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
@@ -20,6 +20,7 @@ const FALLBACK_CATEGORIES = [
   { code: 'other', name: '其他' },
 ]
 
+/** 只选分类、写正文，没有标题框（xiaobai 12-24 定）：后端取正文首行作标题（support/service/rules.go 的 subjectFromBody） */
 export function NewTicket({ orderId, immersive }: { orderId: string | null; immersive: boolean }) {
   const toast = useToast()
   const categories = useCategories()
@@ -32,16 +33,15 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
   // 分类必选：后端不补默认分类，起始不选，提交前提示
   const [category, setCategory] = useState('')
   const [order, setOrder] = useState(orderId ?? '')
-  const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [errors, setErrors] = useState<TicketErrors & { order?: string; form?: string }>({})
 
   function submit() {
-    const found = validateTicket({ category, subject, body })
+    const found = validateTicket({ category, body })
     setErrors({ ...found, form: found.category })
-    if (found.category || found.subject || found.body) return
+    if (found.category || found.body) return
     if (images.busy) return setErrors({ form: '图片还在上传，传完再提交' })
-    const request = { subject: subject.trim(), category, body: body.trim(), attachment_ids: images.ids, ...(order ? { order_id: order } : {}) }
+    const request = { category, body: body.trim(), attachment_ids: images.ids, ...(order ? { order_id: order } : {}) }
     create.mutate(
       { body: request, key: intentKey.keyFor(request) },
       {
@@ -53,8 +53,8 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
           const f = e instanceof ApiError ? e.fields : {}
-          if (f.subject || f.body || f.order_id || f.category || f.attachment_ids)
-            setErrors({ subject: f.subject, body: f.body, order: f.order_id, form: f.category ?? f.attachment_ids })
+          if (f.body || f.order_id || f.category || f.attachment_ids)
+            setErrors({ body: f.body, order: f.order_id, form: f.category ?? f.attachment_ids })
           else setErrors({ form: e.message || '提交失败，请稍后重试' })
         },
       },
@@ -105,19 +105,8 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
         )}
         <div className={css.fields}>
           <OrderPicker value={order} onChange={setOrder} error={errors.order} />
-          <Input
-            label="标题"
-            placeholder="一句话描述问题"
-            maxLength={120}
-            value={subject}
-            error={errors.subject}
-            onChange={(e) => {
-              setSubject(e.target.value)
-              setErrors((x) => ({ ...x, subject: undefined }))
-            }}
-          />
           <TextArea
-            label="详细描述"
+            label="问题描述"
             rows={6}
             placeholder="哪个 App、哪个节点、什么时候出现的…"
             maxLength={5000}

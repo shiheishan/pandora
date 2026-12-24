@@ -133,12 +133,10 @@ describe('消息时间', () => {
 
 describe('新建表单校验（与 support.create 同口径）', () => {
   const category = 'slow'
-  it('标题 4–120 字、正文 10–5000 字，去首尾空白按字数计；分类必选', () => {
-    expect(validateTicket({ category, subject: '', body: '' })).toEqual({ subject: '请填写标题', body: '至少写 10 个字，客服才好判断' })
-    expect(validateTicket({ category, subject: '丢包', body: '晚上很卡' }).subject).toBe('标题需在 4–120 字之间')
-    expect(validateTicket({ category, subject: '节点丢包', body: '  晚上很卡  ' }).body).toBe('至少写 10 个字，客服才好判断')
-    expect(validateTicket({ category, subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
-    expect(validateTicket({ category: '', subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({ category: '请选择问题分类' })
+  it('没有标题；正文 10–5000 字，去首尾空白按字数计；分类必选', () => {
+    expect(validateTicket({ category, body: '  晚上很卡  ' })).toEqual({ body: '至少写 10 个字，客服才好判断' })
+    expect(validateTicket({ category, body: '每天晚上九点到十一点丢包' })).toEqual({})
+    expect(validateTicket({ category: '', body: '每天晚上九点到十一点丢包' })).toEqual({ category: '请选择问题分类' })
   })
 })
 
