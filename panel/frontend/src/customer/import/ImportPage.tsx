@@ -93,7 +93,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         sub={(link && app.note) || undefined}
         end={
           link ? (
-            <Btn size="sm" tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
+            <Btn size="sm" className={css.end} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
               导入
             </Btn>
           ) : (
@@ -106,13 +106,15 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
 
   return (
     <main className={css.page}>
-      <h1 className={css.title}>{data.title}</h1>
-      {location.hash === '#redeemed' && data.link && (
-        <p role="status" className={css.tagline}>
-          兑换成功，请将订阅添加到 App。
-        </p>
-      )}
-      {data.tagline && <p className={css.tagline}>{data.tagline}</p>}
+      <header className={css.head}>
+        <h1 className={css.title}>{data.title}</h1>
+        {location.hash === '#redeemed' && data.link && (
+          <p role="status" className={css.tagline}>
+            兑换成功，请将订阅添加到 App。
+          </p>
+        )}
+        {data.tagline && <p className={css.tagline}>{data.tagline}</p>}
+      </header>
 
       <section className={css.status} aria-label="用量与到期">
         {data.plan && <span className={css.plan}>{data.plan}</span>}
@@ -175,9 +177,9 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
       )}
 
       {data.intro && (
-        <section className={css.intro} aria-label="店家说明">
+        <section aria-label="店家说明">
           <SectionTitle>店家说明</SectionTitle>
-          <p>{data.intro}</p>
+          <p className={css.intro}>{data.intro}</p>
         </section>
       )}
 
@@ -227,6 +229,7 @@ function CopyButton({ link, label }: { link: string; label: string }) {
     <span className={css.copy}>
       <Btn
         size="sm"
+        className={css.end}
         tone="soft"
         aria-label={label}
         onClick={() =>

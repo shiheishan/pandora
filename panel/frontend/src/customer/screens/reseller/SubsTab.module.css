@@ -18,6 +18,16 @@
   background: var(--surface-2);
 }
 
+/* 正在「只看」某一类：按钮上写着是哪一类 */
+.filterOn {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.filterOn:hover {
+  background: var(--brand-soft);
+}
+
 /* 一份的「⋯」 */
 .more {
   display: grid;
@@ -47,7 +57,11 @@
   display: flex;
   gap: var(--space-20);
   margin-top: auto;
-  padding-top: var(--space-8);
+}
+
+/* 复制全部：靠右，左边少了续费也不挪位 */
+.cardActs > .copyAll {
+  margin-left: auto;
 }
 
 .cardActs > button {

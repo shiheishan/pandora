@@ -92,9 +92,9 @@ export function GiftTab({ me, onOpen, onManage, fresh, onFreshDone }: { me: Rese
     <div data-slot="reseller-gift">
       {entry}
 
-      <div className="sticky top-0 z-[3] mt-2 flex flex-col gap-2 bg-background py-2 [--h-control-sm:40px]">
+      <div className="sticky top-0 z-[3] has-[[aria-expanded=true]]:z-[60] mt-2 flex flex-col gap-2 bg-background py-2 [--h-control-sm:40px]">
         {picked.length > 0 ? (
-          <div className="flex min-h-10 items-center gap-2 text-label" role="toolbar" aria-label="勾选的兑换码">
+          <div className="flex min-h-10 animate-enter items-center gap-2 text-label whitespace-nowrap" role="toolbar" aria-label="勾选的兑换码">
             <button type="button" className="grid size-10 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-sunken-2 hover:text-foreground" aria-label="取消选择" onClick={clear}>
               <IconClose size={16} />
             </button>
@@ -152,12 +152,8 @@ export function GiftTab({ me, onOpen, onManage, fresh, onFreshDone }: { me: Rese
             )}
           </form>
         )}
-        {lookup.error && (
-          <p role="alert" className="text-label text-destructive">
-            {lookup.error.message}
-          </p>
-        )}
-        <div className="overflow-x-auto no-scrollbar">
+        {/* 按尾号找时各状态的张数和列表对不上，藏起来但留着位置 */}
+        <div className={cn('overflow-x-auto no-scrollbar', tail && '[&_[role=radio]>span+span]:invisible')}>
           <FilterTabs
             label="按状态"
             value={status}
@@ -165,7 +161,7 @@ export function GiftTab({ me, onOpen, onManage, fresh, onFreshDone }: { me: Rese
               navigate('/reseller', { query: { ...Object.fromEntries(query), gift: v }, replace: true })
               clear()
             }}
-            items={FILTERS.map((f) => ({ value: f, label: f ? GIFT_STATUS_TEXT[f] : '全部', count: tail ? undefined : f ? (page.counts[f] ?? 0) : all }))}
+            items={FILTERS.map((f) => ({ value: f, label: f ? GIFT_STATUS_TEXT[f] : '全部', count: f ? (page.counts[f] ?? 0) : all }))}
           />
         </div>
       </div>
@@ -173,7 +169,7 @@ export function GiftTab({ me, onOpen, onManage, fresh, onFreshDone }: { me: Rese
       {page.items.length === 0 ? (
         <Empty title={tail ? `没有尾号为 ${tail} 的兑换码` : '这个状态下没有兑换码'} />
       ) : (
-        <ul aria-busy={cards.isPlaceholderData || undefined} className={cn(LIST, 'mt-1 transition-opacity duration-150 aria-busy:opacity-50')}>
+        <ul aria-busy={cards.isPlaceholderData || undefined} className={cn(LIST, 'mt-1 stagger-enter transition-opacity duration-150 aria-busy:opacity-50')}>
           {page.items.map((c) => (
             <GiftRow
               key={c.id}
@@ -188,6 +184,11 @@ export function GiftTab({ me, onOpen, onManage, fresh, onFreshDone }: { me: Rese
             />
           ))}
         </ul>
+      )}
+      {lookup.error && (
+        <p role="alert" className="mt-2 animate-enter text-label text-destructive">
+          {lookup.error.message}
+        </p>
       )}
       {page.total > page.items.length && <p className="mt-2 text-label text-muted-foreground">只显示最新的 {page.items.length} 张，更早的按尾号找。</p>}
 

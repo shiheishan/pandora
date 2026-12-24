@@ -314,6 +314,43 @@ test('admin：勾选一行后列表不挪位（用户、节点、服务器、优
 })
 
 // 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单
+test('customer：分销中心换筛选、换时间段、选套餐，旁边的东西不挪位（1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/reseller', width: 1280 })
+  const box = async (name: string, locator: ReturnType<Page['locator']>) => {
+    const r = await locator.boundingBox()
+    expect(r, `${name} 看得见`).not.toBeNull()
+    return r!
+  }
+  const stays = async (name: string, locator: ReturnType<Page['locator']>, act: () => Promise<void>) => {
+    const before = await box(name, locator)
+    await act()
+    // 进场动效播完再量
+    await page.waitForTimeout(400)
+    const after = await box(name, locator)
+    expect(Math.max(Math.abs(after.x - before.x), Math.abs(after.y - before.y)), `${name} 的位移`).toBeLessThan(1)
+  }
+  for (const width of [1280, 375]) {
+    await visit(page, { path: '/reseller', width })
+    // 「只看」以前在状态筛选前面插一个标签，又去掉各项的份数，整排右移 83px
+    await stays(`状态筛选 @${width}`, page.getByRole('radio', { name: /^待激活/ }), async () => {
+      await page.getByRole('button', { name: '筛选', exact: true }).click()
+      await page.getByRole('menuitemcheckbox', { name: '还没账号' }).click()
+    })
+    await visit(page, { path: '/reseller', width })
+    await page.getByRole('button', { name: '开订阅', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await stays(`开订阅弹窗的标题 @${width}`, dialog.getByRole('heading', { name: '开订阅' }), async () => {
+      await dialog.getByRole('combobox', { name: '套餐' }).click()
+      await page.getByRole('option', { name: '标准版' }).click()
+      await expect(dialog.getByRole('radio', { name: /1 个月/ })).toBeEnabled()
+    })
+    await dialog.getByRole('button', { name: '再想想' }).click()
+    await expect(dialog).toHaveCount(0)
+    await visit(page, { path: '/reseller?tab=stats', width })
+    await stays(`统计的柱图 @${width}`, page.getByRole('slider', { name: '近 30 天每天扣款' }), () => page.getByRole('radio', { name: '今天' }).click())
+  }
+})
+
 test('admin：打款弹窗里按回车不提交，长按才提交', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/payment/withdraw', width: 1280 })
   const paid: string[] = []

@@ -125,6 +125,10 @@ function Body({ item, d, active }: { item: ResellerItem; d: ResellerDetail; acti
       <dl aria-label="发给客户的" className={BOX}>
         {item.link && (
           <Line name="链接" value={item.link} mono>
+            {/* 浏览器打开的是客户看到的导入页，不算开始使用（只有 App 拉取才开始计时） */}
+            <Btn tone="text" size="sm" href={item.link} target="_blank" rel="noopener noreferrer" aria-label="在浏览器打开，看客户看到的页面">
+              打开
+            </Btn>
             <Btn tone="text" size="sm" aria-label="复制链接" onClick={() => void copy(toast, item.link, '链接')}>
               复制
             </Btn>

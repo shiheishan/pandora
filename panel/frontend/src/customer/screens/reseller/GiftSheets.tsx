@@ -5,19 +5,17 @@ import { copyText } from '../../../core/clipboard'
 import { saveFile } from '../../../core/download'
 import { formatMoney } from '../../../core/format'
 import { HoldButton, Input, Select, Skeleton, useToast } from '../../../ui'
-import { Btn, Num, Sheet } from '../../kit'
+import { Btn, Sheet } from '../../kit'
 import type { ResellerMe } from '../../queries'
 import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
-import { periodLabel } from '../common/purchase'
 import { Fold } from './Fold'
 import { GIFT_BATCH_MAX, giftCodesText, giftFileName, giftPickSummary, parseGiftCount } from './gift-logic'
-import { resellerUnitPrice } from './logic'
+import { PeriodField } from './PeriodField'
 import { useGiftOpen, useGiftReveal, useGiftVoid } from './queries'
 import type { GiftCard } from './schemas'
 import css from './Reseller.module.css'
 import g from './Gift.module.css'
-import pick from './OpenSheets.module.css'
 
 /** 交给取卡密弹层的卡：列表里的，或刚生成的一批 */
 export type RevealCard = Pick<GiftCard, 'id' | 'plan_name' | 'status'>
@@ -101,25 +99,7 @@ export function GiftOpenSheet({ open, onClose, me, onOpened }: { open: boolean; 
             error={errors.plan}
           />
         )}
-        {plan && (
-          <fieldset className={pick.period}>
-            <legend>买多久 · 每张当前参考价</legend>
-            <div className={pick.tiers}>
-              {plan.prices.map((pr) => (
-                <label key={pr.id} className={pick.tier}>
-                  <input type="radio" name="gift-price" checked={priceId === pr.id} onChange={() => setPriceId(pr.id)} />
-                  <b>{periodLabel(pr.billing_interval, pr.interval_count)}</b>
-                  <Num>{formatMoney(resellerUnitPrice(pr.unit_amount, me.discount_bp))}</Num>
-                </label>
-              ))}
-            </div>
-            {errors.price && (
-              <p className={css.error} role="alert">
-                {errors.price}
-              </p>
-            )}
-          </fieldset>
-        )}
+        <PeriodField legend="买多久 · 每张当前参考价" name="gift-price" plans={openable} plan={plan} priceId={priceId} onPick={setPriceId} discountBp={me.discount_bp} error={errors.price} />
         <Input
           label="生成几张"
           inputMode="numeric"
@@ -224,7 +204,8 @@ export function GiftRevealSheet({ cards, fresh = false, redeemUrl, onClose }: { 
           </Fold>
         </>
       ) : fresh && !error ? (
-        <Skeleton height={120} />
+        // 地址一行 + 卡密框（一张一行，最高 320）+ 收着的说明
+        <Skeleton height={82 + Math.min(320, 24 + list.length * 22.4)} />
       ) : (
         <p className={css.p}>取出不扣款，买家兑换时才从你的余额扣。请只发给买家。</p>
       )}

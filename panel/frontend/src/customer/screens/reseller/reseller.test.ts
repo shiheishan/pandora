@@ -24,6 +24,7 @@ import {
   remainTone,
   shortId,
   pauseAction,
+  listTag,
   pausedTag,
   trafficRatio,
 } from './logic'
@@ -238,6 +239,12 @@ describe('订阅链接暂停（12-08）', () => {
     expect(pausedTag(item({}))).toBeNull()
     expect(pausedTag(item({ paused_by: 'system' }))).toContain('长期未用')
     expect(pausedTag(item({ paused_by: 'admin' }))).toBe('平台暂停')
+  })
+  it('列表里只挂一个标签：暂停的写暂停，停用后不再提暂停', () => {
+    expect(listTag(item({ state: 'expired' })).text).toBe('已过期')
+    expect(listTag(item({ state: 'expired', paused_by: 'system' }))).toEqual({ tone: 'warn', text: '已暂停' })
+    expect(listTag(item({ state: 'live', paused_by: 'admin' })).text).toBe('平台暂停')
+    expect(listTag(item({ state: 'ended', paused_by: 'reseller' })).text).toBe('已停用')
   })
 })
 

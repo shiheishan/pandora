@@ -128,6 +128,16 @@ function WithdrawForm({ summary, withdraw, withdrawKey, onDone }: {
 
   const { method: activeMethod, payout } = payoutPrefill(summary.withdraw_methods, last, pickedMethod, typed)
 
+  // 账号下面这一行一直占着（没话说时是空的）：换方式、预填晚到、报错都只换字，提交按钮不挪位
+  const prefilled = payout !== '' && typed?.method !== activeMethod
+  const accountHint = isUSDTMethod(activeMethod) ? (
+    <span className="text-warn">{prefilled ? '上次用的地址，核对是哪条链再提交' : '链和地址要一致，填错追不回来'}</span>
+  ) : prefilled ? (
+    '上次提现用的账号，要换直接改'
+  ) : (
+    '\u00a0'
+  )
+
   // 换了方式就不留原来的账号：支付宝账号不能当成 USDT 地址交上去
   function pickMethod(m: string) {
     // 点的就是现在这种也算选定：上次的方式这时才取回来，不能把它换掉
@@ -248,14 +258,13 @@ function WithdrawForm({ summary, withdraw, withdrawKey, onDone }: {
         autoComplete="off"
         value={payout}
         error={errors.payout}
-        hint={payout && typed?.method !== activeMethod ? '上次提现用的账号，要换直接改' : undefined}
+        hint={accountHint}
         onChange={(e) => {
           // 动手填了就把方式也定住，理由同 pickMethod
           setMethod(activeMethod)
           setTyped({ method: activeMethod, payout_detail: e.target.value })
         }}
       />
-      {isUSDTMethod(activeMethod) && <p className="text-label text-warn">链和地址要一致，填错追不回来</p>}
       {errors.form && <ErrorText>{errors.form}</ErrorText>}
       <Btn tone="hot" full busy={withdraw.isPending} onClick={submitWithdraw}>
         申请提现{cents !== null && <> <Num>{formatMoney(cents)}</Num></>}

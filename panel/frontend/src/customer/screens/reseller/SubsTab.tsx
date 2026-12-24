@@ -33,10 +33,10 @@ const VIEWS: readonly { value: ListView; label: string }[] = [
 ]
 
 /** 「筛选」菜单里的「只看」：一次一个。已暂停在接口上是状态，别的是快捷筛选 */
-const ONLY: readonly { key: string; label: string; on: Pick<ListFilter, 'state' | 'quick'> }[] = [
+const ONLY: readonly { key: string; label: string; /** 选中后写在「筛选」按钮上的短名 */ short?: string; on: Pick<ListFilter, 'state' | 'quick'> }[] = [
   { key: 'soon', label: '3 天内到期', on: { state: '', quick: 'soon' } },
   { key: 'noacct', label: '还没账号', on: { state: '', quick: 'noacct' } },
-  { key: 'shared', label: '疑似分享（来源多）', on: { state: '', quick: 'shared' } },
+  { key: 'shared', label: '疑似分享（来源多）', short: '疑似分享', on: { state: '', quick: 'shared' } },
   { key: 'paused', label: '已暂停', on: { state: 'paused', quick: '' } },
 ]
 
@@ -122,18 +122,23 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
   }
   const exportPicked = (): ExportSource => (sel.all ? { kind: 'all', filter: scope, excluded: [...sel.excluded] } : { kind: 'picked', ids: [...sel.picked.keys()] })
 
-  // 份数是名下全部的：正在搜索或「只看」时和列表对不上，就不写
-  const countOf = (n: number) => (q === '' && !only ? n : undefined)
+  // 份数是名下全部的：正在搜索或「只看」时和列表对不上，就藏起来；位置留着，各项不跟着左右挪
+  const countsOff = q !== '' || only !== undefined
   const states: readonly FilterTabItem<ListState | ''>[] = [
-    { value: '', label: '全部', count: countOf(total) },
+    { value: '', label: '全部', count: total },
     ...(['live', 'pending', 'expired', 'ended'] as const)
       // 没有已停用的就不列这一项，手机上一行放得下
       .filter((s) => s !== 'ended' || me.counts.ended > 0 || filter.state === 'ended')
-      .map((s) => ({ value: s, label: STATE_TEXT[s], count: countOf(me.counts[s]) })),
+      .map((s) => ({ value: s, label: STATE_TEXT[s], count: me.counts[s] })),
   ]
 
   async function copy(item: ResellerItem) {
     if (await copyText(cardText(item))) toast(item.account_email && !item.account_password ? '已复制账号和链接（客户已改密）' : '已复制')
+    else toast('复制失败，请到详情里手动复制', 'danger')
+  }
+
+  async function copyLink(item: ResellerItem) {
+    if (await copyText(item.link)) toast('链接已复制')
     else toast('复制失败，请到详情里手动复制', 'danger')
   }
 
@@ -157,6 +162,7 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
     return {
       detail: () => setOpened({ kind: 'detail', item }),
       copy: cardText(item) !== '' ? () => void copy(item) : null,
+      copyLink: item.link !== '' ? () => void copyLink(item) : null,
       renew:
         can.renew && me.enabled
           ? () => {
@@ -216,9 +222,9 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
       <AccountsBanner unlinked={me.counts.unlinked} active={active} />
       <div ref={topRef} className="scroll-mt-3" />
       {/* 滚动时吸在顶上，翻得再深也能改筛选 */}
-      <div data-slot="reseller-tools" className="sticky top-0 z-[3] mt-2 mb-1 flex flex-col gap-2 bg-background py-2 [--h-control-sm:40px]">
+      <div data-slot="reseller-tools" className="sticky top-0 z-[3] has-[[aria-expanded=true]]:z-[60] mt-2 mb-1 flex flex-col gap-2 bg-background py-2 [--h-control-sm:40px]">
         {picked > 0 ? (
-          <div className="flex min-h-10 flex-wrap items-center gap-2 text-label" role="toolbar" aria-label="选中的订阅">
+          <div className="flex min-h-10 animate-enter items-center gap-2 text-label whitespace-nowrap" role="toolbar" aria-label="选中的订阅">
             <button type="button" className="grid size-10 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-sunken-2 hover:text-foreground" aria-label="取消选择" onClick={() => setSel(NO_SELECTION)}>
               <IconClose size={16} />
             </button>
@@ -272,10 +278,11 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
             </form>
             <Menu
               label="筛选与排序"
-              triggerClassName={css.filterBtn}
+              triggerClassName={cn(css.filterBtn, only && css.filterOn)}
+              triggerLabel={only ? `筛选与排序，只看「${only.label}」` : undefined}
               trigger={
                 <>
-                  筛选
+                  {only ? (only.short ?? only.label) : '筛选'}
                   <Icon name="updown" size={14} />
                 </>
               }
@@ -294,18 +301,7 @@ export function SubsTab({ me, total, canSell, onOpen, onExport, initialSearch }:
             )}
           </div>
         )}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          {only && (
-            <button
-              type="button"
-              className="flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-full border border-brand-line bg-brand-soft px-3 text-label text-brand-ink"
-              aria-label={`取消筛选「${only.label}」`}
-              onClick={() => change({ state: '', quick: '' })}
-            >
-              {only.label}
-              <IconClose size={12} />
-            </button>
-          )}
+        <div className={cn('overflow-x-auto no-scrollbar', countsOff && '[&_[role=radio]>span+span]:invisible')}>
           <FilterTabs label="状态" value={filter.state} onChange={(state) => change({ state })} items={states} />
         </div>
       </div>

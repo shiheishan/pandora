@@ -49,11 +49,12 @@ export function StatsPanel() {
 /** 只给计数和花费：开出几张（开了就算，含还没激活和后来销毁的，12-05 分销商把「卖出」误当成卖给客户的数）、销毁几张、实际花费（开 + 续，扣掉销毁退回）；售价和利润在分销商自己的发卡网 */
 function Figures({ t, className }: { t: StatsTotals; className?: string }) {
   return (
-    <div className={cn('mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 text-label', className)}>
+    <div className={cn('mt-5 flex flex-col justify-between gap-x-8 gap-y-4 text-label sm:flex-row sm:items-end', className)}>
       <dl>
         <dt className="text-muted-foreground">花费</dt>
         <dd className="text-figure tabular-nums">{formatMoney(t.spent - t.refunded)}</dd>
-        {t.refunded > 0 && <dd className="text-muted-foreground tabular-nums">已减去销毁退回的 {formatMoney(t.refunded)}</dd>}
+        {/* 没有退回也占着这一行：换时间段时下面的图不上下跳 */}
+        <dd className="text-muted-foreground tabular-nums">{t.refunded > 0 ? `已减去销毁退回的 ${formatMoney(t.refunded)}` : '没有销毁退回'}</dd>
       </dl>
       <dl className="flex gap-8">
         <Count name="开出" n={t.opened} help={OPENED_NOTE} />
@@ -166,7 +167,9 @@ export function AccountsBanner({ unlinked, active }: { unlinked: number; active:
   const toast = useToast()
   const ensure = useEnsureAccounts()
   const [busy, setBusy] = useState(false)
-  if (unlinked <= 0) return null
+  // 生成完原地换成结果，不收走：一收走，下面的列表整个往上跳
+  const [made, setMade] = useState(0)
+  if (unlinked <= 0 && made === 0) return null
 
   async function run() {
     setBusy(true)
@@ -177,7 +180,7 @@ export function AccountsBanner({ unlinked, active }: { unlinked: number; active:
         created += r.created
         if (r.remaining === 0 || r.created === 0) break
       }
-      toast(`已生成 ${created} 个客户账号`)
+      setMade(created)
     } catch (e) {
       toast(created > 0 ? `已生成 ${created} 个，剩下的没建成：${(e as Error).message}` : (e as Error).message || '没建成，请稍后再试', 'danger')
     } finally {
@@ -185,8 +188,19 @@ export function AccountsBanner({ unlinked, active }: { unlinked: number; active:
     }
   }
 
+  const box = 'mt-4 flex min-h-13 items-center justify-between gap-4 rounded-xl px-4 text-label'
+  if (unlinked <= 0) {
+    return (
+      <div data-slot="accounts-banner" className={cn(box, 'bg-success-soft text-success')} role="status">
+        <p className="animate-enter">
+          已生成 <b className="font-semibold">{made}</b> 个客户账号，在「详情」里看
+        </p>
+      </div>
+    )
+  }
+
   return (
-    <div data-slot="accounts-banner" className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-warn-soft px-4 py-2.5 text-label text-warn" role="status">
+    <div data-slot="accounts-banner" className={cn(box, 'bg-warn-soft text-warn')} role="status">
       <p title="账号是「你的邮箱名-编号」，密码随机，在「详情」里看、改；订阅仍在你名下">
         <b className="font-semibold">{unlinked}</b> 份订阅还没有客户账号
       </p>

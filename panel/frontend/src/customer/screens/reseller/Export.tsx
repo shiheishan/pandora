@@ -73,7 +73,7 @@ export function ExportPanel({ source }: { source: ExportSource | BatchSource }) 
     gcTime: 0,
   })
   if (items.isError) return <LoadError error={items.error} what="要导出的订阅" onRetry={() => void items.refetch()} />
-  if (items.isPending) return <Skeleton height={280} />
+  if (items.isPending) return <Skeleton height={361} />
   const list = items.data
   const txt = exportTxt(list, content, sep)
 
@@ -93,21 +93,20 @@ export function ExportPanel({ source }: { source: ExportSource | BatchSource }) 
   return (
     <div data-slot="reseller-export" className="flex min-w-0 flex-col gap-3 text-label text-foreground">
       <Segmented label="每行内容" value={content} onChange={setContent} options={TXT_CONTENTS} className="flex" />
+      {/* 预览与说明固定高度：换内容、换分隔符时，下面的按钮不跟着上下跳；长行横着划 */}
       {txt.lines > 0 ? (
-        <pre className="rounded-xl bg-sunken px-4 py-3 font-mono break-all whitespace-pre-wrap" aria-label="前几行预览">
+        <pre key={content} className="h-[calc(4lh+1.5rem)] animate-enter overflow-x-auto rounded-xl bg-sunken px-4 py-3 font-mono" aria-label="前几行预览">
           {txt.text.split('\n').slice(0, 3).join('\n')}
           {txt.lines > 3 ? '\n…' : ''}
         </pre>
       ) : (
-        <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn" role="status">
+        <p key={content} className="min-h-[calc(4lh+1.5rem)] animate-enter rounded-xl bg-warn-soft px-4 py-3 text-warn" role="status">
           {content === 'link' ? noLinksText(list) : '没有能导出的账号：客户已自己改过密码的，分销商拿不到密码。'}
         </p>
       )}
-      {txt.lines > 0 && txt.skipped > 0 && (
-        <p className="text-muted-foreground">
-          跳过 {txt.skipped} 份：{content === 'link' ? '已停用的没有链接' : '没有账号、客户已自己改密或已停用'}
-        </p>
-      )}
+      <p className="min-h-[1lh] text-muted-foreground">
+        {txt.lines > 0 && (txt.skipped > 0 ? `跳过 ${txt.skipped} 份：${content === 'link' ? '已停用的没有链接' : '没有账号、已改密或已停用'}` : `${txt.lines} 份都能导出`)}
+      </p>
       <Btn tone="hot" full disabled={txt.lines === 0} onClick={() => void copyAll()}>
         复制全部{txt.lines > 0 ? `（${txt.lines} 行）` : ''}
       </Btn>

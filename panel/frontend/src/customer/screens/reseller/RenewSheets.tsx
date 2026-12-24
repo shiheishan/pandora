@@ -57,7 +57,7 @@ function errorText(e: Error, fallback: string): string {
 function Quote({ q, short }: { q: RenewQuote; short: number }) {
   const until = renewUntil(q, formatDate)
   return (
-    <dl data-slot="renew-quote" className="grid animate-enter gap-3 rounded-2xl bg-muted p-4 text-body">
+    <dl data-slot="renew-quote" className="grid animate-enter gap-3 rounded-2xl bg-muted p-4 text-body text-foreground">
       <div className="flex items-baseline justify-between gap-4">
         <dt className="text-muted-foreground">续 {q.count} 份，共</dt>
         <dd className="text-figure font-semibold tabular-nums">{formatMoney(q.total)}</dd>

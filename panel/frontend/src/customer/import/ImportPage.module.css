@@ -5,9 +5,18 @@
   padding: var(--space-32) var(--space-16);
 }
 
-.title {
+/* 店名与简介：左边和下面的分区标题、卡片外的说明对齐（都缩进 4） */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   margin: 0 var(--space-4) var(--space-16);
-  font-size: var(--fs-h1);
+}
+
+/* 比用量小一档：一屏只有一个最大的，这一页是用量 */
+.title {
+  margin: 0;
+  font-size: var(--fs-h3);
   font-weight: var(--fw-semibold);
   line-height: var(--lh-heading);
   overflow-wrap: anywhere;
@@ -74,7 +83,7 @@
 }
 
 .used {
-  font-size: var(--fs-h1);
+  font-size: var(--fs-figure);
   line-height: var(--lh-heading);
   font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
@@ -145,6 +154,12 @@
   margin: 0;
 }
 
+/* 行尾按钮一样宽：「复制」变成「已复制」时不变宽，旁边的链接不挪 */
+.end {
+  min-width: 72px; /* 几何：放得下「已复制」 */
+  padding: 0 var(--space-12);
+}
+
 .copy {
   display: flex;
   flex-direction: column;
@@ -164,8 +179,29 @@
   font-family: var(--font-mono);
 }
 
+/* 分销商的品牌简介（标题下一行） */
+.tagline {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+/* 分销商的介绍（保留换行，纯文字）：和用量、链接一样是一张白卡 */
+.intro {
+  margin: 0;
+  padding: var(--space-16) var(--space-24);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--lift);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 959px) {
-  .status {
+  .status,
+  .intro {
     padding: var(--space-16);
   }
 }
@@ -179,19 +215,4 @@
   .page {
     padding: var(--space-24) var(--space-16);
   }
-}
-
-/* 分销商的品牌简介（标题下一行）与介绍（保留换行，纯文字） */
-.tagline {
-  margin: calc(var(--space-4) * -1) 0 var(--space-12);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-.intro p {
-  margin: 0 0 var(--space-16);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
 }

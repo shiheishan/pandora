@@ -3,16 +3,15 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { Input, Select, Skeleton, TextArea } from '../../../ui'
-import { Btn, Meta, Num, Sheet } from '../../kit'
+import { Btn, Meta, Sheet } from '../../kit'
 import type { ResellerMe } from '../../queries'
 import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
-import { periodLabel } from '../common/purchase'
 import { useOpen } from './queries'
 import { ExportPanel } from './Export'
 import { BATCH_MAX, parseOpen, resellerUnitPrice } from './logic'
+import { PeriodField } from './PeriodField'
 import css from './Reseller.module.css'
-import pick from './OpenSheets.module.css'
 
 /** 开订阅：选好开通后，同一个弹层换成「开好了」，直接复制或存文件 */
 export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () => void; me: ResellerMe }) {
@@ -130,27 +129,7 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
             error={errors.plan}
           />
         )}
-        {plan && (
-          // 原生单选：方向键换档、读屏都现成；外观照确认页的「买多久」小块
-          <fieldset className={pick.period}>
-            <legend>买多久</legend>
-            <div className={pick.tiers}>
-              {plan.prices.map((pr) => (
-                <label key={pr.id} className={pick.tier}>
-                  <input type="radio" name="reseller-price" checked={priceId === pr.id} onChange={() => setPriceId(pr.id)} />
-                  <b>{periodLabel(pr.billing_interval, pr.interval_count)}</b>
-                  <Num>{formatMoney(resellerUnitPrice(pr.unit_amount, me.discount_bp))}</Num>
-                  {me.discount_bp > 0 && <s>{formatMoney(pr.unit_amount)}</s>}
-                </label>
-              ))}
-            </div>
-            {errors.price && (
-              <p className={css.error} role="alert">
-                {errors.price}
-              </p>
-            )}
-          </fieldset>
-        )}
+        <PeriodField legend="买多久" name="reseller-price" plans={openable} plan={plan} priceId={priceId} onPick={setPriceId} discountBp={me.discount_bp} retail error={errors.price} />
         <Input label="开几份" inputMode="numeric" hint={`一次最多 ${BATCH_MAX} 份，每天最多 ${me.daily_limit} 份`} value={count} onChange={(e) => setCount(e.target.value)} error={errors.count} />
         <TextArea
           label="备注（选填）"

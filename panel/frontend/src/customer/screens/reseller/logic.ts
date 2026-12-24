@@ -293,6 +293,12 @@ export function pausedTag(item: Pick<ResellerItem, 'paused_by'>): string | null 
   }
 }
 
+/** 列表里一份只挂一个标签：暂停中的写暂停（还剩几天写在旁边，看得出原来是什么状态），其余写状态；两个都挂会把名字挤没 */
+export function listTag(item: Pick<ResellerItem, 'state' | 'paused_by'>): { tone: StatusTagTone; text: string } {
+  if (item.paused_by && item.state !== 'ended') return { tone: 'warn', text: item.paused_by === 'admin' ? '平台暂停' : '已暂停' }
+  return { tone: STATE_TONE[item.state], text: STATE_TEXT[item.state] }
+}
+
 /** 这份能做的暂停动作：没停用且没暂停的能暂停；长期未用或自己停的能恢复；平台停的什么都做不了 */
 export function pauseAction(item: Pick<ResellerItem, 'state' | 'paused_by'>): 'pause' | 'resume' | null {
   if (item.state === 'ended') return null
