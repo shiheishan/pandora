@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
@@ -114,7 +115,12 @@ func sanitizeProbePath(raw string) string {
 	}
 	out := "/" + strings.Join(segs, "/")
 	if len(out) > probePathMax {
-		out = out[:probePathMax-3] + "..."
+		// 段尾的「…」占 3 字节，按字节截要退到字符边界，否则是非法 UTF-8，库拒收整批
+		cut := probePathMax - 3
+		for !utf8.RuneStart(out[cut]) {
+			cut--
+		}
+		out = out[:cut] + "..."
 	}
 	return out
 }

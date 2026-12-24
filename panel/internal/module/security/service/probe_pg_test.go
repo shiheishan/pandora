@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -31,6 +32,11 @@ func TestSanitizeProbePath(t *testing.T) {
 	long := sanitizeProbePath("/" + strings.Repeat("a.", 25) + "/" + strings.Repeat("b.", 20) + "/" + strings.Repeat("c.", 20) + "/" + strings.Repeat("d.", 20))
 	if len(long) > probePathMax {
 		t.Errorf("过长：%d", len(long))
+	}
+	// 截断点正好落在段尾「…」的 3 个字节中间：要退到字符边界，不能留下非法 UTF-8（库会整批拒收）
+	cut := sanitizeProbePath("/" + strings.Repeat("x", 35) + ".a" + strings.Repeat("/"+strings.Repeat("y.", 25), 5))
+	if !utf8.ValidString(cut) || len(cut) > probePathMax {
+		t.Errorf("截断后不是合法 UTF-8 或过长：%q", cut)
 	}
 }
 
