@@ -22,6 +22,7 @@ case "\$1 \$2" in
   "release view") [ -f "$W/pkg/\$3.tar.gz" ] && echo 1 ;;
   "api repos/test/pandora/releases"*) cat "$W/last-release" ;;
   "api repos/test/pandora/actions/runs/80/artifacts"*) cat "$W/artifacts" ;;
+  "api repos/test/pandora/actions/runs?head_sha="*) c="\${2#*head_sha=}"; cat "$W/red/\${c%%&*}" 2>/dev/null || echo 0 ;;
   "api repos/test/pandora/actions/runs"*) git -C "$W/origin.git" rev-parse dev; echo "\${QUEUE_HEAD:-}" ;;
   "run list") [[ "\$*" != *databaseId* ]] || { echo "1 https://example.test/runs/1"; exit 0; }
     [ "\$(cat "$W/run-status" 2>/dev/null)" != fail ] || exit 1; cat "$W/run-status" 2>/dev/null || true ;;
@@ -226,6 +227,12 @@ got="$(bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
 [ "$got" = "v4.5 $u1" ] && echo 'PASS predicted-base --pending 没打标签、候选已成功的上一个提交算' || { echo "FAIL predicted-base --pending 没打标签的上一个提交：$got"; FAILED=1; }
 got="$(bash "$RS" predicted-base HEAD 2>&1)" || got="退出码 $?"
 [ "$got" = v3 ] && echo 'PASS predicted-base 出包时不认没打标签的提交' || { echo "FAIL predicted-base 出包时没打标签的：$got"; FAILED=1; }
+# 上一个提交的 dev CI 已经有跑完没过的（过不了绿灯闸，不会单独出版本，修它的下一个提交把它带上）：不算，往前找
+# （12-24 九版里三版的预验证对着这种提交验，出包时基准对不上，各重跑 3.5 到 5 分钟）
+mkdir -p "$W/red"; echo 1 >"$W/red/$u1"
+got="$(bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
+[ "$got" = v3 ] && echo 'PASS predicted-base --pending 没打标签、dev CI 已红的不算' || { echo "FAIL predicted-base --pending 没打标签、dev CI 已红：$got"; FAILED=1; }
+rm -rf "$W/red"
 got="$(CAND_FAIL=1 bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
 [ "$got" = v3 ] && echo 'PASS predicted-base --pending 候选没成功的不算' || { echo "FAIL predicted-base --pending 候选没成功：$got"; FAILED=1; }
 # 候选成功记录还在、产物已过期（只留 1 天）：下载不到，不算，往前找
@@ -243,13 +250,23 @@ git tag -d prod-failed/v4 >/dev/null
 GIT_COMMITTER_DATE=2000-01-01T00:00:00Z git tag -f -a prod-failed/v3 -m rollback v3 >/dev/null
 pb 失败后修好的包 v6 v5
 git tag -d prod-failed/v3 >/dev/null
-# 只差前端的在途版本会热切换前端，程序仍是生产那一版（生产记 actual= 的情形见 panel-receipt_test.sh）
+# 只差前端的在途版本：前端热切换开着（PANEL_WEB_PULL=on，与 panel-pull/sign.sh 同一个开关）才热切前端、程序仍是生产那一版
+# （生产记 actual= 的情形见 panel-receipt_test.sh）；关着时它照整包升级，下一版的基准就是它（12-24 生产一直关着，
+# 按热切预测的那一版出包时基准对不上、整套重跑）
 git checkout -q -b web v7
-mkdir -p panel/frontend/src; echo w >panel/frontend/src/w.tsx; git add -A; git commit -q -m web; git tag vw; cp "$W/pkg/v7.tar.gz" "$W/pkg/vw.tar.gz"
+# 版本号要像真的（v 加数字和点）：叫 vw 时它根本不算 Release，两种情况都落到生产版，测不到这条分支
+mkdir -p panel/frontend/src; echo w >panel/frontend/src/w.tsx; git add -A; git commit -q -m web; git tag v7.5; cp "$W/pkg/v7.tar.gz" "$W/pkg/v7.5.tar.gz"
 git commit -q --allow-empty -m next
 git tag prod/v7 v7
-pb 在途版本只改前端 HEAD v7
-git checkout -q dev; git branch -q -D web; git tag -d vw prod/v7 prod/v2 >/dev/null; rm "$W/pkg/vw.tar.gz"
+PANEL_WEB_PULL=on pb 在途版本只改前端、热切换开着 HEAD v7
+pb 在途版本只改前端、热切换关着 HEAD v7.5
+git tag -a prod-claim/v7.5-1 -m "panel-pull-v1 test/pandora v7 v7.5 $(git rev-parse 'v7.5^{commit}') amd64 $(bin sums) 1700000000 web $(bin id) $(bin digest)" v7.5
+pb 在途版本已签热切换认领、开关后来关了 HEAD v7
+git tag -d prod-claim/v7.5-1 >/dev/null
+git tag -a prod-claim/v7.5-1 -m "panel-pull-v1 test/pandora v7 v7.5 $(git rev-parse 'v7.5^{commit}') amd64 $(bin sums) 1700000000" v7.5
+PANEL_WEB_PULL=on pb 在途版本签的是整包认领、开关开着 HEAD v7.5
+git tag -d prod-claim/v7.5-1 >/dev/null
+git checkout -q dev; git branch -q -D web; git tag -d v7.5 prod/v7 prod/v2 >/dev/null; rm "$W/pkg/v7.5.tar.gz"
 # claim：升级线程认领，第二个线程认领不到（4，打印先认领的线程）；接手带 --takeover 认领下一号；有结果标签就 3
 claim() { # <用例> <期望退出码> <期望输出里有的一行（grep）> <claim 的参数…>
   local rc=0 name="$1" want="$2" pat="$3"; shift 3
@@ -437,9 +454,26 @@ rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 0 ]; then echo "PASS plan 只改前端的上一版没结果、这一版不带迁移：照样出"
 else echo "FAIL plan 只改前端的上一版没结果、不带迁移：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 mkdir -p panel/db/migrations; echo m >panel/db/migrations/00010_fe.sql; git add -A; git commit -q -m mig-after-fe; git push -q origin dev
-rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
+rc=0; PANEL_WEB_PULL=on bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 4 ] && grep -q '只改前端的 v9.5 还没有结果' "$W/plan.out"; then echo "PASS plan 带迁移、只改前端的上一版没结果：等它"
 else echo "FAIL plan 带迁移、只改前端的上一版没结果：期望 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+# 热切换关着：只改前端的上一版照整包升级，基准就是它，不用等
+rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
+if [ "$rc" = 0 ]; then echo "PASS plan 带迁移、只改前端的上一版没结果、热切换关着：照样出"
+else echo "FAIL plan 带迁移、只改前端的上一版没结果、热切换关着：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+# 已经签了认领的按认领里写的交付方式算：面板机照签名执行，不再读开关（oracle 审查 12-24）。带 web 的认领在途时开关被关掉，
+# 照样等它；签的是整包时开关开着也不用等
+claim95() { git tag -a prod-claim/v9.5-1 -m "panel-pull-v1 test/pandora v9.4 v9.5 $(git rev-parse 'v9.5^{commit}') amd64 $(bin sums) 1700000000$1" v9.5; git push -q origin prod-claim/v9.5-1; }
+unclaim95() { git push -q origin :refs/tags/prod-claim/v9.5-1; git tag -d prod-claim/v9.5-1 >/dev/null; }
+claim95 " web $(bin id) $(bin digest)"
+rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
+if [ "$rc" = 4 ] && grep -q '只改前端的 v9.5 还没有结果' "$W/plan.out"; then echo "PASS plan 带迁移、上一版已签热切换认领、开关后来关了：照样等它"
+else echo "FAIL plan 带迁移、上一版已签热切换认领、开关后来关了：期望 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+unclaim95; claim95 ""
+rc=0; PANEL_WEB_PULL=on bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
+if [ "$rc" = 0 ]; then echo "PASS plan 带迁移、上一版签的是整包认领、开关开着：不用等"
+else echo "FAIL plan 带迁移、上一版签的是整包认领、开关开着：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+unclaim95
 git tag -a prod/v9.5 -m ok v9.5; git push -q origin prod/v9.5
 rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 0 ]; then echo "PASS plan 只改前端的上一版有了结果：出带迁移的下一版"
@@ -640,10 +674,17 @@ got="$(bb)"; if [ "$got" = "1 " ]; then echo "PASS building-before 已发布就�
 rm "$W2/pkg/v50.2.tar.gz"
 # C 带新迁移、只改前端的 A 还在出包：A 热切前端还是整包升级没定，C 不能发（回滚基准取决于它）
 echo in_progress >"$W2/run-status"
-rc=0; PATH="$W2/bin:$PATH" bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
+rc=0; PANEL_WEB_PULL=on PATH="$W2/bin:$PATH" bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 4 ] && grep -q '只改前端的 v50.2' "$W/plan.out"; then echo "PASS plan 带迁移、只改前端的上一版还在出包：排队"
 else echo "FAIL plan 带迁移、只改前端的上一版还在出包：期望退出码 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 cd "$W/repo"
+# 前端热切换的开关只有一个（仓库变量 PANEL_WEB_PULL）：定回滚基准的两处（dev 预验证、出包）都要把它传给 release-rollback.sh，
+# 和签名认领读的是同一个；漏传就当关着，开关打开后预测与实际又对不上（auto-release.yml 的 plan 步骤由 auto-release_test.sh 核）
+for wf in rollback-compat release; do
+  n="$(grep -B 12 'run: bash .github/scripts/release-rollback.sh' "$HERE/../../../.github/workflows/$wf.yml" | grep -c 'PANEL_WEB_PULL: \${{ vars.PANEL_WEB_PULL }}' || true)"
+  if [ "$n" = 1 ]; then echo "PASS $wf.yml 把前端热切换的开关传给回滚基准预测"
+  else echo "FAIL $wf.yml 跑 release-rollback.sh 的步骤没有 PANEL_WEB_PULL: \${{ vars.PANEL_WEB_PULL }}"; FAILED=1; fi
+done
 # 会出 Release 的改动都要有 dev 候选构建与回滚兼容预验证：两个 workflow 的 push 触发范围要盖住 NO_RELEASE_PATHS 的取反加
 # RELEASE_INPUTS（12-19 04c2fc811 只改了随包的节点轮次脚本、没有候选，出包按 plan 那一刻取号，比后面两版的候选号还新，连推的
 # 两版都用不上候选、回滚兼容各重跑 5 分钟；proto、根目录文件、RUNBOOK.md 同样漏过）。对仓库里每个文件按 GitHub 的路径规则算

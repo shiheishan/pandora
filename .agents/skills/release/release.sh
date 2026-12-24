@@ -8,8 +8,9 @@
 #                                 打印一页摘要。最后一行是 `ship <提交> <版本>`，原样交给下一步。
 #                                 不等上一版上线，也不等上一版出完包（12-19 连推时后一版在这里干等 6.5 分钟）：回滚兼容
 #                                 检查在 release.yml 里等基准发布（release-rollback.sh）。只在要发的提交自己已打标签、
-#                                 release.yml 还在出包，或带新迁移而只改前端的上一版还没结果时退出码 4「已排队」
-#                                 （见 frontend_pending）。上线由 handoff 挑最新可上的，中间的 Release 跳过、不上生产。
+#                                 release.yml 还在出包，或前端热切换开着、带新迁移而只改前端的上一版还没结果时退出码 4
+#                                 「已排队」（见 frontend_pending）。上线由 handoff 挑最新可上的；程序变了的版本要过礼品卡闸，
+#                                 实际是逐版升（见 migration_verdict）。
 #                                 不分白天夜里（xiaobai 2026-12-18 定，见下面 NIGHT_QUIET_FROM）。
 #   release.sh ship <提交> <版本> 绿灯闸不再重跑：plan 刚跑过，
 #                                 签名之前 release.yml 还有一道（发版流水线合并第 1 步，2026-12-19），
@@ -463,19 +464,19 @@ unfixed_failure() {
 # 回滚兼容检查的预测基准（发版流水线合并设计，2026-12-19）：<提交> 之前最新一个已发布、不含没修的失败版的 Release
 # 将来在面板机上跑的程序；生产之后没有这样的 Release 时就是生产在跑的程序。dev 上的预验证与 release.yml 都用它，
 # 凭据按基准记，基准不同就不复用。排队还在时出包那一刻最新的 Release 已有结果，这里等于 production_binary_base。
-# 只换前端的 Release 预测仍跑生产的程序（与 panel-pull/sign.sh 的前端热切换同一判据：和生产版只差 panel/frontend）。
+# 只换前端的 Release 在前端热切换开着时预测仍跑生产的程序（见 web_swap）；关着时它照整包升级，基准就是它。
 # --pending（dev 上的预验证用）：已推了标签、release.yml 正在出包的版本也算，它出完包就是出包时的基准（连续发版时
 # 基准漂移，2026-12-19）。还没打标签、dev 候选构建已成功的提交也算：dev 上的检查跑的时候上一个提交的 CI 多半还没绿、
 # 标签还没推（12-19 连推六个提交，三版出包都因此重跑约 4 分钟），它的版本号由候选构建定（panel-candidate.sh plan，
 # plan 出包用同一个号）。这时打印「<版本> <提交>」。程序取 dev 候选构建，出包时核对发布包里的程序摘要，对不上就重跑
-# （release-rollback.sh）
+# （release-rollback.sh）。dev 上已有跑完没过的 workflow 的提交不算（见 dev_red）
 predicted_base() {
   local head="$1" pending="${2:-}" prod prod_c t c
   prod=$(production_base)
   [[ -n $prod ]] || return 0
   prod_c=$(git rev-parse --verify "refs/tags/$prod^{commit}")
   t=$(newest_pending "$head" "$prod_c" "$pending"); read -r t c <<<"$t"
-  if [[ -n $t ]] && ! frontend_only "$prod_c" "$c"; then
+  if [[ -n $t ]] && ! web_swap "$prod_c" "$t" "$c"; then
     if [[ -n $(git tag -l "$t") ]]; then echo "$t"; else echo "$t $c"; fi
     return 0
   fi
@@ -499,13 +500,24 @@ newest_pending() {
     t=$(git tag --points-at "$c" -l 'v*' --sort=-v:refname | sed -n 1p)
     if [[ -n $t ]]; then
       ! pending_tag "$t" "$c" "$prod_c" "$pending" || { echo "$t $c"; return 0; }
-    elif [[ -f .github/scripts/panel-candidate.sh ]] &&
+    elif [[ -f .github/scripts/panel-candidate.sh ]] && ! dev_red "$c" &&
          t=$(GITHUB_REPOSITORY="$repo" bash .github/scripts/panel-candidate.sh "$c" plan 2>/dev/null) &&
          [[ $t =~ ^v[0-9][0-9.]*$ && -z $(git tag -l "$t") ]] &&
          candidate_ready "$(GITHUB_REPOSITORY="$repo" bash .github/scripts/panel-candidate.sh "$c" "$t" 2>/dev/null)"; then
       echo "$t $c"; return 0
     fi
   done
+}
+
+# <提交> 在 dev 的推送上已有跑完、结论不是 success / skipped / neutral 的 workflow（与绿灯闸 release-gate.sh 同一口径）：
+# 它过不了绿灯闸，不会单独出版本，修它的下一个提交把它带上，所以不能当预测基准（12-24 九版里三版的预验证对着这种提交验，
+# 出包时基准对不上，各重跑 3.5 到 5 分钟，排在后面的两版跟着等）。查不到当没有：照旧预测，猜错只是出包时重跑。
+# 红的后来被重跑成绿再单独发版时同样只是重跑
+dev_red() {
+  local n
+  n=$(gh api "repos/$repo/actions/runs?head_sha=$1&branch=dev&event=push&per_page=100" --jq '[.workflow_runs[] |
+    select(.status == "completed" and (.conclusion as $c | ["success", "skipped", "neutral"] | index($c) | not))] | length' 2>/dev/null) || return 1
+  [[ $n =~ ^[1-9][0-9]*$ ]]
 }
 
 # 候选构建 <run id> 两个架构的程序都还能下载（产物只留 1 天：成功记录还在、产物过期了的不能当基准，oracle 审查 12-19）
@@ -529,7 +541,24 @@ pending_tag() {
   fi
 }
 
-frontend_only() { git diff --quiet --no-renames "$1" "$2" -- ':(exclude)panel/frontend/**'; }
+# <版本>（指向 <提交>）只换前端、面板机上的程序不变：它和 <生产提交> 只差 panel/frontend（判据同 panel-pull/sign.sh），并且
+#   已经签了认领的，认领里写的是 web：面板机照签名执行，不再读开关，开关在它在途时改了也不变（oracle 审查 12-24）；
+#     签的是整包、或由升级线程认领的（都整包升级）不算；
+#   还没认领的，前端热切换开着：与 sign.sh 同一个开关（仓库变量 PANEL_WEB_PULL，由 workflow 传进环境；agent 手动跑、
+#     变量开着时自己带上 PANEL_WEB_PULL=on）。
+# 关着时只改前端的版本也整包升级，它的程序就是下一版的回滚基准：照热切来猜，dev 的凭据出包时对不上（12-24 生产一直关着，
+# v2026.12.1798094106 因此整套重跑 4 分钟）；它出了包还没上线时下一版定基准，还会把恢复程序记成更老的那一版，升级时
+# 过不了礼品卡闸
+web_swap() {
+  local prod_c="$1" t="$2" c="$3"
+  git diff --quiet --no-renames "$prod_c" "$c" -- ':(exclude)panel/frontend/**' || return 1
+  [[ -n $(git diff --name-only --no-renames "$prod_c" "$c" -- panel/frontend/) ]] || return 1
+  if [[ -n $(git tag -l "prod-claim/$t-*") ]]; then
+    [[ $(git for-each-ref --format='%(contents:subject)' "refs/tags/prod-claim/$t-1") == 'panel-pull-v1 '*' web '* ]]
+    return
+  fi
+  [[ ${PANEL_WEB_PULL:-} == on ]]
+}
 
 # <提交> 之前（祖先上）比生产新、还没发布、release.yml 还在出包（或刚推、run 还没起来）的 v* 标签：从新到旧看，最新一个已发布的
 # 就是基准、到此为止，出包失败的跳过。有就打印「<版本> <提交>」、返回 0；没有返回 1；查不到返回 2（不能当成没有）。
@@ -551,7 +580,7 @@ building_before() {
 }
 
 # 撤掉排队后唯一还要等的一种（oracle 审查 2026-12-19）：<提交> 带新迁移，而它的预测基准取决于一个只改前端、还没有结果的
-# Release（predicted_base 按热切前端、程序不变来猜）。那一版若退回整包升级，面板机快照的版本就和新包写的回滚基准对不上
+# Release（前端热切换开着时 predicted_base 按热切前端、程序不变来猜，见 web_swap；关着时不用等）。那一版若退回整包升级，面板机快照的版本就和新包写的回滚基准对不上
 # （upgrade.sh 要求逐字相等），出事时不能只换程序。是就打印那一版，返回 0
 frontend_pending() {
   local head="$1" prod prod_c t c
@@ -562,10 +591,10 @@ frontend_pending() {
   # 还在出包的上一版也算（plan 不再为出包排队，它发布后才轮到这里的已发布判断）；查不到就当它是
   if t=$(building_before "$head") || [[ $? == 2 ]]; then
     read -r t c <<<"$t"
-    if [[ -n $t ]] && frontend_only "$prod_c" "$c"; then echo "$t"; return 0; fi
+    if [[ -n $t ]] && web_swap "$prod_c" "$t" "$c"; then echo "$t"; return 0; fi
   fi
   t=$(newest_pending "$head" "$prod_c"); read -r t c <<<"$t"
-  [[ -n $t ]] && frontend_only "$prod_c" "$c" && [[ -z $(git tag -l "prod/$t" "prod-guard/$t" "prod-failed/$t") ]] || return 1
+  [[ -n $t ]] && web_swap "$prod_c" "$t" "$c" && [[ -z $(git tag -l "prod/$t" "prod-guard/$t" "prod-failed/$t") ]] || return 1
   echo "$t"
 }
 

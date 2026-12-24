@@ -220,6 +220,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARCH: ${{ matrix.arch }}
+          # 与 auto-release.yml 签名认领同一个开关：只改前端的版本热切前端还是整包升级，定回滚基准（release.sh web_swap）
+          PANEL_WEB_PULL: ${{ vars.PANEL_WEB_PULL }}
         run: bash .github/scripts/release-rollback.sh release
 
   reproduce:

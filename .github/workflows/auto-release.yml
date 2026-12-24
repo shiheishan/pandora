@@ -118,6 +118,8 @@ jobs:
         if: inputs.check != true
         env:
           GH_TOKEN: ${{ github.token }}
+          # 与下面签名认领同一个开关：开着时带新迁移的版本要等只改前端的上一版有结果（release.sh frontend_pending）
+          PANEL_WEB_PULL: ${{ vars.PANEL_WEB_PULL }}
         run: |
           # 不等上一版上线、也不等它出完包（xiaobai 2026-12-19 定；回滚兼容在 release.yml 里等基准发布）；同一次运行接着交接
           rs=.agents/skills/release/release.sh
