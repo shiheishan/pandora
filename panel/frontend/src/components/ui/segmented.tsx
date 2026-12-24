@@ -1,6 +1,4 @@
-import * as m from 'motion/react-m'
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { DUR, EASE } from '@/lib/motion'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 export interface SegmentedOption<T extends string> {
@@ -19,32 +17,65 @@ export interface SegmentedProps<T extends string> {
 
 /**
  * 分段单选：一组里选一个（页签、筛选、时长）。radiogroup，方向键换项。
- * 选中块是同一个元素在选项之间滑动（motion 的 layoutId），不用自己量位置；窄屏上各项占满整行，字多的那项宽一些。
+ * 选中块是一个单独的元素，量出选中项的位置后用 CSS 过渡滑过去。位移是 transform，由合成线程播：
+ * 点下去的那一刻页面往往正在换内容、主线程忙，JS 算的滑动（之前用 motion 的 layoutId）会在这时掉帧。
+ * 窄屏上各项占满整行，字多的那项宽一些。
  */
 export function Segmented<T extends string>({ options, value, onChange, label, className }: SegmentedProps<T>) {
-  const thumb = useId()
+  const group = useRef<HTMLDivElement>(null)
   const refs = useRef<(HTMLButtonElement | null)[]>([])
+  const selected = options.findIndex((o) => o.value === value)
+  // 选中块的位置；slide 为 false 时直接到位（第一次摆放、容器变宽变窄），不从左上角滑过来
+  const [thumb, setThumb] = useState<{ left: number; width: number; slide: boolean } | null>(null)
+  const settled = useRef(-1)
+
+  useLayoutEffect(() => {
+    const place = (slide: boolean) => {
+      const el = refs.current[selected]
+      if (!el) return setThumb(null)
+      setThumb((old) => (old && old.left === el.offsetLeft && old.width === el.offsetWidth ? old : { left: el.offsetLeft, width: el.offsetWidth, slide }))
+    }
+    // 选中项变了才滑；容器或某一项的宽度变了（窗口变宽、选项文字变成「一次性 ¥50 起」）只是重新对位
+    place(settled.current !== -1 && settled.current !== selected)
+    settled.current = selected
+    if (!group.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => place(false))
+    observer.observe(group.current)
+    for (const el of refs.current) if (el) observer.observe(el)
+    return () => observer.disconnect()
+  }, [selected, options.length])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
     if (!step) return
     event.preventDefault()
-    const current = options.findIndex((o) => o.value === value)
-    const next = (current + step + options.length) % options.length
+    const next = (selected + step + options.length) % options.length
     onChange(options[next]!.value)
     refs.current[next]?.focus()
   }
 
   return (
     <div
+      ref={group}
       role="radiogroup"
       aria-label={label}
       data-slot="segmented"
-      className={cn('inline-flex max-w-full items-center gap-0.5 rounded-xl bg-foreground/[0.06] p-1', className)}
+      className={cn('relative inline-flex max-w-full items-center gap-0.5 rounded-xl bg-foreground/[0.06] p-1', className)}
       onKeyDown={onKeyDown}
     >
+      {thumb && (
+        <span
+          aria-hidden="true"
+          data-slot="segmented-thumb"
+          className={cn(
+            'pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-card shadow-[var(--shadow-segment)] dark:bg-foreground/[0.14]',
+            thumb.slide && 'transition-[transform,width] duration-(--motion-dur-base) ease-(--motion-ease-standard)',
+          )}
+          style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
+        />
+      )}
       {options.map((o, i) => {
-        const on = o.value === value
+        const on = i === selected
         return (
           <button
             key={o.value}
@@ -64,15 +95,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
               if (!on) onChange(o.value)
             }}
           >
-            {on && (
-              <m.span
-                layoutId={thumb}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-lg bg-card shadow-[var(--shadow-segment)] dark:bg-foreground/[0.14]"
-                transition={{ duration: DUR.base, ease: EASE.standard }}
-              />
-            )}
-            <span className="relative">{o.label}</span>
+            {o.label}
           </button>
         )
       })}

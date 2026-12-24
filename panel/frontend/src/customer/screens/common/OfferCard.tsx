@@ -1,7 +1,5 @@
-import * as m from 'motion/react-m'
 import type { ReactNode } from 'react'
 import { buttonVariants } from '@/components/ui/button'
-import { DUR, EASE, SHIFT, STAGGER } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { Icon } from '../../kit'
 
@@ -48,35 +46,24 @@ const BADGE_TONE: Readonly<Record<OfferBadge['tone'], string>> = {
   warn: 'bg-warn/10 text-warn',
 }
 
-const cardMotion = {
-  hidden: { opacity: 0, y: SHIFT },
-  show: { opacity: 1, y: 0, transition: { duration: DUR.base, ease: EASE.out } },
-}
-
 /**
  * 一组选购卡的网格。换页签时整组重挂（调用方给 key），卡片依次进场；进场期间照样能点。
+ * 进场是 CSS 动画（stagger-enter，合成线程播）：换页签的那一刻主线程正忙着挂新卡片，JS 动画会在这时掉帧。
  * still：不做进场（骨架里用：量位置时卡片得已经在原位）
  */
 export function OfferGrid({ children, className, still = false }: { children: ReactNode; className?: string; still?: boolean }) {
   return (
-    <m.div
-      data-slot="offers"
-      className={cn('grid grid-cols-1 gap-x-4 sm:grid-cols-2 lg:grid-cols-3', className)}
-      initial={still ? false : 'hidden'}
-      animate="show"
-      variants={{ show: { transition: { staggerChildren: STAGGER } } }}
-    >
+    <div data-slot="offers" className={cn('grid grid-cols-1 gap-x-4 sm:grid-cols-2 lg:grid-cols-3', !still && 'stagger-enter', className)}>
       {children}
-    </m.div>
+    </div>
   )
 }
 
 export function OfferCard({ id, title, badge, description, price, alt, action, note, facts, factsNote, current = false }: OfferCardProps) {
   const hasAction = Boolean(action) || Boolean(note)
   return (
-    <m.section
+    <section
       id={id}
-      variants={cardMotion}
       className={cn(
         'mb-3 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-4 rounded-2xl border bg-card p-5 transition-[translate,box-shadow] duration-200',
         'sm:row-span-4 sm:mb-4 sm:grid-cols-1 sm:gap-y-5 sm:p-6 sm:hover:-translate-y-0.5 sm:hover:shadow-[var(--shadow)] sm:supports-[grid-template-rows:subgrid]:grid-rows-subgrid',
@@ -124,30 +111,21 @@ export function OfferCard({ id, title, badge, description, price, alt, action, n
         </ul>
         {factsNote && <p className="mt-2 text-xs text-muted-foreground sm:mt-3">{factsNote}</p>}
       </div>
-    </m.section>
+    </section>
   )
 }
 
 /**
- * 大价格「¥59 / 月」。数字变了（切付款时长）时新数字自下淡入，单位跟着滑到新位置。
- * 用重挂（key）触发进场，不用 AnimatePresence 的 popLayout：它要往页面注入 <style>，入口 CSP 不许。
+ * 大价格「¥59 / 月」。数字变了（切付款时长）时新数字自下淡入：用重挂（key）触发 CSS 进场动画。
  */
 function Price({ amount, unit }: { amount: string | null; unit: string }) {
   return (
     <div className="flex items-baseline justify-end gap-1 sm:justify-start">
       <span className="text-base font-semibold sm:text-xl">¥</span>
-      <m.span
-        key={amount ?? '—'}
-        className="num text-2xl font-semibold tracking-tight sm:text-4xl"
-        initial={{ opacity: 0, y: SHIFT }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: DUR.base, ease: EASE.out }}
-      >
+      <span key={amount ?? '—'} className="num inline-block animate-enter text-2xl font-semibold tracking-tight sm:text-4xl">
         {amount ?? '—'}
-      </m.span>
-      <m.span layout="position" className="text-sm whitespace-nowrap text-muted-foreground" transition={{ duration: DUR.base, ease: EASE.out }}>
-        {unit}
-      </m.span>
+      </span>
+      <span className="text-sm whitespace-nowrap text-muted-foreground">{unit}</span>
     </div>
   )
 }

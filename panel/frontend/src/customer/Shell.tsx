@@ -379,7 +379,8 @@ export function Shell() {
           </div>
           <ScreenFrame resetKey={canonical}>
             <PageHeadProvider set={setHead}>
-              {/* 页面里的 motion 动效：系统开了「减少动态效果」时只留淡入淡出，页面不各自判断。
+              {/* 页面里的 motion 动效（只给 CSS 做不了的：退出、拖拽、布局换位，见 design-spec.md 第 13 节）：
+                  系统开了「减少动态效果」时只留淡入淡出，页面不各自判断。
                   页面用轻量的 m.*（motion/react-m），动画引擎在这里交给 LazyMotion；strict：误用 motion.* 直接报错 */}
               <MotionConfig reducedMotion="user">
                 <LazyMotion features={motionFeatures} strict>

@@ -487,6 +487,54 @@ test('customer：手机上弹窗不比屏幕宽', async ({ browser }) => {
   await context.close()
 })
 
+// 换页签的动效不由 JS 一帧帧改写样式。点下去的那一刻页面正在挂新内容、主线程忙，JS 算的进场和滑动在这时掉帧：
+// 12-24 用户在 90Hz 的手机上看到选购页换页签只有每秒 50 来次更新，像 30 帧。改成 CSS 动画（合成线程播）以后，
+// 换一次页签只有选中块对位时写一次 style；之前卡片进场、价格、选中块都由 motion 逐帧写，一次 58 到 350 次。
+// 也查选中块滑完停在选中项上（它是量出来的位置，量错了看着就是选中了别的一项）。
+test('customer：选购页换页签不逐帧改写样式，选中块停在选中项上', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: baseURL('customer'), viewport: { width: 375, height: 812 }, colorScheme: 'light' })
+  const page = await context.newPage()
+  await page.goto('/#/login')
+  const status = await page.evaluate(async ({ email, password }) => {
+    const r = await fetch('v1/auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+    if (r.ok) localStorage.setItem('pandora-customer-session', '1')
+    return r.status
+  }, MOCK_ACCOUNTS.customer)
+  expect(status, '假后端登录失败').toBe(200)
+  await page.goto('/#/plans')
+  await page.reload()
+  const group = page.getByRole('radiogroup', { name: '套餐类型' })
+  const tabs = group.getByRole('radio')
+  await tabs.first().waitFor()
+  await page.locator('[data-slot="offers"]').first().waitFor()
+  const count = await tabs.count()
+  expect(count, '选购页的页签少于两个，换不了').toBeGreaterThan(1)
+  // 从最后一个页签换回第一个，每个都换到一次
+  for (const i of [...Array(count).keys()].slice(1).concat(0)) {
+    await page.evaluate(() => {
+      const w = window as unknown as { __styleWrites: number; __styleWatch: MutationObserver }
+      w.__styleWrites = 0
+      w.__styleWatch = new MutationObserver((list) => (w.__styleWrites += list.length))
+      w.__styleWatch.observe(document.querySelector('main')!, { attributes: true, attributeFilter: ['style'], subtree: true })
+    })
+    await tabs.nth(i).click()
+    await page.waitForTimeout(700)
+    const seen = await group.evaluate((el) => {
+      const w = window as unknown as { __styleWrites: number; __styleWatch: MutationObserver }
+      w.__styleWatch.disconnect()
+      const on = el.querySelector('[aria-checked="true"]')!.getBoundingClientRect()
+      const thumb = el.querySelector('[data-slot="segmented-thumb"]')?.getBoundingClientRect()
+      return { writes: w.__styleWrites, on: [on.left, on.right], thumb: thumb ? [thumb.left, thumb.right] : null }
+    })
+    const name = await tabs.nth(i).textContent()
+    expect(seen.writes, `换到「${name}」时 style 被改写 ${seen.writes} 次：有动效在由 JS 逐帧算，改用 CSS 动画（design-spec.md 第 13 节）`).toBeLessThanOrEqual(10)
+    expect(seen.thumb, '分段选择没有画选中块').not.toBeNull()
+    expect(Math.abs(seen.thumb![0]! - seen.on[0]!), `换到「${name}」后选中块左边没对上选中项`).toBeLessThanOrEqual(1.5)
+    expect(Math.abs(seen.thumb![1]! - seen.on[1]!), `换到「${name}」后选中块右边没对上选中项`).toBeLessThanOrEqual(1.5)
+  }
+  await context.close()
+})
+
 // 浏览器整页翻译（Chrome 自带翻译、翻译插件）把每个文本节点从原处拿掉、换成 <font> 包着的译文，React 记着的还是原节点。
 // 这之后 React 往这类文本前面插新节点（按钮进行中的转圈插在「登录」前面）就抛 NotFoundError: insertBefore，整页崩掉。
 // 12-10 生产上 Windows Chrome 的用户每次登录失败都报这一条（err-ae573a7d2edf）

@@ -142,7 +142,11 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 
 两端两档（xiaobai 12-24 定：用户端要丝滑、优雅；后台重布局效率，动效少、重细节）。时长、曲线、位移都取动效令牌 `--motion-*`，它们按端取值：用户端 140 / 220 / 300ms、有回弹、退出 180ms；后台都不超过 140ms、没有回弹、不播退出。
 
-- **用户端**用 `motion`：动效组件写 `import * as m from 'motion/react-m'` 的 `m.div`、`m.span`，不写 `motion.div`。动画引擎（约 105KB）由 `customer/Shell.tsx` 交给 `LazyMotion`（`strict`），跟着登录后才下载的外框分包走；`motion.*` 会把引擎带进用到它的那个包，`strict` 下一渲染就报错。引擎不要改成异步取：进场的初始状态是透明，引擎晚到或取不到时内容看不见。数值取 `src/lib/motion.ts`（`DUR`、`EASE`、`SHIFT`、`STAGGER`，与令牌同值）。数字或文字换内容时用 `key` 重挂触发进场，不用 `AnimatePresence mode="popLayout"`（它往页面注入 `<style>`）。加在哪里见 `design-spec-customer.md`。
+- **用户端**先用 CSS，CSS 做不了的才用 `motion`（12-24 改：选购页的进场和滑块原来由 motion 逐帧算，xiaobai 在 90Hz 的手机上看到换页签像 30 帧；换页面内容的那一刻主线程正忙，只有浏览器合成线程播的动画不受影响）。
+  - 只动位移和透明度的用 CSS，它们由合成线程播：单个元素进场加 `animate-enter`，一组卡片或列表行在容器上加 `stagger-enter`（子元素依次进场），都在 `styles/tailwind.css`；数字或文字换内容时用 `key` 重挂触发 `animate-enter`；选中块滑动照 `components/ui/segmented.tsx`（量出位置，`transform` 加 CSS `transition`）。不动 `height`、`width`、`top`、`left` 这类会重排的属性来做进场。
+  - CSS 做不了的才用 `motion`：退出动画（元素移除前播完）、跟手的拖拽与手势、元素在布局里换位置。写 `import * as m from 'motion/react-m'` 的 `m.div`，不写 `motion.div`；引擎（约 105KB）由 `customer/Shell.tsx` 的 `LazyMotion`（`strict`）随登录后的外框分包下载，`motion.*` 在 `strict` 下一渲染就报错。引擎不要改成异步取：起始透明的进场在引擎晚到时内容看不见。数值取 `src/lib/motion.ts`（`DUR`、`EASE`、`SHIFT`，与令牌同值）。不用 `AnimatePresence mode="popLayout"`（它往页面注入 `<style>`）。用了 motion 的页面，换内容那一下不能同时跑它的动画。
+  - 守卫：`tests/ui/runtime.spec.ts`「选购页换页签不逐帧改写样式」。新页面有同类切换时照它量一次（一次切换 `style` 被改写不超过 10 次）。
+  - 加在哪里见 `design-spec-customer.md`。
 - **后台**不装动画引擎（外框不包 `LazyMotion`，省下登录后 38KB），只用 CSS `transition`。只做状态反馈：悬停、聚焦、开关、选中、展开收起、保存成功。不做进场错峰、数字滚动、页面切换。理由：管理员一天开几十次同一页，每一段进场都是在等。
 - 一次交互的动效在 300ms 内结束，退出比进场短；动效播的时候控件已经可以点。
 - 减少动态效果：全局降级在 `styles/base.css`（把时长压到 0.01ms），页面和组件不再写关动画的全局规则。内容看不看得见不能靠动画：起始透明、靠动画显形的，在 `prefers-reduced-motion: reduce` 下直接显形（守卫：`tests/ui/runtime.spec.ts`「减少动态效果下加载占位看得见」）。

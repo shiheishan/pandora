@@ -297,6 +297,49 @@
   display: none;
 }
 
+/* 进场：自下淡入。只动 opacity 和 transform，由浏览器的合成线程播，不占主线程
+ *（12-24：选购页的进场原来由 JS 一帧帧算，90Hz 的手机上只有每秒 60 次更新、间隔一长一短，看着不跟手）。
+ * animate-enter 给单个元素；stagger-enter 给一组的容器，子元素依次进场，第 6 个以后不再往后排。
+ * 起点写在关键帧里、元素本身不透明：动画被关掉时内容照样看得见。只往回填充（backwards，错峰等待时停在起点）：
+ * 终点就是元素本来的样子，播完浏览器就能把这段动画放掉。 */
+@theme inline {
+  --animate-enter: enter var(--motion-dur-base) var(--motion-ease-out) backwards;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-shift));
+    }
+  }
+}
+
+@utility stagger-enter {
+  & > * {
+    animation: var(--animate-enter);
+  }
+  & > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  & > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  & > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  & > :nth-child(5) {
+    animation-delay: 160ms;
+  }
+  & > :nth-child(n + 6) {
+    animation-delay: 200ms;
+  }
+  /* 减少动态效果：全局降级把时长压没了，这里把错峰的等待也去掉 */
+  @media (prefers-reduced-motion: reduce) {
+    & > * {
+      animation-delay: 0s;
+    }
+  }
+}
+
 /* 骨架灰条（components/ui/skeleton-of）：晚 0.3 秒出现（加载快就不闪），之后缓慢呼吸；与 ui/Skeleton 同一节奏 */
 @theme inline {
   --animate-skeleton: skeleton-in 0s linear 0.3s forwards, skeleton-breathe 1.4s ease-in-out 0.3s infinite;
