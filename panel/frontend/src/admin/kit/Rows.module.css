@@ -197,24 +197,32 @@
 }
 
 @media (max-width: 639px) {
-  .row {
+  /* 手机上行不再对齐四列，改成能折行的一排：主文至少占六成宽，右侧的值和操作放不下就整块落到下一行。
+     四列共用列宽时，列表里只要有一行按钮多，所有行的主文都被挤窄（375 宽下标题一行只剩两三个字）。
+     选择器带上 .rows 是为了压过上面的 .rows > .row */
+  .row,
+  .rows > .row {
+    display: flex;
     flex-wrap: wrap;
-    row-gap: var(--space-8);
+    gap: var(--space-8) var(--space-12);
+  }
+
+  .lead {
+    margin-right: 0;
   }
 
   .main {
-    flex-basis: 100%;
-  }
-
-  /* 有前导（状态点、图标、头像，最宽 32）时主文案与它同行，只让出前导那一格 */
-  .lead + .main {
-    flex-basis: calc(100% - 48px);
+    flex: 1 1 60%;
   }
 
   .value {
     min-width: 0;
+    margin-left: 0;
     text-align: left;
-    margin-right: auto;
+  }
+
+  .actions {
+    margin-left: auto;
   }
 
   .hint {
