@@ -143,8 +143,15 @@ func (s *Service) NoteProbe(ctx context.Context, ip, ua, rawPath string) {
 		a = &probeAgg{first: now}
 		s.probes[k] = a
 	}
+	// now 在拿锁前取，并发请求进锁的先后可以和取时间的先后相反（挂钟回拨也一样），
+	// 所以首次只往前挪、最近只往后挪，守住库里 last_at >= first_at 的约束
 	a.hits++
-	a.last = now
+	if now.Before(a.first) {
+		a.first = now
+	}
+	if now.After(a.last) {
+		a.last = now
+	}
 	s.pmu.Unlock()
 	if s.redis != nil && ip != "" {
 		// 建键的同时就给期限：这条路径不要登录，谁都能用随便写的路径造出新键；期限只等落库时再补的话，

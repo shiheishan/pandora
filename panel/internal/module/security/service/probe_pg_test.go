@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -108,5 +109,37 @@ func TestProbeDailyCapLogsOnce(t *testing.T) {
 	}
 	if r.Hits != probeMaxPathsPerDay+3 {
 		t.Fatalf("已有路径照常累加、新路径丢弃，合计该是 %d：%d", probeMaxPathsPerDay+3, r.Hits)
+	}
+}
+
+// 同一路径的两次记录到达缓冲的先后与各自取的时间可以反过来：NoteProbe 在拿锁前取时间，两个并发请求谁先拿到锁不定，
+// 挂钟回拨也一样。之前首次取先到的、最近取后到的，last 早于 first 撞 last_at >= first_at 的 CHECK，整批落库失败（生产 12-24）。
+func TestProbeOutOfOrderTimesStillFlush(t *testing.T) {
+	e := newPGEnv(t)
+	t0 := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	at := []time.Time{t0.Add(2 * time.Second), t0, t0.Add(time.Second)}
+	i := 0
+	e.svc.now = func() time.Time { v := at[i%len(at)]; i++; return v }
+	core, logs := observer.New(zap.WarnLevel)
+	ctx := plog.With(e.ctx, zap.New(core))
+	e.svc.NoteProbe(ctx, "203.0.113.7", "curl/8", "/.env")
+	e.svc.NoteProbe(ctx, "203.0.113.8", "curl/8", "/.env")
+	e.svc.NoteProbe(ctx, "203.0.113.9", "curl/8", "/phpinfo")
+	e.svc.flushProbes(ctx)
+	for _, w := range logs.All() {
+		t.Fatalf("落库不该失败：%s %v", w.Message, w.ContextMap())
+	}
+
+	r, err := e.svc.ProbeReportOf(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Hits != 3 || len(r.Rows) != 2 {
+		t.Fatalf("两条路径都该落库、合计 3 次：%+v", r)
+	}
+	for _, x := range r.Rows {
+		if x.Path == "/.env" && !x.LastAt.Equal(t0.Add(2*time.Second)) {
+			t.Fatalf("/.env 最近一次该是较晚的那次：%v", x.LastAt)
+		}
 	}
 }
