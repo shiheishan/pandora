@@ -12,7 +12,7 @@
 #   3 命令：`make <目标>` 要在某个已跟踪的 Makefile 里有这个目标；`npm run <脚本>` 要在某个已跟踪的
 #     package.json 的 scripts 里。
 #   4 「<名> skill」要是 .agents/skills/ 下的目录，或下面 GLOBAL_SKILLS 里登记的全局 skill。
-#   5 已跟踪的全部 .md：连生产的代码块（ssh prod、bash …/prod-ops/<脚本>.sh）第一行是防误执行头
+#   5 已跟踪的全部 .md：连生产的代码块（ssh prod、bash …/prod-ops/<脚本>.sh、…/prod-admin/<脚本>.sh）第一行是防误执行头
 #     「exit 1  # 示例，勿执行：…」，块里至多一个 heredoc 且它结束在块的最后一行；行内代码里不写 `ssh prod '…'`。
 #     RUNBOOK 里会改状态的本机命令块同样要头（按写法认，sql 块的头是「\quit  -- 示例，勿执行：…」），只读块不要。
 # 确实要写一个仓库里没有的路径（讲已删的东西、上游仓库里的文件），加进下面 ALLOW 并写明原因。
@@ -279,12 +279,12 @@ for f in docs:
                     report(f, n, f"没有叫 {name} 的 skill（仓库 .agents/skills/ 或登记的全局 skill）")
 
 
-# 5 连生产的示例命令（用户 12-01 定）：已跟踪的全部 .md 里，写着 ssh prod 或 bash …/prod-ops/<脚本>.sh 的代码块，
+# 5 连生产的示例命令（用户 12-01 定）：已跟踪的全部 .md 里，写着 ssh prod 或 bash …/prod-ops/<脚本>.sh、…/prod-admin/<脚本>.sh 的代码块，
 #   第一行必须是防误执行头 GUARD（整块被当成脚本跑时在第一行就退出）；块里有 heredoc 的，只能有一个，且它的结束行
 #   是块的最后一行（12-01 事故：外层 heredoc 被说明里的 EOF 提前截断，后面的命令在 orb 里照跑了；头只拦得住下一个块的
 #   开头，拦不住同一块里剩下的行）。``` 与 ~~~ 围起来的块、缩进代码块（列表里带缩进的也算）一样查。
 #   连生产的写法（PROD）：ssh 加 prod（ssh 可以带 -t、-o … 等选项，prod 可以带 user@）、scp / rsync 到 prod:、
-#   prod-ops 的脚本（.agents/skills/prod-ops/<脚本>.sh）。行内代码里出现任何一种都判红，要写就放进带头的代码块；
+#   prod-ops、prod-admin 的脚本（.agents/skills/prod-ops/<脚本>.sh、.agents/skills/prod-admin/<脚本>.sh）。行内代码里出现任何一种都判红，要写就放进带头的代码块；
 #   代码块外 $(ssh … prod …) 不管在不在反引号里都判红（12-01 复审的反例：整份说明被外层 heredoc 提前截断后当脚本跑，
 #   闭合的 ``` 与说明里的反引号拼成命令替换，行内代码照样执行；$( ) 不要反引号也会执行）。
 #   面板机运维手册（HOST_DOCS）里给已登录面板机的人看的本机命令，会改状态的块同样要带头（协调线程 12-01 定）：
@@ -296,7 +296,7 @@ SQL_GUARD = "\\quit  -- 示例，勿执行"
 PROD = re.compile(r"""(?x)
     \bssh\b[^|;&\n]*?(?<![\w@./-])(?:[\w.-]+@)?prod(?![\w./-])
   | \b(?:scp|rsync)\b[^|;&\n]*?(?<![\w@./-])(?:[\w.-]+@)?prod:
-  | \bprod-ops/[\w-]+\.sh\b
+  | \bprod-(?:ops|admin)/[\w-]+\.sh\b
 """)
 CODE_SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)")
 SUBST_PROD = re.compile(r"\$\(\s*ssh\b[^)\n]*?(?<![\w@./-])(?:[\w.-]+@)?prod(?![\w./-])")

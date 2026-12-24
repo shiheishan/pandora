@@ -221,7 +221,7 @@ rm -f "$T/calls"; wrapped
 grep -q 'ssh prod systemctl stop pandora-serve pandora-workerbash' "$T/calls" 2>/dev/null || fail '12k: 反例没有复现（假 ssh 没被调到），用例本身不对'
 expect_red 12k 'docs/ops.md:8: 连生产的命令写在了行内代码里'
 for inl in "\`ssh -t prod 'x'\`" "\`ssh -o ConnectTimeout=5 root@prod x\`" "\`scp a.tgz prod:/tmp/\`" "\`rsync -a d/ prod:/var/x/\`" \
-  "\`bash .agents/skills/prod-ops/deploy.sh rollback\`" "\`.agents/skills/prod-ops/check.sh\`" "\`\$(ssh prod cat /x)\`"; do
+  "\`bash .agents/skills/prod-ops/deploy.sh rollback\`" "\`.agents/skills/prod-ops/check.sh\`" "\`bash .agents/skills/prod-admin/admin-op.sh apply x\`" "\`\$(ssh prod cat /x)\`"; do
   ops "说明 $inl 结束"
   expect_red "12l $inl" 'docs/ops.md:1: 连生产的命令写在了行内代码里'
 done

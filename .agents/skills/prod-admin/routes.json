@@ -1,0 +1,56 @@
+{
+  "_": "admin-op.sh 的分类表：路由模板照后台引擎的写法（gin，:参数、*通配），不带 /v1。没列在 free 里的写操作都是 confirm。when 是 jq 表达式，为真才算 free，可用 $body（请求体）、$path（具体路径）、$read（读现状的请求 {method, path, body}）、$current（读现状的原始响应）、$self（登录的管理员自己的邮箱，小写）。守卫：panel/internal/app/admin_op_routes_test.go 核对每条模板在后台引擎上真有、带参数的 free 模板没有被更具体的路由盖住。",
+  "secret_field": "(^|_)(password|passwd|secret|token|key|apikey|private_key|credentials?|cookie)$",
+  "free": [
+    {
+      "method": "PUT",
+      "route": "/plans/order",
+      "why": "整表排序，只影响选购页的先后",
+      "when": "true"
+    },
+    {
+      "method": "PUT",
+      "route": "/plans/:id/sales",
+      "why": "只改「标为推荐」才算：这条路由同时管能不能新购、续费、升级与谁看得到，那几项照现状原样带上（读现状要是 GET 这个套餐），任何一项和现状不同就要本人点",
+      "when": "($read.method == \"GET\") and ($read.path == ($path | sub(\"/sales$\"; \"\"))) and (($body | type) == \"object\") and (($body | keys) == [\"allow_new_purchase\", \"allow_renewal\", \"allow_upgrade\", \"expected_row_version\", \"recommended\", \"visibility\", \"visible_group_ids\"]) and ($current.plan as $p | ($p | type) == \"object\" and all(\"visibility\", \"allow_new_purchase\", \"allow_renewal\", \"allow_upgrade\"; $body[.] == $p[.]) and (($body.visible_group_ids | sort) == (($p.visible_group_ids // []) | sort)))"
+    },
+    {
+      "method": "POST",
+      "route": "/settings/subscription",
+      "why": "只含订阅里显示流量与到期（info_nodes）、节点名前的协议标记（protocol_prefix）才算：别的字段（改写地址、DNS、拉取限频、导入防护）改错了所有人的订阅都受影响",
+      "when": "(($body | type) == \"object\") and ((($body | keys) - [\"info_nodes\", \"protocol_prefix\"]) | length) == 0"
+    },
+    {
+      "method": "POST",
+      "route": "/settings/signup",
+      "why": "只含邮箱后缀白名单的两个字段才算；人机验证、IP 限制、试用、邀请都要本人点",
+      "when": "(($body | type) == \"object\") and ((($body | keys) - [\"email_suffix_whitelist_enabled\", \"email_suffixes\"]) | length) == 0"
+    },
+    {
+      "method": "POST",
+      "route": "/mail/templates/test",
+      "why": "模板试发只发给登录的管理员自己才算；收件地址是别人的就等于单发邮件",
+      "when": "(($body.to // \"\") | ascii_downcase | ltrimstr(\" \") | rtrimstr(\" \")) as $to | $self != \"\" and $to == $self"
+    },
+    {
+      "method": "POST",
+      "route": "/settings/mail/test",
+      "why": "发信设置试发，同上只发给自己才算",
+      "when": "(($body.to // \"\") | ascii_downcase | ltrimstr(\" \") | rtrimstr(\" \")) as $to | $self != \"\" and $to == $self"
+    }
+  ],
+  "read_post": [
+    { "method": "POST", "route": "/users/bulk/preview", "why": "只数命中人数、取几个样例，不写" },
+    { "method": "POST", "route": "/mail/templates/preview", "why": "只渲染草稿，不存不发" }
+  ],
+  "refuse": [
+    { "method": "*", "route": "/auth/*rest", "why": "登录、两步验证、会话：脚本自己管登录" },
+    { "method": "*", "route": "/me/*rest", "why": "管理员自己的口令、两步验证、绑定" },
+    { "method": "POST", "route": "/users/:id/reset-password", "why": "改账号口令（管理员账号也走这条）" },
+    { "method": "POST", "route": "/users/:id/two-factor/reset", "why": "关账号的两步验证（管理员账号也走这条）" },
+    { "method": "POST", "route": "/users/:id/email", "why": "改登录邮箱（管理员账号也走这条，脚本分不清是谁）" },
+    { "method": "POST", "route": "/servers/:id/bootstrap-token", "why": "签节点接入令牌，响应里就是密钥" },
+    { "method": "POST", "route": "/nodes/reality-keypair", "why": "生成私钥，响应里就是密钥" },
+    { "method": "POST", "route": "/doh-keys", "why": "签发 DoH 密钥，响应里就是密钥" }
+  ]
+}
