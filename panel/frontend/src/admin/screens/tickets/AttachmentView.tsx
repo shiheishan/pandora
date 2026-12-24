@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { isApiError } from '../../../core/api-error'
-import { Modal } from '../../../ui'
+import { Lightbox } from '../../../ui'
 import { useTicketImage, type Attachment } from './queries'
 import css from './AttachmentView.module.css'
 
-// 消息里的图片：缩略图一排，点开在对话框里看原图。字节经带令牌的下载接口取回再转 data: URL（CSP 只放 img-src 'self' data:）
+// 消息里的图片：缩略图一排，点开在看图层里看原图（只有图，没有标题和尺寸说明）。字节经带令牌的下载接口取回再转 data: URL（CSP 只放 img-src 'self' data:）
 
 export function AttachmentView({ ticketId, attachments }: { ticketId: string; attachments: readonly Attachment[] }) {
   const [open, setOpen] = useState<Attachment | null>(null)
@@ -20,16 +20,9 @@ export function AttachmentView({ ticketId, attachments }: { ticketId: string; at
           </li>
         ))}
       </ul>
-      <Modal
-        open={open !== null}
-        onClose={() => setOpen(null)}
-        title="查看图片"
-        subtitle={open ? `${open.width} × ${open.height} · ${formatSize(open.size)}` : undefined}
-        size={760}
-        bodyClassName={css.viewer}
-      >
+      <Lightbox open={open !== null} onClose={() => setOpen(null)} label="工单图片">
         {open && <Picture ticketId={ticketId} a={open} thumb={false} />}
-      </Modal>
+      </Lightbox>
     </>
   )
 }
@@ -40,12 +33,9 @@ function Picture({ ticketId, a, thumb }: { ticketId: string; a: Attachment; thum
   const cls = thumb ? css.thumb : css.full
   if (img.data) return <img className={cls} src={img.data} width={w} height={h} alt={thumb ? '' : '工单图片'} />
   return (
-    <span className={cls} data-state={img.isError ? 'error' : 'loading'} style={{ aspectRatio: `${w} / ${h}` }}>
+    // 原图的占位按原图的宽度摆（看图层里没有别的东西撑宽它），放不下由样式的上限收住
+    <span className={cls} data-state={img.isError ? 'error' : 'loading'} style={{ aspectRatio: `${w} / ${h}`, width: thumb ? undefined : w }}>
       {img.isError ? (isApiError(img.error, 'not_found') ? '图片已删除' : '图片读取失败') : null}
     </span>
   )
-}
-
-function formatSize(bytes: number): string {
-  return bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 }

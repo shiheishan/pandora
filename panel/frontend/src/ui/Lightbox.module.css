@@ -1,0 +1,117 @@
+/* 看图层：<dialog> 铺满视口当遮罩，图居中，四周留边；点在遮罩上（dialog 自身）即关 */
+.overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-24);
+  border: 0;
+  /* 遮罩叠两层（这里一层、::backdrop 一层）：看图要比普通弹窗暗，图才从页面里分出来 */
+  background: var(--scrim);
+  overflow: hidden;
+}
+
+.overlay[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+}
+
+.overlay,
+.overlay::backdrop {
+  animation: fade-in var(--motion-dur-fast) var(--motion-ease-standard);
+}
+
+.overlay::backdrop {
+  background: var(--scrim);
+  backdrop-filter: var(--dialog-backdrop-filter);
+}
+
+:root:has(.overlay[open]) {
+  overflow: hidden;
+}
+
+/* 图的容器只负责居中和进场；它和遮罩一样大时点击会落在它身上，所以只包住图 */
+.frame {
+  display: flex;
+  max-width: 100%;
+  max-height: 100%;
+  outline: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--popover-shadow);
+  /* 进场只动透明度和缩放，由合成线程播 */
+  animation: zoom-in var(--motion-dur-base) var(--motion-ease-standard);
+}
+
+.close {
+  position: absolute;
+  top: var(--space-16);
+  right: var(--space-16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--popover-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--popover-shadow);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--surface-2);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@keyframes zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 关闭：图与遮罩一起淡出（--motion-dur-exit：后台与减少动态效果时为 0） */
+.overlay[data-exit] .frame {
+  animation: zoom-out var(--motion-dur-exit) var(--motion-ease-in) forwards;
+}
+
+.overlay[data-exit],
+.overlay[data-exit]::backdrop {
+  animation: fade-out var(--motion-dur-exit) var(--motion-ease-in) forwards;
+}
+
+@keyframes zoom-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .overlay {
+    padding: var(--space-12);
+  }
+}

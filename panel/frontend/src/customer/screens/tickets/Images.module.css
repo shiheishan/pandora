@@ -32,18 +32,13 @@ span.pic {
   min-width: 84px;
 }
 
-.viewer {
-  display: flex;
-  justify-content: center;
-}
-
-/* 原图等比缩进框：长截图按高度限制，宽度跟着等比缩 */
+/* 原图在看图层里等比缩进视口（四周各留 24）：长截图按高度限制，宽度跟着等比缩 */
 .full {
   display: block;
-  max-width: 100%;
+  max-width: calc(100vw - 48px);
   width: auto;
   height: auto;
-  max-height: 72vh;
+  max-height: calc(100dvh - 48px);
   object-fit: contain;
   border-radius: 14px;
   background: var(--surface-2);
@@ -54,7 +49,6 @@ span.full {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
   min-height: 200px;
 }
 

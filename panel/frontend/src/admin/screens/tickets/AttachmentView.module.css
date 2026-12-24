@@ -42,18 +42,13 @@ span.thumb {
   min-width: 80px;
 }
 
-.viewer {
-  display: flex;
-  justify-content: center;
-}
-
-/* 原图：等比缩放进框（长截图按高度限制，宽度跟着等比缩，不被 max-height 压扁） */
+/* 原图：在看图层里等比缩进视口（四周各留 24；长截图按高度限制，宽度跟着等比缩，不被 max-height 压扁） */
 .full {
   display: block;
-  max-width: 100%;
+  max-width: calc(100vw / var(--ui-zoom, 1) - 48px);
   width: auto;
   height: auto;
-  max-height: calc(72vh / var(--ui-zoom, 1));
+  max-height: calc(100vh / var(--ui-zoom, 1) - 48px);
   object-fit: contain;
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -64,7 +59,6 @@ span.full {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
   min-height: 200px;
 }
 

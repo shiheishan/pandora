@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { isApiError } from '../../../core/api-error'
-import { IMAGE_ACCEPT_ATTR, type ImageDrafts } from '../../../ui'
-import { Btn, Icon, Sheet } from '../../kit'
+import { IMAGE_ACCEPT_ATTR, Lightbox, type ImageDrafts } from '../../../ui'
+import { Btn, Icon } from '../../kit'
 import { useTicketImage, type Attachment } from './queries'
 import css from './Tickets.module.css'
 import imagesCss from './Images.module.css'
 
-// 消息里的图片：缩略图一排，点开在弹层里看原图。字节经带令牌的下载接口取回再转 data: URL（CSP 只放 img-src 'self' data:）
+// 消息里的图片：缩略图一排，点开在看图层里看原图（只有图，没有标题）。字节经带令牌的下载接口取回再转 data: URL（CSP 只放 img-src 'self' data:）
 
 export function MessageImages({ ticketId, attachments }: { ticketId: string; attachments: readonly Attachment[] }) {
   const [open, setOpen] = useState<Attachment | null>(null)
@@ -22,9 +22,9 @@ export function MessageImages({ ticketId, attachments }: { ticketId: string; att
           </li>
         ))}
       </ul>
-      <Sheet open={open !== null} onClose={() => setOpen(null)} title="查看图片" size={760} bodyClassName={imagesCss.viewer}>
+      <Lightbox open={open !== null} onClose={() => setOpen(null)} label="工单图片">
         {open && <Picture ticketId={ticketId} a={open} thumb={false} />}
-      </Sheet>
+      </Lightbox>
     </>
   )
 }
@@ -35,7 +35,8 @@ function Picture({ ticketId, a, thumb }: { ticketId: string; a: Attachment; thum
   const cls = thumb ? imagesCss.pic : imagesCss.full
   if (img.data) return <img className={cls} src={img.data} width={w} height={h} alt={thumb ? '' : '工单图片'} />
   return (
-    <span className={cls} data-state={img.isError ? 'error' : 'loading'} style={{ aspectRatio: `${w} / ${h}` }}>
+    // 原图的占位按原图的宽度摆（看图层里没有别的东西撑宽它），放不下由样式的上限收住
+    <span className={cls} data-state={img.isError ? 'error' : 'loading'} style={{ aspectRatio: `${w} / ${h}`, width: thumb ? undefined : w }}>
       {img.isError ? (isApiError(img.error, 'not_found') ? '图片已删除' : '图片读取失败') : null}
     </span>
   )
