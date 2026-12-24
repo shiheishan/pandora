@@ -22,16 +22,16 @@
 }
 
 .summaryBold {
-  font-size: var(--fs-h2);
+  font-size: var(--fs-figure);
   font-weight: var(--fw-semibold);
+  line-height: 1.2;
   color: var(--text);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-figure);
   font-variant-numeric: tabular-nums;
-  font-family: var(--font-mono);
 }
 
 .deltaUp {
-  color: var(--text);
+  color: var(--ok);
   font-variant-numeric: tabular-nums;
 }
 
@@ -63,7 +63,7 @@
 }
 
 .chartWrap {
-  padding: var(--space-8) var(--space-16) var(--space-16) var(--space-8);
+  padding: var(--space-16);
 }
 
 .loading {
@@ -72,7 +72,7 @@
 
 .plotBlock {
   position: relative;
-  height: 240px;
+  height: 180px;
 }
 
 .tickRow {
@@ -81,6 +81,8 @@
   right: 0;
   display: flex;
   align-items: center;
+  /* 整行上移半行：线和刻度文字的中线都落在 top 上 */
+  transform: translateY(-50%);
   pointer-events: none;
 }
 
@@ -97,7 +99,6 @@
   font-size: var(--fs-body-sm);
   font-variant-numeric: tabular-nums;
   text-align: left;
-  transform: translateY(-50%);
 }
 
 .plotArea {
@@ -161,9 +162,14 @@
   height: 8px;
   margin: calc(var(--space-4) * -1) 0 0 calc(var(--space-4) * -1);
   border-radius: 50%;
-  background: var(--text);
+  background: var(--dot, var(--chart-1));
   border: 2px solid var(--surface);
   box-sizing: border-box;
+}
+
+/* 收入线用品牌色，点跟着线 */
+.dotBrand {
+  --dot: var(--brand);
 }
 
 .dotAct {
@@ -245,13 +251,6 @@
   }
 
   .plotBlock {
-    height: 200px;
+    height: 160px;
   }
-}
-
-/* 区块标题行右侧并排的两个切换（指标、区间）：同一尺寸，组内间距 */
-.switches {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
 }

@@ -1,16 +1,4 @@
-/* 仪表盘「来源与续费」：两张表卡上下排（列多，并排放不下） */
-.stack {
-  display: grid;
-  gap: var(--space-24);
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-8);
-}
-
+/* 仪表盘「注册来源」「续费批次」 */
 .pad {
   padding: var(--space-16);
 }

@@ -158,6 +158,15 @@ describe('todoBoard', () => {
     })
   })
 
+  it('清单上紧急的排前面，同级保持原顺序', () => {
+    const board = todoBoard([
+      { kind: 'withdrawals_pending', count: 2, amount: 100 },
+      { kind: 'orders_pending_stale', count: 1, threshold_seconds: 1800 },
+      { kind: 'node_certs', count: 1, failing: 1, expiring: 0, sample: [] },
+    ])
+    expect(board.shown.map((c) => c.key)).toEqual(['node_certs', 'withdrawals_pending', 'orders_pending_stale'])
+  })
+
   it('integrity：已确认的项不进要处理，全确认时不出格；巡检明细照样列出', () => {
     const at = '2026-11-14T08:00:00Z'
     const item: TaskItem = {
@@ -349,7 +358,7 @@ describe('kpiTiles', () => {
 
 describe('asOfText', () => {
   it('补零到两位', () => {
-    expect(asOfText(new Date(2026, 9, 16, 9, 5))).toBe('截至 09:05')
+    expect(asOfText(new Date(2026, 9, 16, 9, 5))).toBe('数据截至 09:05')
   })
 })
 

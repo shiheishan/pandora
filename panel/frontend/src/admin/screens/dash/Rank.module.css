@@ -1,7 +1,4 @@
-/* ===========================================================================
- * 仪表盘「流量排行」卡样式（Rank.module.css，样稿 admin-v4 #p-dash .two .box）
- * 结构：标题 48 / 表头 34 / 8 行每行 40 / 页脚；两卡等高靠 ui Card 内容区 flex: 1，不再写最小高度
- * ========================================================================= */
+/* 仪表盘「流量排行」，表头与条形行也给「收入构成」用 */
 
 .body {
   display: flex;
@@ -120,17 +117,6 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-}
-
-/* 卡片页脚左侧文字（13px --text-3、等宽数字） */
-.footText {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.footSpacer {
-  flex: 1;
 }
 
 /* 窄屏 ≤639px：网格列 minmax(0, 1fr) 68px 46px，左右内边距 14px */

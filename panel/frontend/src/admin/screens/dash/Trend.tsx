@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { formatCount, formatMoney } from '../../../core/format'
-import { Card, Segmented, Skeleton } from '../../../ui'
+import { Segmented, Skeleton } from '../../../ui'
 import { useRevenue, useActivity, type RevenueDays } from './queries'
 import {
   activityChart,
@@ -11,7 +11,7 @@ import {
   ACTIVITY_VIEW,
 } from './chart'
 import css from './Charts.module.css'
-import { CardEmpty, CardError, Section } from './parts'
+import { CardEmpty, CardError, Panel } from './parts'
 
 const DAY_OPTIONS = [
   { value: '7', label: '7 天' },
@@ -99,7 +99,7 @@ function RevenuePanel({ days }: { days: RevenueDays }) {
         <CardError what="收入趋势" error={q.error} onRetry={() => void q.refetch()} />
       ) : !chart ? (
         <div className={css.loading}>
-          <Skeleton height={280} />
+          <Skeleton height={200} />
         </div>
       ) : chart.empty ? (
         <CardEmpty
@@ -132,11 +132,11 @@ function RevenuePanel({ days }: { days: RevenueDays }) {
                 preserveAspectRatio="none"
                 aria-hidden="true"
               >
-                <path d={chart.area} fill="var(--surface-3)" />
+                <path d={chart.area} fill="color-mix(in srgb, var(--brand-soft) 60%, transparent)" />
                 <path
                   d={chart.path}
                   fill="none"
-                  stroke="var(--text)"
+                  stroke="var(--brand)"
                   strokeWidth={2}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -147,7 +147,7 @@ function RevenuePanel({ days }: { days: RevenueDays }) {
                   style={{ left: `${lastMark.xPct}%`, top: `${lastMark.yPct}%` }}
                   aria-hidden="true"
                 >
-                  <span className={css.dotInfo} />
+                  <span className={`${css.dotInfo} ${css.dotBrand}`} />
                 </span>
               )}
               {activeMark && (
@@ -158,7 +158,7 @@ function RevenuePanel({ days }: { days: RevenueDays }) {
                     style={{ left: `${activeMark.xPct}%`, top: `${activeMark.yPct}%` }}
                     aria-hidden="true"
                   >
-                    <span className={css.dotInfo} />
+                    <span className={`${css.dotInfo} ${css.dotBrand}`} />
                     <span className={css.bubble} style={{ transform: bubbleShift(activeMark.xPct) }}>
                       {activeMark.label}
                     </span>
@@ -239,7 +239,7 @@ function ActivityPanel({ days }: { days: RevenueDays }) {
         <CardError what="注册与日活" error={q.error} onRetry={() => void q.refetch()} />
       ) : !chart ? (
         <div className={css.loading}>
-          <Skeleton height={280} />
+          <Skeleton height={200} />
         </div>
       ) : chart.empty ? (
         <CardEmpty
@@ -335,12 +335,11 @@ export function Trend() {
   const [days, setDays] = useState<RevenueDays>(30)
 
   return (
-    <Section
+    <Panel
       id="dash-trend"
       title="趋势"
       extra={
-        // 两个切换同一尺寸、并排放在区块标题行右侧（12-06 xiaobai：原来区间切换在卡片里，右缘差 17px，看不出是同一层级）
-        <span className={css.switches}>
+        <>
           <Segmented
             size="sm"
             label="趋势指标"
@@ -352,12 +351,10 @@ export function Trend() {
             onChange={setMetric}
           />
           <DaysSegmented days={days} onDays={setDays} />
-        </span>
+        </>
       }
     >
-      <Card flush>
-        {metric === 'rev' ? <RevenuePanel days={days} /> : <ActivityPanel days={days} />}
-      </Card>
-    </Section>
+      {metric === 'rev' ? <RevenuePanel days={days} /> : <ActivityPanel days={days} />}
+    </Panel>
   )
 }

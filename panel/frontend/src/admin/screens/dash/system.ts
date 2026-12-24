@@ -54,7 +54,7 @@ export interface SystemView {
   rows: SystemRow[] // 8 行；attention 的在前，其余在后；两组内部保持 components 的顺序，backup 行放在各自组的最后
   attention: number // attention 行数
   label: string // attention > 0 ? `${attention} 项需要关注` : '全部正常'
-  tone: 'neutral' | 'warn' // attention > 0 ? 'warn' : 'neutral'
+  tone: 'ok' | 'warn' // 有要关注的是 warn，全部正常是 ok
 }
 
 const COMPONENT_NAMES: Record<SystemComponent['key'], string> = {
@@ -261,7 +261,7 @@ export function systemView(status: SystemStatus, offlineNames: readonly string[]
 
   const attentionCount = rows.filter((r) => r.attention).length
   const label = attentionCount > 0 ? `${attentionCount} 项需要关注` : '全部正常'
-  const tone: 'neutral' | 'warn' = attentionCount > 0 ? 'warn' : 'neutral'
+  const tone: 'ok' | 'warn' = attentionCount > 0 ? 'warn' : 'ok'
 
   return {
     rows,

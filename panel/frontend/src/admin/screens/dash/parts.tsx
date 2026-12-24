@@ -1,61 +1,99 @@
 import { ArrowRight01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import { errorRef } from '../../../core/error-ref'
 import { href } from '../../../core/router'
 import { Button, Skeleton } from '../../../ui'
 import { type Target, targetPath } from './logic'
-import css from './parts.module.css'
 
-// ---------------------------------------------------------------------------
-// 仪表盘各卡共用的小件（样稿 admin-v4 #p-dash）：分节（标题在卡片外）、箭头链接、
-// 卡内空状态 / 出错 / 骨架。样式只在 parts.module.css，各卡自己的样式放各自的 module。
-// 卡片外壳用 ui 的 Card（样稿 .box / .bh / .bf），分段切换用 ui 的 Segmented。
-// ---------------------------------------------------------------------------
+// 仪表盘各卡共用的小件：卡片、箭头链接、卡内空状态 / 出错 / 骨架。
 
 export function targetHref(target: Target): string {
   return href(targetPath(target), target.query)
 }
 
-/** 分节（样稿 .blk + .sh）：16px 标题 + 灰色小字 + 右侧操作，下面是卡片 */
-export function Section({ id, title, sub, extra, children }: { id: string; title: string; sub?: ReactNode; extra?: ReactNode; children: ReactNode }) {
+/** 整行可点的行（待办、系统状态）：悬停浅底，焦点环画在行内 */
+export const ROW_LINK =
+  'transition-colors duration-(--motion-dur-fast) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
+
+/** 卡片：标题行（标题、灰色小字、右侧操作）、贴边的内容、页脚。不裁切溢出，菜单与提示要能伸出去 */
+export function Panel({
+  id,
+  title,
+  sub,
+  extra,
+  footer,
+  className,
+  children,
+}: {
+  id: string
+  title: string
+  sub?: ReactNode
+  extra?: ReactNode
+  footer?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
   return (
-    <section className={css.section} aria-labelledby={id}>
-      <div className={css.sectionHead}>
-        <h2 id={id} className={css.sectionTitle}>
+    <section
+      aria-labelledby={id}
+      className={cn(
+        // 面板里的旧表格缺省贴边（Shell.module.css 把这两个量归零），放进带框的卡片要恢复左右边距
+        'flex min-w-0 flex-col rounded-xl border border-border bg-card [--row-pad-inline:var(--space-16)] [--table-edge-pad:var(--space-16)]',
+        className,
+      )}
+    >
+      <header className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-(--space-16) py-2">
+        <h2 id={id} className="text-heading">
           {title}
         </h2>
-        {sub != null && <span className={css.sub}>{sub}</span>}
-        {extra != null && (
-          <>
-            <span className={css.spacer} />
-            {extra}
-          </>
-        )}
-      </div>
-      {children}
+        {sub != null && <span className="text-label text-muted-foreground tabular-nums">{sub}</span>}
+        {extra != null && <div className="ml-auto flex flex-wrap items-center gap-2">{extra}</div>}
+      </header>
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      {footer != null && (
+        <footer className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-(--space-16) py-2 text-label text-muted-foreground">
+          {footer}
+        </footer>
+      )}
     </section>
   )
 }
 
-/** 带右箭头的灰色文字链接（样稿 .link：「看订单 ›」「全部节点 ›」） */
+const TEXT_ACTION =
+  'inline-flex items-center gap-1 rounded-sm text-label whitespace-nowrap text-muted-foreground transition-colors duration-(--motion-dur-fast) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+
+const Arrow = () => <HugeiconsIcon icon={ArrowRight01Icon} size={14} strokeWidth={1.8} aria-hidden="true" />
+
+/** 带右箭头的灰色文字链接（「全部节点 ›」） */
 export function ArrowLink({ to, children }: { to: Target; children: ReactNode }) {
   return (
-    <a className={css.link} href={targetHref(to)}>
+    <a className={TEXT_ACTION} href={targetHref(to)}>
       {children}
-      <HugeiconsIcon icon={ArrowRight01Icon} size={14} strokeWidth={1.8} aria-hidden="true" />
+      <Arrow />
     </a>
+  )
+}
+
+/** 与 ArrowLink 同样式的按钮；dialog 时打开抽屉、带箭头 */
+export function TextAction({ dialog, children, ...rest }: { dialog?: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-expanded'?: boolean }) {
+  return (
+    <button type="button" className={cn(TEXT_ACTION, 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50')} aria-haspopup={dialog ? 'dialog' : undefined} {...rest}>
+      {children}
+      {dialog && <Arrow />}
+    </button>
   )
 }
 
 /** 卡内空状态：一句标题、一句说明、一个去处理的链接（各图的「还没有…」） */
 export function CardEmpty({ title, text, link }: { title: string; text: string; link?: { label: string; to: Target } }) {
   return (
-    <div className={css.empty}>
-      <span className={css.emptyTitle}>{title}</span>
-      <span className={css.emptyText}>{text}</span>
+    <div className="flex min-h-40 flex-1 flex-col justify-center gap-2 px-(--space-16) py-6">
+      <span className="text-body">{title}</span>
+      <span className="text-label text-muted-foreground">{text}</span>
       {link && (
-        <span className={css.emptyLink}>
+        <span>
           <ArrowLink to={link.to}>{link.label}</ArrowLink>
         </span>
       )}
@@ -69,7 +107,7 @@ export function CardError({ what, error, onRetry }: { what: string; error: unkno
   const ref = errorRef(error)
   const message = `${error instanceof Error ? error.message : '未知错误'}${ref ? `（排障编号 ${ref}）` : ''}`
   return (
-    <div className={css.error} role="alert">
+    <div className="flex flex-wrap items-center gap-2 px-(--space-16) py-3 text-label text-muted-foreground" role="alert">
       <span>
         {what}加载失败：{message}
       </span>
@@ -83,7 +121,7 @@ export function CardError({ what, error, onRetry }: { what: string; error: unkno
 /** 卡内骨架：rows 行、每行 height 高 */
 export function PanelSkeleton({ rows = 5, height = 14 }: { rows?: number; height?: number }) {
   return (
-    <div className={css.skeletonStack} role="status" aria-label="加载中">
+    <div className="flex flex-col gap-3 p-(--space-16)" role="status" aria-label="加载中">
       {Array.from({ length: rows }, (_, i) => (
         <Skeleton key={i} height={height} />
       ))}

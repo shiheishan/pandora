@@ -2,10 +2,10 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useState } from 'react'
 import { formatBytes } from '../../../core/format'
 import { href } from '../../../core/router'
-import { Card, Segmented } from '../../../ui'
+import { Segmented } from '../../../ui'
 import { useUserTraffic, type NodeTraffic } from './queries'
 import type { Target } from './logic'
-import { ArrowLink, CardEmpty, CardError, PanelSkeleton } from './parts'
+import { ArrowLink, CardEmpty, CardError, Panel, PanelSkeleton } from './parts'
 import { rankView } from './rank'
 import css from './Rank.module.css'
 
@@ -37,10 +37,10 @@ export function TrafficRank({
   const more = view?.more ?? DEFAULT_MORE[tab]
 
   return (
-    <Card
-      flush
+    <Panel
+      id="dash-rank"
       title="流量排行"
-      subtitle="近 24 小时"
+      sub="近 24 小时"
       extra={
         <Segmented
           size="sm"
@@ -52,9 +52,10 @@ export function TrafficRank({
       }
       footer={
         <>
-          <span className={css.footText}>{view?.footer ?? ''}</span>
-          <span className={css.footSpacer} />
-          <ArrowLink to={more.target}>{more.label}</ArrowLink>
+          <span className="tabular-nums">{view?.footer ?? ''}</span>
+          <span className="ml-auto">
+            <ArrowLink to={more.target}>{more.label}</ArrowLink>
+          </span>
         </>
       }
     >
@@ -104,7 +105,6 @@ export function TrafficRank({
           </>
         )}
       </div>
-    </Card>
+    </Panel>
   )
 }
-

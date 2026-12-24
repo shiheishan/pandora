@@ -85,14 +85,13 @@ export interface TodoCard {
   title: string
   count: number
   meta: string
-  action: string
   target: Target
   hot: boolean
 }
 
 export interface TodoBoard {
   cards: TodoCard[]
-  /** 要画出来的格：数字不为 0 的（0 的格「0 / 没有… / 去…」三处说同一件事） */
+  /** 清单上的行：只列数字不为 0 的，紧急的排前面，同级保持原顺序 */
   shown: TodoCard[]
   summary: string
 }
@@ -230,7 +229,6 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       title: '待处理工单',
       count: tickets?.count ?? 0,
       meta: ticketMeta(tickets),
-      action: '去回复',
       // 与侧栏徽标同口径（未解决且最后一条公开消息不是客服发的），落到工单页「待处理」筛选，数对得上
       target: { module: 'tickets', tab: null, query: { f: 'todo' } },
       hot: (tickets?.count ?? 0) > 0,
@@ -240,7 +238,6 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       title: '提现待审核',
       count: withdrawals?.count ?? 0,
       meta: withdrawalMeta(withdrawals),
-      action: '去审核',
       target: { module: 'payment', tab: 'commission' },
       hot: false,
     },
@@ -249,7 +246,6 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       title: '超时未支付订单',
       count: stale?.count ?? 0,
       meta: staleOrderMeta(stale),
-      action: '去核对',
       target: { module: 'billing', tab: 'orders', query: { s: 'stale' } },
       hot: false,
     },
@@ -261,7 +257,6 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       title: '证书异常',
       count: nodeCerts.count,
       meta: certMeta(nodeCerts),
-      action: '去看看',
       target: certTarget(nodeCerts),
       hot: nodeCerts.failing > 0,
     })
@@ -281,18 +276,17 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       title: '数据巡检',
       count: problems.size,
       meta: meta.filter(Boolean).join(' · '),
-      action: '去核对',
       target: (firstFailing && integrityTarget(firstFailing.code)) ?? { module: 'billing', tab: null },
       hot: true,
     })
   }
 
-  // 12-06：卡片上只画数字不为 0 的格；全是 0 时一句「都处理完了」
-  return { cards, shown: cards.filter((c) => c.count > 0), summary: todoSummary(cards) }
+  const shown = cards.filter((c) => c.count > 0).sort((a, b) => Number(b.hot) - Number(a.hot))
+  return { cards, shown, summary: todoSummary(cards) }
 }
 
 // ===========================================================================
-// 「今天」KPI
+// 数字条
 // ===========================================================================
 
 export interface KpiTile {
@@ -301,6 +295,8 @@ export interface KpiTile {
   value: string
   cents?: string
   compare: { label: string; value: string }
+  /** 点这一格去哪张列表 */
+  target: Target
 }
 
 function splitMoney(minor: number): { value: string; cents?: string } {
@@ -315,40 +311,45 @@ export function kpiTiles(o: Overview): KpiTile[] {
   return [
     {
       key: 'revenue',
-      label: '收入',
+      label: '今天收入',
+      target: { module: 'billing', tab: 'orders' },
       value: rev.value,
       cents: rev.cents,
       compare: { label: '昨天全天', value: formatMoney(o.revenue.yesterday) },
     },
     {
       key: 'orders',
-      label: '付费订单',
+      label: '今天付费订单',
+      target: { module: 'billing', tab: 'orders', query: { s: 'paid' } },
       value: formatCount(o.orders.paid_today),
       compare: { label: '待支付', value: formatCount(o.orders.pending) },
     },
     {
       key: 'signups',
-      label: '新注册',
+      label: '今天新注册',
+      target: { module: 'users', tab: 'list' },
       value: formatCount(o.users.today),
       compare: { label: '近 7 天', value: formatCount(o.users.last_7_days) },
     },
     {
       key: 'subs',
       label: '有效订阅',
+      target: { module: 'users', tab: 'list' },
       value: formatCount(o.subscriptions.active),
       compare: { label: '7 天内到期', value: formatCount(o.subscriptions.expiring_7_days) },
     },
     {
       key: 'online',
       label: '此刻在线',
+      target: { module: 'nodes', tab: 'nodes' },
       value: formatCount(o.nodes.online_users),
       compare: { label: '节点在线', value: `${formatCount(o.nodes.online)}/${formatCount(o.nodes.total)}` },
     },
   ]
 }
 
-/** 「截至 14:32」：两位小时与分钟 */
+/** 「数据截至 14:32」：两位小时与分钟 */
 export function asOfText(at: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
-  return `截至 ${p(at.getHours())}:${p(at.getMinutes())}`
+  return `数据截至 ${p(at.getHours())}:${p(at.getMinutes())}`
 }

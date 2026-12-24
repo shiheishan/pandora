@@ -2,12 +2,9 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { Fold } from '../../kit'
 import { useAdminMe } from '../../me'
 import { useNodeTraffic, useOverview } from './queries'
-import { MySubButton } from './MySubButton'
-import css from './Dash.module.css'
+import { RenewalsCard, SourcesCard } from './Growth'
 import { Kpis } from './Kpis'
-import { greeting } from './logic'
-import { Section } from './parts'
-import { Growth } from './Growth'
+import { asOfText, greeting } from './logic'
 import { Sales } from './Sales'
 import { SetupHint } from './SetupHint'
 import { SystemStatus } from './SystemStatus'
@@ -16,7 +13,7 @@ import { TrafficRank } from './TrafficRank'
 import { Trend } from './Trend'
 
 // 仪表盘是无标签的落地页，不读登记表传入的 tab 与 rest（AdminScreenProps），所以不声明参数。
-// 12-06 做减法：首屏只留「要处理 → 今天 → 趋势 → 系统状态」；「常用操作」与侧栏导航一一重复，删掉；
+// 第一屏从上到下：有没有事（要处理、系统状态并排）→ 今天怎么样（数字条）→ 走势。
 // 销售与续费、流量排行是分析用的，收进底部「更多数据」，点开才请求，开合记在地址上（?more=1）。
 export default function Dash() {
   const overview = useOverview()
@@ -26,30 +23,32 @@ export default function Dash() {
   const g = greeting(new Date(), me.data)
 
   return (
-    <div className={css.page}>
-      <div className={css.hello}>
+    <div data-slot="dash" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className={css.date}>{g.date}</div>
-          <h1 className={css.helloTitle}>{g.hello}</h1>
+          <h1 className="text-title">{g.hello}</h1>
+          <p className="mt-0.5 text-label text-muted-foreground tabular-nums">
+            {g.date}
+            {overview.data && ` · ${asOfText(new Date(overview.dataUpdatedAt))}`}
+          </p>
         </div>
-        <span className={css.spacer} />
-        <MySubButton />
+        <SetupHint />
       </div>
-      <SetupHint />
-      <Tasks />
+      {/* 上下排时各按各的高；并排时等高 */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Tasks />
+        <SystemStatus />
+      </div>
       <Kpis overview={overview} />
       <Trend />
-      <SystemStatus />
-      <div className={css.more}>
-        <Fold
-          title="更多数据"
-          hint="销售构成、到期前瞻、注册来源与续费批次、近 24 小时流量排行"
-          open={more}
-          onToggle={(open) => navigate(loc.path, { query: { more: open ? '1' : null }, replace: true })}
-        >
-          {more && <MoreData nodesOnline={overview.data?.nodes} />}
-        </Fold>
-      </div>
+      <Fold
+        title="更多数据"
+        hint="销售、到期、来源、续费、流量排行"
+        open={more}
+        onToggle={(open) => navigate(loc.path, { query: { more: open ? '1' : null }, replace: true })}
+      >
+        {more && <MoreData nodesOnline={overview.data?.nodes} />}
+      </Fold>
     </div>
   )
 }
@@ -60,10 +59,14 @@ function MoreData({ nodesOnline }: { nodesOnline: { online: number; total: numbe
   return (
     <>
       <Sales />
-      <Growth />
-      <Section id="dash-rank" title="流量排行">
-        <TrafficRank nodes={nodeTraffic} nodesOnline={nodesOnline} />
-      </Section>
+      {/* 宽屏并排：续费批次固定 12 行，左边两张短表叠起来与它差不多高 */}
+      <div className="grid items-start gap-4 min-[1800px]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <SourcesCard />
+          <TrafficRank nodes={nodeTraffic} nodesOnline={nodesOnline} />
+        </div>
+        <RenewalsCard />
+      </div>
     </>
   )
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Card, Segmented, Table, Tag, type TableColumn } from '../../../ui'
+import { Segmented, Table, Tag, type TableColumn } from '../../../ui'
 import { renewalsView, sourcesView, type RenewalRowView, type SourceRowView } from './growth-model'
-import { CardEmpty, CardError, PanelSkeleton, Section } from './parts'
+import { CardEmpty, CardError, Panel, PanelSkeleton } from './parts'
 import { useRenewals, useSources, type RevenueDays, type SourceBy } from './queries'
 import css from './Growth.module.css'
 
@@ -44,19 +44,8 @@ const RENEWAL_COLUMNS: TableColumn<RenewalRowView>[] = [
   { key: 'rate', header: '续费率', render: (r) => r.rate, align: 'right' },
 ]
 
-/** 「来源与续费」：按来源看注册与付费、按到期批次看续费率；两张卡各自请求 */
-export function Growth() {
-  return (
-    <Section id="dash-growth" title="来源与续费" sub="注册从哪来、到期的续了多少">
-      <div className={css.stack}>
-        <SourcesCard />
-        <RenewalsCard />
-      </div>
-    </Section>
-  )
-}
-
-function SourcesCard() {
+/** 按来源看注册与付费 */
+export function SourcesCard() {
   const [days, setDays] = useState<RevenueDays>(30)
   const [by, setBy] = useState<SourceBy>('channel')
   const q = useSources(days, by)
@@ -64,12 +53,11 @@ function SourcesCard() {
   const columns = view?.showVisits ? [...SOURCE_COLUMNS, VISITS_COLUMN] : SOURCE_COLUMNS
 
   return (
-    <Card
-      flush
-      title="按来源"
-      subtitle={`近 ${days} 天注册`}
+    <Panel
+      id="dash-sources"
+      title="注册来源"
       extra={
-        <span className={css.controls}>
+        <>
           <Segmented size="sm" label="按什么分" options={BY_OPTIONS} value={by} onChange={(v) => setBy(v as SourceBy)} />
           <Segmented
             size="sm"
@@ -78,7 +66,7 @@ function SourcesCard() {
             value={String(days) as '7' | '30' | '90'}
             onChange={(v) => setDays(Number(v) as RevenueDays)}
           />
-        </span>
+        </>
       }
     >
       {q.isError && !q.data ? (
@@ -98,16 +86,17 @@ function SourcesCard() {
           </p>
         </>
       )}
-    </Card>
+    </Panel>
   )
 }
 
-function RenewalsCard() {
+/** 按到期批次看续费率 */
+export function RenewalsCard() {
   const q = useRenewals()
   const view = useMemo(() => (q.data ? renewalsView(q.data) : null), [q.data])
 
   return (
-    <Card flush title="按到期批次" subtitle="最近 12 周，按到期日所在的周分批">
+    <Panel id="dash-renewals" title="续费批次" sub="最近 12 周，按到期日所在的周">
       {q.isError && !q.data ? (
         <CardError what="续费批次" error={q.error} onRetry={() => void q.refetch()} />
       ) : !view ? (
@@ -124,6 +113,6 @@ function RenewalsCard() {
           </p>
         </>
       )}
-    </Card>
+    </Panel>
   )
 }

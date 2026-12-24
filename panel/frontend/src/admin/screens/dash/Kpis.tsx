@@ -1,42 +1,53 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { Card } from '../../../ui'
+import { cn } from '@/lib/utils'
+import { Skeleton } from '../../../ui'
 import type { Overview } from './queries'
-import css from './Dash.module.css'
-import { asOfText, kpiTiles } from './logic'
-import { ArrowLink, CardError, PanelSkeleton, Section } from './parts'
+import { kpiTiles } from './logic'
+import { CardError, ROW_LINK, targetHref } from './parts'
+
+// 一张卡里五格，格间一条细线：线是网格的 1px 间隙露出的底色，换行后横竖都对。手机上第一格独占一行
+const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-5'
+const CELL = 'bg-card px-(--space-16) py-3 first:col-span-2 lg:first:col-span-1'
 
 export function Kpis({ overview }: { overview: UseQueryResult<Overview> }) {
-  const { data, isPending, isError, error, refetch, dataUpdatedAt } = overview
+  const { data, isPending, isError, error, refetch } = overview
+
+  if (isPending) {
+    return (
+      <div className={STRIP} role="status" aria-label="加载中">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className={cn(CELL, 'flex flex-col gap-2')}>
+            <Skeleton width={72} height={14} />
+            <Skeleton width={104} height={24} />
+            <Skeleton width={88} height={14} />
+          </div>
+        ))}
+      </div>
+    )
+  }
+  if (isError && !data) {
+    return (
+      <div className="rounded-xl border border-border bg-card">
+        <CardError what="今日概况" error={error} onRetry={() => void refetch()} />
+      </div>
+    )
+  }
+  if (!data) return null
 
   return (
-    <Section
-      id="dash-today"
-      title="今天"
-      sub={data ? asOfText(new Date(dataUpdatedAt)) : undefined}
-      extra={<ArrowLink to={{ module: 'billing', tab: 'orders' }}>看订单</ArrowLink>}
-    >
-      <Card flush>
-        {isPending ? (
-          <PanelSkeleton rows={2} height={28} />
-        ) : isError && !data ? (
-          <CardError what="今日概况" error={error} onRetry={() => void refetch()} />
-        ) : data ? (
-          <div className={css.kpis}>
-            {kpiTiles(data).map((tile) => (
-              <div key={tile.key} className={css.kp}>
-                <div className={css.l}>{tile.label}</div>
-                <div className={css.v}>
-                  {tile.value}
-                  {tile.cents != null && <small>{tile.cents}</small>}
-                </div>
-                <div className={css.d}>
-                  {tile.compare.label} <b>{tile.compare.value}</b>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </Card>
-    </Section>
+    <nav className={STRIP} aria-label="今日概况">
+      {kpiTiles(data).map((tile) => (
+        <a key={tile.key} href={targetHref(tile.target)} className={cn(CELL, ROW_LINK)}>
+          <span className="block text-label text-muted-foreground">{tile.label}</span>
+          <span className="mt-1 block text-figure tabular-nums">
+            {tile.value}
+            {tile.cents != null && <span className="text-body font-normal text-muted-foreground">{tile.cents}</span>}
+          </span>
+          <span className="mt-0.5 block text-label text-muted-foreground tabular-nums">
+            {tile.compare.label} {tile.compare.value}
+          </span>
+        </a>
+      ))}
+    </nav>
   )
 }
