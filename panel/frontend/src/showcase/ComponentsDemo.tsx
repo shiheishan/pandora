@@ -14,6 +14,8 @@ import {
   Segmented,
   Select,
   Skeleton,
+  SkeletonView,
+  Status,
   Switch,
   Table,
   Tabs,
@@ -150,6 +152,14 @@ export function ComponentsDemo() {
         <CountBadge count={128} />
       </Row>
 
+      <Row label="状态圆点">
+        <Status tone="ok">在线</Status>
+        <Status tone="progress">升级中</Status>
+        <Status tone="warn">证书 7 天后过期</Status>
+        <Status tone="danger">离线</Status>
+        <Status tone="off">未接入</Status>
+      </Row>
+
       <Row label="卡片">
         <div className={css.demoGrid}>
           <Card tint title="标准版" extra={<Tag tone="ok">38 天后到期</Tag>}>
@@ -260,6 +270,16 @@ export function ComponentsDemo() {
             <Skeleton height={8} />
             <Skeleton width="75%" />
           </Card>
+        </div>
+      </Row>
+
+      <Row label="加载占位的形状">
+        <div className={css.demoGrid}>
+          {(['rows', 'table', 'detail', 'settings', 'thread'] as const).map((shape) => (
+            <Card key={shape} title={shape}>
+              <SkeletonView shape={shape} />
+            </Card>
+          ))}
         </div>
       </Row>
 

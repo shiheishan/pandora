@@ -3,8 +3,7 @@ import { isApiError } from '../core/api-error'
 import { errorRef } from '../core/error-ref'
 import { Button } from './Button'
 import { Empty } from './Empty'
-import { Skeleton } from './Skeleton'
-import css from './QueryView.module.css'
+import { SkeletonView, type SkeletonShape } from './Skeleton'
 
 /** useQuery 结果里用到的那几项 */
 export interface QueryLike<T> {
@@ -21,21 +20,15 @@ export interface QueryViewProps<T> {
   empty: ReactNode
   /** 判断空；不传时数组按长度，其它一律非空 */
   isEmpty?: (data: T) => boolean
-  /** 加载骨架行数，默认 3 */
+  /** 加载占位的行数，默认 3 */
   rows?: number
+  /** 加载占位的形状，照加载完的内容选（表格 table、详情 detail、设置 settings、对话 thread），默认列表行 */
+  shape?: SkeletonShape
   children: (data: T) => ReactNode
 }
 
-export function QueryView<T>({ query, empty, isEmpty, rows = 3, children }: QueryViewProps<T>) {
-  if (query.isPending) {
-    return (
-      <div className={css.loading} role="status" aria-label="加载中">
-        {Array.from({ length: rows }, (_, i) => (
-          <Skeleton key={i} height={40} />
-        ))}
-      </div>
-    )
-  }
+export function QueryView<T>({ query, empty, isEmpty, rows = 3, shape, children }: QueryViewProps<T>) {
+  if (query.isPending) return <SkeletonView shape={shape} rows={rows} />
   if (query.isError || query.data === undefined) {
     // 接口 404 是正常结果（地址里的 id 已被删除或从未存在），不当作报错
     if (isApiError(query.error) && query.error.status === 404) return <Empty bare title="不存在或已删除" description="要查看的数据不存在，或已被删除。" />

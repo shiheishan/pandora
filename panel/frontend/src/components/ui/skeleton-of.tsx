@@ -100,7 +100,7 @@ export function SkeletonOf({ children, label = '加载中', className }: Skeleto
       {/* 灰条晚 0.3 秒出现：数据回来得快就只看到空的卡片框，不闪一下灰条 */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 animate-skeleton opacity-0 motion-reduce:animate-none motion-reduce:opacity-100">
         {bars.map((b, i) => (
-          <span key={i} className="absolute bg-[var(--surface-3)]" style={{ left: b.left, top: b.top, width: b.width, height: b.height, borderRadius: b.radius }} />
+          <span key={i} className="absolute bg-[var(--skeleton)]" style={{ left: b.left, top: b.top, width: b.width, height: b.height, borderRadius: b.radius }} />
         ))}
       </div>
     </div>

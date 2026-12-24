@@ -38,6 +38,8 @@
   --panel-edge: var(--border-strong);
   --panel-shadow: 0 1px 3px color-mix(in srgb, var(--shade) 6%, transparent);
   --card-border: var(--border);
+  /* 加载占位的灰条：--surface-3 对页面底几乎同色，加一成文字色压深 */
+  --skeleton: color-mix(in srgb, var(--text) 9%, var(--surface-3));
   --card-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 6%, transparent);
   --card-head-pad: var(--space-16);
   --card-head-h: 48px;

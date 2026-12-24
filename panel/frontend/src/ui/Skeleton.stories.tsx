@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Card } from './Card'
-import { Skeleton } from './Skeleton'
+import { Skeleton, SkeletonView } from './Skeleton'
 
 const meta = {
   title: '基础组件/Skeleton 骨架',
@@ -20,5 +20,18 @@ export const 卡片里: Story = {
       <Skeleton height={8} />
       <Skeleton width="75%" />
     </Card>
+  ),
+}
+
+/** 照加载完会出现的内容选形状：数据回来时页面不跳 */
+export const 五种形状: Story = {
+  render: () => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
+      {(['rows', 'table', 'detail', 'settings', 'thread'] as const).map((shape) => (
+        <Card key={shape} title={shape}>
+          <SkeletonView shape={shape} />
+        </Card>
+      ))}
+    </div>
   ),
 }

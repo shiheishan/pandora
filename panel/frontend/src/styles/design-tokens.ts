@@ -236,6 +236,7 @@ export const ROLE_TOKENS: readonly ScaleToken[] = [
   s('--panel-edge', 'var(--border-strong)', '内容面板外边：深色下面板与底色只差一档亮度，用 --border 看不出圆角'),
   s('--panel-shadow', '0 1px 3px color-mix(in srgb, var(--shade) 6%, transparent)', '内容面板的淡阴影'),
   s('--card-border', 'var(--border)', '卡片边框色（后台面板里透明）'),
+  s('--skeleton', 'color-mix(in srgb, var(--text) 9%, var(--surface-3))', '加载占位的灰条：比 --surface-3 深一档，在页面底和卡片上都看得见，跟着主题走'),
   s('--card-shadow', '0 1px 2px color-mix(in srgb, var(--shade) 6%, transparent)', '卡片阴影（后台面板里无）'),
   s('--card-head-pad', 'var(--space-16)', '卡头与卡尾左右内边距（后台面板里 0）'),
   s('--card-head-h', '48px', '卡头最小高度（后台面板里 32）'),

@@ -1,7 +1,8 @@
 .skeleton {
   display: block;
+  max-width: 100%;
   border-radius: var(--radius-tag);
-  background: var(--surface-3);
+  background: var(--skeleton);
   opacity: 0;
   animation:
     appear 0s linear 0.3s forwards,
@@ -30,4 +31,95 @@
     opacity: 1;
     animation: none;
   }
+}
+
+/* ---- 形状（SkeletonView）：尺寸照各自的真实内容取 ---- */
+.view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rows,
+.thread {
+  gap: var(--space-16);
+  padding: var(--space-16);
+}
+
+.row,
+.setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.row > :first-child,
+.row > :last-child,
+.setting > :last-child {
+  flex: none;
+}
+
+.lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.tr {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: var(--space-16);
+  align-items: center;
+  min-height: var(--row-h);
+  padding: 0 var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.th {
+  min-height: 36px;
+}
+
+.detail,
+.settings {
+  gap: var(--space-24);
+  padding: var(--space-16);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-24) var(--space-16);
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.settings {
+  gap: var(--space-16);
+}
+
+.setting {
+  justify-content: space-between;
+  min-height: 56px;
+  padding-bottom: var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.bubble {
+  display: flex;
+}
+
+.mine {
+  justify-content: flex-end;
 }
