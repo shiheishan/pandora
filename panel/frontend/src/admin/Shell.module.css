@@ -32,7 +32,7 @@
   --card-title-size: var(--fs-h3);
   --table-box-border: transparent;
   --table-edge-pad: 0;
-  --row-pad-inline: 0;
+  --row-pad-inline: 0px; /* 带单位：它会进 calc()，无单位的 0 让整条声明作废 */
   --tab-pad-inline: 0;
   --tab-gap: var(--space-24);
   /* 内容列（12-06，xiaobai「每个页面对于左侧边的间距不一样」）：每一页同一个最大宽度、同一种居中，

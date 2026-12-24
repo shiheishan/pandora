@@ -22,11 +22,13 @@ type FailureAction = { kind: 'fields'; fields: Record<string, string> } | { kind
 /**
  * 版本冲突（409 conflict，多是 row_version 过期）：页面这边自动重取最新数据（第 3 批轻量化），
  * 所以服务端话尾的「请刷新后重试」改成「已载入最新，请再操作一次」，不让管理员自己去刷新。
+ * 只有服务端让人「刷新后再做」（刷新后重试、刷新后再改、刷新页面后重新兑换）才劝再操作一次：
+ * 「已打款，不能再记录」「可能已被处理，请刷新」这类再做也没用，劝了自相矛盾，还引人重复操作。
  * 有未保存改动的编辑表单不受影响：表单是本地状态，重取只会让它亮出「载入最新」横幅。
  */
 export function conflictText(message: string): string {
-  const head = message.replace(/[，,]?s*(请)?刷新.*$/, '')
-  return `${head}，已载入最新，请再操作一次`
+  const head = message.replace(/[，,]?\s*(请)?刷新.*$/, '')
+  return /刷新.*[再重]/.test(message) ? `${head}，已载入最新，请再操作一次` : `${head}，已载入最新`
 }
 
 export function classifyFailure(error: unknown, canMarkFields: boolean): FailureAction {

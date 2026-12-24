@@ -446,7 +446,7 @@ describe('actions', () => {
     const two = new ApiError({ status: 422, code: 'validation_failed', message: '请求参数校验未通过', fields: { from: '同一个地址在同一种客户端上只能有一条启用的替换', to: '地址格式不对' } })
     expect(classifyFailure(two, false)).toEqual({ kind: 'toast', message: '同一个地址在同一种客户端上只能有一条启用的替换（另有 1 处要改）' })
     expect(classifyFailure(new ApiError({ status: 422, code: 'validation_failed', message: '请求参数校验未通过' }), false)).toEqual({ kind: 'toast', message: '请求参数校验未通过' })
-    expect(classifyFailure(conflict, true)).toEqual({ kind: 'toast', message: '已被他人修改，已载入最新，请再操作一次', reload: true })
+    expect(classifyFailure(conflict, true)).toEqual({ kind: 'toast', message: '已被他人修改，已载入最新', reload: true })
     // 业务冲突（不是 conflict 码）照旧原话、不重取
     const pending = new ApiError({ status: 409, code: 'order_pending', message: '已有一张待支付的订单' })
     expect(classifyFailure(pending, true)).toEqual({ kind: 'toast', message: '已有一张待支付的订单' })
@@ -459,8 +459,11 @@ describe('actions', () => {
   it('conflictText：话尾的「请刷新…」换成「已载入最新」', () => {
     expect(conflictText('数据已被修改，请刷新后重试')).toBe('数据已被修改，已载入最新，请再操作一次')
     expect(conflictText('有用户组不存在（可能刚被删除），刷新后重试')).toBe('有用户组不存在（可能刚被删除），已载入最新，请再操作一次')
-    expect(conflictText('这条佣金不在待复核状态，可能已被处理，请刷新')).toBe('这条佣金不在待复核状态，可能已被处理，已载入最新，请再操作一次')
-    expect(conflictText('已被他人修改')).toBe('已被他人修改，已载入最新，请再操作一次')
+    expect(conflictText('商品刚被别人改过，请刷新后再改')).toBe('商品刚被别人改过，已载入最新，请再操作一次')
+    // 服务端没让人「刷新后再做」的是再做也没用的：只说已载入最新，不劝再操作
+    expect(conflictText('这条佣金不在待复核状态，可能已被处理，请刷新')).toBe('这条佣金不在待复核状态，可能已被处理，已载入最新')
+    expect(conflictText('这笔提现已打款，不能再记录')).toBe('这笔提现已打款，不能再记录，已载入最新')
+    expect(conflictText('节点已退役，不能修改')).toBe('节点已退役，不能修改，已载入最新')
   })
 
   // 契约 1.5 与 R85：后端只重放 2xx，4xx 业务拒绝后同 key 会重新执行或回 409
@@ -493,6 +496,6 @@ describe('actions', () => {
     expect(marked).toEqual({ name: '重复' })
     expect(handleFailure(failure(422, 'validation_failed', { name: '重复' }), undefined, toast)).toBe(false)
     // 没有表单可标的 422：提示里是字段原因，不是统一的校验失败话术
-    expect(toasts).toEqual(['失败 0', '失败 503', '失败 409，已载入最新，请再操作一次', '重复'])
+    expect(toasts).toEqual(['失败 0', '失败 503', '失败 409，已载入最新', '重复'])
   })
 })

@@ -309,10 +309,10 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string, 
   ['security', 'logs', 'IP 访问排行 / 订阅更新排行 / 账号综合排行 / 分流规则审计'],
 ]
 
-// ⌘K 的「设置项」候选：[模块, 页签, 显示名, 搜索别名, 跳过去要高亮的锚, 页签之后的路径段（可选）]。
+// ⌘K 的「设置项」候选：[模块, 页签, 显示名, 搜索别名, 跳过去要高亮的锚]。
 // 选中后跳到那一页并带 ?focus=<锚>，外框（focus-param.ts）滚到页面里 data-focus=<锚> 的那一块并描边。
 // 对比实验测的 6 个设置项全在这里能搜到；注册类设置按任务归到「用户 › 注册与邀请」。
-export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null, string, string, string, string?]> = [
+export const PALETTE_SETTINGS: ReadonlyArray<readonly [ModuleKey, string | null, string, string, string]> = [
   ['system', 'notify', '发信（SMTP）', 'smtp 邮件 发信 发件 邮件服务器 邮件通道 smtp 服务器 发信服务器', 'mail'],
   ['system', 'notify', 'Telegram 机器人通知', 'telegram tg 机器人 群通知 告警 bot', 'telegram'],
   ['users', 'signup', '注册模式与邮箱验证', '邮箱验证 注册验证 验证邮箱 注册时验证邮箱 开放注册 注册模式 要不要验证邮箱', 'registration'],
@@ -474,7 +474,7 @@ export function paletteGroups(query: string): PaletteGroup[] {
 
   // 设置项：按显示名或别名匹配，跳过去带上 focus 锚（对比实验第 5 条：⌘K 要能搜设置项并定位）
   const settings: PaletteItem[] = PALETTE_SETTINGS.filter(([, , title, aliases]) => paletteText(`${title} ${aliases}`).includes(q)).map(
-    ([module, tab, title, , focus, rest]) => ({ key: `s:${focus}`, kind: '设置项', title, sub: pageTitle(module, tab), module, tab, focus, rest }),
+    ([module, tab, title, , focus]) => ({ key: `s:${focus}`, kind: '设置项', title, sub: pageTitle(module, tab), module, tab, focus }),
   ).slice(0, PAGE_LIMIT)
 
   const groups: PaletteGroup[] = []

@@ -55,7 +55,7 @@ export function SettingRow({
           className={css.switch}
         />
       </div>
-      {checked && children != null && <div className={css.reveal}>{children}</div>}
+      {checked && children != null && <div className={cx(css.reveal, icon != null && css.revealIndent)}>{children}</div>}
     </div>
   )
 }

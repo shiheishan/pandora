@@ -45,7 +45,12 @@
 }
 
 .reveal {
-  padding: 0 var(--row-pad-inline) var(--space-16) calc(var(--row-pad-inline) + 46px); /* 几何：与开关右侧的标题文字对齐 */
+  padding: 0 var(--row-pad-inline) var(--space-16);
+}
+
+/* 这一行带图标时，展开的内容让开图标列，与标题文字对齐（几何：32px 图标 + 12px 间距 + 2px） */
+.revealIndent {
+  padding-left: calc(var(--row-pad-inline) + 46px);
 }
 
 .cards {
@@ -119,7 +124,7 @@
 }
 
 @media (max-width: 639px) {
-  .reveal {
+  .revealIndent {
     padding-left: var(--row-pad-inline);
   }
 
