@@ -4,12 +4,6 @@
   gap: var(--space-12);
 }
 
-.hint {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  line-height: var(--lh-body);
-}
-
 .error {
   width: 100%;
   padding: var(--space-8) var(--space-12);
@@ -25,54 +19,6 @@
   cursor: pointer;
   font-weight: var(--fw-semibold);
   color: var(--link);
-}
-
-.later {
-  all: unset;
-  cursor: pointer;
-  align-self: center;
-  padding: var(--space-8) var(--space-12);
-  border-radius: 10px;
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.later:hover {
-  color: var(--text);
-}
-
-.later:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.ps {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  border-radius: 16px;
-  background: var(--surface-2);
-  box-shadow: 0 0 0 1px var(--border);
-}
-
-.psWhat {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-}
-
-.psWhat small {
-  display: block;
-  margin-top: var(--space-4);
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-regular);
-  color: var(--text-2);
-}
-
-.psAmt {
-  font-size: var(--fs-h1);
 }
 
 .pi {
@@ -101,22 +47,4 @@
 .piOther {
   background: var(--surface-3);
   color: var(--text-2);
-}
-
-.swb {
-  margin-top: var(--space-4);
-  padding: var(--space-16);
-  border-radius: 14px;
-  background: var(--bg);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  line-height: var(--lh-body);
-}
-
-.swb p {
-  margin: 0 0 var(--space-8);
-}
-
-.swb b {
-  color: var(--text);
 }

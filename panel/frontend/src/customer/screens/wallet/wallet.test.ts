@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { groupByMonth, ORDER_FILTERS, orderDetailSchema, orderReceipt, orderResult, statusBadge, type OrderDetail } from '../common/orders'
 import { giftCardSchema, redeemResultSchema, type GiftCard } from './queries'
-import { giftFace, giftKind, giftNote, ledgerByMonth, ledgerLabel, ledgerView, normalizeGiftCode, parseTopupAmount, redemptionGain } from './logic'
+import { giftFace, giftKind, ledgerByMonth, ledgerLabel, ledgerView, normalizeGiftCode, parseTopupAmount, redemptionGain } from './logic'
 
 const GIB = 1024 ** 3
 
@@ -33,7 +33,7 @@ describe('余额流水', () => {
   it('副行只写时间与按类型的固定短语，后端 memo 不露出来；只有人工调整写 memo（管理员原因）', () => {
     const at = '2026-09-16T09:03:00'
     const refund = ledgerView({ kind: 'plan_change_refund', delta: 380, memo: '换套餐剩余价值退回余额', at })
-    expect(refund).toEqual({ title: '换套餐退回', sub: '09-16 09:03 · 差额退回', icon: 'swap', out: false, amount: '+¥3.80' })
+    expect(refund).toEqual({ title: '换套餐退回', sub: '09-16 09:03', icon: 'swap', out: false, amount: '+¥3.80' })
     expect(ledgerView({ kind: 'balance_release', delta: 1000, memo: 'user_cancelled', at }).sub).toBe('09-16 09:03 · 订单没付成，余额退回')
     expect(ledgerView({ kind: 'balance_topup', delta: 10000, memo: '余额充值', at }).sub).toBe('09-16 09:03')
     const hold = ledgerView({ kind: 'balance_hold', delta: -2000, memo: '', at })
@@ -69,12 +69,6 @@ describe('礼品卡', () => {
     expect(giftKind(card({ rewards: { balance: 1000 } }))).toBe('余额卡')
     expect(giftKind(card({ rewards: { reset_quota: true } }))).toBe('流量重置卡')
     expect(giftKind(card({ rewards: { balance: 1000, expire_days: 7 } }))).toBe('礼品卡')
-  })
-
-  it('卡面小字按卡型给固定文案', () => {
-    expect(giftNote(card({ rewards: { traffic_bytes: GIB } }))).toBe('送的流量：按时间的套餐只在本期有效，一次性套餐加到总流量上')
-    expect(giftNote(card({ type: 'mystery' }))).toBe('兑换时随机抽取其中一项')
-    expect(giftNote(card({ type: 'plan', plan_name: '专业版' }))).toBe('')
   })
 
   it('兑换记录「获得」列与卡码归一', () => {

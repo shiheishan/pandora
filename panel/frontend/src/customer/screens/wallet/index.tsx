@@ -1,14 +1,15 @@
 import { useState } from 'react'
+import { cn } from '@/lib/utils'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Empty, QueryView, Skeleton } from '../../../ui'
-import { Btn, BigNumber, GroupHeader, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
+import { Btn, Num } from '../../kit'
 import { useBalance } from '../../queries'
 import type { CustomerScreenProps } from '../index'
+import { ListSkeleton, ListTitle, Month, MoreButton, ROW, RowContent } from '../orders/Parts'
 import { GiftHistory, RedeemResult, RedeemSheet, type RedeemDone } from './Redeem'
 import { ledgerByMonth, ledgerView } from './logic'
 import { TopupSheet } from './Topup'
-import css from './Wallet.module.css'
 
 const HISTORY_PREVIEW = 8
 
@@ -21,8 +22,8 @@ export default function Wallet({ rest }: CustomerScreenProps) {
   const redeemOpen = rest[0] === 'redeem'
 
   return (
-    <div className={css.page}>
-      <BalanceHero onTopup={() => setTopupOpen(true)} onRedeem={() => navigate('/wallet/redeem', { replace: true })} />
+    <div data-slot="wallet" className="space-y-8 text-foreground">
+      <BalanceCard onTopup={() => setTopupOpen(true)} onRedeem={() => navigate('/wallet/redeem', { replace: true })} />
       <History />
       <GiftHistory />
       <TopupSheet open={topupOpen} onClose={() => setTopupOpen(false)} />
@@ -38,24 +39,31 @@ export default function Wallet({ rest }: CustomerScreenProps) {
   )
 }
 
-function BalanceHero({ onTopup, onRedeem }: { onTopup: () => void; onRedeem: () => void }) {
+function BalanceCard({ onTopup, onRedeem }: { onTopup: () => void; onRedeem: () => void }) {
   const balance = useBalance()
   return (
-    <Hero as="section" aria-label="账户余额">
-      <div className={css.lbl}>账户余额</div>
-      {balance.data ? (
-        <BigNumber size="lg" prefix="¥" value={formatMoney(balance.data.balance).replace(/^¥/, '')} className={css.amt} />
-      ) : balance.isError ? (
-        <div className={css.amtDash}>—</div>
-      ) : (
-        <Skeleton width={160} height={56} />
-      )}
-      <Meta size="sm">买套餐、续费都能用，结账时自动先用。不能提现。</Meta>
-      <div className={css.acts}>
-        <Btn tone="hot" grow onClick={onTopup}>充值</Btn>
-        <Btn tone="soft" grow onClick={onRedeem}>兑换卡</Btn>
+    <section aria-label="账户余额" className="rounded-2xl border border-border bg-card p-5 sm:p-8">
+      <div className="text-label text-muted-foreground">账户余额</div>
+      <div className="mt-1 text-figure-lg tabular-nums">
+        {balance.data ? (
+          <Num key={balance.data.balance} className="inline-block animate-enter">
+            {formatMoney(balance.data.balance)}
+          </Num>
+        ) : balance.isError ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <Skeleton width={180} height="1lh" />
+        )}
       </div>
-    </Hero>
+      <div className="mt-6 flex gap-3">
+        <Btn tone="hot" grow onClick={onTopup}>
+          充值
+        </Btn>
+        <Btn tone="soft" grow onClick={onRedeem}>
+          兑换卡
+        </Btn>
+      </div>
+    </section>
   )
 }
 
@@ -63,50 +71,31 @@ function History() {
   const balance = useBalance()
   const [all, setAll] = useState(false)
   return (
-    <>
-      <SectionTitle className={css.histTitle}>余额记录</SectionTitle>
-      <QueryView
-        query={balance}
-        rows={3}
-        isEmpty={(d) => d.history.length === 0}
-        empty={<Empty bare title="还没有余额变动" description="充值、下单用余额、兑换卡、换套餐退回与佣金转入都会记在这里。" />}
-      >
-        {(d) => {
-          const shown = all ? d.history : d.history.slice(0, HISTORY_PREVIEW)
-          const groups = ledgerByMonth(shown)
-          return (
-            <>
-              {groups.map((g) => (
-                <div key={g.key}>
-                  <GroupHeader>{g.label}</GroupHeader>
-                  <Rows>
-                    {g.rows.map((h) => {
-                      const i = shown.indexOf(h)
-                      const v = ledgerView(h)
-                      return (
-                        <Row
-                          key={`${h.at}-${i}`}
-                          icon={v.icon}
-                          iconStyle={v.out ? 'roundMuted' : 'round'}
-                          title={v.title}
-                          sub={v.sub}
-                          value={v.amount}
-                          valueTone={v.out ? 'num' : 'plus'}
-                        />
-                      )
-                    })}
-                  </Rows>
-                </div>
+    <section aria-label="余额记录">
+      <ListTitle>余额记录</ListTitle>
+      {balance.isPending ? (
+        <ListSkeleton rows={4} label="余额记录加载中" />
+      ) : (
+        <QueryView query={balance} isEmpty={(d) => d.history.length === 0} empty={<Empty bare title="还没有余额变动" />}>
+          {(d) => (
+            <div className="stagger-enter space-y-6">
+              {ledgerByMonth(all ? d.history : d.history.slice(0, HISTORY_PREVIEW)).map((g) => (
+                <Month key={g.key} label={g.label}>
+                  {g.rows.map((h, i) => {
+                    const v = ledgerView(h)
+                    return (
+                      <div key={`${h.at}-${i}`} className={ROW}>
+                        <RowContent icon={v.icon} title={v.title} sub={v.sub} amount={<span className={cn(!v.out && 'text-success')}>{v.amount}</span>} />
+                      </div>
+                    )
+                  })}
+                </Month>
               ))}
-              {!all && d.history.length > HISTORY_PREVIEW && (
-                <button type="button" className={css.more} onClick={() => setAll(true)}>
-                  显示全部 {d.history.length} 条
-                </button>
-              )}
-            </>
-          )
-        }}
-      </QueryView>
-    </>
+              {!all && d.history.length > HISTORY_PREVIEW && <MoreButton onClick={() => setAll(true)}>显示全部 {d.history.length} 条</MoreButton>}
+            </div>
+          )}
+        </QueryView>
+      )}
+    </section>
   )
 }

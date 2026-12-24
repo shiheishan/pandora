@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import { Segmented } from '@/components/ui/segmented'
+import { cn } from '@/lib/utils'
 import { formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { Empty, FilterTabs, QueryView, Skeleton, Tag } from '../../../ui'
-import { Btn, cx, GroupHeader, Icon, IconDisc, type IconName, Num, Rows } from '../../kit'
+import { Empty, QueryView, Skeleton, Tag } from '../../../ui'
+import { Btn, Icon, type IconName } from '../../kit'
 import {
   groupByMonth,
   orderTitle,
   shortDateTime,
   statusBadge,
+  useOpenOrders,
   useOrder,
   useOrderPages,
   type OrderFilter,
@@ -17,38 +20,41 @@ import { PaymentModal, type PayState } from '../common/PayFlow'
 import type { CustomerScreenProps } from '../index'
 import { LegacyOrders } from './Legacy'
 import { useLegacyOrders } from './legacy-data'
+import { CHEVRON, LIST, ListSkeleton, Month, MoreButton, ORDER_ROW, RowContent } from './Parts'
 import { PendingOrders } from './Pending'
 import { Receipt } from './Receipt'
-import css from './Orders.module.css'
+
+const FILTERS: ReadonlyArray<{ value: OrderFilter; label: string; empty: string }> = [
+  { value: 'all', label: '全部', empty: '没有已结束的订单' },
+  { value: 'paid', label: '已支付', empty: '没有已支付的订单' },
+  { value: 'cancelled', label: '已取消', empty: '没有已取消的订单' },
+]
+
+/** 筛选写在地址 `?status=` 里，展开、收起一笔时保留 */
+const orderPath = (id?: string) => (id ? `/orders/${encodeURIComponent(id)}` : '/orders')
+const goto = (id: string | undefined, filter: OrderFilter) => navigate(orderPath(id), { replace: true, query: { status: filter === 'all' ? undefined : filter } })
 
 export default function Orders({ rest }: CustomerScreenProps) {
   const { query } = useHashLocation()
   const selected = rest[0]
   const returning = selected !== undefined && query.get('paid') === '1'
+  const filter = FILTERS.find((f) => f.value === query.get('status'))?.value ?? 'all'
   const [pay, setPay] = useState<PayState | null>(null)
-  const [filter, setFilter] = useState<OrderFilter>('all')
 
   const state: PayState | null = returning ? { phase: 'confirm', orderId: selected } : pay
   const closePay = () => {
     setPay(null)
-    if (returning) navigate(`/orders/${encodeURIComponent(selected)}`, { replace: true })
+    if (returning) goto(selected, filter)
   }
 
   return (
-    <div className={css.page}>
+    <div data-slot="orders" className="space-y-8 text-foreground">
       <PendingOrders onPay={setPay} />
-      <OrderList filter={filter} onFilter={setFilter} selected={selected} />
+      <OrderList filter={filter} selected={selected} />
       <LegacyOrders />
       <PaymentModal state={state} onClose={closePay} />
     </div>
   )
-}
-
-const FILTER_LABELS: Record<OrderFilter, string> = { all: '全部', paid: '已支付', cancelled: '已取消' }
-const FILTER_EMPTY: Record<OrderFilter, string> = {
-  all: '没有已结束的订单',
-  paid: '没有已支付的订单',
-  cancelled: '没有已取消的订单',
 }
 
 const KIND_ICON: Record<OrderRow['kind'], IconName> = {
@@ -63,124 +69,86 @@ const KIND_ICON: Record<OrderRow['kind'], IconName> = {
   node: 'plans',
 }
 
-function OrderList({
-  filter,
-  onFilter,
-  selected,
-}: {
-  filter: OrderFilter
-  onFilter: (f: OrderFilter) => void
-  selected: string | undefined
-}) {
+function OrderList({ filter, selected }: { filter: OrderFilter; selected: string | undefined }) {
   const pages = useOrderPages(filter)
-  const rows = pages.data?.pages.flatMap((p) => p.orders) ?? []
-  const counts = pages.data?.pages[0]?.counts
-  const total = pages.data?.pages[0]?.total ?? 0
-  const selectedLoaded = selected !== undefined && rows.some((r) => r.id === selected)
-
-  const filters = Object.keys(FILTER_LABELS) as OrderFilter[]
-  const neverOrdered = filter === 'all' && pages.isSuccess && total === 0 && (!counts || counts.open === 0)
+  // 待支付那块排在上面：等它也回来再一起显示，列表不被顶下去
+  const waiting = useOpenOrders().isPending || pages.isPending
   // 只有迁移前的订单时，空状态说的是「本站还没有新订单」（同一查询键，下面那块共用缓存）
   const hasLegacy = (useLegacyOrders().data?.pages[0]?.total ?? 0) > 0
+  const rows = pages.data?.pages.flatMap((p) => p.orders) ?? []
+  const total = pages.data?.pages[0]?.total ?? 0
+  const nothing = filter === 'all' && pages.isSuccess && total === 0
+  const standalone = selected !== undefined && pages.isSuccess && !rows.some((r) => r.id === selected)
+
+  if (nothing && !standalone) {
+    if ((pages.data.pages[0]?.counts.open ?? 0) > 0) return null
+    return <Empty bare title={hasLegacy ? '迁移后还没有新订单' : '还没有订单'} action={<Btn href={href('/plans')}>去选购套餐</Btn>} />
+  }
 
   return (
-    <>
-      {neverOrdered ? (
-        <div className={css.empty}>
-          <span className={css.emptyIcon}>
-            <Icon name="orders" size={24} />
-          </span>
-          <b>{hasLegacy ? '迁移后还没有新订单' : '还没有订单'}</b>
-          <p>买套餐或充值余额后，记录都会出现在这里。</p>
-          <Btn href={href('/plans')}>去选购套餐</Btn>
-        </div>
+    <section aria-label="订单记录" className="space-y-6">
+      <Segmented label="订单状态" options={FILTERS} value={filter} onChange={(f) => goto(selected, f)} className="flex sm:inline-flex" />
+      {standalone && <StandaloneDetail id={selected} filter={filter} />}
+      {waiting ? (
+        <ListSkeleton rows={4} label="订单加载中" iconClass="max-sm:hidden" tag={<Tag tone="neutral">已支付</Tag>} />
       ) : (
-        <>
-          <div className={css.tools}>
-            {/* 筛列表用 FilterTabs（规范第 6 节）；三项都不用处理，不带计数（待支付在上面单独一块） */}
-            <FilterTabs
-              label="订单状态"
-              value={filter}
-              onChange={onFilter}
-              items={filters.map((f) => ({ value: f, label: FILTER_LABELS[f] }))}
-            />
-            <span className={css.toolsHint}>点一笔看明细</span>
-          </div>
-          {selected !== undefined && pages.isSuccess && !selectedLoaded && <StandaloneDetail id={selected} />}
-          <QueryView
-            query={pages}
-            rows={4}
-            isEmpty={() => rows.length === 0}
-            empty={<div className={css.filterEmpty}>{FILTER_EMPTY[filter]}</div>}
-          >
-            {() => (
-              <>
-                {groupByMonth(rows).map((g) => (
-                  <div key={g.key}>
-                    <GroupHeader aside={<span className={css.sum}>{g.paid > 0 ? `已支付 ${formatMoney(g.paid)}` : '无支付'}</span>}>
-                      {g.label}
-                    </GroupHeader>
-                    <Rows>
-                      {g.rows.map((o) => (
-                        <OrderLine key={o.id} order={o} open={o.id === selected} />
-                      ))}
-                    </Rows>
-                  </div>
-                ))}
-                {pages.hasNextPage && (
-                  <button type="button" className={css.more} disabled={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>
-                    {pages.isFetchingNextPage ? '正在加载…' : `显示更早的订单（还有 ${total - rows.length} 笔）`}
-                  </button>
-                )}
-              </>
-            )}
-          </QueryView>
-        </>
+        <QueryView
+          query={pages}
+          isEmpty={() => rows.length === 0}
+          empty={<p className="m-0 py-6 text-center text-label text-muted-foreground">{FILTERS.find((f) => f.value === filter)!.empty}</p>}
+        >
+          {() => (
+            <div key={filter} className="stagger-enter space-y-6">
+              {groupByMonth(rows).map((g) => (
+                <Month key={g.key} label={g.label} {...(g.paid > 0 ? { aside: `已支付 ${formatMoney(g.paid)}` } : {})}>
+                  {g.rows.map((o) => (
+                    <OrderLine key={o.id} order={o} open={o.id === selected} filter={filter} />
+                  ))}
+                </Month>
+              ))}
+              {pages.hasNextPage && (
+                <MoreButton busy={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>
+                  显示更早的订单（还有 {total - rows.length} 笔）
+                </MoreButton>
+              )}
+            </div>
+          )}
+        </QueryView>
       )}
-    </>
+    </section>
   )
 }
 
-function OrderLine({ order, open }: { order: OrderRow; open: boolean }) {
+function OrderLine({ order, open, filter }: { order: OrderRow; open: boolean; filter: OrderFilter }) {
   const badge = statusBadge(order.status)
-  const muted = badge.tone === 'neutral'
   return (
-    <div className={cx(css.od, muted && css.off)}>
-      <button
-        type="button"
-        className={css.odRow}
-        aria-expanded={open}
-        onClick={() => navigate(open ? '/orders' : `/orders/${encodeURIComponent(order.id)}`, { replace: true })}
-      >
-        <IconDisc name={KIND_ICON[order.kind]} tone={muted ? 'muted' : 'brand'} className={css.odIco} />
-        <span className={css.rt}>
-          <b>{orderTitle(order)}</b>
-          {/* 列表只写时间与单号末 6 位（11-09：整串等宽单号又粗又长，手机上折行）；完整单号与复制在展开的收据里 */}
-          <small title={order.order_no}>
-            {shortDateTime(order.created_at)} · 单号 <Num className={css.mono}>····{order.order_no.slice(-6)}</Num>
-          </small>
-        </span>
-        <span className={css.oa}>
-          <Num>{formatMoney(order.total_amount)}</Num>
-          {/* 最少样式版：只有「要你处理」上色，已支付不上色 */}
-          <Tag tone={badge.tone === 'warn' ? 'warn' : 'neutral'}>{badge.label}</Tag>
-        </span>
-        <Icon name="chev" size={18} className={css.chev} />
+    <div>
+      <button type="button" className={ORDER_ROW} aria-expanded={open} onClick={() => goto(open ? undefined : order.id, filter)}>
+        <RowContent
+          icon={KIND_ICON[order.kind]}
+          iconClass="max-sm:hidden"
+          title={orderTitle(order)}
+          sub={shortDateTime(order.created_at)}
+          amount={formatMoney(order.total_amount)}
+          tag={<Tag tone={badge.tone}>{badge.label}</Tag>}
+          muted={badge.tone === 'neutral'}
+        />
+        <Icon name="chev" size={18} className={cn(CHEVRON, open && 'rotate-90')} />
       </button>
       {open && <Receipt id={order.id} />}
     </div>
   )
 }
 
-function StandaloneDetail({ id }: { id: string }) {
+function StandaloneDetail({ id, filter }: { id: string; filter: OrderFilter }) {
   const detail = useOrder(id)
   if (detail.isError) {
     return <Empty bare title="无权限或不存在" description="这个订单不存在，或不属于当前账号。" />
   }
   return detail.data ? (
-    <Rows className={css.standalone}>
-      <OrderLine order={detail.data} open />
-    </Rows>
+    <div className={LIST}>
+      <OrderLine order={detail.data} open filter={filter} />
+    </div>
   ) : (
     <Skeleton height={64} />
   )

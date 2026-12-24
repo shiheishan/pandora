@@ -129,7 +129,12 @@ test('C6：礼品卡', async ({ browser, world }) => {
     if (await go.isVisible()) await submit(other, go)
     await expect(err).toBeVisible()
     const why = await text(err)
-    await expect(other.getByText('兑换过的卡会显示在这里。')).toBeVisible()
+    // 没兑成就没有「兑换过的卡」这一块：重新打开钱包，记录接口回来是空的，那一块不画
+    const records = other.waitForResponse((r) => r.url().includes('/v1/me/gift-cards') && r.request().method() === 'GET')
+    await other.reload()
+    expect(((await (await records).json()) as { redemptions: unknown[] }).redemptions).toHaveLength(0)
+    await expect(other.getByRole('region', { name: '账户余额' })).toBeVisible()
+    await expect(other.getByRole('region', { name: '兑换过的卡' })).toHaveCount(0)
     return `被拦：「${why}」；兑换过的卡仍为空`
   })
 

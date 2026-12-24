@@ -8,6 +8,7 @@ import { appLink, CLIENTS, DEVICE_SAY, DEVICES, detectDevice, guessDeviceFromNam
 import { downloadFor, extraDownloads, useClientDownloads } from './downloads'
 import { Chips } from './Flow'
 import { LinkBox } from './LinkBox'
+import { SHEET_END } from './PayMethodPicker'
 import type { Naming } from './purchase'
 import { QrCode } from './qr'
 import { importGuardNote, useOpenImport, useReportLinkCopied, useSubscriptionLinks, type Subscription } from './subscriptions'
@@ -50,14 +51,14 @@ function SheetBody({ target, naming, onClose }: { target: ImportTarget; naming: 
   useEffect(() => openImport(sub.id), [sub.id]) // eslint-disable-line react-hooks/exhaustive-deps -- 每次打开只开一次
   const guardNote = useGuardNote(sub.id)
   return (
-    <>
+    <div className={SHEET_END}>
       {guardNote && (
         <p className={cn(MUTED, 'pb-4')} role="note">
           {guardNote}
         </p>
       )}
       <ImportPanel sub={sub} url={url} naming={naming} onAdded={onClose} />
-    </>
+    </div>
   )
 }
 

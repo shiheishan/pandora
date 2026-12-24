@@ -1,20 +1,20 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
+import { cn } from '@/lib/utils'
 import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { useDebounced } from '../../../core/useDebounced'
-import { Input } from '../../../ui'
-import { Btn, cx, Num, Sheet } from '../../kit'
+import { Btn, Num, Sheet } from '../../kit'
 import { methodKey, usableMethods, usePaymentMethods } from '../common/catalog'
 import { endsIntent, recallPayable, useIntentKey, usePlacedOrder } from '../common/intent'
 import { useOrderPayable } from '../common/orders'
 import { PaymentModal, type PayState } from '../common/PayFlow'
 import { armLaunch } from '../common/pay-launch'
-import { PayMethodPicker, pickMethod, type PickerView } from '../common/PayMethodPicker'
+import { PayMethodPicker, pickMethod, SHEET_END, type PickerView } from '../common/PayMethodPicker'
 import { useTopup } from './queries'
 import { parseTopupAmount, TOPUP_PRESETS } from './logic'
-import css from './Wallet.module.css'
 
 const FEE_QUOTE_DEBOUNCE_MS = 300
+const CHOICES = [...TOPUP_PRESETS, 'other'] as const
 const yuan = (c: number) => (c % 100 === 0 ? `¥${c / 100}` : formatMoney(c))
 
 export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -23,7 +23,7 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const placed = usePlacedOrder<{ orderId: string; orderNo: string; amount: number }>()
   const payable = useOrderPayable()
   const [reopening, setReopening] = useState(false)
-  const [preset, setPreset] = useState<number | 'other'>(100)
+  const [preset, setPreset] = useState<(typeof CHOICES)[number]>(100)
   const [custom, setCustom] = useState('')
   const [methodChoice, setMethodChoice] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +42,22 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const list = methods.data ?? []
   const floor = list.length > 0 ? Math.max(100, Math.min(...list.map((m) => m.min_amount))) : 100
   const belowMin = !('error' in parsed) && list.length > 0 && usableMethods(list, amountCents).length === 0
+
+  // 填错了才说：正在打字时不催，停手 300 毫秒后再判
+  const amountError = preset === 'other' && custom !== '' && amountText === settledAmount && 'error' in parsed ? parsed.error : null
+
+  function choose(v: (typeof CHOICES)[number]) {
+    setPreset(v)
+    setError(null)
+  }
+  function onChoiceKey(e: KeyboardEvent<HTMLDivElement>) {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (step === 0) return
+    e.preventDefault()
+    const next = (CHOICES.indexOf(preset) + step + CHOICES.length) % CHOICES.length
+    choose(CHOICES[next]!)
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
+  }
 
   async function recharge() {
     const p = parseTopupAmount(amountText)
@@ -76,63 +92,72 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <>
       <Sheet open={open && pay === null} onClose={view ? () => setView(null) : onClose} title={view ?? '充值'} dismissible={!topup.isPending && !reopening}>
-        {view ? picker : <div className={css.topup}>
-          <div className={css.amtShow} aria-live="polite">
-            <Num className={css.amtCur}>¥</Num>
-            <Num className={css.amtVal}>{'error' in parsed ? amountText || '0' : (parsed.cents / 100).toString()}</Num>
+        {view ? <div className={SHEET_END}>{picker}</div> : (
+          <div data-slot="topup" className={cn('flex flex-col gap-4 text-foreground', SHEET_END)}>
+            <div className="text-center">
+              {/* 选「其他」时直接在大数字上输入 */}
+              <label className="inline-flex items-baseline gap-1 border-b-2 border-transparent transition-colors focus-within:border-primary">
+                <span aria-hidden="true" className="text-title">
+                  ¥
+                </span>
+                {preset === 'other' ? (
+                  <input
+                    autoFocus
+                    inputMode="decimal"
+                    autoComplete="off"
+                    maxLength={8}
+                    placeholder="0"
+                    aria-label="其他金额（元）"
+                    aria-invalid={amountError !== null || undefined}
+                    aria-describedby="topup-note"
+                    className="border-0 bg-transparent p-0 text-center text-figure-lg text-foreground tabular-nums outline-none placeholder:text-muted-foreground"
+                    style={{ width: `${Math.max(custom.length, 2)}ch` }}
+                    value={custom}
+                    onChange={(e) => {
+                      setCustom(e.target.value.replace(/[^\d.]/g, ''))
+                      setError(null)
+                    }}
+                  />
+                ) : (
+                  <Num className="text-figure-lg">{preset}</Num>
+                )}
+              </label>
+              <p id="topup-note" role={amountError ? 'alert' : undefined} className={cn('m-0 mt-1 text-label', amountError ? 'text-destructive' : 'text-muted-foreground')}>
+                {amountError ?? '用来买套餐和续费，不能提现'}
+              </p>
+            </div>
+            <div role="radiogroup" aria-label="充值金额" onKeyDown={onChoiceKey} className="grid grid-cols-5 gap-2">
+              {CHOICES.map((v) => {
+                const on = preset === v
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    tabIndex={on ? 0 : -1}
+                    onClick={() => choose(v)}
+                    className={cn(
+                      'h-11 cursor-pointer rounded-xl border bg-card px-0 text-body font-medium text-foreground tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50',
+                      on ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-border-strong',
+                    )}
+                  >
+                    {v === 'other' ? '其他' : `¥${v}`}
+                  </button>
+                )
+              })}
+            </div>
+            {amountCents !== undefined && picker}
+            {error && (
+              <p className="m-0 text-label text-destructive" role="alert">
+                {error}
+              </p>
+            )}
+            <Btn tone="hot" full busy={topup.isPending || reopening} disabled={!method} onClick={() => void recharge()}>
+              {belowMin ? `至少充 ${yuan(floor)}` : method ? <>充值 <Num>{formatMoney(method.total!)}</Num></> : '充值'}
+            </Btn>
           </div>
-          <div className={css.amts} role="radiogroup" aria-label="充值金额">
-            {TOPUP_PRESETS.map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={preset === v}
-                className={cx(css.am, preset === v && css.amOn)}
-                onClick={() => {
-                  setPreset(v)
-                  setError(null)
-                }}
-              >
-                ¥{v}
-              </button>
-            ))}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={preset === 'other'}
-              className={cx(css.am, preset === 'other' && css.amOn)}
-              onClick={() => setPreset('other')}
-            >
-              其他
-            </button>
-          </div>
-          {preset === 'other' && (
-            <Input
-              autoFocus
-              mono
-              inputMode="decimal"
-              aria-label="其他金额（元）"
-              placeholder="输入金额，如 88"
-              value={custom}
-              onChange={(e) => {
-                setCustom(e.target.value.replace(/[^\d.]/g, ''))
-                setError(null)
-              }}
-              error={error ?? undefined}
-            />
-          )}
-          <p className={css.faint}>{`最少 ${yuan(floor)}，单次最多 ¥50,000`}</p>
-          {error && preset !== 'other' && (
-            <p className={css.error} role="alert">
-              {error}
-            </p>
-          )}
-          {amountCents !== undefined && picker}
-          <Btn tone="hot" full busy={topup.isPending || reopening} disabled={!method} onClick={() => void recharge()}>
-            {belowMin ? `至少充 ${yuan(floor)}` : method ? <>充值 <Num>{formatMoney(method.total!)}</Num></> : '充值'}
-          </Btn>
-        </div>}
+        )}
       </Sheet>
       <PaymentModal
         state={pay}

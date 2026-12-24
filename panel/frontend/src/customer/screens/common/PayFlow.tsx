@@ -9,7 +9,7 @@ import type { PaymentMethod } from './catalog'
 import { isPlanArchivedRefund, PAID_STATUSES, useOrder, type OrderDetail } from './orders'
 import { formatDate } from './traffic'
 import { armLaunch } from './pay-launch'
-import { Choose, type PickerView } from './PayMethodPicker'
+import { Choose, SHEET_END, type PickerView } from './PayMethodPicker'
 import { PayPanel, archivedPaidText } from './PayPanel'
 
 export type PayState =
@@ -90,38 +90,40 @@ export function PaymentModal({
   const title = !state ? '' : (state.phase === 'confirm' && confirm.paid) || paidHere === stateOrder(state) ? '支付成功' : TITLES[state.phase]
   return (
     <Sheet open={state !== null} onClose={view ? () => setView(null) : close} title={view ?? title}>
-      {state?.phase === 'choose' && (
-        <Choose
-          state={state}
-          view={view}
-          setView={setView}
-          onPick={(method) => {
-            armLaunch(state.orderId)
-            setPicked({ orderId: state.orderId, method })
-          }}
-          onLater={close}
-        />
-      )}
-      {state?.phase === 'redirect' &&
-        (paidHere === state.orderId ? (
-          <Done orderId={state.orderId} onClose={close} />
-        ) : (
-          <PayPanel
-            orderId={state.orderId}
-            amount={state.amount}
-            method={state.method}
-            returnUrl={payReturnUrl(state.orderId)}
-            onPaid={() => setPaidHere(state.orderId)}
-            onUnpayable={onUnpayable}
-            onOtherMethod={picked ? () => setPicked(null) : onOtherMethod}
-            onLater={() => {
-              close()
-              navigate('/orders')
+      <div className={SHEET_END}>
+        {state?.phase === 'choose' && (
+          <Choose
+            state={state}
+            view={view}
+            setView={setView}
+            onPick={(method) => {
+              armLaunch(state.orderId)
+              setPicked({ orderId: state.orderId, method })
             }}
+            onLater={close}
           />
-        ))}
-      {state?.phase === 'done' && <Done orderId={state.orderId} onClose={close} />}
-      {state?.phase === 'confirm' && <Confirming confirm={confirm} onClose={close} />}
+        )}
+        {state?.phase === 'redirect' &&
+          (paidHere === state.orderId ? (
+            <Done orderId={state.orderId} onClose={close} />
+          ) : (
+            <PayPanel
+              orderId={state.orderId}
+              amount={state.amount}
+              method={state.method}
+              returnUrl={payReturnUrl(state.orderId)}
+              onPaid={() => setPaidHere(state.orderId)}
+              onUnpayable={onUnpayable}
+              onOtherMethod={picked ? () => setPicked(null) : onOtherMethod}
+              onLater={() => {
+                close()
+                navigate('/orders')
+              }}
+            />
+          ))}
+        {state?.phase === 'done' && <Done orderId={state.orderId} onClose={close} />}
+        {state?.phase === 'confirm' && <Confirming confirm={confirm} onClose={close} />}
+      </div>
     </Sheet>
   )
 }

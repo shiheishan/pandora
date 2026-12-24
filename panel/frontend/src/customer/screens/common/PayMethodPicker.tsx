@@ -27,6 +27,9 @@ export function pickMethod(list: readonly PaymentMethod[] | undefined, key: stri
   return usable.find((m) => methodCode(m) === last) ?? usable.find((m) => !isChain(m)) ?? null
 }
 
+/** 没有底部按钮区的弹层：最后一个按钮离面板底留的空，手机上再加底部安全区 */
+export const SHEET_END = 'pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
+
 export type PickerView = '选择 USDT 网络' | '换条线路' | null
 
 function moveRadio(e: KeyboardEvent<HTMLDivElement>) {
@@ -74,7 +77,7 @@ interface MethodsQuery {
   refetch: () => unknown
 }
 
-export function MethodMark({ method }: { method: string | undefined }) {
+function MethodMark({ method }: { method: string | undefined }) {
   if (method === 'alipay') {
     return (
       <span className={cx(css.pi, css.piAli)} aria-hidden="true">
@@ -239,7 +242,7 @@ export function PayMethodPicker({
           )}
         </div>
       )}
-      {!sheet && <Sheet open={!!view} title={view ?? ''} onClose={close}>{body}</Sheet>}
+      {!sheet && <Sheet open={!!view} title={view ?? ''} onClose={close}><div className={SHEET_END}>{body}</div></Sheet>}
     </div>
   )
 }
@@ -256,27 +259,19 @@ export function Choose({ state, onPick, onLater, view, setView }: { state: Extra
   const picker = <PayMethodPicker methods={methods} selected={method} amount={state.amount} onSelect={(m) => setKey(methodKey(m))} sheet={{ view, setView }} />
   if (view) return picker
   return (
-    <div className={css.sheetBody}>
-      <div className={css.ps}>
-        <span className={css.psWhat}>
-          {order.data ? orderTitle(order.data) : '订单'}
-          <small>
-            <Num>{state.orderNo}</Num>
-          </small>
-        </span>
-        <Num className={css.psAmt}>{formatMoney(state.amount)}</Num>
+    <div data-slot="pay-choose" className="flex flex-col gap-4 text-foreground">
+      <div className="text-center">
+        <div className="text-label text-muted-foreground">{order.data ? orderTitle(order.data) : '订单'}</div>
+        <Num className="text-figure-lg">{formatMoney(state.amount)}</Num>
       </div>
       {picker}
       {noUsable && (
-        <p className={css.hint}>这张单的金额低于现在所有付款方式的最低额，在线付不了；可以取消这张单，再重新下单。</p>
+        <p className="m-0 text-label text-muted-foreground">这张单的金额低于现在所有付款方式的最低额，在线付不了；可以取消这张单，再重新下单。</p>
       )}
       <Btn tone="hot" full disabled={!method} onClick={() => method && onPick(method)}>
         {method ? <>去支付 <Num>{formatMoney(method.total!)}</Num></> : '请选择付款方式'}
       </Btn>
       {order.data && <SwitchToBalance order={order.data} onLeave={onLater} />}
-      <button type="button" className={css.later} onClick={onLater}>
-        稍后支付
-      </button>
     </div>
   )
 }
@@ -294,9 +289,9 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
   const left = balance.data?.balance ?? 0
   if (!rebuy || left <= 0 || order.status !== 'pending_payment') return null
   return (
-    <div className={css.swb}>
-      <p>
-        余额还有 <b><Num>{formatMoney(left)}</Num></b>。改用余额要先取消这张单（不扣钱，优惠码退回），再按现在的价格重新下单。
+    <div data-slot="pay-balance" className="rounded-xl bg-sunken p-4 text-label text-muted-foreground">
+      <p className="m-0 mb-3">
+        余额还有 <Num className="font-semibold text-foreground">{formatMoney(left)}</Num>。改用余额会取消这张单（优惠码退回），按现在的价格重新下单。
       </p>
       <Btn
         tone="soft"

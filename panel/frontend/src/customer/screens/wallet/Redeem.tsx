@@ -1,20 +1,23 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
+import { cn } from '@/lib/utils'
 import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { Input, QueryView } from '../../../ui'
 import { usePageHead } from '../../head'
 import { useBalance } from '../../queries'
-import { Btn, Eyebrow, Num, Row, Rows, SectionTitle, Sheet } from '../../kit'
+import { Btn, Num, Sheet } from '../../kit'
 import { priceFor, usePlans } from '../common/catalog'
 import { Callout, ChoiceList } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
 import { AddToApp } from '../common/ImportSheet'
 import { endsIntent, useIntentKey } from '../common/intent'
+import { SHEET_END } from '../common/PayMethodPicker'
 import { day, gb, heldSubs, makeNaming, money, type Naming } from '../common/purchase'
 import { ResultView, type ResultInfo } from '../common/Result'
 import { UpdateHelpLink } from '../common/UpdateHelp'
 import type { Subscription } from '../common/subscriptions'
 import { shortDate } from '../common/traffic'
+import { LIST, ListTitle, ROW, RowContent, TEXT_BTN } from '../orders/Parts'
 import {
   useGiftPreview,
   useMyGiftCards,
@@ -26,7 +29,6 @@ import {
 import {
   giftFace,
   giftKind,
-  giftNote,
   normalizeGiftCode,
   placementBlocked,
   redeemViews,
@@ -34,7 +36,8 @@ import {
   selectedView,
   simpleRedeem,
 } from './logic'
-import css from './Redeem.module.css'
+
+const ERROR = 'm-0 text-label text-destructive'
 
 /**
  * 兑换卡弹层与结果页：先查卡面，选项与默认值由服务端给；没有默认值时按钮置灰「先选一种用法」。
@@ -137,6 +140,7 @@ function RedeemBody({
 }) {
   const balance = useBalance()
   const intentKey = useIntentKey()
+  const redeemed = useMyGiftCards().data ?? []
   const [picked, setPicked] = useState<string | null>(null)
   const [panelError, setPanelError] = useState<string | null>(null)
 
@@ -145,6 +149,7 @@ function RedeemBody({
   const selected = selectedView(views, picked, placement?.default_key ?? '')
   const blocked = placement !== null && options.length === 0 && card ? placementBlocked(card) : false
   const simple = card && (placement === null || options.length === 0) ? simpleRedeem(card) : null
+  const chosen = simple ?? selected
 
   function lookup() {
     if (normalized.length < 8) return setError('先输入完整的卡号')
@@ -189,8 +194,7 @@ function RedeemBody({
 
   if (!card) {
     return (
-      <>
-        <p className={css.p}>套餐卡、加时长卡、流量重置卡、送流量卡和盲盒都在这里兑换。余额卡兑换后直接进钱包。</p>
+      <div data-slot="redeem" className={cn('flex flex-col gap-4 text-foreground', SHEET_END)}>
         <Input
           id="code-input"
           aria-label="卡号"
@@ -198,7 +202,7 @@ function RedeemBody({
           autoComplete="off"
           autoFocus
           placeholder="卡上的一串字母和数字"
-          className={css.code}
+          className="uppercase"
           value={code}
           onChange={(e) => {
             setCode(e.target.value)
@@ -207,37 +211,31 @@ function RedeemBody({
           onKeyDown={(e) => e.key === 'Enter' && lookup()}
         />
         {error && (
-          <p className={css.error} role="alert">
+          <p className={ERROR} role="alert">
             {error}
           </p>
         )}
-        <Btn tone="hot" full className={css.go} busy={preview.isPending} disabled={!normalized} onClick={lookup}>
+        <Btn tone="hot" full busy={preview.isPending} disabled={!normalized} onClick={lookup}>
           兑换
         </Btn>
-        <button type="button" className={css.link} onClick={toHistory}>
-          兑换过的卡 ›
-        </button>
-      </>
+        {redeemed.length > 0 && (
+          <button type="button" className={cn(TEXT_BTN, 'self-center')} onClick={toHistory}>
+            兑换过的卡
+          </button>
+        )}
+      </div>
     )
   }
 
   return (
-    <>
-      <div className={css.gc}>
-        <Eyebrow>{giftKind(card)}</Eyebrow>
-        <h3 className={css.gcName}>{giftFace(card)}</h3>
-        <Num className={css.gcCode}>{normalized}</Num>
-        {giftNote(card) && <p className={css.gcNote}>{giftNote(card)}</p>}
+    <div data-slot="redeem" className={cn('flex animate-enter flex-col gap-4 text-foreground', SHEET_END)}>
+      <div className="rounded-2xl border border-brand-line bg-brand-soft p-5">
+        <div className="text-label text-brand">{giftKind(card)}</div>
+        <h3 className="m-0 mt-1 text-title wrap-anywhere">{giftFace(card)}</h3>
+        <Num className="mt-3 block text-label text-muted-foreground">{normalized}</Num>
       </div>
       {blocked ? (
-        <p className={css.error}>现在没有在用的套餐，这张卡暂时用不了。先续费再来兑换，卡不会过期。</p>
-      ) : simple ? (
-        <>
-          <Callout id="redeem-sentence">{simple.sentence}</Callout>
-          <Btn tone="hot" full className={css.go} busy={redeem.isPending} onClick={go} id="btn-redeem-go">
-            {simple.verb}
-          </Btn>
-        </>
+        <p className={ERROR}>现在没有在用的套餐，这张卡暂时用不了。先续费再来兑换，卡不会过期。</p>
       ) : (
         <>
           {views.length > 1 && (
@@ -248,31 +246,23 @@ function RedeemBody({
               items={views.map((v) => ({ key: v.key, label: v.label, desc: v.desc, badge: v.badge }))}
             />
           )}
-          {selected && <Callout id="redeem-sentence">{selected.sentence}</Callout>}
-          <Btn
-            tone="hot"
-            full
-            className={css.go}
-            busy={redeem.isPending}
-            disabled={!selected}
-            onClick={go}
-            id="btn-redeem-go"
-          >
-            {selected ? selected.verb : '先选一种用法'}
+          {chosen && <Callout id="redeem-sentence">{chosen.sentence}</Callout>}
+          <Btn tone="hot" full busy={redeem.isPending} disabled={!chosen} onClick={go} id="btn-redeem-go">
+            {chosen ? chosen.verb : '先选一种用法'}
           </Btn>
         </>
       )}
       {panelError && (
-        <p className={css.error} role="alert">
+        <p className={ERROR} role="alert">
           {panelError}
         </p>
       )}
       {!redeem.isPending && (
-        <button type="button" className={css.link} onClick={backToStep1}>
+        <button type="button" className={cn(TEXT_BTN, 'self-center')} onClick={backToStep1}>
           换一张卡
         </button>
       )}
-    </>
+    </div>
   )
 }
 
@@ -284,24 +274,22 @@ export function RedeemResult({ info }: { info: RedeemDone }) {
   return <ResultView info={{ ...info, next }} />
 }
 
+/** 兑换过的卡：一张都没有时整块不画 */
 export function GiftHistory() {
   const mine = useMyGiftCards()
+  if (mine.isPending || mine.data?.length === 0) return null
   return (
-    <section id="gift-history" className={css.history} aria-label="兑换过的卡">
-      <SectionTitle className={css.historyTitle}>兑换过的卡</SectionTitle>
-      <QueryView query={mine} rows={2} empty={<p className={css.hint}>兑换过的卡会显示在这里。</p>}>
+    <section id="gift-history" aria-label="兑换过的卡">
+      <ListTitle>兑换过的卡</ListTitle>
+      <QueryView query={mine} empty={null}>
         {(rows) => (
-          <Rows>
+          <div className={LIST}>
             {rows.map((r, i) => (
-              <Row
-                key={`${r.redeemed_at}-${i}`}
-                icon="card"
-                iconStyle="round"
-                title={redemptionGain(r)}
-                sub={`${shortDate(r.redeemed_at)} · ${r.code_hint}`}
-              />
+              <div key={`${r.redeemed_at}-${i}`} className={ROW}>
+                <RowContent icon="card" title={redemptionGain(r)} sub={`${shortDate(r.redeemed_at)} · ${r.code_hint}`} />
+              </div>
             ))}
-          </Rows>
+          </div>
         )}
       </QueryView>
     </section>

@@ -40,13 +40,10 @@ export const ledgerLabel = (kind: string): string | null => LEDGER[kind] ?? null
 /**
  * 余额记录副行时间后面的固定短语（审计 #5）：明细每行只有 kind / delta / memo / at，memo 是后端写给对账看的
  * （「换套餐剩余价值退回余额」、原因码 user_cancelled、「礼品卡兑换：模板名」……），不露给用户；
- * 只有人工调整显示 memo（管理员填的原因）。没有短语的只写时间。
+ * 只有人工调整显示 memo（管理员填的原因）。标题已经说清的不配短语，只写时间。
  */
 const LEDGER_NOTE: Readonly<Record<string, string>> = {
-  balance_hold: '结账时先用余额',
   balance_release: '订单没付成，余额退回',
-  plan_change_refund: '差额退回',
-  gift_card_balance: '兑换余额卡',
   node_purchase_refund: '节点没开通，钱退回',
   node_grant_refund: '单买的线路下线，按剩余天数退回',
 }
@@ -65,7 +62,7 @@ const LEDGER_ICON: Readonly<Record<string, IconName>> = {
 
 export interface LedgerView {
   title: string
-  /** 副行：「10-12 17:03 · 差额退回」 */
+  /** 副行：「10-12 17:03 · 订单没付成，余额退回」 */
   sub: string
   icon: IconName
   /** 出账（delta < 0）用灰色圆标，入账用主题色圆标 */
@@ -134,15 +131,6 @@ export function giftFace(card: GiftCard): string {
     r.reset_quota ? '重置本期流量' : '',
   ].filter(Boolean)
   return parts.length ? parts.join(' + ') : card.name
-}
-
-/** 卡面小字：按卡型给固定文案 */
-export function giftNote(card: GiftCard): string {
-  if (card.type === 'plan') return ''
-  if (card.type === 'mystery') return '兑换时随机抽取其中一项'
-  if (card.rewards.traffic_bytes) return '送的流量：按时间的套餐只在本期有效，一次性套餐加到总流量上'
-  if (card.rewards.balance) return '兑换后直接计入余额'
-  return '兑换后立即生效'
 }
 
 /** 我的礼品卡「获得」列：盲盒奖品名优先，其次余额 / 流量 / 延期，套餐卡用模板名 */

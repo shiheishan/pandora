@@ -179,19 +179,3 @@ export function SectionTitle({
 
   return <Component className={cx(css.sectionTitle, className)}>{children}</Component>
 }
-
-export interface GroupHeaderProps {
-  children: ReactNode
-  aside?: ReactNode
-  className?: string
-}
-
-/** 对应样稿 .group-h */
-export function GroupHeader({ children, aside, className }: GroupHeaderProps) {
-  return (
-    <div className={cx(css.groupH, className)}>
-      <span>{children}</span>
-      {aside != null && <span>{aside}</span>}
-    </div>
-  )
-}
