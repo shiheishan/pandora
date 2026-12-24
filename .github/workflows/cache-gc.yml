@@ -35,13 +35,17 @@ name: Cache GC
 # 跑完把清理前后的总用量与各 ref 的大小写进 job summary；清理后仍超过 8 GB 时发一条 warning 注解。
 #
 # 触发：
-#   - dev 上 Panel new stack 或 Pandora NativeCore 跑完（不论红绿）就清一次：两边的构建缓存每次推送都可能重存
-#     （12-24 量的，面板合计约 1.7 GB，节点端约 2.4 GB），等每天那一次的话几次推送就超配额，GitHub 会按最久没读的先淘汰，
-#     被挤掉的是这几次推送没读的那几份：12-24 挤掉过 playwright 那份，前端冒烟落空去 apt 装系统包，超时红了一次。
-#     两个都列：只改节点端的推送不跑面板门禁，只列面板的话连着几次这样的推送没人清。
-#     workflow_run 同样只认 main 上的这个文件，检出的也是 main。
-#   - schedule 与 workflow_dispatch 只认默认分支（main）上的这个文件：合进 dev 以后，要等进了 main 才会每天跑、才能在 Actions 页面手动触发。
-#     在那之前，正式清理在本地用有 actions 写权限的 gh 跑：bash .github/scripts/cache-gc.sh run（先加 --dry-run 看计划）；
+#   - dev 每次推送的清理不在这个文件里：panel-newstack.yml 与 pandora-native.yml 各有一个 cache-gc job，等存缓存的 job 都跑完
+#     （不论红绿）调同一个脚本清一次。两边的构建缓存每次推送都可能重存（12-24 量的，面板合计约 1.7 GB，节点端约 2.3 GB），
+#     等每天那一次的话几次推送就超配额，GitHub 会按最久没读的先淘汰，被挤掉的是这几次推送没读的那几份：
+#     12-24 挤掉过 playwright 那份，前端冒烟落空去 apt 装系统包，超时红了一次。
+#     放在那两个 workflow 里是因为 push 触发跑的是推上来的那个提交里的脚本：清理规则改了当次推送就生效。
+#     12-24 试过在这里用 workflow_run 等它们跑完再清，但 workflow_run、schedule、workflow_dispatch 都只认 main 上的文件，
+#     规则跟着键的格式改了以后要等下一次发版才生效，那之前 dev 上一份都不清。也不在这里加 push 触发：
+#     发版绿灯闸把 dev 上每个推送触发的 workflow 都算进去，多一个 workflow 就多一处能卡住发版的地方。
+#   - schedule 与 workflow_dispatch 只认默认分支（main）上的这个文件：这里的改动要等进了 main 才生效。每天这一次兜的是
+#     dev 以外的 ref（PR、别的分支、标签）下留下的缓存，和没跑面板、节点端门禁的推送存的那几份小的。
+#     要在 main 跟上之前按新规则清，本地用有 actions 写权限的 gh 跑：bash .github/scripts/cache-gc.sh run（先加 --dry-run 看计划）；
 #     dry_run 的 Actions 记录由改了本文件或脚本的 PR 自己的运行给出。
 #   - 手动触发带 dry_run（缺省 true，只打印要删什么）；定时触发真删。
 #   - 改了本文件或脚本的 PR 跑一遍契约用例，再对仓库当前的真实缓存列表 dry_run，只读不删。
@@ -49,10 +53,6 @@ name: Cache GC
 on:
   schedule:
     - cron: "23 3 * * *"
-  workflow_run:
-    workflows: ["Panel new stack", "Pandora NativeCore"]
-    types: [completed]
-    branches: [dev]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -82,8 +82,6 @@ defaults:
 jobs:
   gc:
     name: Delete stale caches
-    # workflow_run 的 branches 按分支名比，fork 里叫 dev 的分支开的 PR 也会命中：只认推送触发的那些
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -93,7 +91,7 @@ jobs:
       - name: Clean up
         env:
           GH_TOKEN: ${{ github.token }}
-          # 定时触发、面板或节点端门禁跑完的触发与 dry_run=false 的手动触发真删
+          # 定时触发与 dry_run=false 的手动触发真删
           DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         run: |
           if [ "${DRY_RUN}" = true ]; then

@@ -16,10 +16,24 @@
 # 什么都没恢复出来时是 0。
 # 契约用例：.github/scripts/go-cache_test.sh。
 #
+# zips 管的是模块缓存（GOMODCACHE）：删掉 cache/download 下各模块的 .zip，go-cache 在存模块缓存之前调。
+# Go 编译只读解开的 <模块>@<版本>/ 目录，凭同目录的 .ziphash 对 go.sum，zip 只在 go mod download、go mod verify 时才要；
+# 留下 .mod、.info、.ziphash。量出来的数字在 go-cache 的说明里。
+#
 # 用法：prune.sh mark  <GOCACHE> <标记文件>
 #       prune.sh prune <GOCACHE> <标记文件>
+#       prune.sh zips  <GOMODCACHE>
 set -euo pipefail
-[ "$#" -eq 3 ] || { echo "用法: $0 <mark|prune> <GOCACHE> <标记文件>" >&2; exit 2; }
+usage() { echo "用法: $0 <mark|prune> <GOCACHE> <标记文件> | zips <GOMODCACHE>" >&2; exit 2; }
+if [ "${1:-}" = zips ]; then
+  [ "$#" -eq 2 ] || usage
+  [ -d "$2/cache/download" ] || { echo "go-cache：$2 下没有 cache/download，没有 zip 可删"; exit 0; }
+  before=$(du -sm "$2" | cut -f1)
+  find "$2/cache/download" -type f -name '*.zip' -delete
+  echo "go-cache：模块缓存删掉 zip，${before} MB → $(du -sm "$2" | cut -f1) MB"
+  exit 0
+fi
+[ "$#" -eq 3 ] || usage
 mode="$1" dir="$2" marker="$3"
 
 entries() { find "$dir" -mindepth 2 -maxdepth 2 -name '*-[ad]' "$@"; }
@@ -53,6 +67,5 @@ case "$mode" in
     echo "$pruned" > "$marker.pruned-percent"
     echo "go-cache：裁掉这次没用到的条目，${before} MB → $(du -sm "$dir" | cut -f1) MB（恢复出来的裁掉 ${pruned}%），留下 $(wc -l < "$marker.kept") 个条目，其中这次新写的占 ${percent}%"
     ;;
-  *)
-    echo "用法: $0 <mark|prune> <GOCACHE> <标记文件>" >&2; exit 2 ;;
+  *) usage ;;
 esac

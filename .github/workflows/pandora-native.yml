@@ -453,3 +453,22 @@ jobs:
             "$RUNNER_TEMP/pandora-release/pandora-native-linux-amd64" \
             "$RUNNER_TEMP/pandora-native-runtime"
       - uses: ./.github/actions/go-cache/save
+
+  # dev 每次推送存完缓存就清掉被顶替的旧份，规则与为什么放在这里见 cache-gc.yml 文件头「触发」。
+  # 等存缓存的 job 跑完（不论红绿）再清；清不掉（GitHub 接口抽风）不算门禁失败，每天那一次和下一次推送会再清。
+  cache-gc:
+    name: Delete superseded caches
+    needs: [pdnd-lint, linux-race, cross-vet, linux-vet, linux-interop, linux-arm64-runtime, linux-arm64-build, release-manifest]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Clean up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/cache-gc.sh run

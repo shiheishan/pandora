@@ -7,7 +7,7 @@ description: >-
   一、每个缓存名只有一个 job 存，就是编的东西最全的那个；别的同名 job 只读。原来是谁先跑完谁存，存下来的是最快那个 job 的内容：
   race 测试三个分片共用一个名字时，存的是最小分片那份，另外两片每次几乎从头编。分片各编各的包时，名字带上分片。
   二、键带提交，写缓存的分支上每次推送都能重存一份。原来键只跟 go.sum 走，完全命中就不再存，缓存停在 go.sum 上次变的那天，
-  而缓存落后 4 个提交就和落后十几个提交一样慢。旧的一份由 cache-gc.yml 在面板或节点端门禁跑完后清掉。
+  而缓存落后 4 个提交就和落后十几个提交一样慢。旧的一份由面板与节点端门禁最后的 cache-gc job 清掉（规则见 cache-gc.yml）。
   三、存之前裁掉这次没用到的条目（prune.sh），不让它按前缀恢复、再整份存回去地越滚越大。
 
   构建缓存的键是 名字 + Go 版本 + 依赖文件的哈希 + 提交，没有完全命中时先退回同一份依赖的最近一份，再退回同名的最近一份
@@ -16,6 +16,9 @@ description: >-
   模块缓存的键是 依赖文件所在的模块 + 依赖文件的哈希。模块源码与编译参数无关，按模块组合共用一份（同一组 files 的 job 读同一份）：
   12-01 量的，pdnd 的模块源码压缩后约 260 MB，原来在 8 个缓存名里各存一遍。写缓存的分支上没有完全命中时先 go mod download 补全再存，
   存进去的总是整份，不取决于哪个 job 先跑完，所以它不用指定谁存。
+  存之前删掉 cache/download 下各模块的 .zip（prune.sh zips）：Go 编译只认解开的源码目录和 .ziphash，zip 本身已经压过、再压不动，
+  却占了缓存的一半。12-24 量的，面板加节点端的模块缓存压缩后 410 MB，去掉 zip 是 195 MB，离线（GOPROXY=off）照样能编、能 vet。
+  代价是 go.sum 变的那次推送 go mod download 要把 zip 重新下一遍（量出来 198 个、188 MB，3 秒）。
 
   哪些分支写缓存看 branch-cache/writers（种类 go，现在只有 dev；其余只读），与 branch-cache 同一个判断脚本。
 
@@ -44,6 +47,8 @@ runs:
         # 依赖文件按行读入，排序后整体算哈希，与传入顺序无关
         mapfile -t files < <(printf '%s\n' "$FILES" | sed '/^[[:space:]]*$/d; s/^[[:space:]]*//; s/[[:space:]]*$//' | sort)
         hash=$(cat "${files[@]}" | sha256sum | cut -c1-16)
+        # 模块缓存的哈希多掺一段内容版本：存的内容变了（12-24 起不带 zip）就换一个值，旧键落空、按新样子重存一份，旧的由 cache-gc 清掉
+        modhash=$({ cat "${files[@]}"; echo "layout:no-zip"; } | sha256sum | cut -c1-16)
         # 前缀以 -go 收尾：名字互为前缀时（pdnd 与 pdnd-race）不会退回到别人的缓存
         prefix="go-${RUNNER_OS}-${RUNNER_ARCH}-${NAME}-go"
         deps="${prefix}$(go env GOVERSION | sed 's/^go//')-${hash}-"
@@ -55,7 +60,7 @@ runs:
           echo "deps=$deps"
           echo "key=${deps}${GITHUB_SHA}"
           echo "modprefix=$modprefix"
-          echo "modkey=${modprefix}${hash}"
+          echo "modkey=${modprefix}${modhash}"
           echo "dirs=$(for f in "${files[@]}"; do dirname "$f"; done | paste -sd' ')"
           echo "gocache=$(go env GOCACHE)"
           echo "gomodcache=$(go env GOMODCACHE)"
@@ -97,10 +102,12 @@ runs:
         mkdir -p "$state"
         printf 'key=%s\ngocache=%s\nsave=%s\n' "$KEY" "$GOCACHE_DIR" "$SAVE" > "$state/state"
         bash "${GITHUB_ACTION_PATH}/prune.sh" mark "$GOCACHE_DIR" "$state/marker"
-    # 写缓存的分支上模块缓存没有完全命中：补全这组模块的全部依赖再存（job 自己只下用到的那部分）
+    # 写缓存的分支上模块缓存没有完全命中：补全这组模块的全部依赖再存（job 自己只下用到的那部分），存之前删掉 zip
     - if: steps.mod-save.outcome == 'success' && steps.mod-save.outputs.cache-hit != 'true'
       shell: bash
       env:
         DIRS: ${{ steps.key.outputs.dirs }}
+        GOMODCACHE_DIR: ${{ steps.key.outputs.gomodcache }}
       run: |
         for d in ${DIRS}; do (cd "$d" && go mod download); done
+        bash "${GITHUB_ACTION_PATH}/prune.sh" zips "$GOMODCACHE_DIR"
