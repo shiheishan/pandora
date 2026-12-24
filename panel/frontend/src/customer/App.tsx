@@ -7,8 +7,7 @@ import { RuntimeProvider, useRuntime, useSession, type AppRuntime } from '../she
 import { SessionPending } from '../shell/SessionGate'
 import { useAppearanceTheme } from './appearance'
 import { AuthPage, consumeQuickLogin } from './AuthPage'
-import { ReasonPage } from './reason/ReasonPage'
-import { REASON_PATH } from './reason/logic'
+import { REASON_PATH } from './reason/path'
 import { authTabFromPath, isHomePath, LOGIN_PATH, mailLoginTokenFromHash, quickLoginTokenFromHash } from './entry-links'
 import { hasServerHome, setHomeHidden } from './home'
 import { consumeMailLogin } from './MailLinkLogin'
@@ -17,6 +16,8 @@ import { ShellLoader } from './ShellLoader'
 
 // 两个共用弹窗只在被拦下时才用到：懒加载，不进登录页主包
 const LazyInterceptedDialog = lazy(() => import('../shell/InterceptedDialog').then(({ InterceptedDialog: Component }) => ({ default: Component })))
+// 没续原因页只有点了召回邮件的人才打开，单独分包，不进登录前的首屏
+const LazyReasonPage = lazy(() => import('./reason/ReasonPage').then(({ ReasonPage: Component }) => ({ default: Component })))
 const LazyChallengeDialog = lazy(() => import('../shell/ChallengeDialog').then(({ ChallengeDialog: Component }) => ({ default: Component })))
 
 export function App({ runtime, invite }: { runtime: AppRuntime; invite: string | null }) {
@@ -79,7 +80,12 @@ function Root({ invite }: { invite: string | null }) {
   }, [signedIn])
 
   // 召回邮件里的没续原因：不看登录状态，打开就记
-  if (path === REASON_PATH) return <ReasonPage />
+  if (path === REASON_PATH)
+    return (
+      <Suspense fallback={null}>
+        <LazyReasonPage />
+      </Suspense>
+    )
   if (quick.phase === 'pending' || mail.phase === 'pending') return null
   if (signedIn) return <ShellLoader />
   if (session === 'unknown' || session === 'unavailable') return <SessionPending state={session} />

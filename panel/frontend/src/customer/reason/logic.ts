@@ -2,8 +2,6 @@ import { z } from 'zod'
 
 // 过期召回邮件里「没续原因」那三个链接落到这里：#/reason?t=<签名令牌>&r=<原因>。不用登录，打开就记下（服务端只记一次，先点的为准）。
 
-export const REASON_PATH = '/reason'
-
 export type ChurnReason = 'cant_connect' | 'not_needed' | 'switched'
 
 const REASONS: Readonly<Record<ChurnReason, string>> = {

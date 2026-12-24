@@ -52,9 +52,12 @@ var (
 // 2026-12-24 用户端 455500 → 456000：注册来源（十倍路径「先量再动」，xiaobai 同意开工）。记录与读取放进按需加载的
 // customer/landing.ts，首屏只留落地时同步抓查询串与来路、两处按需加载的入口，+469 字节；12-12 以来别的改动已用掉
 // 大半余量（实测 455204，只剩 296）。实测：用户端 455673。
+// 2026-12-24 用户端 456000 → 456500：召回邮件里「没续原因」的落地页（十倍路径「续费那一下」第 3 项）要在登录前判地址，
+// 页面本身按需加载（customer/reason/），首屏只留地址常量（reason/path.ts）与一处懒加载入口，+379 字节；
+// 先前直接 import 页面时首屏是 503748。实测：用户端 456052。
 var firstScreenBudget = map[string]struct{ js, css int64 }{
 	"admin":    {js: 414_500, css: 40_000},
-	"customer": {js: 456_000, css: 135_000},
+	"customer": {js: 456_500, css: 135_000},
 }
 
 func TestEmbeddedAppsHaveEntryForTheirDomain(t *testing.T) {
