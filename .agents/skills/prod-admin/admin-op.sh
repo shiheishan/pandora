@@ -3,10 +3,11 @@
 # 请求体由用它的线程照前端那个页面的保存函数拼好写进步骤文件；本脚本只管登录、分类、核旧值、执行、回读、记录。
 #
 #   admin-op.sh get <路径>                  只发 GET（如 /plans、'/users?limit=5'），打印脱敏后的响应，随时可用
-#   admin-op.sh plan <步骤文件>             不写任何东西：校验、分类、读现状，打印「现在是什么、要改成什么」，
+#   admin-op.sh plan <步骤文件>             不写任何东西：校验、分类、读现状，打印「现在是什么、要改成什么」（整张表单的 PUT 只列
+#                                           请求体里和现状不同的字段，漏带或一项不改出不了计划），
 #                                           把锁定的计划写到 <检出根>/.amp/in/orb-backup/admin-op/<计划号>.json
 #   admin-op.sh apply <计划号> [--confirmed] 重读现状，和出计划时不一样就什么都不做（8）；按顺序执行，每步回读核对，
-#                                           哪步失败就停，打印做了哪几步、各自怎么撤。有要本人点的步骤时必须带字面的 --confirmed
+#                                           每步前后各取一次全量读数逐字段比，越出 may_change 就停；哪步失败就停，打印做了哪几步、各自怎么撤。有要本人点的步骤时必须带字面的 --confirmed
 #                                           （prod-guard 看到它就弹框等 xiaobai 点）；计划号写字面值，不用变量
 #   admin-op.sh show <计划号>               打印计划与执行进度
 #   admin-op.sh list                        列出本检出里的计划与状态
@@ -20,7 +21,7 @@
 # 结果的，现状已满足结果条件就记做完，现状没变时只有面板对这条路由做幂等重放（routes.json 的 replay_safe）才用同一个键再发，
 # 别的停下交人核对，不发第二遍。同一个计划同时只许一个 apply（flock）。
 #
-# 退出码：0 正常；1 出错（连不上、接口报错、某步执行或回读没过、结果不确定：已停，做过的步骤与撤法已打印）；4 登不进后台（两步验证、
+# 退出码：0 正常；1 出错（连不上、接口报错、某步执行或回读没过、全量读数越出 may_change、结果不确定：已停，做过的步骤与撤法已打印）；4 登不进后台（两步验证、
 # 人机验证、口令不对、被拦：停下问 xiaobai，不绕过）；5 有一律拒绝的步骤（没出计划号）；6 有要本人点的步骤但没带 --confirmed
 # （什么都没做）；8 现状和出计划时不一样、计划文件被改过或分类变了（什么都没做，重新出计划）；9 现状不满足步骤的旧值条件
 # （没出计划号；guard-probe 真跑起来也是 9：守卫不在岗）；64 用法或步骤文件不合格。
@@ -73,6 +74,45 @@ JQ_MASK='def mask_str: gsub("(?<l>[A-Za-z0-9._%+-]{1,64})@(?<d>[A-Za-z0-9-]+(\\.
 mask_json() { jq -c --arg sec "$SECRET_RE" "$JQ_MASK mask" 2>/dev/null <<<"$1" || printf '（不是 JSON，%s 字节，不打印）' "${#1}"; }
 mask_text() { jq -Rr --arg sec "$SECRET_RE" "$JQ_MASK mask_str" <<<"$1" 2>/dev/null || printf '（无法脱敏，不打印）'; }
 short() { local s=$1 n=${2:-300}; [ "${#s}" -le "$n" ] && printf '%s' "$s" || printf '%s…' "${s:0:$n}"; }
+
+# 逐字段比两份 JSON：leafdiff 给出不同的地方 {path（点分）, has_old, has_new, old, new}，值已脱敏成一行文字。
+# 对象按键、数组按下标往下比；元素都是带不重复 id 的对象的数组按 id 配对（路径里写 id），整个多出来或没了的只报一行。
+# allowed 判一条差异是否落在路径模式里（按段比，* 配任意一段，前缀即可：plan.prices 管住它下面的一切）
+JQ_DIFF='def keyed: length == 0 or (all(.[]; type == "object" and (.id | type) == "string" and .id != "") and (map(.id) | unique | length) == length);
+  def bykey: map({key: .id, value: .}) | from_entries;
+  def gone($p; $ia; $ib; $x; $y): {p: $p, has_old: $ia, has_new: $ib, x: $x, y: $y};
+  def dd($a; $b; $p):
+    if $a == $b then empty
+    elif ($a | type) == "object" and ($b | type) == "object" then
+      (($a | keys_unsorted) + ($b | keys_unsorted) | unique)[] as $k
+      | if ($a | has($k)) and ($b | has($k)) then dd($a[$k]; $b[$k]; $p + [$k]) else gone($p + [$k]; $a | has($k); $b | has($k); $a[$k]; $b[$k]) end
+    elif ($a | type) == "array" and ($b | type) == "array" then
+      if ($a | keyed) and ($b | keyed) then
+        # 按 id 配对看不出先后，两边都有的 id 换了先后另报一行
+        ([$a[].id] as $ia | [$b[].id] as $ib | [$ia[] | select(IN($ib[]))] as $x | [$ib[] | select(IN($ia[]))] as $y
+          | if $x != $y then gone($p + ["（顺序）"]; true; true; $x; $y) else empty end),
+        dd($a | bykey; $b | bykey; $p)
+      else range([$a, $b] | map(length) | max) as $i
+        | if $i < ($a | length) and $i < ($b | length) then dd($a[$i]; $b[$i]; $p + [$i]) else gone($p + [$i]; $i < ($a | length); $i < ($b | length); $a[$i]; $b[$i]) end
+      end
+    else gone($p; true; true; $a; $b) end;
+  def shown($seg): if ($seg | test($sec; "i")) and . != null and . != "" and . != false then "\"***\""
+    else mask | tojson | if length > 240 then .[:240] + "…" else . end end;
+  def leafdiff($a; $b): [dd($a; $b; []) | (.p[-1] // "" | tostring) as $seg
+    | {path: (.p | map(tostring) | join(".") | if . == "" then "（整个）" else . end), has_old, has_new,
+       old: (if .has_old then .x | shown($seg) else "（没有）" end), new: (if .has_new then .y | shown($seg) else "（没有）" end)}];
+  def allowed($pats): (.path | split(".")) as $s
+    | any($pats[]; split(".") as $q | ($q | length) <= ($s | length) and all(range($q | length); $q[.] == "*" or $q[.] == $s[.]));'
+# diff_json <旧 json> <新 json>：leafdiff 的结果（JSON 数组）放进 DIFF
+DIFF=''
+diff_json() {
+  put da "$1" >/dev/null; put db "$2" >/dev/null
+  DIFF="$(jq -cn --arg sec "$SECRET_RE" --slurpfile a "$TMPD/da" --slurpfile b "$TMPD/db" "$JQ_MASK $JQ_DIFF"' leafdiff($a[0]; $b[0])')"
+}
+# lines <DIFF> [最多几行]：一行一条，超出的只报条数
+lines() {
+  jq -r --argjson max "${2:-40}" '(.[:$max][] | "\(.path)：\(.old) → \(.new)"), (if length > $max then "…还有 \(length - $max) 条" else empty end)' <<<"$1"
+}
 
 # 用线程写的 jq 表达式算值：环境清空（拿不到口令等环境变量），输入从标准输入进，结果放进 JQV
 JQV=''
@@ -173,10 +213,15 @@ validate() { # <json>
               or (readok(.read.method; (.read.path | sub("\\?.*$"; ""))) | not)
             then "第 \($n) 步：read 要是 GET，或只读的 POST（\([$t[0].read_post[] | .route] | join("、"))）" else empty end),
           (if (.read.pick // "." | type) != "string" then "第 \($n) 步：read.pick 要是 jq 表达式" else empty end),
+          (if (.read | type) == "object" and (.read | has("as_body")) and ((.read.as_body | type) != "string" or .read.as_body == "") then "第 \($n) 步：read.as_body 要是 jq 表达式" else empty end),
+          (if .method == "PUT" and ((.read | type) != "object" or (.read | has("as_body") | not)) then "第 \($n) 步：PUT 是整张表单，要写 read.as_body（jq：照前端的保存函数，把读现状的整个响应拼成和 body 同形状的请求体，即什么都不改时会发的那份）" else empty end),
+          (if has("may_change") and ((.may_change | type) != "array" or (.may_change | length) == 0 or (.may_change | all(type == "string" and test("^[^.]+(\\.[^.]+)*$")) | not))
+            then "第 \($n) 步：may_change 是非空的路径数组（点分，数组下标写数字或 *，如 plan.prices、providers.0.methods）" else empty end),
+          (if .method == "PUT" and (has("may_change") | not) then "第 \($n) 步：PUT 要写 may_change（改完以后全量读数里只许这些路径变，如 plan.prices、plan.row_version）" else empty end),
           (if (.before | type) != "string" or .before == "" then "第 \($n) 步：缺 before（对现状的条件，jq）" else empty end),
           (if (.after | type) != "string" or .after == "" then "第 \($n) 步：缺 after（对结果的条件，jq）" else empty end),
           (if (.undo | type) != "string" or .undo == "" then "第 \($n) 步：缺 undo（一句怎么撤回）" else empty end),
-          (if ([.read.pick, .before, .after] | map(strings) | any(test("\\b(import|include)\\b"))) then "第 \($n) 步：pick、before、after 里不用 import、include" else empty end)
+          (if ([.read.pick, .read.as_body, .before, .after] | map(strings) | any(test("\\b(import|include)\\b"))) then "第 \($n) 步：pick、as_body、before、after 里不用 import、include" else empty end)
           end)
     ] | .[]' <<<"$1" 2>&1)" || die "步骤文件不是合格的 JSON" 64
   [ -z "$bad" ] || die "步骤文件不合格：
@@ -185,7 +230,7 @@ $bad" 64
 
 cmd_plan() {
   [ $# = 1 ] || die "plan <步骤文件>" 64
-  local f=$1 src n i s snap view refused=0 unmet=0 confirms=0 id plan before_ok
+  local f=$1 src n i s snap view refused=0 unmet=0 confirms=0 badform=0 id plan before_ok asb want fd
   [ -f "$f" ] || die "没有这个文件：$f" 64
   src="$(jq -c . "$f" 2>/dev/null)" || die "步骤文件不是 JSON：$f" 64
   validate "$src"
@@ -201,18 +246,43 @@ cmd_plan() {
     userjq "$(jq -r .before <<<"$s")" "$PICK" || die "第 $((i + 1)) 步的 before 表达式出错：$JQV" 64
     before_ok=$JQV
     snap="$(sha "$PICK")" view="$(mask_json "$PICK")"
-    printf '\n%d. [%s] %s\n   %s %s\n   为什么是这类：%s\n   现在：%s\n   要改成：%s\n   旧值条件：%s\n   怎么撤：%s\n' \
+    # 有 as_body（PUT 必有）：把现状拼成请求体的形状，和要发的 body 逐个叶子比，只打印不同的那几个
+    asb="$(jq -r '.read.as_body // empty' <<<"$s")" fd='[]'
+    if [ -n "$asb" ]; then
+      userjq "$asb" "$RAW" || die "第 $((i + 1)) 步的 read.as_body 表达式出错：$JQV" 64
+      [ "$(jq -sc 'length' <<<"$JQV")" = 1 ] || die "第 $((i + 1)) 步的 read.as_body 要正好给出一个值" 64
+      diff_json "$JQV" "$(jq -c .body <<<"$s")"
+      fd=$DIFF
+      want="和现状不同的 $(jq length <<<"$fd") 个字段（其余照现状原样带上）：
+$(lines "$fd" | sed 's/^/     /')"
+      if jq -e 'length == 0' >/dev/null <<<"$fd"; then
+        want="和现状完全一样：这一步什么都不改" badform=1
+      elif jq -e 'any(.has_old and (.has_new | not))' >/dev/null <<<"$fd"; then
+        want="$want
+   请求体漏带了现状里有的字段（上面「→ （没有）」的那几行）：整张表单漏带的非指针字段会被清零。照前端的保存函数补上；真不该发的，从 as_body 里也去掉"
+        badform=1
+      fi
+    else
+      want="$(short "$(mask_json "$(jq -c .body <<<"$s")")")"
+    fi
+    printf '\n%d. [%s] %s\n   %s %s\n   为什么是这类：%s\n   现在：%s\n   要改成：%s\n   旧值条件：%s\n' \
       $((i + 1)) "$CLS" "$(jq -r .title <<<"$s")" "$(jq -r .method <<<"$s")" "$(jq -r .path <<<"$s")" "$(mask_text "$WHY")" \
-      "$(short "$view")" "$(short "$(mask_json "$(jq -c .body <<<"$s")")")" \
-      "$([ "$before_ok" = true ] && echo 满足 || echo "不满足（$(short "$(mask_text "$before_ok")" 120)）")" "$(mask_text "$(jq -r .undo <<<"$s")")"
+      "$(short "$view")" "$want" \
+      "$([ "$before_ok" = true ] && echo 满足 || echo "不满足（$(short "$(mask_text "$before_ok")" 120)）")"
+    if jq -e 'has("may_change")' >/dev/null <<<"$s"; then
+      printf '   改完全量读数里只许变：%s\n' "$(jq -r '.may_change | join("、")' <<<"$s")"
+    fi
+    printf '   怎么撤：%s\n' "$(mask_text "$(jq -r .undo <<<"$s")")"
     [ "$CLS" != refuse ] || refused=1
     [ "$CLS" != confirm ] || confirms=$((confirms + 1))
     [ "$before_ok" = true ] || unmet=1
-    jq -c --arg c "$CLS" --arg snap "$snap" --arg view "$view" --argjson n $((i + 1)) \
-      '. + {n: $n, class: $c, snapshot_sha256: $snap, snapshot: $view}' <<<"$s" >>"$TMPD/steps"
+    put fd "$fd" >/dev/null
+    jq -c --arg c "$CLS" --arg snap "$snap" --arg view "$view" --argjson n $((i + 1)) --slurpfile fd "$TMPD/fd" \
+      '. + {n: $n, class: $c, snapshot_sha256: $snap, snapshot: $view} + (if $fd[0] == [] then {} else {body_diff: [$fd[0][] | "\(.path)：\(.old) → \(.new)"]} end)' <<<"$s" >>"$TMPD/steps"
   done
   echo
   [ "$refused" = 0 ] || die "有一律拒绝的步骤（见上）：没出计划号。密钥、管理员账号这类只能 xiaobai 自己在后台做" 5
+  [ "$badform" = 0 ] || die "有整张表单的步骤请求体和现状对不上（见上）：没出计划号。照前端的保存函数改步骤文件再出计划" 64
   [ "$unmet" = 0 ] || die "有步骤的旧值条件不满足（见上）：现状和你以为的不一样，先 get 看清再改步骤文件；没出计划号" 9
   [ "$confirms" -le 10 ] || die "要本人点的步骤有 $confirms 步：确认框最多列 10 步，拆成几份计划" 64
   install -d -m 0700 "$dir"
@@ -254,7 +324,10 @@ write_record() {
   jq -rn --slurpfile p "$TMPD/plan" --slurpfile g "$TMPD/prog" --arg id "$ID" '$p[0] as $p | $g[0] as $g |
     "# 后台操作记录 \($id)\n\n- 来由：\($p.reason)\n- 出计划：\($p.created_at)（步骤文件 \($p.source)）\n",
     ($p.steps[] | (.n | tostring) as $n | ($g[$n] // {}) as $x |
-      "## \(.n). \(.title)\n\n- 类：\(.class)；请求：\(.method) \(.path)\n- 状态：\({"todo": "没做", "sending": "已发出、结果不确定", "done": "做完"}[$x.state // "todo"])\($x.at // "" | if . != "" then "（\(.)）" else "" end)\n- 改前：`\($x.before // .snapshot)`\n- 改后：`\($x.after // "—")`\n- 怎么撤：\(.undo)\n")' \
+      "## \(.n). \(.title)\n\n- 类：\(.class)；请求：\(.method) \(.path)\n- 状态：\({"todo": "没做", "sending": "已发出、结果不确定", "outside": "做了，但全量读数里 may_change 之外的字段也变了（待人核对）", "done": "做完"}[$x.state // "todo"])\($x.at // "" | if . != "" then "（\(.)）" else "" end)\n- 改前：`\($x.before // .snapshot)`\n- 改后：`\($x.after // "—")`\n"
+      + (if .body_diff then "- 请求体和现状不同的字段（出计划时）：\n" + ([.body_diff[] | "  - `\(.)`\n"] | add) else "" end)
+      + (if $x.changes then "- 全量读数改前 → 改后：\n" + ([$x.changes[] | "  - `\(.)`\n"] | add // "") else "" end)
+      + "- 怎么撤：\(.undo)\n")' \
     | jq -Rr --arg sec "$SECRET_RE" "$JQ_MASK mask_str" >"$dir/$ID.record.md"
 }
 
@@ -264,7 +337,7 @@ apply_summary() {
   put plan "$PLAN" >/dev/null; put prog "$PROG" >/dev/null
   jq -rn --slurpfile p "$TMPD/plan" --slurpfile g "$TMPD/prog" '$g[0] as $g |
     $p[0].steps[] | (.n | tostring) as $n | ($g[$n].state // "todo") as $st
-    | "  \(.n). \(.title)：\({"todo": "没做", "sending": "已发出、结果不确定（先核对它生效没有；重跑同一条 apply 会先核对，做过的不再发）", "done": "做完"}[$st])"
+    | "  \(.n). \(.title)：\({"todo": "没做", "sending": "已发出、结果不确定（先核对它生效没有；重跑同一条 apply 会先核对，做过的不再发）", "outside": "做了，但 may_change 之外的字段也变了（见记录）", "done": "做完"}[$st])"
       + (if $st != "todo" then "；撤回：\(.undo)" else "" end)' | jq -Rr --arg sec "$SECRET_RE" "$JQ_MASK mask_str"
   printf '记录：%s\n' "$dir/$ID.record.md"
 }
@@ -282,7 +355,7 @@ cmd_apply() {
   flock -n 9 || die "计划 $1 正有另一个 apply 在跑：等它结束，不并发" 1
   load_plan "$1"
   validate "$PLAN"
-  local n i s st key m p b
+  local n i s st key m p b raw0 outside changes
   n="$(jq '.steps | length' <<<"$PLAN")"
   if [ "$(jq '[.[] | select(.state == "done")] | length' <<<"$PROG")" = "$n" ]; then
     say "计划 $ID 已经全部做完，没再发请求。记录：$dir/$ID.record.md"; exit 0
@@ -303,6 +376,7 @@ cmd_apply() {
     st="$(state_of $((i + 1)))"
     [ "$st" != done ] || continue
     read_state "$s"
+    [ "$st" != outside ] || die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」上次做了，但全量读数里 may_change 之外的字段也变了（见记录 $dir/$ID.record.md）：脚本不再往下做。先核对那些字段：是这一步带出来的正常变化就把它加进 may_change、剩下的步骤重新出一份计划；是被清掉的就照记录里的「改前」补回" 1
     if [ "$st" = sending ]; then
       if [ "$(sha "$PICK")" != "$(jq -r .snapshot_sha256 <<<"$s")" ]; then
         # 上次发出后没等到结果：现状已变、且结果条件成立，就是做成了，不再发
@@ -332,6 +406,11 @@ cmd_apply() {
     [ "$(state_of $((i + 1)))" != done ] || continue
     m="$(jq -r .method <<<"$s")" p="$(jq -r .path <<<"$s")" b="$(jq -c '.body // empty' <<<"$s")"
     key="admin-op-$ID-$((i + 1))"
+    # 发之前再读一次：它是这一步全量读数的基线（前面的步骤可能刚改过同一份读数），现状也再核一遍
+    read_state "$s"
+    [ "$(sha "$PICK")" = "$(jq -r .snapshot_sha256 <<<"$s")" ] \
+      || die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」发出之前现状变了（现在：$(short "$(mask_json "$PICK")" 200)）：这一步没发，已停。pick 别取到前面步骤会改的东西" 8
+    raw0=$RAW
     save_prog $((i + 1)) "$(jq -nc --arg b "$(jq -r .snapshot <<<"$s")" '{state: "sending", before: $b}')"
     api "$m" "$p" "$b" "$key"
     case "$HTTP_CODE" in
@@ -342,13 +421,28 @@ cmd_apply() {
     esac
     jq -c . >"$TMPD/resp" 2>/dev/null <<<"$HTTP_BODY" || echo null >"$TMPD/resp"
     read_state "$s"
+    # 全量读数改前改后逐个叶子比，进记录；有 may_change 的，越出它的变化算没过
+    diff_json "$raw0" "$RAW"
+    put diff "$DIFF" >/dev/null; put mc "$(jq -c '.may_change // null' <<<"$s")" >/dev/null
+    outside="$(jq -cn --arg sec "$SECRET_RE" --slurpfile d "$TMPD/diff" --slurpfile mc "$TMPD/mc" "$JQ_MASK $JQ_DIFF"' if $mc[0] == null then [] else [$d[0][] | select(allowed($mc[0]) | not)] end')"
+    changes="$(jq -c '[.[] | "\(.path)：\(.old) → \(.new)"] | if length > 60 then .[:60] + ["…还有 \(length - 60) 条"] else . end' <<<"$DIFF")"
     userjq '$r[0] as $response | ('"$(jq -r .after <<<"$s")"')' "$PICK" --slurpfile r "$TMPD/resp"
-    if [ "$JQV" != true ]; then
-      save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" '{after: $a}')"
-      die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」发出去了（HTTP $HTTP_CODE），但回读不满足结果条件（现在：$(short "$(mask_json "$PICK")" 200)）。已停；这一步按「已发出、结果不确定」处理，先 get 看清"
+    if [ "$JQV" != true ] || [ "$outside" != '[]' ]; then
+      put ch "$changes" >/dev/null
+      save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --slurpfile ch "$TMPD/ch" --arg st "$([ "$JQV" = true ] && echo outside || echo sending)" \
+        '{after: $a, changes: $ch[0], state: $st}')"
+      if [ "$JQV" != true ]; then
+        die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」发出去了（HTTP $HTTP_CODE），但回读不满足结果条件（现在：$(short "$(mask_json "$PICK")" 200)）。已停；这一步按「已发出、结果不确定」处理，先 get 看清"
+      fi
+      die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」发出去了（HTTP $HTTP_CODE），结果条件成立，但全量读数里 may_change 之外的字段也变了：
+$(lines "$outside" 20 | sed 's/^/  /')
+已停；先 get 看清是这一步清掉的（请求体漏带字段：照记录里的「改前」补回）还是别人同时改的"
     fi
-    save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --arg at "$(date -u +%FT%TZ)" '{state: "done", after: $a, at: $at}')"
+    put ch "$changes" >/dev/null
+    save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --arg at "$(date -u +%FT%TZ)" --slurpfile ch "$TMPD/ch" '{state: "done", after: $a, at: $at, changes: $ch[0]}')"
     say "$((i + 1)). $(jq -r .title <<<"$s")：做完（改前 $(short "$(jq -r .snapshot <<<"$s")" 160)；改后 $(short "$(mask_json "$PICK")" 160)）"
+    say "   全量读数变了 $(jq length <<<"$DIFF") 处$(jq -r 'if has("may_change") then "（都在 may_change 里）" else "" end' <<<"$s")："
+    lines "$DIFF" 20 | sed 's/^/     /'
   done
   APPLYING=''
   say "计划 $ID 全部做完。记录：$dir/$ID.record.md（贴进运维记录）"

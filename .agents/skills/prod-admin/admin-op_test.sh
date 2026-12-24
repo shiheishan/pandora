@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # admin-op.sh 的契约用例：假 ssh 扮面板机上的后台接口，不连生产。
 # 管：三类的判定；confirm 不带 --confirmed 被拒；现状变了与计划被改退 8；失败即停；重跑不重复（含发出后断线）；
+# 整张表单（PUT）的请求体与现状逐字段比、改前改后全量读数比；
 # 口令不进参数；输出与记录脱敏；总会登出；只从检出里的原路径运行。
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -116,6 +117,19 @@ event("write %s %s %s" % (method, path, sent_key))
 resp = {"ok": True}
 if method == "PUT" and path == "/plans/order":
     st["plans"].sort(key=lambda p: body["ids"].index(p["id"]))
+m = re.match(r"^/plans/([^/]+)$", path)
+if method == "PUT" and m and m.group(1) in plans:
+    # 整张表单：请求体里的字段照写；clobber 扮「漏带的非指针字段被清零」
+    p = plans[m.group(1)]
+    for k, v in body.items():
+        if k != "expected_row_version":
+            p[k] = v
+    if sc.get("clobber"):
+        p[sc["clobber"]] = False
+    if sc.get("newprice"):
+        # 真面板加一档价是新插一行价格（排在最前），后面的行整体后移
+        p["prices"].insert(0, {"id": "pr-new", "unit_amount": sc["newprice"], "status": "active"})
+    p["row_version"] += 1
 m = re.match(r"^/plans/([^/]+)/sales$", path)
 if method == "PUT" and m:
     p = plans[m.group(1)]
@@ -179,7 +193,8 @@ step() {
   jq -nc --arg t "$1" --arg m "$2" --arg p "$3" --argjson b "$4" --arg rp "${5:-/plans}" --arg pick "${6:-.}" \
     --arg before "${7:-true}" --arg after "${8:-true}" \
     '{title: $t, summary: ("测试：" + $t), method: $m, path: $p, body: $b, read: {method: "GET", path: $rp, pick: $pick},
-      before: $before, after: $after, undo: "测试里不撤"}'
+      before: $before, after: $after, undo: "测试里不撤"}
+     | if $m == "PUT" then .read.as_body = "{}" | .may_change = ["*"] else . end'
 }
 steps_file() { # <文件> <步…>
   local f=$1; shift
@@ -290,6 +305,7 @@ check "d 第 1 步没做第二遍（也没靠面板重放）" bash -c '[ "$(grep
 check "d 第 2、3 步各一次" bash -c '[ "$(grep -c "^write POST /settings/signup" "$0")" = 1 ] && [ "$(grep -c "^write POST /settings/subscription" "$0")" = 1 ]' "$W/run/events.log"
 check "d 每个写请求都带幂等键" bash -c '! grep "^write" "$0" | grep -qv " admin-op-'"$D"'-[0-9]$"' "$W/run/events.log"
 check "d 记录写了改前改后" bash -c 'grep -q "状态：做完" "$0" && grep -q "改后：" "$0"' "$PD/$D.record.md"
+check "d 按 id 配对的数组换了先后：报一行顺序" grep -q "plans.（顺序）：\[\"$P1\",\"$P2\",\"$P3\"\] → \[\"$P3\",\"$P1\",\"$P2\"\]" "$PD/$D.record.md"
 
 # e 发出后断线：重跑核对结果条件成立就不再发；不成立且现状没变就用同一个幂等键再发
 setup '{"drop": "PUT /plans/order"}'
@@ -352,8 +368,8 @@ run 5 "h 手写计划里标成 free 的拒绝步骤：不带确认也拒绝" app
 run 5 "h 带确认也拒绝" apply "$H2" --confirmed
 check "h 拒绝时什么都没发、也没登录" bash -c '! grep -qs "^write\|^login" "$0"' "$W/run/events.log"
 H3="$(fake_plan x "$(jq -nc --arg snap "$snap" '{version: 1, created_at: "x", source: "x", reason: "手写的计划，请求体里有密钥", steps: [{n: 1, class: "confirm",
-  title: "t", summary: "s", method: "PUT", path: "/payment-providers/main", body: {key: "sk-live-2"}, read: {method: "GET", path: "/plans"},
-  before: "true", after: "true", undo: "u", snapshot_sha256: $snap, snapshot: "x"}]}')")"
+  title: "t", summary: "s", method: "PUT", path: "/payment-providers/main", body: {key: "sk-live-2"}, read: {method: "GET", path: "/plans", as_body: "{}"},
+  may_change: ["*"], before: "true", after: "true", undo: "u", snapshot_sha256: $snap, snapshot: "x"}]}')")"
 run 5 "h 手写计划里带密钥的步骤：带确认也拒绝" apply "$H3" --confirmed
 check "h 带密钥的没发" no_writes
 
@@ -392,6 +408,56 @@ for r in "POST /gift-cards/$P1/codes" "POST /gift-cards/batches/$P1/export"; do
   steps_file "$W/r.json" "$(step 礼品卡 "$m" "$p" '{"count": 1}')"
   run 5 "h 礼品卡明文卡密：$m $p 一律拒绝" plan "$W/r.json"
 done
+
+# i 整张表单：plan 只列和现状不同的字段，漏带、没改都出不了计划；apply 比全量读数改前改后，越出 may_change 就停
+# form <id> <推荐>：照「前端保存函数」从套餐现状拼整张表单，只换 recommended
+AS_BODY='.plan | {expected_row_version: .row_version, name, visibility, visible_group_ids, allow_new_purchase, allow_renewal, allow_upgrade, recommended}'
+form() { # <id> <recommended> [去掉的字段]
+  jq -c --arg id "$1" --argjson r "$2" --arg drop "${3:-}" '.plans[] | select(.id == $id) | {plan: .} | '"$AS_BODY"' | .recommended = $r | if $drop != "" then del(.[$drop]) else . end' "$W/run/state.json"
+}
+fstep() { # <标题> <id> <请求体>
+  jq -nc --arg t "$1" --arg id "$2" --argjson b "$3" --arg asb "$AS_BODY" '{title: $t, summary: ("测试：" + $t), method: "PUT", path: "/plans/\($id)", body: $b,
+    read: {method: "GET", path: "/plans/\($id)", pick: ".plan | {recommended, row_version}", as_body: $asb},
+    before: ".recommended == false", after: ".recommended == true", may_change: ["plan.recommended", "plan.row_version"], undo: "测试里不撤"}'
+}
+setup
+jq '.plans[0].name = "套餐甲" | .plans[0].visible_group_ids = ["g1"]' "$W/run/state.json" >"$W/run/s" && mv "$W/run/s" "$W/run/state.json"
+steps_file "$W/i.json" "$(fstep 甲标推荐 $P1 "$(form $P1 true)")" "$(fstep 乙标推荐 $P2 "$(form $P2 true)")"
+run 0 "i 两个不同的套餐放进一份计划" plan "$W/i.json"; I="$(plan_id)"
+check "i 「要改成」只列和现状不同的那一个字段" bash -c 'grep -q "和现状不同的 1 个字段" "$0" && grep -q "recommended：false → true" "$0" && ! grep -q "要改成：.*套餐甲" "$0"' "$W/run/out"
+check "i 计划里记下了请求体和现状的差异" jq -e '[.steps[].body_diff] == [["recommended：false → true"], ["recommended：false → true"]]' "$PD/$I.json"
+run 0 "i 做：一次确认两步都做" apply "$I" --confirmed
+check "i 两个套餐各写一次" bash -c '[ "$(grep -c "^write PUT /plans/'$P1' " "$0")" = 1 ] && [ "$(grep -c "^write PUT /plans/'$P2' " "$0")" = 1 ]' "$W/run/events.log"
+check "i 记录里有全量读数的改前改后" bash -c 'grep -q "全量读数改前 → 改后" "$0" && grep -q "plan.recommended：false → true" "$0" && grep -q "plan.row_version：1 → 2" "$0"' "$PD/$I.record.md"
+check "i 别的字段没进变化" bash -c '! grep -q "plan.name\|plan.allow_renewal" "$0"' "$PD/$I.record.md"
+setup
+steps_file "$W/i2.json" "$(fstep 漏带续费 $P1 "$(form $P1 true allow_renewal)")"
+run 64 "i 请求体漏带现状里有的字段：出不了计划" plan "$W/i2.json"
+check "i 指出漏带的字段" grep -q 'allow_renewal：true → （没有）' "$W/run/out"
+check "i 漏带时没出计划文件" bash -c '! ls "$0"/*.json >/dev/null 2>&1' "$PD"
+steps_file "$W/i3.json" "$(fstep 什么都不改 $P1 "$(form $P1 false)")"
+run 64 "i 请求体和现状一样：出不了计划" plan "$W/i3.json"
+jq 'del(.steps[0].may_change)' "$W/i.json" >"$W/i4.json"
+run 64 "i PUT 没写 may_change 不合格" plan "$W/i4.json"
+jq 'del(.steps[0].read.as_body)' "$W/i.json" >"$W/i5.json"
+run 64 "i PUT 没写 as_body 不合格" plan "$W/i5.json"
+setup '{"clobber": "allow_upgrade"}'
+steps_file "$W/i6.json" "$(fstep 甲标推荐 $P1 "$(form $P1 true)")" "$(fstep 乙标推荐 $P2 "$(form $P2 true)")"
+run 0 "i 清零场景出计划" plan "$W/i6.json"; I6="$(plan_id)"
+run 1 "i 写完别的字段被清零：停" apply "$I6" --confirmed
+check "i 说出被清零的字段" grep -q 'plan.allow_upgrade：true → false' "$W/run/out"
+check "i 第 2 个套餐没做" bash -c '! grep -q "^write PUT /plans/'$P2' " "$0"' "$W/run/events.log"
+check "i 记录里留着这一步的全量变化" grep -q 'plan.allow_upgrade：true → false' "$PD/$I6.record.md"
+check "i 清零后也登出" logins_balanced
+run 1 "i 清零后重跑：不把它记成做完、不往下做" apply "$I6" --confirmed
+check "i 重跑说清要人核对" grep -q '脚本不再往下做' "$W/run/out"
+check "i 重跑没再写" bash -c '[ "$(grep -c "^write" "$0")" = 1 ]' "$W/run/events.log"
+setup '{"newprice": 800}'
+jq '.plans[0].prices = [{id: "pr-a", unit_amount: 1500, status: "active"}, {id: "pr-b", unit_amount: 4000, status: "active"}]' "$W/run/state.json" >"$W/run/s" && mv "$W/run/s" "$W/run/state.json"
+steps_file "$W/i7.json" "$(fstep 甲标推荐 $P1 "$(form $P1 true)" | jq -c '.may_change += ["plan.prices"]')"
+run 0 "i 新插一行价格出计划" plan "$W/i7.json"; I7="$(plan_id)"
+run 0 "i 新插一行价格：做" apply "$I7" --confirmed
+check "i 按 id 配对：新的一行只报一条，旧的两行不算变" bash -c 'grep -q "plan.prices.pr-new：（没有） → {" "$0" && ! grep -q "plan.prices.0\|plan.prices.pr-a" "$0"' "$PD/$I7.record.md"
 
 # g 守卫探测：真跑起来就是守卫不在岗，退 9、不发任何请求
 setup
