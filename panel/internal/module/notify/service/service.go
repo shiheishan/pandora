@@ -115,6 +115,17 @@ type store interface {
 	p6Store
 	xbStore
 	alertStore
+	churnStore
+}
+
+// churnStore 是没续原因的读写（repo/churn_reasons.go）。
+type churnStore interface {
+	// InsertChurnReason 记一条没续原因；这一份这一期已有记录时不改、返回 false。
+	InsertChurnReason(ctx context.Context, c *model.ChurnReason) (bool, error)
+	// ChurnReasonOf 读这一份这一期记下的原因。
+	ChurnReasonOf(ctx context.Context, subID uuid.UUID, periodEnd time.Time) (string, bool, error)
+	// ChurnReasonCounts 按原因数次数，Recent 是 since 之后的。
+	ChurnReasonCounts(ctx context.Context, since time.Time) ([]repo.ChurnReasonCount, error)
 }
 
 var _ store = (*repo.Repo)(nil)

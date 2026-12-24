@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"strings"
 	"time"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
@@ -204,6 +205,7 @@ func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time
 	if err != nil {
 		return nil, err
 	}
+	siteBase := strings.TrimRight(s.settings.SiteURL(ctx), "/")
 
 	for _, e := range expiring {
 		c, r := e.c, renew[e.c.SubscriptionID]
@@ -254,6 +256,11 @@ func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time
 		if e.label > 0 {
 			vars["days"] = fmt.Sprint(daysSince(c.PeriodEnd, now))
 			key = fmt.Sprintf("recall:%s:%dd:%d", c.SubscriptionID, e.label, c.PeriodEnd.Unix())
+		}
+		if e.label == surveyRecallDay {
+			// 这一档换成带三个没续原因链接的那套（去重键不变）
+			code = TemplateSubscriptionRecallSurvey
+			withVars(vars, s.churnLinks(siteBase, c.SubscriptionID, c.PeriodEnd))
 		}
 		items = append(items, scanItem{
 			UserID: c.UserID,

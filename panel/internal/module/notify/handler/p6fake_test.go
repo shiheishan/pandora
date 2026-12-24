@@ -187,3 +187,11 @@ func (m p6Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(rec.Code)
 	_, _ = w.Write(rec.Body.Bytes())
 }
+
+func (f *p6Fake) RecordChurnReason(_ context.Context, token, reason string) (service.ChurnAnswer, error) {
+	return service.ChurnAnswer{Reason: reason, Recorded: true}, nil
+}
+
+func (f *p6Fake) ChurnReasonStats(context.Context) ([]service.ChurnReasonStat, error) {
+	return []service.ChurnReasonStat{}, nil
+}

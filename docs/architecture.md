@@ -156,7 +156,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | usage | node_traffic_reports、node_traffic_report_keys、node_traffic_hourly、node_user_traffic_hourly、node_usage_daily、node_alive_ips | 从 node 拆出：流量入账（在 node 的上报事务里调 subscription 扣量）、在线 IP 与设备键、用量历史与压缩 |
 | security | guard_*（站点风控：规则、判定、命中、拉取与探测统计、内鬼账号、网关历史）、node_defense_*（节点防御：策略、规则包与签名钥、来源统计、状态） | 站点风控、人机挑战、行为评分、自动封禁、节点防御。明细见 `.agents/rules/module-security.md` |
 | access | access_daily、access_packed_daily、access_relay_daily、access_origins、access_windows、access_gaps、access_status、audit_names、audit_reports、audit_daily | 节点上报的访问留证；总开关 `security.access_evidence`，缺省关。audit_* 是分流规则审计（00178 建表、00208 加追加写守卫与清理函数；规则上的引用列 node_routes.audit_id 归 node，保存时经 access 登记审计名）：节点按（订阅, 审计编号）计命中次数上报，没有单独开关 |
-| notify | announcements、notification_templates、notification_preferences、notification_deliveries、notification_inbox、notification_events、notify_scan_cursors、telegram_bindings、telegram_bind_codes、telegram_ticket_messages | 站内信、邮件、Telegram（含管理员群组提醒与工单提醒消息映射） |
+| notify | announcements、notification_templates、notification_preferences、notification_deliveries、notification_inbox、notification_events、notify_scan_cursors、notify_churn_reasons、telegram_bindings、telegram_bind_codes、telegram_ticket_messages | 站内信、邮件、Telegram（含管理员群组提醒与工单提醒消息映射） |
 | support | tickets、ticket_messages、ticket_macros | 工单 |
 | content | content_pages | 内容页 |
 | appearance | site_themes、site_slots | 主题和槽位 |

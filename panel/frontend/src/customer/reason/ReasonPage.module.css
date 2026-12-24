@@ -1,0 +1,52 @@
+/* 没续原因落地页：单列、窄，手机优先（与兑换页同一套尺寸） */
+
+.page {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-16);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--pad-card);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.h1 {
+  margin: 0;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-heading);
+}
+
+.muted,
+.note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+.help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+
+.help p {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-8);
+}

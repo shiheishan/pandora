@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { MockModule } from '../types.ts'
-import { isUuid } from './billing.ts'
+import { isUuid, readStrict } from './billing.ts'
 import { gate, customerState, scenario, type CustomerState } from './fixtures.ts'
 import { mockNow, mockDate } from '../clock.ts'
 
@@ -9,6 +9,8 @@ interface NotificationFixture {
   code: string
   subject: string
   body: string
+  // 点开去的用户端路径；Go 没有 omitempty，恒有（null = 按 code 跳）
+  target: string | null
   sent_at: string
   read_at: string | null
 }
@@ -29,7 +31,7 @@ function inbox(userId: string): NotificationFixture[] {
 function build(): NotificationFixture[] {
   if (scenario() === 'empty') return []
   const ago = (min: number) => new Date(mockNow() - min * 60_000).toISOString()
-  const n = (code: string, subject: string, body: string, minutes: number, read: boolean): NotificationFixture => ({ id: randomUUID(), code, subject, body, sent_at: ago(minutes), read_at: read ? ago(minutes - 1) : null })
+  const n = (code: string, subject: string, body: string, minutes: number, read: boolean): NotificationFixture => ({ id: randomUUID(), code, subject, body, target: null, sent_at: ago(minutes), read_at: read ? ago(minutes - 1) : null })
   const base = [
     n('ticket.replied', '工单有新回复', '你的工单「链接添加到 Clash Verge 失败」客服已回复，点击查看。', 6, false),
     n('order.paid', '订单支付成功', '订单 PD-23392 已支付 ¥25.00，套餐已续上。', 42, false),
@@ -55,7 +57,24 @@ function build(): NotificationFixture[] {
   return [...base, ...more].sort((a, b) => b.sent_at.localeCompare(a.sent_at))
 }
 
+// 假后端的没续原因：令牌 → 先点的原因；落地页「回到续费页」指向这一份
+const churnAnswers = new Map<string, string>()
+const CHURN_SUB = '00000000-0000-7000-8000-00000000c0de'
+
 export const messages: MockModule = {
+  anonymous: {
+    // 召回邮件里的没续原因：不登录，令牌验签在 Go；假后端只认非空令牌、三种原因，同一令牌记一次、先点的为准
+    'POST /v1/churn-reasons': async (ctx) => {
+      const body = await readStrict(ctx, ['token', 'reason'])
+      if (!body) return
+      const reasons = ['cant_connect', 'not_needed', 'switched']
+      if (typeof body.token !== 'string' || !body.token) return ctx.fail(404, 'not_found', '链接无效或已过期')
+      if (typeof body.reason !== 'string' || !reasons.includes(body.reason)) return ctx.fail(422, 'validation_failed', '参数不合法', { reason: '原因只能是连不上、暂时用不着、换了别家之一' })
+      const prev = churnAnswers.get(body.token)
+      if (!prev) churnAnswers.set(body.token, body.reason)
+      ctx.send(200, { subscription_id: CHURN_SUB, reason: prev ?? body.reason, recorded: !prev })
+    },
+  },
   routes: {
     'GET /v1/me/notifications': async (ctx) => {
       if (!(await gate(ctx))) return

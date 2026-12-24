@@ -8,7 +8,7 @@ export const notificationSchema = z.object({
   subject: z.string(),
   body: z.string(),
   // 点开后去的页面（hash 路径，如 /checkout?renew=<一份>）；null = 按 code 跳
-  target: z.string().nullable().optional(),
+  target: z.string().nullable(),
   // notification_deliveries.sent_at 列可空，没有约束把它和 status='sent' 绑在一起
   sent_at: z.string().nullable(),
   read_at: z.string().nullable(),

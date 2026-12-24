@@ -156,3 +156,8 @@ export const retentionSchema = z.object({ items: z.array(retentionItemSchema), w
 export type Retention = z.output<typeof retentionSchema>
 export const tableSizesSchema = z.object({ tables: z.array(z.object({ name: z.string(), bytes: z.number().int() })) })
 export type TableSizes = z.output<typeof tableSizesSchema>
+
+// 过期召回邮件里点的没续原因各几次（GET v1/notify/churn-reasons，三种恒列出）
+export const churnReasonStats = z.object({
+  reasons: z.array(z.object({ reason: z.enum(['cant_connect', 'not_needed', 'switched']), total: z.number().int(), last_30d: z.number().int() })),
+})

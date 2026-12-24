@@ -559,6 +559,10 @@ export const system: MockModule = {
       reply(ctx, await saveTelegram(ctx))
     },
 
+    // 召回邮件里的没续原因（Go 恒列三种，按邮件里的顺序）
+    'GET /v1/notify/churn-reasons': (ctx) => {
+      ctx.send(200, { reasons: [ { reason: 'cant_connect', total: 4, last_30d: 2 }, { reason: 'not_needed', total: 9, last_30d: 5 }, { reason: 'switched', total: 3, last_30d: 1 } ] })
+    },
     'GET /v1/mail/templates': (ctx) => {
       const list = [...templates].sort((a, b) => a.code.localeCompare(b.code) || a.channel.localeCompare(b.channel))
       ctx.send(200, {

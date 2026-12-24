@@ -39,6 +39,8 @@ const (
 	InfoHMACSubSIDMark = "pandora/hmac/sub-sid-mark/v1"
 	// InfoHMACResellerGiftCard 是分销礼品卡的卡密与客户管理编号的查找哈希（与平台礼品卡的 InfoHMACGiftCard 分开）
 	InfoHMACResellerGiftCard = "pandora/hmac/reseller-giftcard/v1"
+	// InfoHMACChurnReason 是过期召回邮件里「没续原因」链接的签名：只能给那一份那一期记一次原因，做不了别的事
+	InfoHMACChurnReason = "pandora/hmac/churn-reason/v1"
 )
 
 const minMasterLen = 32

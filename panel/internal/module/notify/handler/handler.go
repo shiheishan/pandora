@@ -54,6 +54,10 @@ type Notify interface {
 	UnbindTelegram(ctx context.Context, userID uuid.UUID) error
 	HandleTelegramUpdate(ctx context.Context, secret string, body []byte) error
 
+	// 过期召回邮件里的没续原因
+	RecordChurnReason(ctx context.Context, token, reason string) (service.ChurnAnswer, error)
+	ChurnReasonStats(ctx context.Context) ([]service.ChurnReasonStat, error)
+
 	Alerts
 }
 
@@ -87,6 +91,9 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	// 按来源 IP 每分钟 300 次，挡伪造请求刷 secret 校验；Telegram 正常推送远低于此；非严格模式，Redis 不可用时放行。
 	v1.POST("/webhooks/telegram", h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("tg_webhook", 300), Key: ratelimit.ByIP}), h.telegramWebhook)
 
+	// 召回邮件里的没续原因：不登录，凭签名令牌只能给那一份那一期记一次；按来源 IP 每分钟 30 次（非严格，Redis 不可用时放行）
+	v1.POST("/churn-reasons", h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("churn_reason", 30), Key: ratelimit.ByIP}), h.recordChurnReason)
+
 	v1.GET("/me/announcements", k.RequireAuth, h.myAnnouncements)
 	v1.GET("/me/notifications", k.RequireAuth, h.listNotifications)
 	v1.POST("/me/notifications/read-all", k.RequireAuth, h.markAllNotificationsRead)
@@ -119,6 +126,8 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/telegram", k.RequireAuth, h.myTelegram)
 	v1.POST("/me/telegram/bind-code", k.RequireAuth, h.telegramBindCode)
 	v1.DELETE("/me/telegram", k.RequireAuth, h.telegramUnbind)
+
+	v1.GET("/notify/churn-reasons", k.RequireAuth, h.churnReasonStats)
 
 	v1.GET("/announcements", k.RequireAuth, h.listAnnouncements)
 	v1.POST("/announcements", k.RequireAuth, k.Idempotency("announcement_save"), h.saveAnnouncement)

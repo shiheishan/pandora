@@ -4,7 +4,7 @@ import { groupByDay, matchesFilter, messageTab, noticeFilters, notificationIcon,
 
 describe('消息', () => {
   it('通知 schema：sent_at 与 read_at 可为 null', () => {
-    const n = notificationSchema.parse({ id: 'n', code: 'order.paid', subject: 's', body: 'b', sent_at: null, read_at: null })
+    const n = notificationSchema.parse({ id: 'n', code: 'order.paid', subject: 's', body: 'b', target: null, sent_at: null, read_at: null })
     expect(n.read_at).toBeNull()
   })
 

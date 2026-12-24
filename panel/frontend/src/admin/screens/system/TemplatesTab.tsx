@@ -5,6 +5,7 @@ import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, FilterTabs, Input, Modal, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
 import { CHANNEL_LABEL, insertVariable, templateKey, templateMeta, templateName, validateTemplate, type Draft } from './logic'
 import { SK, useFailure, useTemplates } from './queries'
+import { ChurnReasons } from './ChurnReasons'
 import { CHANNELS, templatePreview, templateReset, templateSaved, templateTested, type Channel, type Template, type TemplateRow } from './schemas'
 import css from './templates.module.css'
 import sysCss from './system.module.css'
@@ -35,6 +36,7 @@ export function TemplatesTab() {
         }))
         return (
           <div className={sysCss.stack}>
+            <ChurnReasons />
             <FilterTabs
               label="渠道"
               value={channel}

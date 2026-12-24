@@ -357,6 +357,7 @@ func TestAdminRoutesRequireAuth(t *testing.T) {
 		body   string
 	}{
 		{http.MethodGet, "/v1/settings/mail", ""},
+		{http.MethodGet, "/v1/notify/churn-reasons", ""},
 		{http.MethodPost, "/v1/settings/mail", `{"smtp_port":25,"encryption":"none"}`},
 		{http.MethodPost, "/v1/settings/mail/test", `{"to":"a@b.c"}`},
 		{http.MethodGet, "/v1/mail/templates", ""},

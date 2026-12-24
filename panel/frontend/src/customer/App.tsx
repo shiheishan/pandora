@@ -7,6 +7,8 @@ import { RuntimeProvider, useRuntime, useSession, type AppRuntime } from '../she
 import { SessionPending } from '../shell/SessionGate'
 import { useAppearanceTheme } from './appearance'
 import { AuthPage, consumeQuickLogin } from './AuthPage'
+import { ReasonPage } from './reason/ReasonPage'
+import { REASON_PATH } from './reason/logic'
 import { authTabFromPath, isHomePath, LOGIN_PATH, mailLoginTokenFromHash, quickLoginTokenFromHash } from './entry-links'
 import { hasServerHome, setHomeHidden } from './home'
 import { consumeMailLogin } from './MailLinkLogin'
@@ -76,6 +78,8 @@ function Root({ invite }: { invite: string | null }) {
     wasSignedIn.current = signedIn
   }, [signedIn])
 
+  // 召回邮件里的没续原因：不看登录状态，打开就记
+  if (path === REASON_PATH) return <ReasonPage />
   if (quick.phase === 'pending' || mail.phase === 'pending') return null
   if (signedIn) return <ShellLoader />
   if (session === 'unknown' || session === 'unavailable') return <SessionPending state={session} />

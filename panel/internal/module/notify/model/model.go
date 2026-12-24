@@ -175,3 +175,14 @@ type AdminAlert struct {
 
 // TableName 固定表名。
 func (AdminAlert) TableName() string { return "admin_alerts" }
+
+// ChurnReason 是 notify_churn_reasons 的一行（迁移 00247）：过期召回邮件里点的「没续原因」，一份订阅的一期只记一次。
+type ChurnReason struct {
+	SubscriptionID uuid.UUID `gorm:"column:subscription_id;type:uuid;primaryKey"`
+	PeriodEnd      time.Time `gorm:"column:period_end;primaryKey"`
+	Reason         string    `gorm:"column:reason"`
+	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime"`
+}
+
+// TableName 固定表名。
+func (ChurnReason) TableName() string { return "notify_churn_reasons" }

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { deliveriesResponse, hooksResponse, mailSettingsSchema, telegramExtrasSchema, telegramSettingsSchema, templatesResponse } from './schemas'
+import { churnReasonStats, deliveriesResponse, hooksResponse, mailSettingsSchema, telegramExtrasSchema, telegramSettingsSchema, templatesResponse } from './schemas'
 
 export { useFailure, useIntentKey } from '../../actions'
 
@@ -25,6 +25,11 @@ export function useTelegramExtras() {
 export function useTemplates() {
   const api = useApi()
   return useQuery({ queryKey: [...SK, 'templates'], queryFn: ({ signal }) => api.get('v1/mail/templates', templatesResponse, { signal }).then((r) => r.templates) })
+}
+
+export function useChurnReasons() {
+  const api = useApi()
+  return useQuery({ queryKey: [...SK, 'churn-reasons'], queryFn: ({ signal }) => api.get('v1/notify/churn-reasons', churnReasonStats, { signal }).then((r) => r.reasons) })
 }
 
 export function useHooks() {
