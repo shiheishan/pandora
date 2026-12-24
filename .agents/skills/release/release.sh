@@ -334,7 +334,7 @@ plan() {
   local version
   version="$(next_version)"
   # 候选编译时已写入版本。若旧标签占号、时序倒置或查不到候选，按原流程取新号并完整编译。
-  local candidate latest head
+  local candidate latest head reused=""
   latest=$(git tag -l 'v[0-9]*' --sort=-v:refname | sed -n '1p')
   if [[ -f .github/scripts/panel-candidate.sh ]]; then
     # 只把仓库说明留给下次快进。脚本、工作流和随包文档都不能跳，指定提交也不换。
@@ -351,11 +351,19 @@ plan() {
          [[ $candidate != "$latest" ]] && printf '%s\n' "$latest" "$candidate" "$version" | sort -V -C &&
          { [[ $c == "$sha" ]] || gate "$c"; }; then
         sha=$c
-        version=$candidate
+        version=$candidate reused=$candidate
         break
       fi
       [[ $head != "$sha" ]] || break
     done
+  fi
+  # 取新号（要完整重编）时取最新标签加 1 秒，不取此刻：此刻比之前推的提交的候选号都大，下一版的候选号就不比它大，
+  # 又倒置、又取新号，连推时一版接一版都完整重编（12-24 1798115941、1798116106 都是这样）。加 1 秒后之后推的提交照样复用候选。
+  # 只认按 next_version 取的时间戳号（年月与秒数对得上）
+  local s
+  if [[ -z $reused && $latest =~ ^v[0-9]+\.[0-9]+\.([0-9]+)$ ]] && s=$((BASH_REMATCH[1] + 1)) &&
+     [[ $(date -u -d "@$((s - 1))" +'v%Y.%-m.%s') == "$latest" ]] && ((s < ${version##*.})); then
+    version=$(date -u -d "@$s" +'v%Y.%-m.%s')
   fi
   echo
   echo "== 发版计划 =="
@@ -386,6 +394,13 @@ ship() {
   tagged="$(git tag --points-at "$sha" -l 'v*' | grep -vx "$version" | paste -sd' ' - || true)"
   [ -z "$tagged" ] || die "${sha:0:9} 已打过标签 ${tagged}，不再打 ${version}"
   [ -z "$(git ls-remote --tags origin "refs/tags/${version}")" ] || die "远端已有标签 ${version}：重跑 plan 取新版本号"
+  # plan 之后别的发版可能先推了更大的号（plan 取新号是最新标签加 1 秒，比并发推上去的候选号小）：版本号只往前走
+  local newest
+  newest="$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -vx "$version" | sed -n 1p || true)"
+  if [ -n "$newest" ] && ! printf '%s\n' "$newest" "$version" | sort -V -C; then
+    echo "release: 已排队：${version} 不比已有的 ${newest} 新，重跑 plan 取新版本号" >&2
+    exit 4
+  fi
   if git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
     [ "$(git rev-parse "refs/tags/${version}^{commit}")" = "$sha" ] || die "本地标签 ${version} 指向别的提交，先 git tag -d ${version}"
   else

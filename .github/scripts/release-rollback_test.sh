@@ -52,7 +52,8 @@ gh() {
       local v=${BASH_REMATCH[1]}
       [[ ${DENY:-} != yes && $* == *"--repo test/panel --signer-workflow test/panel/.github/workflows/release.yml --source-ref refs/tags/$v --source-digest $(git rev-parse "$v") --deny-self-hosted-runners" ]] ;;
     'release download') echo "$3" >>downloads; cp "$5" "$7/" ;;
-    'run download') [[ $3 == 80 && $5 == "candidate-1-$ARCH" ]] || return 1; echo "$3" >>downloads; cp -r cand/. "$7/" ;;
+    'run download') [[ $3 =~ ^8[01]$ && $5 == "candidate-1-$ARCH" ]] || return 1; echo "$3" >>downloads
+      if [[ $3 == 80 ]]; then cp -r cand/. "$7/"; else cp -r cand81/. "$7/"; fi ;;
     # cand-busy：前一个提交的候选还要编几轮（假 gh 不跑 --jq，直接给 head_sha）
     api*/workflows/panel-candidate.yml/runs*) if [[ -s cand-busy ]] && (($(<cand-busy) > 0)); then
         echo $(($(<cand-busy) - 1)) >cand-busy; git rev-parse HEAD^; fi ;;
@@ -121,7 +122,7 @@ done
 mkdir -p cand/pandora-panel_v1.0.2_linux_$ARCH/bin .github/scripts
 echo v1.0.2 >cand/pandora-panel_v1.0.2_linux_$ARCH/bin/pandora
 (cd cand && sha256sum pandora-panel_v1.0.2_linux_$ARCH/bin/pandora >"$ARCH.sha256")
-printf '[[ $1 == %s && $2 == v1.0.2 ]] && echo 80\n' "$(git rev-parse v1.0.2)" >.github/scripts/panel-candidate.sh
+printf '[[ $1 == %s ]] || exit 1; case $2 in plan) echo v1.0.2 ;; v1.0.2) echo 80 ;; *) exit 1 ;; esac\n' "$(git rev-parse v1.0.2)" >.github/scripts/panel-candidate.sh
 PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 run candidate
 [[ $(cat checks) == v1.0.2 && ! -s attested && $(cat downloads) == 80 ]]
 export PROOF=$(sed -n 's/^proof=//p' output)
@@ -132,6 +133,16 @@ PREDICTED=v1.0.2 run release
 : >attested; PREDICTED=v1.0.2 DENY=yes fails release
 [[ -s attested && ! -s checks ]]
 PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 fails release
+# 基准取了新号、完整重编（plan 时序倒置，12-24 v2026.12.1798116106 指向的提交的候选号是 1798115826）：候选号对不上标签，
+# 也用这个提交的候选程序实跑（同一份源码，只差编进去的版本号），凭据记候选的摘要；出包时发布包摘要对不上就原地重跑
+mkdir -p cand81/pandora-panel_v1.0.15_linux_$ARCH/bin
+echo v1.0.2 >cand81/pandora-panel_v1.0.15_linux_$ARCH/bin/pandora
+(cd cand81 && sha256sum pandora-panel_v1.0.15_linux_$ARCH/bin/pandora >"$ARCH.sha256")
+printf 'case $2 in plan) [[ $1 == %s ]] && echo v1.0.15 ;; v1.0.15) [[ $1 == %s ]] && echo 81 ;; *) exit 1 ;; esac\n' \
+  "$(git rev-parse v1.0.2)" "$(git rev-parse v1.0.2)" >.github/scripts/panel-candidate.sh
+PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 run candidate >/dev/null
+[[ $(cat checks) == v1.0.2 && ! -s attested && $(cat downloads) == 81 ]]
+grep -qx "proof=$ARCH-v1.0.2-$(git rev-parse v1.0.2)-$(echo v1.0.2 | sha256sum | cut -c1-64)" output
 # 发版时前一版 v1.0.2 还在出包（plan 不再为它排队，12-19 e504f83f3 干等 6.5 分钟）：已发布的最新还是 v1.0.1，
 # 等 v1.0.2 发布后对它定基准、复用 dev 在它候选上的凭据，不对着 v1.0.1 重跑；一直出不完就不出包
 echo 'v1.0.2 2' >inflight; : >bb-args
@@ -150,7 +161,7 @@ u=$(git rev-parse HEAD^)
 mkdir -p cand/pandora-panel_v1.0.4_linux_$ARCH/bin
 echo v1.0.4 >cand/pandora-panel_v1.0.4_linux_$ARCH/bin/pandora
 (cd cand && sha256sum pandora-panel_v1.0.4_linux_$ARCH/bin/pandora >"$ARCH.sha256")
-printf '[[ $1 == %s && $2 == v1.0.4 ]] && echo 80\n' "$u" >.github/scripts/panel-candidate.sh
+printf '[[ $1 == %s ]] || exit 1; case $2 in plan) echo v1.0.4 ;; v1.0.4) echo 80 ;; *) exit 1 ;; esac\n' "$u" >.github/scripts/panel-candidate.sh
 export GITHUB_SHA=$(git rev-parse HEAD)
 PREDICTED="v1.0.4 $u" UNPUBLISHED=v1.0.4 run candidate
 [[ $(cat checks) == v1.0.4 && ! -s attested && $(cat downloads) == 80 && $(git rev-parse v1.0.4) == "$u" ]]

@@ -77,11 +77,14 @@ if [ -n "$base" ]; then
       echo "$ARCH=$base:$digest" >> "$GITHUB_OUTPUT"
       exit 0
     fi
-  elif [[ $mode == candidate ]] && id=$(bash .github/scripts/panel-candidate.sh "$commit" "$base") &&
+  elif [[ $mode == candidate ]] && cv=$(bash .github/scripts/panel-candidate.sh "$commit" plan) &&
+       [[ $cv =~ ^v[0-9A-Za-z._-]+$ ]] && id=$(bash .github/scripts/panel-candidate.sh "$commit" "$cv") &&
        gh run download "$id" -n "candidate-1-$ARCH" -D "$RUNNER_TEMP/base" &&
        (cd "$RUNNER_TEMP/base" && sha256sum --strict -c "$ARCH.sha256"); then
-    # 基准还在出包：它出包时复用的就是这个候选程序
-    cp "$RUNNER_TEMP/base/$name/bin/pandora" "$ROLLBACK_CANDIDATE_BIN"
+    # 基准还在出包：候选号等于标签时它出包复用的就是这个候选程序。plan 取了新号、完整重编的（候选号对不上标签，
+    # 12-24 v2026.12.1798116106 的候选号是 1798115826），候选与发布包是同一份源码、只差编进去的版本号，照样拿它实跑；
+    # 凭据记的是候选的摘要，出包时与发布包对不上，原地重跑（不等出包：前面排着几版时要等很久）
+    cp "$RUNNER_TEMP/base/pandora-panel_${cv}_linux_${ARCH}/bin/pandora" "$ROLLBACK_CANDIDATE_BIN"
     digest=$(sha256sum "$ROLLBACK_CANDIDATE_BIN" | cut -c1-64)
   else
     echo "::error::取不到 $base 的程序：没有发布包，也没有它的 dev 候选"

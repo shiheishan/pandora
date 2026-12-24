@@ -433,6 +433,21 @@ bash "$RS" plan | grep -q "^ship $(git rev-parse HEAD) "
 git restore .github/scripts/release-gate.sh
 mkdir -p .github/workflows; echo ci >.github/workflows/check.yml; git add .github/workflows/check.yml; git commit -qm ci; git push -q origin dev
 bash "$RS" plan | grep -q "^ship $(git rev-parse HEAD) "
+# 时序倒置（候选号不比最新标签大）就取新号完整重编；新号取最新标签加 1 秒、不取此刻：取此刻的话，比它早推的提交候选号
+# 都比它小，后面一版接一版倒置、每版都重编（12-24 连推时 1798115941、1798116106 都比下一个提交的候选号大）
+git tag v2020.1.1579046400 v1
+QUEUE_HEAD=$(git rev-parse HEAD); printf '[[ $1 == "$QUEUE_HEAD" ]] || exit 1\necho "$CAND"\n' >.github/scripts/panel-candidate.sh
+if CAND=v2020.1.1579046000 bash "$RS" plan | grep -qx "ship $QUEUE_HEAD v2020.1.1579046401"; then echo 'PASS plan 时序倒置取最新标签加 1 秒'
+else echo "FAIL plan 时序倒置：$(CAND=v2020.1.1579046000 bash "$RS" plan 2>&1 | tail -1)"; FAILED=1; fi
+if CAND=v2020.1.1579046402 bash "$RS" plan | grep -qx "ship $QUEUE_HEAD v2020.1.1579046402"; then echo 'PASS plan 候选号比最新标签大照样复用'
+else echo "FAIL plan 候选号比最新标签大：$(CAND=v2020.1.1579046402 bash "$RS" plan 2>&1 | tail -1)"; FAILED=1; fi
+# plan 之后别的发版先推了更大的号：ship 不推比它小的号（退出码 4，重跑 plan），main 不动
+main_before=$(git -C "$W/origin.git" rev-parse main)
+rc=0; bash "$RS" ship HEAD v2020.1.1579046300 >"$W/plan.out" 2>&1 || rc=$?
+if [ "$rc" = 4 ] && grep -q 不比已有 "$W/plan.out" && [ "$(git -C "$W/origin.git" rev-parse main)" = "$main_before" ] && [ -z "$(git ls-remote --tags origin v2020.1.1579046300)" ]; then
+  echo 'PASS ship 版本号比已有标签小：不推'
+else echo "FAIL ship 版本号比已有标签小：退出码 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+git tag -d v2020.1.1579046400 >/dev/null
 unset QUEUE_HEAD
 rm .github/scripts/panel-candidate.sh
 mkdir -p .github/workflows; echo x >>.github/workflows/release.yml; git add -A; git commit -q -m fe-rel; git push -q origin dev
