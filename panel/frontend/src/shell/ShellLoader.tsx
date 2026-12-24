@@ -23,7 +23,6 @@ export interface ShellLoaderText {
 export function createShellLoader(
   load: () => Promise<{ Shell: ComponentType }>,
   text: ShellLoaderText,
-  opts: { skeleton?: boolean } = {},
 ): { ShellLoader: () => ReactElement; preloadShell: (page?: Promise<unknown>) => void } {
   const { Component: Shell, preload } = preloadable(() => load().then((m) => m.Shell))
   // 冷启动的门：外框与当前页分包都有了结果（失败也算，交给边界）才挂外框
@@ -34,7 +33,7 @@ export function createShellLoader(
   }
 
   function ShellFallback() {
-    return opts.skeleton ? <BootSkeleton label="加载中" /> : <div className={css.page} role="status" aria-label="加载中" />
+    return <BootSkeleton label="加载中" />
   }
 
   interface ShellBoundaryProps {

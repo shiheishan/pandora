@@ -33,9 +33,10 @@
   } catch {
     // 存储读写不了：不搬，按未登录处理，与没有标志时一样
   }
-  // 后台有登录标志（冷启动多半是刷新后仍登录着）：让 styles/boot.css 在脚本到齐前先画外框剪影；没有标志要去登录页，不画
+  // 这一端有登录标志（冷启动多半是刷新后仍登录着）：让 styles/boot.css 在脚本到齐前先画外框剪影；没有标志要去登录页或首页，不画
   try {
-    if (root.getAttribute('data-app') === 'admin' && storage && storage.getItem('pandora-admin-session') === '1') root.setAttribute('data-boot', '1')
+    var bootApp = root.getAttribute('data-app')
+    if ((bootApp === 'admin' || bootApp === 'customer') && storage && storage.getItem('pandora-' + bootApp + '-session') === '1') root.setAttribute('data-boot', '1')
   } catch {
     // 存储读不了就不画剪影
   }

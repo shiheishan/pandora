@@ -7,7 +7,22 @@
     <title>Pandora · 用户中心</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 首帧占位：样式 styles/boot.css 与 customer/boot.css；有用户端登录标志时 theme-boot.js 才让它显示。shell/BootSkeleton.tsx 复用这份标记：<i> 是灰条 -->
+      <div class="boot-skel" aria-hidden="true">
+        <div class="cboot-side"><i class="boot-logo"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><div class="cboot-me"></div></div>
+        <div class="cboot-main">
+          <div class="cboot-col">
+            <i class="cboot-mtop"></i>
+            <i class="boot-title"></i>
+            <div class="cboot-hero"><i class="boot-sub"></i><i class="cboot-fig"></i><i class="cboot-bar"></i><i class="boot-sub"></i><i class="cboot-btn"></i></div>
+            <i class="cboot-h"></i>
+            <div class="cboot-card"><i class="boot-sub"></i><i class="cboot-bar"></i><i class="cboot-bar"></i></div>
+          </div>
+        </div>
+        <div class="cboot-tabbar"></div>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

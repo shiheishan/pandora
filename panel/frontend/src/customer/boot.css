@@ -1,0 +1,147 @@
+/* 用户端首帧占位的形状（机制见 styles/boot.css），照用户端外框（Shell.module.css）：
+   ≥ 960 左侧导航 232 宽、内容列 720 居中；< 960 没有侧栏，顶上一个字标、底部悬浮标签栏。
+   内容列画「页标题 + 一张主卡 + 小标题 + 一张次卡」：我的套餐、钱包、邀请返利都是这个骨架，换成真页面时位置不跳。
+   没有登录标志（要看首页或登录页）不画。 */
+html[data-app='customer'][data-boot] .boot-skel,
+html[data-app='customer'] .boot-skel[data-on] {
+  display: block;
+  min-height: 100vh;
+  background: var(--page-bg);
+}
+
+.cboot-side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 232px;
+  padding: var(--space-24) var(--space-16) var(--space-16);
+  box-sizing: border-box;
+}
+
+.cboot-side .boot-logo {
+  width: 96px;
+  height: 24px;
+  margin: 0 var(--space-12) var(--space-24);
+}
+
+/* 导航行高 40：灰条 20 高，上下各垫 10 */
+.cboot-side .boot-line {
+  width: 96px;
+  height: 20px;
+  margin: 10px var(--space-12);
+}
+
+.cboot-me {
+  height: 68px;
+  margin-top: auto;
+  border-radius: var(--radius-xl, 16px);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.cboot-main {
+  margin-left: 232px;
+  padding: var(--space-32);
+}
+
+.cboot-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* 页标题那一行在真页面里高 38（24 的字 × 1.6 行高）：灰条 26 高、上下各垫 6，主卡的上沿才对得上 */
+.cboot-col .boot-title {
+  width: 120px;
+  height: 26px;
+  margin: 6px 0;
+}
+
+.cboot-mtop {
+  display: none;
+}
+
+.cboot-hero,
+.cboot-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-32);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--lift);
+  box-sizing: border-box;
+}
+
+.cboot-hero {
+  height: 332px;
+}
+
+.cboot-card {
+  height: 208px;
+}
+
+.cboot-fig {
+  width: 168px;
+  height: 56px;
+}
+
+.cboot-bar {
+  height: 10px;
+  border-radius: var(--radius-pill, 999px);
+}
+
+.cboot-btn {
+  height: 50px;
+  margin-top: auto;
+}
+
+.cboot-h {
+  width: 72px;
+  height: 22px;
+  margin: var(--space-8) 0 calc(-1 * var(--space-8));
+}
+
+.cboot-tabbar {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  .cboot-side {
+    display: none;
+  }
+
+  .cboot-main {
+    margin-left: 0;
+    padding: var(--space-24) var(--space-16) 110px;
+  }
+
+  .cboot-mtop {
+    display: block;
+    width: 96px;
+    height: 24px;
+    margin-bottom: calc(-1 * var(--space-8));
+  }
+
+  .cboot-hero,
+  .cboot-card {
+    padding: var(--space-24);
+    border-radius: 24px;
+  }
+
+  .cboot-tabbar {
+    display: block;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    height: 64px;
+    border-radius: 22px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}

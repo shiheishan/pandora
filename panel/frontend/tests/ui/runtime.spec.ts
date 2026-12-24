@@ -395,6 +395,25 @@ test('customer：首屏侧栏品牌用服务端写的站点名，不先闪默认
   await context.close()
 })
 
+// 登录过的人冷启动：脚本到齐后、恢复登录还没回来的那一刻，占位是入口页里那份外框剪影（shell/BootSkeleton 把它复制进来），不是整屏空白。
+// 把 v1/auth/refresh 一直压着不回，页面就停在这一刻。复制没发生、或入口页里那份标记被删了，占位里没有灰条，这条会红。
+for (const app of APPS) {
+  test(`${app}：冷启动恢复登录时画外框剪影，不是空白`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: baseURL(app), viewport: { width: 1280, height: 812 }, colorScheme: 'light' })
+    const page = await context.newPage()
+    await page.goto('/#/login')
+    await page.evaluate((key) => localStorage.setItem(key, '1'), `pandora-${app}-session`)
+    await page.route('**/v1/auth/refresh', () => {})
+    await page.reload()
+    const skeleton = page.locator('.boot-skel[data-on]')
+    await skeleton.waitFor({ state: 'attached' })
+    expect(await skeleton.getAttribute('aria-label')).toBe('正在恢复登录')
+    expect(await skeleton.locator('i').count(), '占位里没有灰条：入口页的剪影没被复制进来').toBeGreaterThan(5)
+    expect(await page.locator('.boot-skel').count(), '入口页里静态的那份应已被 React 的占位换掉，只剩一份').toBe(1)
+    await context.close()
+  })
+}
+
 // 浏览器整页翻译（Chrome 自带翻译、翻译插件）把每个文本节点从原处拿掉、换成 <font> 包着的译文，React 记着的还是原节点。
 // 这之后 React 往这类文本前面插新节点（按钮进行中的转圈插在「登录」前面）就抛 NotFoundError: insertBefore，整页崩掉。
 // 12-10 生产上 Windows Chrome 的用户每次登录失败都报这一条（err-ae573a7d2edf）

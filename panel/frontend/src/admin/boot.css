@@ -1,0 +1,101 @@
+/* 后台首帧占位的形状：侧栏（品牌、搜索、导航行）+ 顶栏 + 标题、五格指标、趋势与列表卡。机制见 styles/boot.css。 */
+html[data-app='admin'][data-boot] .boot-skel,
+html[data-app='admin'] .boot-skel[data-on] {
+  display: flex;
+  min-height: 100vh;
+  background: var(--page-bg);
+}
+
+.boot-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 232px;
+  padding: var(--space-16);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.boot-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.boot-top {
+  height: 56px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.boot-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-24);
+}
+
+.boot-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.boot-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+.boot-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+.boot-logo {
+  width: 60%;
+  height: 22px;
+}
+
+.boot-search {
+  height: 34px;
+  margin-bottom: var(--space-8);
+}
+
+.boot-kpi {
+  height: 92px;
+}
+
+.boot-card {
+  height: 240px;
+}
+
+.boot-wide {
+  height: 280px;
+}
+
+@media (max-width: 959px) {
+  .boot-side {
+    display: none;
+  }
+
+  .boot-body {
+    padding: var(--space-16);
+  }
+
+  .boot-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .boot-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .boot-wide {
+    height: 200px;
+  }
+}
