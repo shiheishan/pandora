@@ -34,6 +34,8 @@ allow() { allowed+=("$1"$'\t'"$2"); }
 allow '.*' "createPortal${end}"
 # Base UI 浮层组件自己的部件名（shadcn 装进来的 popover、dialog、menu 都这么引）
 allow 'panel/frontend/src/components/ui/[a-z-]+\.tsx' "[A-Za-z]+Primitive\\.Portal${end}"
+# 同上，注册页的邮箱补全直接用 Base UI 的 Autocomplete，没有经 components/ui 包一层
+allow 'panel/frontend/src/customer/EmailField\.tsx' "Autocomplete\\.Portal${end}"
 # 审计里已存的登录失败原因，值不改（只追加的审计表）
 allow '.*' "staff_portal_blocked${end}"
 # 第三方域名（分流规则与金样）
