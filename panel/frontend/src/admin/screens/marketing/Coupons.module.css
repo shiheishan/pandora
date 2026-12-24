@@ -11,8 +11,28 @@
   color: var(--text-2);
 }
 
-.codeCell {
-  min-width: 0;
+/* 桌面上各列有最小宽度：换筛选时内容长短不同，列不跟着左右移。「适用套餐」吃剩下的宽度，
+   表格会把别的列压到内容宽，写在列上的 width 不起作用，所以撑在格子里 */
+@media (min-width: 640px) {
+  .codeCell {
+    display: block;
+    /* 定宽：批次的活动名再长也只在这一格里截断，不把「启用」挤出屏外 */
+    width: 190px;
+  }
+
+  .toggleCell {
+    min-width: 64px;
+  }
+
+  .w96 {
+    display: inline-block;
+    min-width: 96px;
+  }
+
+  .w130 {
+    display: inline-block;
+    min-width: 130px;
+  }
 }
 
 .codeMain {

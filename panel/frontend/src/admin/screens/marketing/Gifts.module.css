@@ -139,3 +139,14 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* 标签比文字高 1px：先占好，暂停时下面的行不动 */
+.titleLine {
+  min-height: 24px;
+}
+
+/* 通用卡、套餐卡一样高：换类型时弹窗不跳。盲盒的奖品多，照内容变高 */
+.rewards {
+  align-content: start;
+  min-height: 140px;
+}

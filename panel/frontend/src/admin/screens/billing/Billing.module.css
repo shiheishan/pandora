@@ -300,12 +300,16 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-8);
+  /* 和「处理结果」一样宽：换筛选时金额、账龄两列不左右移 */
+  min-width: 200px;
   white-space: nowrap;
 }
 
 @media (max-width: 639px) {
   .lateActions {
     flex-direction: column;
+    align-items: stretch;
+    min-width: 120px;
   }
 }
 
@@ -329,7 +333,7 @@
 
 @media (max-width: 639px) {
   .outcome {
-    width: 140px;
+    width: 120px;
   }
 }
 

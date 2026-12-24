@@ -148,3 +148,8 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* 展开的一段和上一项的距离写在里面：写成父级的 gap 会在展开的第一帧先跳出来 */
+.revealed > * {
+  padding-top: var(--space-16);
+}

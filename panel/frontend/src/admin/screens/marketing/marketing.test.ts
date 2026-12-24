@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GB, basisPointsToPercent, buildCouponRequest, couponBatchLabel, couponLimitSummary, couponPeriodLabel, couponState, couponUnusable, discountLabel, emptyCouponForm, formatGB, minorToYuan, parseCount, percentHint, percentToBasisPoints, planScopeLabel, usage, yuanToMinor, unshownCouponErrors } from './logic'
+import { GB, basisPointsToPercent, buildCouponRequest, couponBatchLabel, couponLimitSummary, couponPeriodLabel, couponState, couponUnusable, discountLabel, emptyCouponForm, formatGB, minorToYuan, parseCount, percentHint, percentToBasisPoints, planScopeLabel, usage, yuanToMinor, unshownCouponErrors, keepErrors } from './logic'
 import { couponSchema, type Plan } from './schemas'
 
 const PLANS: Plan[] = [
@@ -196,5 +196,11 @@ describe('unshownCouponErrors', () => {
     // 有输入框的（含适用套餐的勾选区）就地显示，不重复列出
     expect(unshownCouponErrors({ code: '已存在', applicable_plan_ids: '有套餐不存在' })).toEqual([])
     expect(unshownCouponErrors({ user_group_id: '用户组不存在', name: '必填' })).toEqual(['用户组不存在'])
+  })
+})
+
+describe('改一格后还留着的报错', () => {
+  it('只收掉改对的那一格；没提交过的错不提前冒出来；还错着的换成现在的原因', () => {
+    expect(keepErrors({ code: '请填写优惠码', discount_value: '旧原因' }, { discount_value: '新原因', valid_until: '还没报过' })).toEqual({ discount_value: '新原因' })
   })
 })

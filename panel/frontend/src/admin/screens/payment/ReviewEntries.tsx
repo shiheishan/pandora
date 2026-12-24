@@ -233,6 +233,7 @@ function VoidDialog({ entry, onClose }: { entry: ReviewEntry | null; onClose: ()
             onChange={(ev) => setReason(ev.target.value)}
             error={errors.reason}
             data-autofocus=""
+            hint="至少 5 个字"
             placeholder="如：与被邀请人同一来源，判定为自邀刷单"
           />
         </form>

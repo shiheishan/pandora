@@ -4,6 +4,7 @@ import { Button, Checkbox, focusFirstError, Input, QueryView, Segmented, Select,
 import { DetailPage, Fold, SectionTitle } from '../../kit'
 import { useIntentKey } from '../../actions'
 import { planResponseSchema, useApplyPlan, usePlanToCopy, usePoolOptions, type PlanKind } from './queries'
+import { keepErrors } from '../marketing/logic'
 import { useCatalogFailure } from './failure'
 import { PlanPreview } from './PlanPreview'
 import { OnceSection, ResetFields, Section, TierSection } from './PlanFields'
@@ -55,7 +56,7 @@ function CreateBody({ initial, title, back, onCreated }: Omit<Props, 'kind'> & {
 
   const set = (patch: Partial<CreateForm>) => {
     setForm((f) => ({ ...f, ...patch }))
-    setErrors({})
+    setErrors((shown) => keepErrors(shown, createProblems({ ...form, ...patch })))
   }
   // 收起的字段有错就展开并留着：改字段会清掉错误，只跟着 errors 展开的话会当场收起
   const showErrors = (next: Fields) => {

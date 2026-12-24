@@ -38,9 +38,29 @@
 
 /* 查订阅编号：筛选条右侧，结果接在下面 */
 .lookup {
-  display: grid;
-  gap: var(--space-8);
-  justify-items: end;
+  position: relative;
+}
+
+/* 结果浮在搜索框下面，不把表格往下推 */
+.found {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  right: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.found :is(p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .menuTrigger {
@@ -50,14 +70,14 @@
   line-height: 1;
 }
 
-/* 专属折扣比统一更优惠时的确认提示 */
-.confirm {
-  margin: 0;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--warn-line);
-  border-radius: var(--radius-control);
-  background: var(--warn-soft);
-  color: var(--text);
+/* 折扣框下面的说明固定留两行：边填边变、要确认时换成提醒，弹窗都不变高 */
+.note2 {
+  display: block;
+  min-height: 2lh;
+}
+
+.warnText {
+  color: var(--warn);
 }
 
 .empty {

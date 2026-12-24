@@ -178,7 +178,7 @@ export function Coupons({ rest }: { rest: string[] }) {
                     )
                   },
                 },
-                { key: 'discount', header: '优惠', hideOnMobile: true, render: (c) => discountLabel(c) },
+                { key: 'discount', header: '优惠', hideOnMobile: true, render: (c) => <span className={local.w130}>{discountLabel(c)}</span> },
                 {
                   key: 'plans',
                   header: '适用套餐',
@@ -186,7 +186,7 @@ export function Coupons({ rest }: { rest: string[] }) {
                   fill: true,
                   render: (c) => <span className={local.cellDim}>{planScopeLabel(c.applicable_plan_ids, plans)}</span>,
                 },
-                { key: 'usage', header: '使用', align: 'right', hideOnMobile: true, render: (c) => <span className={local.numCell}>{usage(c).label}</span> },
+                { key: 'usage', header: '使用', align: 'right', hideOnMobile: true, render: (c) => <span className={`${local.numCell} ${local.w96}`}>{usage(c).label}</span> },
                 {
                   key: 'period',
                   header: '有效期',
@@ -194,7 +194,7 @@ export function Coupons({ rest }: { rest: string[] }) {
                   render: (c) => {
                     const period = couponPeriodLabel(c, new Date())
                     return (
-                      <span title={period.full} className={local.cellDim}>
+                      <span title={period.full} className={`${local.cellDim} ${local.w130}`}>
                         {period.short}
                       </span>
                     )

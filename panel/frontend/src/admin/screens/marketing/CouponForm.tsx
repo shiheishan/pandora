@@ -10,6 +10,7 @@ import {
   couponLimitSummary,
   emptyCouponForm,
   hasLimitError,
+  keepErrors,
   percentHint,
   randomCouponCode,
   unshownCouponErrors,
@@ -103,7 +104,8 @@ function CouponFormInner({
   }
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
-    setErrors({})
+    const built = buildCouponRequest({ ...form, [key]: value }, batch)
+    setErrors((shown) => (built.ok ? {} : keepErrors(shown, built.errors)))
   }
 
   const submit = useMutation({
@@ -219,7 +221,7 @@ function CouponFormInner({
             value={form.value}
             onChange={(e) => set('value', e.target.value)}
             error={errors.discount_value}
-            hint={form.kind === 'percent' ? percentHint(form.value) : undefined}
+            hint={form.kind === 'percent' ? percentHint(form.value) : '从订单金额里直接减'}
           />
           <Input
             label="结束时间（可选）"
@@ -259,17 +261,17 @@ function CouponFormInner({
               error={errors.min_order_amount}
               placeholder="无门槛"
             />
-            {form.kind === 'percent' && (
-              <Input
-                label="最多减"
-                suffix="元"
-                inputMode="decimal"
-                value={form.maxDiscount}
-                onChange={(e) => set('maxDiscount', e.target.value)}
-                error={errors.max_discount}
-                placeholder="不封顶"
-              />
-            )}
+            {/* 减固定金额时这一格用不上：灰掉而不是拿走，后面几格才不会换位置 */}
+            <Input
+              label="最多减"
+              suffix="元"
+              inputMode="decimal"
+              value={form.kind === 'percent' ? form.maxDiscount : ''}
+              onChange={(e) => set('maxDiscount', e.target.value)}
+              error={errors.max_discount}
+              placeholder={form.kind === 'percent' ? '不封顶' : '按比例减时才用'}
+              disabled={form.kind !== 'percent'}
+            />
             <Input
               label="开始时间"
               type="datetime-local"

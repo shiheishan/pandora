@@ -185,7 +185,7 @@ function TemplateRowItem({
       }
       // 卡种是这张卡是什么，不是例外，写在第二行；标签只标例外（暂停、价格下架），固定在标题行右端、各行对齐
       title={
-        <span className="tag-end">
+        <span className={`tag-end ${local.titleLine}`}>
           <span>{t.name}</span>
           <span>
             {isPaused && <Tag tone="warn">暂停兑换</Tag>}
