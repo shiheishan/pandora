@@ -2,6 +2,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../core/api-error'
+import { endsIntent } from '../core/intent'
 import { passwordProblem } from '../core/password'
 import { useRuntime } from '../shell/runtime'
 import { type CaptchaConfig, useCaptcha } from '../ui/Captcha'
@@ -65,6 +66,8 @@ export default function RegisterForm({
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
+  /** 上次提交没等到明确答复（断网、5xx）的邮箱：账号可能已经建好了 */
+  const unanswered = useRef('')
   const emailRef = useRef<HTMLInputElement>(null)
   const inviteRef = useRef<HTMLInputElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
@@ -92,11 +95,25 @@ export default function RegisterForm({
   }
 
   const finish = async (registrationToken: string, verifyCode: string) => {
-    const out = await api.post('v1/auth/register/complete', registerCompleteSchema, {
-      auth: false,
-      body: { registration_token: registrationToken, code: verifyCode, password, ...(await landingBody()) },
-    })
-    await signInAfterRegister(out.email)
+    const address = email.trim()
+    let registeredEmail: string
+    try {
+      const out = await api.post('v1/auth/register/complete', registerCompleteSchema, {
+        auth: false,
+        body: { registration_token: registrationToken, code: verifyCode, password, ...(await landingBody()) },
+      })
+      registeredEmail = out.email
+    } catch (err) {
+      if (!endsIntent(err)) unanswered.current = address
+      else if (unanswered.current === address && isApiError(err, 'forbidden') && !err.intercepted) {
+        // 上次的回包丢了、账号其实建好了，这次就会回「已过期」；重新获取也收不到验证码（已注册的邮箱不发），所以直接登录
+        unanswered.current = ''
+        if ((await signInAfterSet(api, tokens, captcha, cap.getToken, address, password)) === null) return toast('注册成功，欢迎使用')
+        return onRegistered(address, '这个邮箱可能已经注册成功，请登录；登不上就点「忘记密码」。')
+      }
+      throw err
+    }
+    await signInAfterRegister(registeredEmail)
   }
 
   const start = async (event: FormEvent) => {

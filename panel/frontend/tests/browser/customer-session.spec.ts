@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { newUser } from './api.ts'
-import { expect, openCustomer, step, test } from './fixtures.ts'
+import { PUB } from './env.ts'
+import { expect, newContext, openCustomer, step, test } from './fixtures.ts'
 
 // ============================================================================
 //  用户端 S1：刷新后保持登录。访问令牌只在内存，不进任何存储；刷新页面后凭 HttpOnly 的
@@ -71,5 +73,34 @@ test('S2：改名前的登录标志与外观缓存，换新版页面后仍登录
     expect(seen.session, '登录标志搬到了新键').toBe('1')
     expect(seen.left, '旧键都删了').toEqual([])
     return '只留旧版的登录标志与外观缓存后刷新：没出现登录表单，主导航出来；首帧前套上了缓存的品牌色；新键在、旧键删了'
+  })
+})
+
+// ============================================================================
+//  用户端 S3：注册请求已在服务器上建好账号、回包在路上丢了。再点一次服务端只会回「注册已过期」，
+//  重新获取也收不到验证码（已注册的邮箱不发），所以页面要用手上的邮箱和密码直接登进去
+// ============================================================================
+
+test('S3：注册的回包丢了，再点一次直接登录', async ({ browser }) => {
+  const page = await (await newContext(browser, PUB)).newPage()
+
+  await step(page, 'S3', async () => {
+    let created = 0
+    await page.route('**/v1/auth/register/complete', async (route) => {
+      if (created) return route.continue()
+      created = (await route.fetch()).status()
+      return route.abort('connectionreset')
+    })
+    await page.goto('/#/register')
+    await page.getByLabel('邮箱').fill(`lost-${randomUUID()}@example.test`)
+    await page.getByLabel('设置密码', { exact: true }).fill(`Lost-${randomUUID()}`)
+    const register = page.getByRole('button', { name: '注册', exact: true })
+    await register.click()
+    await expect(page.getByText('网络连接失败，请检查网络后重试')).toBeVisible()
+    expect(created, '服务器上账号已经建好').toBe(201)
+
+    await register.click()
+    await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible()
+    return '第一次注册服务器回 201、浏览器断线，页面提示检查网络后重试；再点一次直接登录，看到主导航'
   })
 })
