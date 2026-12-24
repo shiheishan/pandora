@@ -160,6 +160,8 @@
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
+  --ls-figure-lg: -0.03em;
+  --ls-figure: -0.015em;
   --ls-display: -0.025em;
   --ls-h1: -0.015em;
   --ls-h2: -0.01em;
@@ -221,6 +223,8 @@
  * TYPE_SCALE / MOTION_TOKENS 同源。
  * ========================================================================= */
 [data-density='comfortable'] {
+  --fs-figure-lg: 56px; /* 一屏的主数字：余额、剩余流量、可用佣金 */
+  --fs-figure: 26px; /* 统计数字：一排指标里的每个值 */
   --fs-h3: 18px; /* 卡片标题、弹窗标题 */
   --fs-body: 16px; /* 正文：按钮、输入框、列表 */
   --fs-body-sm: 14px; /* 次要文字：说明、表头、时间 */
@@ -243,6 +247,8 @@
 
 [data-density='compact'] {
   /* 后台最小 13（xiaobai 12-06「字号太小」）；用哪几档见 .agents/rules/design-spec.md */
+  --fs-figure-lg: 32px; /* 一屏的主数字：仪表盘里最要紧的那一个 */
+  --fs-figure: 22px; /* 统计数字：指标卡的值 */
   --fs-h3: 16px; /* 区块标题、卡片标题、弹窗标题 */
   --fs-body: 14px; /* 正文：表格单元格、表单、按钮、侧栏导航 */
   --fs-body-sm: 13px; /* 次要文字：说明、表头、时间、标签、角标 */

@@ -112,16 +112,66 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  /* 我们自己加的语义色 */
+  /* 我们自己加的语义色。每种语气三个：本色（字、图标、数据条）、-soft（浅底）、-line（浅底上的描边）。
+   * 语气只有五种：brand 选中与主操作、success 正常与完成、warn 快到限与待处理、destructive 出错与危险、info 进行中与提示；
+   * 没有语气的用 muted。浅底配本色字都过 4.5:1（tests/ui 的运行时守卫逐页量）。 */
   --color-brand: var(--sh-brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-line: var(--brand-line);
   --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
   --color-success: var(--ok);
+  --color-success-soft: var(--ok-soft);
+  --color-success-line: var(--ok-line);
+  --color-destructive-soft: var(--danger-soft);
+  --color-destructive-line: var(--danger-line);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-line: var(--info-line);
+  /* 层次：页面底 background < 卡片 card < 卡片里的凹槽 sunken < 更深一档 sunken-2；border-strong 给输入框与要看得清的分隔 */
+  --color-sunken: var(--surface-2);
+  --color-sunken-2: var(--surface-3);
+  --color-border-strong: var(--border-strong);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --font-heading: var(--font-ui);
+}
+
+/* 字号角色：页面写角色（text-title、text-label），不写 text-sm、text-[13px] 这类定值。值取字号令牌，随密度变，
+ * 所以同一个组件在用户端与后台各是各的大小（用户端 / 后台）：
+ *   figure-lg 56 / 32  一屏的主数字，一屏至多一个        figure 26 / 22  统计数字
+ *   title 24 / 24      页标题                            heading 18 / 16 区块、卡片、弹窗标题
+ *   body 16 / 14       正文、按钮、输入框、列表          label 14 / 13   次要文字：说明、表头、字段名、时间
+ *   caption 12 / 13    只有数字和英文时的最小字
+ * 前四个自带加粗与字距，后三个只定字号与行高。新加角色要同时登记到 lib/utils.ts 的 cn()（lib/utils.test.ts 守着）。 */
+@theme inline {
+  --text-figure-lg: var(--fs-figure-lg);
+  --text-figure-lg--line-height: 1;
+  --text-figure-lg--letter-spacing: var(--ls-figure-lg);
+  --text-figure-lg--font-weight: 600;
+  --text-figure: var(--fs-figure);
+  --text-figure--line-height: 1.2;
+  --text-figure--letter-spacing: var(--ls-figure);
+  --text-figure--font-weight: 600;
+  --text-title: var(--fs-h1);
+  --text-title--line-height: var(--lh-heading);
+  --text-title--letter-spacing: var(--ls-h1);
+  --text-title--font-weight: 600;
+  --text-heading: var(--fs-h3);
+  --text-heading--line-height: var(--lh-heading);
+  --text-heading--font-weight: 600;
+  --text-body: var(--fs-body);
+  --text-body--line-height: var(--lh-body);
+  --text-label: var(--fs-body-sm);
+  --text-label--line-height: var(--lh-body-sm);
+  --text-caption: var(--fs-micro);
+  --text-caption--line-height: 1.4;
 }
 
 /* 与我们的令牌同名的主题键：圆角直接读圆角令牌（tokens.css：8 / 10 / 12 / 16；2xl 以上用 Tailwind 缺省），字体读 --font-ui、--font-mono。

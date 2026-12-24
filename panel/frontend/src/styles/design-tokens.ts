@@ -120,6 +120,8 @@ interface TypeToken {
 }
 
 export const TYPE_SCALE: readonly TypeToken[] = [
+  { name: 'figure-lg', comfortable: '56px', compact: '32px', weight: 600, tracking: '-0.03em', sample: '208', use: '一屏的主数字：余额、剩余流量、可用佣金；一屏至多一个' },
+  { name: 'figure', comfortable: '26px', compact: '22px', weight: 600, tracking: '-0.015em', sample: '¥313.20', use: '统计数字：一排指标里的每个值' },
   { name: 'display', comfortable: '36px', compact: '36px', weight: 600, tracking: '-0.025em', sample: '设计规范', use: '仅营销与空状态' },
   { name: 'h1', comfortable: '24px', compact: '24px', weight: 600, tracking: '-0.015em', sample: '我的订阅', use: '页标题（两端）；用户端档位名与大数字的「¥」、单位；后台仪表盘大数字' },
   { name: 'h2', comfortable: '20px', compact: '20px', weight: 600, tracking: '-0.01em', sample: '订阅地址', use: '后台区块标题' },
