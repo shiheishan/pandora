@@ -38,7 +38,7 @@ globs:
   - `DetailPage<T>({ back: {href, label}, title, lead?, meta?, actions?, tabs?: {label, items: {value, label, badge?}[], value, onChange}, side?, children })`：详情页骨架。返回链接 + 标题行（`lead` 是标题前的头像 / 地区码，`meta` 是标题下一行的状态、ID、复制按钮），右侧 `actions`；有 `side` 时两栏（右栏 300 宽、贴顶），窄于 960 变单栏
   - `SideFacts({ label?, children })` + `SideFact({ label, children, action? })`：详情右栏的条目（dl）
   - `KvList({ boxed?, labelWidth = 120, children })` + `KvRow({ label, children, action?, muted? })`：左标签右值的键值行；`boxed` 装进带框盒子
-  - `StatusDot({ tone: 'ok'|'warn'|'off'|'bad', children })`：带圆点的状态文字
+  - `Status({ tone: 'ok'|'progress'|'warn'|'danger'|'off', children })`（转出 `ui/Status`）：带圆点的状态文字，五种颜色见 `design-spec.md` 第 3 节
   - `SectionTitle({ children, hint?, action?, variant?: 'block'|'group', as?: 'h2'|'h3' })`：块标题（block）/ 设置分组标题（group）
   - `Avatar({ text, size?: 'sm'|'lg' })`：首字头像
   - `useNow(intervalMs = 60_000): Date`（实现在 `core/useNow.ts`，用户端直接从 core 引）：按间隔走的当前时刻；相对时间、等待时长、到期天数都用它，不在渲染里调 `Date.now()`（react-hooks/purity），不各页自写

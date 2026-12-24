@@ -145,7 +145,7 @@
 - 能用原生元素就用（第 2 节）。原生 `<button>`、`<dialog>`、`<time>` 自带的键盘和读屏行为，自己用 div 拼不出来。
 - 每个能操作的东西都有名字：`IconButton` 的 `label` 必填；`SearchField` 必须给 `aria-label`（`screens-admin.md`「共用组件」）；用户端 `kit` 的 `Icon` 没有 `label` 时 `aria-hidden`，有就是 `role="img"`（`customer-kit.md` 组件表）。
 - 键盘能走完主流程。现成的做法：`FilterTabs` 是 radiogroup 加可移动的 tabindex，`Segmented` 方向键可用，`Select` 是自绘 listbox（方向键、首字母），`admin/kit` 的 `RowList` 整行可点时 Enter / 空格也能触发，`RadioCards` 方向键跳过禁用项。
-- 状态不能只靠颜色：一律「圆点或色块 + 文字」（`admin/kit` 的 `StatusDot`、`ui/Tag` 都带文字；display.md「状态」）。
+- 状态不能只靠颜色：一律「圆点或色块 + 文字」（`ui/Status`、`ui/Tag` 都带文字；display.md「状态」）。
 - 加载、提示要让读屏知道：`QueryView` 的加载区是 `role="status"`，`Button` 转圈时带 `aria-busy`。
 - 动效在 `prefers-reduced-motion: reduce` 下关掉（`customer-kit.md`「令牌对照」末尾）。
 - 文字对比度达标：文字色在所有浅底上 ≥ 4.5:1（`frontend-ui-styles.md`）。

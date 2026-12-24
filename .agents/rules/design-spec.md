@@ -36,7 +36,6 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 - 工具类的来源：每端一份全局样式，后台的入口是 `src/admin/tailwind.css`、用户端是 `src/customer/home.css`，各扫共用目录加自己的页面。类名只写在 `.ts`、`.tsx` 里才扫得到；`src/components/ui/` 整个目录都扫，装进来的组件不管有没有页面在用都进两端首屏的 CSS（首屏上限在 `panel/web/app_test.go`）。
 - 尺寸：用户端 1rem = 16px，shadcn 组件是原尺寸；后台 1rem = 14px（`html` 的字号取 `--body-size`），同一个组件在后台是 87.5% 大，`text-sm` 只有 12.25px。后台用新组件时字号写 `text-[13px]` 这类定值，或先把后台根字号改回 16px（`RequestLookup.module.css`、`downloads.module.css` 各有一处 rem 要先换成 px）。
 - 加依赖不用问：UI 原语、动效（`motion` 整套可用）、图表、表单库都可以装，版本精确锁定。只有两种不能装：要 `eval` / `new Function` 的，运行时往页面注入 `<style>` 又关不掉的（见 `panel/frontend/AGENTS.md`「CSP」）。Base UI 的 `ScrollArea`、`Select`、`PasswordField` 缺省会注入 `<style>`，已由 `shell/runtime.tsx` 的 `CSPProvider disableStyleElements` 关掉，它们要的规则在 `tailwind.css` 末尾；升级 `@base-ui/react` 时对一遍。
-- 动效（用户端页面）：动效组件写 `import * as m from 'motion/react-m'` 的 `m.div`、`m.span`，不写 `motion.div`。动画引擎（约 105KB）由 `customer/Shell.tsx` 交给 `LazyMotion`（`strict`），跟着登录后才下载的外框分包走；`motion.*` 会把引擎带进用到它的那个包（登录页会用到的组件就是首屏），`strict` 下一渲染就报错。引擎不要改成异步取：进场的初始状态是透明，引擎晚到或取不到时内容看不见。时长、曲线、位移、错峰间隔取 `src/lib/motion.ts`（与动效令牌同值）。数字或文字换内容时用 `key` 重挂触发进场，不用 `AnimatePresence mode="popLayout"`（它往页面注入 `<style>`）。后台还没有 `LazyMotion`，要用动效时照用户端在外框包一层。
 - 不必先做 HTML 原型：直接用真实组件做，把假后端的预览地址和改前改后截图发给用户。方向拿不准时做两个版本让用户挑。
 
 ## 3. 颜色
@@ -48,8 +47,26 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
   - 第三方区块里直接写的 `var(--accent)` 拿到的是我们的品牌色（`roles.css` 的 `--accent`），改成工具类 `bg-accent`。
 - CSS Modules 里用令牌 `var(--*)`。
 - 要一种现有令牌给不了的颜色，就加令牌（四处同源，做法在 `frontend-ui-styles.md`），不写色值。第三方品牌色行尾注「固定色」。
-- 成功、进行中、图表、数据条、图标块可以上色，渐变可以用：只要走令牌，深色下也看过。
+- 图表、数据条、图标块可以上色，渐变可以用：只要走令牌，深色下也看过。
 - 文字对背后底色 ≥ 4.5:1，状态不只靠颜色（要有文字或图标）。
+
+### 语气与状态
+
+一屏的颜色分三层：灰阶打底（底色、卡片、文字、边框）；品牌色只给主操作、选中项和链接；语气色只给状态和提醒。一屏里实心品牌色按钮至多一个。
+
+- 语气五种，每种三档：文字、浅底、描边。Tailwind 写 `text-<语气>`、`bg-<语气>-soft`、`border-<语气>-line`，语气名是 `brand`、`success`、`info`、`warn`、`destructive`；CSS Modules 里对应 `--brand*`、`--ok*`、`--info*`、`--warn*`、`--danger*`。另有压低一层的底 `bg-sunken`、`bg-sunken-2` 和加重的边 `border-border-strong`。
+- 状态固定五种颜色，两端相同，都带文字：
+
+| 颜色 | 什么状态 | `ui/Tag` 的 tone | `ui/Status` 的 tone |
+| --- | --- | --- | --- |
+| 绿 | 正常、在线、已完成、已支付 | `ok` | `ok` |
+| 蓝 | 进行中、处理中、等对方 | `info` | `progress` |
+| 橙黄 | 要人处理、快到限、快到期 | `warn` | `warn` |
+| 红 | 出错、离线、失败、已封禁 | `danger` | `danger` |
+| 灰 | 关闭、已结束、未接入、草稿 | `neutral` | `off` |
+
+- `Tag` 是表格和卡片里的状态标签；`Status` 是「圆点 + 文字」，给一个对象的运行状态（服务器、节点、渠道）。同一列只用其中一种。
+- 一种对象的哪个状态用哪种颜色，只写在那个对象的一个文件里（如订单在 `billing/order-view.ts`），页面只传状态值，不各配各的。
 
 ## 4. 新旧两套写法并存
 
@@ -57,7 +74,7 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 
 - 重做到哪一页，哪一页换成新的；没重做的页面照旧，不为了统一写法去改没人看得出差别的代码。
 - 一个页面里同一种东西只用一套：按钮不混用旧 `Btn` 和新 `Button`。
-- 旧组件里有新组件没有的行为（长按确认 `HoldButton`、`DangerConfirm`、原生 `<dialog>` 的弹层、`QueryView` 的加载与出错、`Region`）继续用，外观不搭就改它的样式。
+- 旧组件里有新组件没有的行为（长按确认 `HoldButton`、`DangerConfirm`、原生 `<dialog>` 的弹层、`QueryView` 的加载与出错、`Region`、状态的 `Tag` 与 `Status`）继续用，外观不搭就改它的样式。
 - 旧组件被新组件完全替掉、没有调用方时当场删（根 `AGENTS.md`「不留死代码」）。
 - CSS Modules 不分层，工具类在 `utilities` 层：同一个元素上两者冲突时 Modules 赢。新组件只用工具类，不在同一个元素上混写。
 - 各页面规则文件（`screens-*.md`、`customer-kit.md`、`frontend-shells-*.md`）里描述外观的句子（照样稿 v4 / v5、几栏、装不装盒、用哪个令牌、行高多少）只是现状记录，不是约束，重做页面时把它们改成新的样子。功能、数据口径、地址、叫法的句子照旧是约束。
@@ -72,9 +89,9 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 ## 6. 公共约定
 
 - 页面状态（页签、筛选、选中项、分页）写进地址，切页签时别的筛选保留。
-- 加载、出错、空状态经 `ui/QueryView`（或同样三态的新组件）：首次加载画骨架，出错给重试，空数据写「一句现状 + 一句能做什么」。新做的页面骨架用 `components/ui/skeleton-of.tsx` 的 `SkeletonOf`：把加载完会出现的组件用样例数据放进去（里面的进场动效关掉），它量出每行字、每个控件的位置画灰条，数据回来页面不跳；例子是选购页的 `PlansSkeleton`。
+- 加载、出错、空状态经 `ui/QueryView`（或同样三态的新组件）：加载画占位（第 14 节），出错给重试，空数据写「一句现状 + 一句能做什么」。
 - 列表行在手机上不截断长标题（没有悬停，截掉就看不到），放不下就折行。
-- 每个能点的东西有无障碍名称，键盘走得完主流程，`prefers-reduced-motion: reduce` 下关掉位移与回弹。浏览器用例按角色和可见文字找元素，名称同时是测试入口。
+- 每个能点的东西有无障碍名称，键盘走得完主流程。浏览器用例按角色和可见文字找元素，名称同时是测试入口。
 
 ## 7. 确认方式
 
@@ -102,6 +119,52 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 - 留下的说明放在会产生疑问的地方：置灰项旁一句原因、确认框里一句后果、出错提示里写下一步。
 - 叫法见 `docs/glossary.md`；用户端禁用词见 `screens-customer.md`「叫法」。数字、金额、时间、空值的写法见 `docs/style/display.md`。
 
+## 12. 字号与层级
+
+字号只有七个角色，各自带好行高、字距和字重，数值随端变（`tokens.css` 的 `--fs-*`）。Tailwind 写下面的工具类，CSS Modules 写对应令牌；不写 `text-sm`、`text-[15px]` 这类定值（后台 1rem 是 14px，`text-sm` 会变成 12.25px）。
+
+| 工具类 | 用户端 / 后台 | 给什么 |
+| --- | --- | --- |
+| `text-figure-lg` | 56 / 32 | 一屏的主数字：余额、剩余流量、可用佣金 |
+| `text-figure` | 26 / 22 | 一排指标里的每个值 |
+| `text-title` | 24 / 24 | 页标题 |
+| `text-heading` | 18 / 16 | 卡片、区块、弹窗的标题 |
+| `text-body` | 16 / 14 | 正文、按钮、输入框、表格单元格 |
+| `text-label` | 14 / 13 | 次要文字：说明、表头、时间 |
+| `text-caption` | 12 / 13 | 只有数字和英文的最小字 |
+
+- 一屏只有一个最大的：用户端是主数字或页标题，后台是页标题。别的都不许和它一样大。
+- 同一级的信息用同一个角色。要强调就换字重或换颜色（`text-foreground` 对 `text-muted-foreground`），不再加一档字号。
+- 次要信息一起降：`text-label` 加 `text-muted-foreground`。一块里主次只分两层，分到第三层就是字太多，按第 8 节删。
+- 金额、流量、数量、时间用等宽数字（`tabular-nums`），上下行对齐。
+
+## 13. 动效
+
+两端两档（xiaobai 12-24 定：用户端要丝滑、优雅；后台重布局效率，动效少、重细节）。时长、曲线、位移都取动效令牌 `--motion-*`，它们按端取值：用户端 140 / 220 / 300ms、有回弹、退出 180ms；后台都不超过 140ms、没有回弹、不播退出。
+
+- **用户端**用 `motion`：动效组件写 `import * as m from 'motion/react-m'` 的 `m.div`、`m.span`，不写 `motion.div`。动画引擎（约 105KB）由 `customer/Shell.tsx` 交给 `LazyMotion`（`strict`），跟着登录后才下载的外框分包走；`motion.*` 会把引擎带进用到它的那个包，`strict` 下一渲染就报错。引擎不要改成异步取：进场的初始状态是透明，引擎晚到或取不到时内容看不见。数值取 `src/lib/motion.ts`（`DUR`、`EASE`、`SHIFT`、`STAGGER`，与令牌同值）。数字或文字换内容时用 `key` 重挂触发进场，不用 `AnimatePresence mode="popLayout"`（它往页面注入 `<style>`）。加在哪里见 `design-spec-customer.md`。
+- **后台**不装动画引擎（外框不包 `LazyMotion`，省下登录后 38KB），只用 CSS `transition`。只做状态反馈：悬停、聚焦、开关、选中、展开收起、保存成功。不做进场错峰、数字滚动、页面切换。理由：管理员一天开几十次同一页，每一段进场都是在等。
+- 一次交互的动效在 300ms 内结束，退出比进场短；动效播的时候控件已经可以点。
+- 减少动态效果：全局降级在 `styles/base.css`（把时长压到 0.01ms），页面和组件不再写关动画的全局规则。内容看不看得见不能靠动画：起始透明、靠动画显形的，在 `prefers-reduced-motion: reduce` 下直接显形（守卫：`tests/ui/runtime.spec.ts`「减少动态效果下加载占位看得见」）。
+
+## 14. 加载
+
+从打开到看到内容有三段，每段都画和接下来内容同形状的占位，不出现整屏空白，数据回来页面不跳。
+
+1. **首帧**（脚本还没下载完）：入口页 `index.html` 里静态的 `.boot-skel` 外框剪影，只在这台设备登录过时显示（`core/theme-boot.js` 写 `data-boot`）。共用机制在 `styles/boot.css`，形状在 `admin/boot.css`、`customer/boot.css`；改外框布局时同步改形状。
+2. **页面分包**：`shell/ScreenFrame` 的占位，页面不用管。
+3. **数据**：`QueryView` 的 `shape` 照加载完的内容选：`rows` 列表行（缺省）、`table` 表格、`detail` 详情页、`settings` 设置页、`thread` 对话；不经 `QueryView` 时直接用 `ui` 的 `SkeletonView`。新做的 Tailwind 页面要形状完全对上，用 `components/ui/skeleton-of.tsx` 的 `SkeletonOf`：把加载完会出现的组件用样例数据放进去（里面的进场动效关掉），它量出每行字、每个控件的位置画灰条；例子是选购页的 `PlansSkeleton`。
+
+- 灰条颜色用 `var(--skeleton)`，晚 0.3 秒出现（数据回来得快就不闪）。
+- 已经有数据、只是在刷新时保留旧数据，不换回占位。
+- 按钮触发的写操作用按钮转圈，不用占位。
+
+## 15. 共用件放哪
+
+- 做之前先在 `src/ui/`、`src/components/ui/`、两端的 `kit/` 里找有没有同类的；有就用它，不够就改它，不在页面目录里另写一份。
+- 新的共用件放 `src/components/ui/`，一件一个文件，用 Tailwind 与第 3、12 节的工具类。只有一个页面组用的留在那个页面目录里，第二个页面组要用时再挪出来。
+- 现有的共用件：按钮、输入、选择、开关、勾选、弹窗与抽屉、菜单、提示条、表格、分页、页签、筛选、标签与状态、空状态、占位在 `src/ui/`；选购卡 `OfferCard`、分段选择 `Segmented`、量出来的占位 `SkeletonOf` 在新的一套里；后台的详情页骨架、行列表、底部保存条、批量条在 `admin/kit/`。
+
 ## 11. 守卫
 
 留下的守卫只管会出事的，不管好不好看：
@@ -112,6 +175,6 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 | `tests/admin-style.test.ts` | 后台删除类按钮用危险样式、空值写「—」 |
 | `tests/admin-copy.test.ts` | 后台设置说明的字数上限（第 10 节） |
 | `tests/high-risk-confirm.test.ts`、`tests/customer-high-risk-confirm.test.ts` | 高风险写操作登记并长按（第 7、9、10 节） |
-| `tests/ui/`（CI 的 `ui-guard`） | 运行时（每页与打开状态，含订阅导入页、兑换页，一处违例都不许有）：文字对比 ≥ 4.5:1、筛选选中项与未选中项分得开（对比 ≥ 1.35）；专项：长按单击提示、列表行与工单标题不截断、⌘K 弹窗收放；改前改后两端逐页截图对比 |
+| `tests/ui/`（CI 的 `ui-guard`） | 运行时（每页与打开状态，含订阅导入页、兑换页，一处违例都不许有）：文字对比 ≥ 4.5:1、筛选选中项与未选中项分得开（对比 ≥ 1.35）；专项：长按单击提示、列表行与工单标题不截断、⌘K 弹窗收放、冷启动画外框剪影、减少动态效果下加载占位看得见、手机上弹窗不比屏幕宽；改前改后两端逐页截图对比 |
 
 截图对比：哪一端的页面变了，提交说明里要写 `UI-Changed: customer` / `UI-Changed: admin`，没写就红。它拦的是没打算改却改到了的页面（改共用组件、令牌、全局样式时波及另一端），不是不许改。用户端的截图含订阅导入页（`customer-import-*`）。
