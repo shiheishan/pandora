@@ -1,4 +1,4 @@
-/* 路由页（全局与路由组共用）：上下两段（出站在上、规则在下）+ 底部发布行 */
+/* 路由页（全局与路由组共用）：上下两段（出站在上、规则在下），改了才从底部浮出发布条 */
 
 .page {
   display: flex;
@@ -73,34 +73,11 @@
   color: var(--text);
 }
 
-/* 就地添加出站的表单 */
-.addForm {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: start;
-  padding: var(--space-12) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.addActions {
-  grid-column: 1 / -1;
+/* 页底：路由组的改名与删除 */
+.scopeActions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-8);
-}
-
-/* 底部发布行 */
-.publishRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: var(--space-12);
-}
-
-.dirtyNote {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
 }
 
 .spacer {

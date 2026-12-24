@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../../core/api-error'
+import { classifyFailure } from '../../actions'
 import {
   batchConfirmBody,
   batchPlan,
@@ -25,6 +27,7 @@ import {
   sameNodeLine,
   tagOptions,
   batchEditBody,
+  batchEditError,
 } from './logic'
 import type { NodeDetail, NodeRow } from './schemas'
 import { row } from './testing'
@@ -419,6 +422,18 @@ describe('batchEditBody', () => {
 
     const emptyReason = batchEditBody([n1], set, '   ')
     expect(emptyReason.reason).toBe('')
+  })
+})
+
+describe('batchEditError', () => {
+  const shown = (init: { status: number; code: 'validation_failed' | 'conflict'; message: string; fields: Record<string, string> }) => classifyFailure(batchEditError(new ApiError(init)), false)
+
+  it('names the node and the reason, never the node id', () => {
+    expect(shown({ status: 422, code: 'validation_failed', message: '节点「香港 01」：请求参数校验未通过', fields: { node_id: 'a1', pool_ids: '在役节点至少要有一个权限组' } })).toEqual({ kind: 'toast', message: '节点「香港 01」：在役节点至少要有一个权限组' })
+  })
+
+  it('a version conflict still reloads', () => {
+    expect(shown({ status: 409, code: 'conflict', message: '节点「香港 01」：节点已被其他管理员修改，请刷新后重试', fields: { node_id: 'a1', row_version: 'current=5' } })).toEqual({ kind: 'toast', message: '节点「香港 01」：节点已被其他管理员修改，已载入最新，请再操作一次', reload: true })
   })
 })
 

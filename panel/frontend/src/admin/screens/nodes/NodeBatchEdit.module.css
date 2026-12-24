@@ -3,8 +3,7 @@
 .batchForm {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-8) 0;
+  gap: var(--space-8);
 }
 
 .batchItem {
@@ -12,13 +11,8 @@
   grid-template-columns: 180px minmax(0, 1fr);
   gap: var(--space-16);
   align-items: start;
-  padding-bottom: var(--space-12);
+  padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--border);
-}
-
-.batchItem:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
 }
 
 .batchCheck {
@@ -28,16 +22,19 @@
 }
 
 .batchField {
+  display: grid;
+  gap: var(--space-8);
   min-width: 0;
 }
 
-.optionalLabel {
-  color: var(--text-2);
-  font-size: var(--fs-body);
-}
-
 .fieldHint {
-  margin-top: var(--space-4);
   color: var(--text-2);
   font-size: var(--fs-body-sm);
+}
+
+@media (max-width: 639px) {
+  .batchItem {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }

@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, Input, Modal, Segmented, useToast } from '../../../ui'
-import { batchEditBody } from './logic'
+import { batchEditBody, batchEditError } from './logic'
 import batchCss from './NodeBatchEdit.module.css'
 import { PoolPicker } from './PoolPicker'
 import { useFailure, useIntentKey, useInvalidateNodes, usePools, useRouteGroups } from './queries'
@@ -103,10 +103,12 @@ export function NodeBatchEdit({
       handleClose()
     },
     onError: (e) => {
-      fail(e, { intent })
+      fail(batchEditError(e), { intent })
       void invalidate()
     },
   })
+
+  const busy = mutateBatch.isPending
 
   const handleSubmit = () => {
     if (!anyChecked || mutateBatch.isPending) return
@@ -197,11 +199,11 @@ export function NodeBatchEdit({
       onClose={handleClose}
       size="md"
       title={`批量修改 ${rows.length} 个节点`}
-      eyebrow="整批一起生效；任一节点不合法整批不改"
+      subtitle="勾上要改的项；有一个节点不合法，整批都不改"
       dismissible={!mutateBatch.isPending}
       actions={
         <>
-          <Button size="dialog" onClick={handleClose} disabled={mutateBatch.isPending}>
+          <Button size="dialog" variant="text" onClick={handleClose} disabled={mutateBatch.isPending}>
             取消
           </Button>
           <Button
@@ -217,169 +219,81 @@ export function NodeBatchEdit({
       }
     >
       <div className={batchCss.batchForm}>
-        {/* 权限组 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="权限组"
-              checked={editPool}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditPool(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
-            <PoolPicker
-              pools={pools.data ?? []}
-              value={poolIds}
-              disabled={!editPool || mutateBatch.isPending}
-              onChange={setPoolIds}
-              hint="整体替换所选节点的权限组（可多选）；在役节点至少要留一个"
-            />
-          </div>
-        </div>
-
-        {/* 基础倍率 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="基础倍率"
-              checked={editRate}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditRate(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              max="9999.99"
-              value={trafficRate}
-              aria-label="基础倍率"
-              disabled={!editRate || mutateBatch.isPending}
-              error={editRate ? rateErr : undefined}
-              onChange={(e) => {
-                setTrafficRate(e.target.value)
-                setRateErr(null)
-              }}
-              placeholder="1.00"
-            />
-          </div>
-        </div>
-
-        {/* 标签 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="标签（整体替换）"
-              checked={editTags}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditTags(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
-            <Input
-              value={tagsText}
-              aria-label="标签"
-              disabled={!editTags || mutateBatch.isPending}
-              error={editTags ? tagsErr : undefined}
-              onChange={(e) => {
-                setTagsText(e.target.value)
-                setTagsErr(null)
-              }}
-              placeholder="逗号或顿号分隔多个标签"
-              hint="会替换这些节点原有的标签；留空 = 清空标签"
-            />
-          </div>
-        </div>
-
-        {/* 流量上限 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="流量上限（GiB）"
-              checked={editLimit}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditLimit(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
-            <Input
-              value={limitGiB}
-              aria-label="流量上限（GiB）"
-              disabled={!editLimit || mutateBatch.isPending}
-              error={editLimit ? limitErr : undefined}
-              onChange={(e) => {
-                setLimitGiB(e.target.value)
-                setLimitErr(null)
-              }}
-              placeholder="留空表示不限"
-              hint="空 = 不限"
-            />
-          </div>
-        </div>
-
-        {/* 每月重置日 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="每月重置日"
-              checked={editResetDay}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditResetDay(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
-            <Input
-              value={resetDay}
-              aria-label="每月重置日"
-              disabled={!editResetDay || mutateBatch.isPending}
-              error={editResetDay ? resetDayErr : undefined}
-              onChange={(e) => {
-                setResetDay(e.target.value)
-                setResetDayErr(null)
-              }}
-              placeholder="1–31 的整数，留空表示不自动重置"
-              hint="空 = 不自动重置"
-            />
-          </div>
-        </div>
-
-        {/* 时段倍率 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="时段倍率（整体替换）"
-              checked={editSchedule}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditSchedule(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
-            <RateScheduleEditor
-              drafts={scheduleDrafts}
-              onChange={(next) => {
-                setScheduleDrafts(next)
-                setScheduleErr(null)
-              }}
-              disabled={!editSchedule || mutateBatch.isPending}
-              error={editSchedule ? scheduleErr : undefined}
-            />
-            <div className={batchCss.fieldHint}>空表 = 清空时段</div>
-          </div>
-        </div>
-
-        {/* 路由组：只加入或移出所选的组，节点原有的其他组不动 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <Checkbox
-              label="路由组"
-              checked={editRouteGroups}
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setEditRouteGroups(e.target.checked)}
-            />
-          </div>
-          <div className={batchCss.batchField}>
+        <BatchItem label="权限组" checked={editPool} disabled={busy} onCheck={setEditPool}>
+          <PoolPicker labelHidden pools={pools.data ?? []} value={poolIds} disabled={busy} onChange={setPoolIds} hint="替换原有的权限组；在役节点至少留一个" />
+        </BatchItem>
+        <BatchItem label="基础倍率" checked={editRate} disabled={busy} onCheck={setEditRate}>
+          <Input
+            type="number"
+            step="0.01"
+            min="0"
+            max="9999.99"
+            value={trafficRate}
+            aria-label="基础倍率"
+            disabled={busy}
+            error={rateErr}
+            onChange={(e) => {
+              setTrafficRate(e.target.value)
+              setRateErr(null)
+            }}
+            placeholder="1.00"
+          />
+        </BatchItem>
+        <BatchItem label="标签" checked={editTags} disabled={busy} onCheck={setEditTags}>
+          <Input
+            value={tagsText}
+            aria-label="标签"
+            disabled={busy}
+            error={tagsErr}
+            onChange={(e) => {
+              setTagsText(e.target.value)
+              setTagsErr(null)
+            }}
+            placeholder="多个用逗号分隔"
+            hint="替换原有标签；留空就清掉"
+          />
+        </BatchItem>
+        <BatchItem label="流量上限（GiB）" checked={editLimit} disabled={busy} onCheck={setEditLimit}>
+          <Input
+            value={limitGiB}
+            aria-label="流量上限（GiB）"
+            disabled={busy}
+            error={limitErr}
+            onChange={(e) => {
+              setLimitGiB(e.target.value)
+              setLimitErr(null)
+            }}
+            placeholder="留空就是不限"
+          />
+        </BatchItem>
+        <BatchItem label="每月重置日" checked={editResetDay} disabled={busy} onCheck={setEditResetDay}>
+          <Input
+            value={resetDay}
+            aria-label="每月重置日"
+            disabled={busy}
+            error={resetDayErr}
+            onChange={(e) => {
+              setResetDay(e.target.value)
+              setResetDayErr(null)
+            }}
+            placeholder="1–31，留空就不自动重置"
+          />
+        </BatchItem>
+        <BatchItem label="时段倍率" checked={editSchedule} disabled={busy} onCheck={setEditSchedule}>
+          <RateScheduleEditor
+            drafts={scheduleDrafts}
+            onChange={(next) => {
+              setScheduleDrafts(next)
+              setScheduleErr(null)
+            }}
+            disabled={busy}
+            error={scheduleErr}
+          />
+          <div className={batchCss.fieldHint}>替换原有时段；一段不加就清掉</div>
+        </BatchItem>
+        {/* 只加入或移出所选的组，节点原有的其他组不动 */}
+        <BatchItem label="路由组" checked={editRouteGroups} disabled={busy} onCheck={setEditRouteGroups}>
+          <div>
             <Segmented
               label="路由组操作"
               size="sm"
@@ -390,39 +304,36 @@ export function NodeBatchEdit({
                 { value: 'remove', label: '移出' },
               ]}
             />
-            <PoolPicker
-              label="选择路由组"
-              emptyText="还没有路由组，先到「路由」新建"
-              pools={(routeGroups.data ?? []).map((g) => ({ id: g.id, name: g.name, status: 'active' }))}
-              value={routeGroupIds}
-              disabled={!editRouteGroups || mutateBatch.isPending}
-              error={editRouteGroups ? (routeErr ?? undefined) : undefined}
-              onChange={(next) => {
-                setRouteGroupIds(next)
-                setRouteErr(null)
-              }}
-              hint={routeMode === 'add' ? '把所选节点加进这些路由组；已在组里的不变，原有的其他组不动' : '把所选节点移出这些路由组；不在组里的不变'}
-            />
           </div>
-        </div>
-
-        {/* 原因 */}
-        <div className={batchCss.batchItem}>
-          <div className={batchCss.batchCheck}>
-            <span className={batchCss.optionalLabel}>变更原因（选填）</span>
-          </div>
-          <div className={batchCss.batchField}>
-            <Input
-              maxLength={500}
-              value={reason}
-              aria-label="变更原因"
-              disabled={mutateBatch.isPending}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="记录到审计日志，最多 500 字"
-            />
-          </div>
-        </div>
+          <PoolPicker
+            label="选择路由组"
+            labelHidden
+            emptyText="还没有路由组，先到「路由」新建"
+            pools={(routeGroups.data ?? []).map((g) => ({ id: g.id, name: g.name, status: 'active' }))}
+            value={routeGroupIds}
+            disabled={busy}
+            error={routeErr ?? undefined}
+            onChange={(next) => {
+              setRouteGroupIds(next)
+              setRouteErr(null)
+            }}
+            hint="原有的其他组不动"
+          />
+        </BatchItem>
+        <Input label="原因（选填）" maxLength={500} value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} />
       </div>
     </Modal>
+  )
+}
+
+/** 一项：勾上才出输入框；取消勾选只是收起，填过的内容还在，但不会提交 */
+function BatchItem({ label, checked, disabled, onCheck, children }: { label: string; checked: boolean; disabled: boolean; onCheck: (on: boolean) => void; children: ReactNode }) {
+  return (
+    <div className={batchCss.batchItem}>
+      <div className={batchCss.batchCheck}>
+        <Checkbox label={label} checked={checked} disabled={disabled} onChange={(e) => onCheck(e.target.checked)} />
+      </div>
+      {checked && <div className={batchCss.batchField}>{children}</div>}
+    </div>
   )
 }

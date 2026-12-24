@@ -1,6 +1,7 @@
 import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions, Status } from '../../kit'
@@ -8,6 +9,7 @@ import { formatDateTime } from '../../../core/format'
 import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, ROUTE_EXIT_LABEL, type RouteExit, chainGroupSchema, memberRoutePatch, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
 import { ChainExternalAdd } from './ChainExternalAdd'
 import { ChainMemberList } from './ChainMembers'
+import edit from './ChainEdit.module.css'
 import x from './infra.module.css'
 import css from './nodes.module.css'
 import { ruleBrief } from './routing'
@@ -243,13 +245,16 @@ function CreateModal({ nodes, entryIds, onClose }: { nodes: NodeRow[]; entryIds:
           onChange={(e) => setEntry(e.target.value)}
           options={[{ value: '', label: candidates.length ? '选择入口节点…' : '没有可用的入口节点（需 Mieru / AnyTLS / VLESS）' }, ...candidates.map((n) => ({ value: n.id, label: `${n.name} · ${n.node_type}` }))]}
         />
-        <Select label="链路协议（入口到落地）" value={protocol} disabled={save.isPending} onChange={(e) => setProtocol(e.target.value as ChainLinkProtocol)} options={CHAIN_LINK_PROTOCOLS.map((p) => ({ value: p, label: p === 'reality' ? `${CHAIN_LINK_LABEL[p]}（暂未开通）` : CHAIN_LINK_LABEL[p] }))} />
+        <Select label="链路协议（入口到落地）" value={protocol} error={errors.link_protocol} disabled={save.isPending} onChange={(e) => setProtocol(e.target.value as ChainLinkProtocol)} options={CHAIN_LINK_PROTOCOLS.map((p) => ({ value: p, label: p === 'reality' ? `${CHAIN_LINK_LABEL[p]}（暂未开通）` : CHAIN_LINK_LABEL[p] }))} />
         <Checkbox label="把入口节点所在服务器设为入口角色" checked={setRole} disabled={save.isPending} onChange={(e) => setSetRole(e.target.checked)} />
         <div className={css.faint}>入口节点建组后订阅只发布各落地线路；用量只在入口扣，落地不扣。</div>
       </div>
     </Modal>
   )
 }
+
+/** 编辑弹窗里有位置标红的字段 */
+const EDIT_FIELDS: ReadonlySet<string> = new Set(['name', 'route_group_id', 'route_rules_off', 'route_enabled'])
 
 function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => void }) {
   const api = useApi()
@@ -292,7 +297,11 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
       onClose()
     },
     onError: (e) => {
-      fail(e, { fields: setErrors })
+      // 标不到输入框的（版本冲突等）写在弹窗里，否则按了保存看不到任何反应
+      const fields = isApiError(e) ? Object.keys(e.fields) : []
+      if (isApiError(e) && fields.includes('row_version')) setErrors({ form: '刚被别人改过，这次没有全部存上。关掉再打开，看过最新的再改' })
+      else if (isApiError(e) && fields.length > 0 && !fields.some((k) => EDIT_FIELDS.has(k))) setErrors({ form: Object.values(e.fields).join('；') })
+      else fail(e, { fields: setErrors })
       void invalidate()
     },
   })
@@ -300,7 +309,7 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
   const submit = () => {
     if (!name.trim()) return setErrors({ name: '名称必填' })
     const bad = g.members.find((m) => parseFactor(rates[m.id] ?? '') === null)
-    if (bad) return setErrors({ rates: `编号 ${bad.code} 的倍率要大于 0，最多两位小数` })
+    if (bad) return setErrors({ [`rate.${bad.id}`]: '要大于 0，最多两位小数' })
     if (routeOn && !anyPick) return setErrors({ route_enabled: '先给落地选路由组再打开' })
     setErrors({})
     save.mutate()
@@ -310,7 +319,7 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
     <Modal
       open
       onClose={onClose}
-      size={640}
+      size={760}
       title="编辑链式组"
       actions={
         <>
@@ -325,13 +334,22 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
     >
       <div className={css.stack}>
         <Input label="名称" value={name} error={errors.name} disabled={save.isPending} onChange={(e) => setName(e.target.value)} />
-        {g.members.map((m) => (
-          <div key={m.id} className={css.stack}>
-            <div className={css.grid3}>
-              <Input label={`编号 ${m.code} 线路名（留空用落地节点名）`} value={names[m.id] ?? ''} disabled={save.isPending} onChange={(e) => setNames({ ...names, [m.id]: e.target.value })} />
-              <Input label="倍率" mono value={rates[m.id] ?? ''} disabled={save.isPending} onChange={(e) => setRates({ ...rates, [m.id]: e.target.value })} />
+        <div>
+          <div className={`${edit.row} ${edit.head}`} aria-hidden="true">
+            <span>编号</span>
+            <span>线路名</span>
+            <span>倍率</span>
+            <span>路由组</span>
+            <span>用哪些规则</span>
+          </div>
+          {g.members.map((m) => (
+            <div key={m.id} className={edit.row}>
+              <span className={edit.code}>{m.code}</span>
+              <Input aria-label={`编号 ${m.code} 的线路名`} size="sm" placeholder="留空用落地节点名" value={names[m.id] ?? ''} disabled={save.isPending} onChange={(e) => setNames({ ...names, [m.id]: e.target.value })} />
+              <Input aria-label={`编号 ${m.code} 的倍率`} size="sm" mono value={rates[m.id] ?? ''} error={errors[`rate.${m.id}`]} disabled={save.isPending} onChange={(e) => (setRates({ ...rates, [m.id]: e.target.value }), setErrors({ ...errors, [`rate.${m.id}`]: '' }))} />
               <Select
-                label="路由组"
+                aria-label={`编号 ${m.code} 的路由组`}
+                size="sm"
                 value={picks[m.id] ?? ''}
                 disabled={save.isPending}
                 onChange={(e) => {
@@ -340,44 +358,58 @@ function EditModal({ group: g, onClose }: { group: ChainGroup; onClose: () => vo
                   setOffs({ ...offs, [m.id]: [] })
                   if (!g.members.some((o) => next[o.id])) setRouteOn(false)
                 }}
-                options={[{ value: '', label: '不选（全走落地）' }, ...(routeGroups.data ?? []).map((r) => ({ value: r.id, label: r.name }))]}
+                options={[{ value: '', label: '不选' }, ...(routeGroups.data ?? []).map((r) => ({ value: r.id, label: r.name }))]}
               />
+              {picks[m.id] && <RuleChecks key={picks[m.id]} code={m.code} groupId={picks[m.id]!} off={offs[m.id] ?? []} disabled={save.isPending} onChange={(off) => setOffs({ ...offs, [m.id]: off })} />}
             </div>
-            {picks[m.id] && <RuleChecks groupId={picks[m.id]!} off={offs[m.id] ?? []} disabled={save.isPending} onChange={(off) => setOffs({ ...offs, [m.id]: off })} />}
-          </div>
-        ))}
-        {errors.rates && <span role="alert">{errors.rates}</span>}
-        <div className={css.faint}>倍率只影响订阅里显示的数；扣量按入口节点的倍率，成员倍率暂不参与扣量。</div>
-        {errors.route_group_id && <span role="alert">{errors.route_group_id}</span>}
-        {errors.route_rules_off && <span role="alert">{errors.route_rules_off}</span>}
-        <Checkbox label="开启路由：各落地命中所选路由组规则的流量改走它的出站，没命中的、没选路由组的落地照旧去落地" checked={routeOn} disabled={save.isPending || !anyPick} onChange={(e) => setRouteOn(e.target.checked)} />
-        {errors.route_enabled && <span role="alert">{errors.route_enabled}</span>}
-        <div className={css.faint}>关掉开关就恢复原来的链式；路由组的规则和出站在「路由」里改。</div>
+          ))}
+        </div>
+        {errors.route_group_id && <span role="alert" className={css.error}>{errors.route_group_id}</span>}
+        {errors.route_rules_off && <span role="alert" className={css.error}>{errors.route_rules_off}</span>}
+        <div className={css.faint}>倍率只改订阅里显示的数，扣量按入口节点的倍率</div>
+        <div>
+          <Checkbox label="开启路由" checked={routeOn} disabled={save.isPending || !anyPick} onChange={(e) => setRouteOn(e.target.checked)} />
+          <div className={css.faint}>{anyPick ? '命中规则的流量走路由组的出站，其余照旧走落地' : '先给至少一个落地选路由组'}</div>
+        </div>
+        {errors.route_enabled && <span role="alert" className={css.error}>{errors.route_enabled}</span>}
+        {errors.form && <div role="alert" className={css.errorBox}>{errors.form}</div>}
       </div>
     </Modal>
   )
 }
 
-/** 一个落地在所选路由组里用哪些规则：默认全勾；不勾的规则这个落地不用，命中的流量照旧走落地本身 */
-function RuleChecks({ groupId, off, disabled, onChange }: { groupId: string; off: readonly string[]; disabled: boolean; onChange: (off: string[]) => void }) {
+/** 一个落地在所选路由组里用哪些规则：行尾只写用了几条，点开才勾选。默认全勾；不勾的规则这个落地不用，命中的流量照旧走落地本身 */
+function RuleChecks({ code, groupId, off, disabled, onChange }: { code: number; groupId: string; off: readonly string[]; disabled: boolean; onChange: (off: string[]) => void }) {
   const routing = useGroupRouting(groupId)
-  if (routing.isPending) return <div className={css.faint}>正在读取路由组规则…</div>
-  if (routing.isError) return <div className={css.faint}>路由组规则读取失败，保存时不改这个落地的规则勾选</div>
+  const [open, setOpen] = useState(false)
+  if (routing.isPending) return <span className={css.faint}>读取中…</span>
+  if (routing.isError) return <span className={css.faint}>读取失败，保存时不改</span>
   const rules = routing.data.routes.filter((r) => r.enabled && r.key)
-  if (rules.length === 0) return <div className={css.faint}>这个路由组没有启用的规则</div>
+  if (rules.length === 0) return <span className={css.faint}>没有启用的规则</span>
   const valid = new Set(rules.map((r) => r.key!))
   const toggle = (key: string, on: boolean) => {
     // 只保留路由组当前还有的键：规则改过后旧键作废，不再提交
     const kept = off.filter((k) => valid.has(k) && k !== key)
     onChange(on ? kept : [...kept, key])
   }
+  const used = rules.filter((r) => !off.includes(r.key!)).length
   return (
-    <div className={css.stack}>
-      <div className={css.faint}>这个落地用哪些规则（不勾的走落地本身）：</div>
-      {rules.map((r, i) => (
-        <Checkbox key={`${r.key}-${i}`} label={ruleBrief(r)} checked={!off.includes(r.key!)} disabled={disabled} onChange={(e) => toggle(r.key!, e.target.checked)} />
-      ))}
-    </div>
+    <>
+      <span>
+        <Button size="sm" variant="text" aria-expanded={open} aria-label={`编号 ${code} 用哪些规则：${used} / ${rules.length} 条`} onClick={() => setOpen(!open)}>
+          {used === rules.length ? `全部 ${used} 条` : `${used} / ${rules.length} 条`}
+          <span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span>
+        </Button>
+      </span>
+      {open && (
+        <div className={edit.rules}>
+          <div className={css.faint}>不勾的规则，这个落地不用</div>
+          {rules.map((r, i) => (
+            <Checkbox key={`${r.key}-${i}`} label={ruleBrief(r)} checked={!off.includes(r.key!)} disabled={disabled} onChange={(e) => toggle(r.key!, e.target.checked)} />
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 

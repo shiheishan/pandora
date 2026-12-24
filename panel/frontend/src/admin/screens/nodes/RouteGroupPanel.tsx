@@ -58,7 +58,7 @@ export function RouteGroupPanel({ group }: { group: RouteGroup }) {
     },
   })
 
-  /** 发布行右侧的组操作：改名与删组都在这里 */
+  /** 页底的组操作：改名与删组都在这里 */
   const actions = (
     <>
       <Button size="sm" variant="text" onClick={() => (setDeleteError(null), setRenaming(true))}>

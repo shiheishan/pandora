@@ -1,0 +1,42 @@
+/* 编辑链式组：一个落地一行，表头只写一次；手机上叠成一列 */
+.row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1.4fr) 80px minmax(0, 1.2fr) 104px;
+  align-items: start;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.head {
+  padding-top: 0;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+.code {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--h-control-sm);
+}
+
+/* 点开的规则占满整行，与线路名对齐 */
+.rules {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: var(--space-8);
+}
+
+@media (max-width: 639px) {
+  .row {
+    grid-template-columns: 32px minmax(0, 1fr) 72px;
+  }
+
+  .row > :nth-child(n + 4) {
+    grid-column: 2 / -1;
+  }
+
+  .head > :nth-child(n + 4) {
+    display: none;
+  }
+}

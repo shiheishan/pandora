@@ -1,6 +1,7 @@
 import { PlusSignIcon } from "@hugeicons-pro/core-stroke-rounded";
-import { useState, type ReactNode } from "react";
-import { Button, Menu, Table, useToast } from "../../../ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SaveBar } from "../../kit";
+import { Button, Menu, Modal, Table, useToast } from "../../../ui";
 import { outboundToRow, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing, type OutboundRow, type RuleRow } from './routing'
 import { AddRuleButton, RuleRows } from "./NodeRouting";
 import { OutboundFields } from "./OutboundFields";
@@ -53,7 +54,7 @@ export function ScopeRoutingEditor({
   busy: boolean;
   formError: string | null;
   publishLabel: string;
-  /** 发布行最右侧的按钮（路由组的「改名」「删除路由组」） */
+  /** 页底的按钮（路由组的「改名」「删除路由组」） */
   actions?: ReactNode;
   onSubmit: (payload: RoutingPayload) => void;
 }) {
@@ -71,6 +72,20 @@ export function ScopeRoutingEditor({
   const [draftError, setDraftError] = useState<string | null>(null);
   const dirty =
     JSON.stringify({ rules, outbounds }) !== JSON.stringify(initial);
+  const root = useRef<HTMLDivElement>(null);
+  const errorBox = useRef<HTMLDivElement>(null);
+
+  // 发布按钮浮在底部，后端退回的原因可能在屏幕外：滚过去给人看见
+  useEffect(() => {
+    if (formError) errorBox.current?.scrollIntoView({ block: "center" });
+  }, [formError]);
+
+  const reset = () => {
+    setRules(initial.rules);
+    setOutbounds(initial.outbounds);
+    setRuleErrors({});
+    setOutErrors({});
+  };
 
   const own = outbounds
     .filter((o) => o.tag.trim())
@@ -91,7 +106,14 @@ export function ScopeRoutingEditor({
     const o = rowsToOutbounds(outbounds);
     setRuleErrors(r.errors);
     setOutErrors(o.errors);
-    if (Object.keys(r.errors).length || Object.keys(o.errors).length) return;
+    if (Object.keys(r.errors).length || Object.keys(o.errors).length) {
+      requestAnimationFrame(() =>
+        root.current
+          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     onSubmit({ outbounds: o.outbounds, routes: r.routes });
   };
 
@@ -107,7 +129,7 @@ export function ScopeRoutingEditor({
     setOutErrors({});
   };
 
-  /** 就地表单提交：新行拼到最后，用 rowsToOutbounds 校验那一行，没错才收起 */
+  /** 弹窗里点「添加」：新行拼到最后，用 rowsToOutbounds 校验那一行，没错才关 */
   const addOutbound = () => {
     const next = [...outbounds, draft];
     const at = next.length - 1;
@@ -141,7 +163,7 @@ export function ScopeRoutingEditor({
   };
 
   return (
-    <div className={css.page}>
+    <div ref={root} className={css.page}>
       <section className={css.section} aria-label="出站">
         <div className={css.sectionHead}>
           <h3 className={css.sectionTitle}>出站</h3>
@@ -249,31 +271,6 @@ export function ScopeRoutingEditor({
             ]}
           />
         </div>
-        {adding && (
-          <div className={css.addForm}>
-            <OutboundFields
-              row={draft}
-              disabled={busy}
-              error={draftError ?? undefined}
-              onChange={(patch) => (
-                setDraft({ ...draft, ...patch }),
-                setDraftError(null)
-              )}
-            />
-            <div className={css.addActions}>
-              <Button size="sm" onClick={addOutbound}>
-                添加
-              </Button>
-              <Button
-                size="sm"
-                variant="text"
-                onClick={() => (setAdding(false), setDraftError(null))}
-              >
-                取消
-              </Button>
-            </div>
-          </div>
-        )}
       </section>
 
       <section className={css.section} aria-label="规则">
@@ -294,20 +291,54 @@ export function ScopeRoutingEditor({
         />
       </section>
 
-      {formError && <div className={n.errorBox}>{formError}</div>}
-      <div className={css.publishRow}>
-        <Button
-          variant="primary"
-          busy={busy}
-          disabled={!dirty}
-          onClick={submit}
+      {formError && (
+        <div ref={errorBox} role="alert" className={n.errorBox}>
+          {formError}
+        </div>
+      )}
+      {actions && <div className={css.scopeActions}>{actions}</div>}
+      <SaveBar
+        dirty={dirty}
+        busy={busy}
+        message="有未发布的修改"
+        saveLabel={publishLabel}
+        resetLabel="放弃"
+        onSave={submit}
+        onReset={reset}
+      />
+
+      {adding && (
+        <Modal
+          open
+          onClose={() => setAdding(false)}
+          size={640}
+          title="添加出站"
+          actions={
+            <>
+              <Button
+                size="dialog"
+                variant="text"
+                onClick={() => setAdding(false)}
+              >
+                取消
+              </Button>
+              <Button size="dialog" variant="primary" onClick={addOutbound}>
+                添加
+              </Button>
+            </>
+          }
         >
-          {publishLabel}
-        </Button>
-        {dirty && <span className={css.dirtyNote}>有未发布的修改</span>}
-        <span className={css.spacer} />
-        {actions}
-      </div>
+          <OutboundFields
+            row={draft}
+            disabled={busy}
+            error={draftError ?? undefined}
+            onChange={(patch) => (
+              setDraft({ ...draft, ...patch }),
+              setDraftError(null)
+            )}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

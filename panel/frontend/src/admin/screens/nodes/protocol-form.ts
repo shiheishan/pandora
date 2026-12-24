@@ -301,7 +301,7 @@ export interface SummaryRow {
   label: string
   value: string
   muted?: boolean
-  /** 后端给的这一项的大白话说明（schema hints），没有就不显示 */
+  /** 这一项下面的一句小字，没有就不显示 */
   hint?: string
 }
 
@@ -309,7 +309,7 @@ export interface SummaryRow {
  * 协议参数只读摘要：按后端协议 schema（中文名、条件显示、选项文案）生成。
  * 前两行固定：协议、监听端口；schema 缺席或与节点协议不同时只给这两行。
  * 其余按 protocolFields 顺序、只取当前可见（visibleFields）的字段：
- * 敏感字段一律「不回显」（muted）；空值的必填 / 非高级字段写「未设置」（muted），空值的高级字段跳过；
+ * 敏感字段与没填的非高级字段各并成末尾一行（muted），空值的高级字段跳过；每项的说明只在编辑弹窗里给；
  * 枚举取 optionLabels[值] ?? 值；布尔 'true' → 开启、'false' → 关闭；json 压成一行、超过 60 字截断加「…」；其余原样（list 已是逗号分隔）
  */
 export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<NodeDetail, 'node_type' | 'server_port' | 'protocol_config'>): SummaryRow[] {
@@ -322,15 +322,16 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
   const values = toFormValues(fields, node.protocol_config)
   const visible = visibleFields(fields, values)
   const rows: SummaryRow[] = [...head]
+  const secret: string[] = []
+  const unset: string[] = []
   for (const f of visible) {
     if (f.sensitive) {
-      rows.push({ label: f.label, value: '不回显', muted: true, ...(f.hint ? { hint: f.hint } : {}) })
+      secret.push(f.label)
       continue
     }
     const raw = (values[f.path] ?? '').trim()
     if (!raw) {
-      if (f.advanced) continue
-      rows.push({ label: f.label, value: '未设置', muted: true, ...(f.hint ? { hint: f.hint } : {}) })
+      if (!f.advanced) unset.push(f.label)
       continue
     }
     let value = raw
@@ -344,7 +345,9 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
       }
       if (value.length > 60) value = `${value.slice(0, 60)}…`
     }
-    rows.push({ label: f.label, value, ...(f.hint ? { hint: f.hint } : {}) })
+    rows.push({ label: f.label, value })
   }
+  if (secret.length > 0) rows.push({ label: '敏感字段', value: `${secret.join('、')}（不回显，编辑时留空就不改）`, muted: true })
+  if (unset.length > 0) rows.push({ label: '未设置', value: unset.join('、'), muted: true })
   return rows
 }

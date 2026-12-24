@@ -1,3 +1,4 @@
+import { ApiError, isApiError } from '../../../core/api-error'
 import { formatCount, regionLabel, relativeTime } from '../../../core/format'
 import type { NodeRow, ProtocolSchema, ServingStatus } from './schemas'
 
@@ -139,6 +140,17 @@ export function batchEditBody(rows: readonly NodeRow[], set: Record<string, unkn
     set,
     reason: reason.trim(),
   }
+}
+
+/**
+ * 批量修改被拒：后端把出错的节点名写在文案里（「节点「X」：…」），422 的原因在 fields 里，另带 node_id、row_version 两个定位键。
+ * 合成一句「哪个节点、为什么」，定位键不给人看（原样交给 useFailure 会把节点编号当成原因提示出来）
+ */
+export function batchEditError(error: unknown): unknown {
+  if (!isApiError(error) || !error.fields.node_id) return error
+  const reason = Object.entries(error.fields).find(([k, v]) => k !== 'node_id' && k !== 'row_version' && v)?.[1]
+  const message = error.status === 422 && reason ? error.message.replace(/^(.*」：).*$/s, (_, who: string) => who + reason) : error.message
+  return new ApiError({ status: error.status, code: error.code, message, requestId: error.requestId })
 }
 
 /**

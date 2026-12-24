@@ -12,13 +12,14 @@ globs:
 - 全局与路由组共用 `ScopeRouting.tsx` 的 `ScopeRoutingEditor`，规则行编辑复用 `NodeRouting.tsx` 导出的 `RuleRows`，不要另写一套编辑器。
 - 规则行的「审计名」列（`RuleRow.audit`，占位「不审计」，`maxLength` = `MAX_AUDIT_NAME` 32）：填了节点就按订阅统计命中这条规则的次数，在「安全 › 日志 › 高级 › 规则审计」与用户详情「节点访问」里看。`rowsToRoutes` 去首尾空白并按 `auditNameError` 校验（与 Go `CleanAuditName` 同口径）；后端不分大小写登记，回显的是先登记的写法。生效预览里带审计名的规则加一个「审计 <名>」标签。手机上审计名单独占一行。
 - 出站引用按 tag 原样精确比较（区分大小写，与后端和 pdnd 同口径）：删出站前先拦仍被规则引用的；仍被节点私有规则引用的全局出站只有后端知道，靠 409 原文就地提示。
-- 路由页：顶部范围页签（FilterTabs：全局 + 各组「名称 · 成员数」），「新建路由组」在页头 PageActions；下面上下两段，先「出站」（标签｜类型｜地址｜删除，地址由 `routing.ts` 的 `outboundAddress` 取 settings 的 server 与 server_port；出站组写成员「a → b」，直连写「源 IP x」，在 `ScopeRouting.tsx` 的 `addressOf` 里分支）再「规则」，底部发布行。生效顺序等说明放在控件旁。
-- 出站只能添加（就地表单：标签、类型、settings JSON）和删除，没有编辑弹窗、不能改名；内置 direct / block 只读。
+- 路由页：顶部范围页签（FilterTabs：全局 + 各组「名称 · 成员数」），「新建路由组」在页头 PageActions；下面上下两段，先「出站」（标签｜类型｜地址｜删除，地址由 `routing.ts` 的 `outboundAddress` 取 settings 的 server 与 server_port；出站组写成员「a → b」，直连写「源 IP x」，在 `ScopeRouting.tsx` 的 `addressOf` 里分支）再「规则」。改了才从底部浮出发布条（kit `SaveBar`：放弃 / 发布到全部节点 / 发布到组内节点），发布仍弹框长按；行内填错时光标落到第一处，后端退回的原因滚到眼前。
+- 出站只能添加（弹窗装 `OutboundFields`，点「添加」只进本地草稿，随发布一起提交）和删除，没有编辑弹窗、不能改名；内置 direct / block 只读。
 - 出站类型（`nodes/routing.ts` 的 `OUTBOUND_TYPES`，与后端 `routingOutboundTypes` 同表）含直连（direct，只有「源 IP」）与出站组（group：成员按顺序、策略 fallback / hash、探测地址与间隔，可写字段与范围由 `outbound-proxy.ts` 的 `groupSettingsError` 照后端 `validateGroupSettings` 白名单，检查地址的主机不能是 localhost；「主机是 IP 时只收公网」与同一成员几个组的检查地址要一致只在后端查，422 原文就地提示）。源 IP（`send_through`）除 block、group 外都能填，口径 `sendThroughProblem` 与后端 `normalizeSendThrough`、pdnd `outbound.SendThrough` 三处一张表（只认 IP 字面量，拒通配、组播、带 zone 或端口、IPv6 链路本地）。切类型进出 group 时 settings 从空开始，切到 direct 只保留源 IP。旧节点端不认的能力（出站组、源 IP、监听 IP）由后端在下发时整个跳过节点并给原因，前端表单只写一句提示，不做版本判断。
-- 路由组只有名称：新建弹窗与「改名」只填名称，「删除路由组」在组页面底部发布行右侧；不做说明、排序、成员管理的前端入口；成员只在节点侧改（节点详情「设置 › 路由」，`PUT v1/nodes/:id/route-groups`），没有组侧整组替换成员的接口。
+- 路由组只有名称：新建弹窗与「改名」只填名称，「删除路由组」在组页面底部右侧；不做说明、排序、成员管理的前端入口；成员只在节点侧改（节点详情「设置 › 路由」，`PUT v1/nodes/:id/route-groups`），没有组侧整组替换成员的接口。
 - 新规则插在兜底之前；兜底必须是最后一条启用的规则。匹配类型只给域名后缀、IP 段、国家/地区（`geoip`）、域名分类（`geosite`）、应用层协议（`app_protocol`，取值 tls、http、quic、bittorrent，与 Go `appProtocols` 同口径）、兜底；国家/地区、域名分类与应用层协议的值存小写，格式检查与 Go `validGeoIPValue` / `validGeoSiteValue` / `appProtocols` 同口径（`nodes/routing.ts` 的 `matchValueError`），输入框提示在 `MATCH_PLACEHOLDERS`；IP 段与国家/地区对按域名访问的目标由节点按需解析后再比，拦截从严（有一个地址在段内就拦），选直连的规则只连段内的地址（见 pdnd-kernel-route「分流规则匹配」）；库里旧类型（域名、端口、网络、来源）的规则只读显示、matcher 原样保存。启用与备注不在界面编辑，保存时原样带回。「添加规则」放段头（`AddRuleButton`，`RuleRows inlineAdd={false}`）。规则行有表头（# / 匹配类型 / 内容 / 出站 / 备注 / 顺序），备注列只读、≤639 隐藏。
 - 路由组的写（改组内路由、删组、改名）影响多个节点：带幂等键，带组的 `row_version`，冲突刷新，引用冲突 409 原文就地提示。
 - 节点详情里改所属组（`PUT v1/nodes/{id}/route-groups`）带节点 `row_version`，与单节点路由同级，不带幂等键。
+- 编辑链式组（`ChainTab.tsx` 的 `EditModal`）：一个落地一行，表头只写一次；「用哪些规则」只写用了几条，点开才勾选；倍率填错标在那一行。没存全再按保存时，已存上的落地以回包的版本为准（`saved`），不重发。
 - 权限组「仅限用户组」：名单变了才带 `allowed_user_group_ids`，存后连用户组列表一起失效。
 - 权限组删除：有节点或套餐时前端直接禁用并说明，其余阻碍（模板、发布记录、未用令牌）只有后端知道，靠 409 文案。
 - 权限组的 `region` 在界面上叫「备注」（卡片显示「标识 · 备注」）；编辑时保留状态下拉（启用 / 排空中 / 已停用）。线路按套餐绑定、在套餐页管，权限组页只读列出绑定的套餐名，不管套餐版本。

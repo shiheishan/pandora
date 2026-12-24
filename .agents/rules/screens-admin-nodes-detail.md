@@ -30,7 +30,7 @@ globs:
 - 右栏 SideFacts：服务器（链到服务器详情）、地区、权限组、是否下发、本周期用量、运行状态、证书；后三个状态用五色圆点（`STATUS_TONE`），没有运行状态或证书就不出那一项。「设置」页签不放右栏，规则表要宽度。服务器详情里的节点行与节点列表同一句话（`lineStatus`，空的回落 `headStatus`）。
 - 概览是 4 格指标加近 24 小时带宽曲线（探针数据，Mbps）。按本地整点分 24 桶，每桶带开始时刻（`bandwidth.bandwidthBuckets` → `{ start, mbps }`）；横轴是第 0/6/12/18/23 桶的整点（`bandwidthAxis`，绝对定位）；悬停读「昨天 23:00–24:00 · N Mbps」（`bucketRangeLabel`），标题「峰值 393.1 Mbps · 昨天 23:00」（`bandwidthPeakLabel`），日子说法只有今天 / 昨天 / M月D日。
 - 「在线用户」格与列表「在线」列都用 `logic.onlineUsersView`：离线节点 `online_users` 还大于 0 时写「—」加小字「离线前 N 人在线」。只用现有字段：`online_users` 是设备识别窗口（缺省 5 分钟）内见过的人数，离线后过了窗口就降到 0、提示随之消失，不新做后端。
-- 「协议参数」是只读键值摘要（`protocol-form.protocolSummary`：按后端 schema 的中文名与 `option_labels` 生成，敏感字段写「不回显」，隐藏字段不列），「编辑」开 760 弹窗装 NodeForm（`NodeProtocol.tsx`）；弹窗里有未保存修改时关闭要确认（NodeForm 的 `onDirtyChange`）。
+- 「协议参数」是只读键值摘要（`protocol-form.protocolSummary`：按后端 schema 的中文名与 `option_labels` 生成，敏感字段与没填的各并成末尾一行，隐藏字段不列，每项的说明只在编辑弹窗里给），「编辑」开 760 弹窗装 NodeForm（`NodeProtocol.tsx`）；弹窗里有未保存修改时关闭要确认（NodeForm 的 `onDirtyChange`）。
 - 「设置」（`NodeSettings.tsx`）整页一条保存条（`SaveScopeProvider`），顺序：基本（权限组、独立售卖、标签）、流量与限速、路由、中转、ECH、单独授权的用户。前两块加「只出中转线」是同一个 PATCH（`settings-form.ts`，只带改过的项，没动过的不解析：上限框只显示两位小数，转回字节会改掉原值）；所属路由组、本节点路由各是一个 PUT。中转增删改启停、ECH、重置用量点了就生效，不进保存条。「实际生效的规则」缺省收起。
 - 设置页的行版本：一次保存连写几个接口，版本由 `useNodeWriter` 接续，不等重画。路由两块保存前先重取一份、用它的版本提交：版本号会从节点那边先更新，页面上的路由却还是旧的，直接提交会静默盖掉别人刚存的（12-24 真面板上复现过）。你改到一半、同一项被别人存过时拦一次并提示（`MOVED_HINT`、`useOverwriteGuard`），再点保存才盖掉；409 时填的内容留着。
 - 「身份与操作」：`NodeIdentity`（kit KvList + CopyButton）+「所在服务器」（未绑：绑定服务器；已绑：改绑 + DangerRow 解绑，确认框）+ DangerRow 吊销身份 / 退役（确认框）。退役后留在详情页显示已退役，文案「退役后不可恢复」，不写「可以删除」。

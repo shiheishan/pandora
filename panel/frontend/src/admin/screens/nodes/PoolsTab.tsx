@@ -278,7 +278,7 @@ function PoolGroups({ picked, disabled, error, onChange }: { picked: readonly st
   const shown = assignableGroups(groups.data ?? [], [...initial, ...picked])
   return (
     <fieldset className={`${css.stack} ${x.fieldset}`}>
-      <legend className={css.faint}>仅限用户组（不选 = 不限定；选了后，未分组的用户用不了）</legend>
+      <legend className={css.faint}>仅限用户组（不选就不限；选了，未分组的用户用不了）</legend>
       {groups.isPending ? (
         <span className={css.faint}>正在读取用户组…</span>
       ) : groups.isError ? (

@@ -25,4 +25,4 @@ globs:
 - 列表行的标签、本周期用量、中转条数、ECH 在 `NODE_LINE_FIELDS` 里，靠 react-query 的结构共享保持引用；超限（`traffic.exceeded_at`）标「超限」代替「不下发」，原因文案仍取后端 `delivery_note`。
 - 标签只在后台用（列表筛选、批量修改），用户端与订阅都不显示（用户 10-14 定）；中转没有自己的标签，界面上不说「继承标签」。
 - 标签筛选精确、区分大小写（与后端 `tags @> [tag]` 一致），搜索词不搜标签（与服务端 `q` 同一组字段）；超过一页时 `tag` 交给服务端。
-- 批量修改（`NodeBatchEdit.tsx`）每项勾选才进 `set`；后端整批一个事务，出错文案已带节点名，原样 toast。
+- 批量修改（`NodeBatchEdit.tsx`）勾上某一项才出它的输入框，也才进 `set`；后端整批一个事务，出错文案已带节点名，422 的原因在 fields 里，由 `logic.batchEditError` 合成「节点「X」：原因」再 toast（直接交给 `useFailure` 会把 `node_id` 当原因显示）。
