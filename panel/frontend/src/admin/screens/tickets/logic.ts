@@ -15,14 +15,22 @@ export function replyToast(mode: 'reply' | 'resolve'): string {
 // 分段筛选 → 后端 query（契约后台-02 GET v1/tickets 的映射）
 // ===========================================================================
 export const FILTERS = [
-  ['active', '未解决'],
   ['todo', '待处理'],
+  ['active', '未解决'],
   // 左栏最窄 240，五段中文放不下「SLA 超时」四个字，缩成「超时」
   ['breached', '超时'],
   ['resolved', '已解决'],
   ['all', '全部'],
 ] as const
 export type QueueFilter = (typeof FILTERS)[number][0]
+
+/** 打开工单默认停在「待处理」：先看等我们回的，已回复的在「未解决」里 */
+export const DEFAULT_FILTER: QueueFilter = 'todo'
+
+/** 筛选写进地址的值：默认的那个不写 */
+export function filterQuery(filter: QueueFilter): QueueFilter | undefined {
+  return filter === DEFAULT_FILTER ? undefined : filter
+}
 
 const UNRESOLVED = 'open'
 

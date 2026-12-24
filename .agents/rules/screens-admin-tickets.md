@@ -12,7 +12,7 @@ globs:
   - ≤ 1279：不渲染属性栏，状态 / 指派 / 升级挪进对话头，头部说明多显示套餐、分类、关联订单、关闭原因。状态、指派、升级与两个对话框的逻辑在 `Controls.tsx` 的 `useTicketControls`，同一时间只渲染一处。
   - ≤ 639：单栏，没选工单只显示列表，选中只显示对话；对话头最上面「← 返回工单列表」（保留筛选与搜索）。左栏头的标题、计数、「?」隐藏（外框顶栏已有标题），「⋯」挪到搜索框右侧。高度由外框 `.bleedCol` 给，页面不自己算。
 - 快捷回复在回复框底栏：够宽时直接露前 4 个（`Composer.tsx` 的 `MACRO_CHIPS`），「快捷回复」按钮打开与回复框同宽的面板（`MacroPicker`：打开就能搜，上下键选、回车插入，点外面或 Esc 收起，Esc 不冒泡；「管理」也在面板里）。选中后插到光标处，不覆盖已写的字（`logic.ts` 的 `insertText`）。「管理」弹窗是「列表 + 底部新增两个输入」，修改在单独的小弹窗里，没有排序输入（`sort_order` 新建取最大 +10、修改沿用原值）。Composer、MacroManager、工单设置对话框的样式在 `Composer.module.css`。
-- 状态全在地址上：`#/tickets/<工单 id>?f=<筛选>&q=<搜索>`，列表只拼链接、不持有选中态。
+- 状态全在地址上：`#/tickets/<工单 id>?f=<筛选>&q=<搜索>`，默认筛选是「待处理」（`logic.ts` 的 `DEFAULT_FILTER`，不写进地址），列表只拼链接、不持有选中态。
 - 仪表盘「待处理工单」格、导航徽标数的都是待办接口的 `tickets_open`，点进来一律带 `f=todo`（数字要与列表对得上）。栏头计数悬停写「「<筛选名>」N 张」；当前筛选不是待处理且待办数 > 0 时，计数旁多一个红底小按钮「待处理 N」（`.todoJump`），点了切到待处理。
 - 队列的「未读」（行加粗）= `last_message_author_kind === 'user'` 且状态不是已解决/已关闭；`last_message_author_kind` 取最后一条**非内部备注、非系统消息**的作者（`repo/queue.go`），升级、改状态、撤回、自动关闭插的系统消息不会盖掉用户的追问（用户 10-14 定）。mock 同口径。
 - 队列与详情是同一个 Go 结构：`user_id`、`user_email`、`sla_first_response_due`、`sla_resolution_due` 没有 omitempty，zod 必填；队列的 `related_order` 恒为 null，详情按关联订单联表回 `{ id, order_no }`；详情的 `message_count` / `last_reply_at` 与队列同口径，直接用，不从 messages 推算。

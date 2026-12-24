@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { queueSchema } from './queries'
-import { CLOSED_REASON_LABELS, dayLabel, insertText, isFilter, messageTime, messageView, neighbors, queueParams, replyToast, rowFlag, rowShowsStatus, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './logic'
+import { CLOSED_REASON_LABELS, dayLabel, filterQuery, insertText, isFilter, messageTime, messageView, neighbors, queueParams, replyToast, rowFlag, rowShowsStatus, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './logic'
 
 const NOW = new Date('2026-09-24T12:00:00')
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -26,6 +26,11 @@ describe('分段筛选 → 后端 query', () => {
     expect(isFilter('mine')).toBe(false)
     expect(isFilter('open')).toBe(false)
     expect(isFilter(null)).toBe(false)
+  })
+
+  it('默认「待处理」不写进地址，「未解决」要写，否则点了又跳回默认', () => {
+    expect(filterQuery('todo')).toBeUndefined()
+    expect(filterQuery('active')).toBe('active')
   })
 })
 
