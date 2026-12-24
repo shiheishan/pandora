@@ -55,7 +55,8 @@ func TestScanExpiringWritesInboxAndEmail(t *testing.T) {
 		t.Fatalf("inbox %v", err)
 	}
 	it := items[0]
-	if it.TemplateCode != TemplateSubscriptionExpiring || !strings.Contains(it.Body, "基础套餐") {
+	if it.TemplateCode != TemplateSubscriptionExpiring || !strings.Contains(it.Body, "基础套餐") ||
+		!strings.Contains(it.Body, "15.00 元（月付）") || !strings.Contains(it.Body, "2026-07-12 20:00") {
 		t.Fatalf("inbox %+v", it)
 	}
 	if it.Target == nil || *it.Target != "/checkout?renew="+subID.String() {

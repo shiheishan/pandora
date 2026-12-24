@@ -95,7 +95,9 @@ var templateDefs = []templateDef{
 {{site}}`,
 	},
 
-	// ---- 到期提醒（notify:scan）：剩 7、3、1 天各一条 ----
+	// ---- 到期提醒（notify:scan）：剩 7、3、1 天各一条；能续费的才发这套，不能续的发 subscription.ending（registry_renewal.go） ----
+	// 续费三项（00244 加）：renew_url 是这一份的续费页（不带登录凭据，没登录先登录再回来）、renew_price 是续费页默认那一档的价格、
+	// renew_deadline 是过期满 30 天、不能再原地续费的时刻
 	{
 		Code:        TemplateSubscriptionExpiring,
 		Channel:     ChannelInApp,
@@ -103,7 +105,7 @@ var templateDefs = []templateDef{
 		Description: "能续费的订阅剩 7、3、1 天到期时各发一条，点开直接到这一份的续费页（定时扫描）",
 		Allowed:     []string{"plan", "days", "expires_at", "renew_url", "renew_price", "renew_deadline"},
 		Subject:     "套餐即将到期",
-		Body:        "你的「{{plan}}」将在 {{days}} 天后（{{expires_at}}）到期。到期后节点会停止服务，记得及时续费。",
+		Body:        "你的「{{plan}}」将在 {{days}} 天后（{{expires_at}}）到期，到期后节点会停止服务。续费 {{renew_price}}，链接不变，点这条消息直接去续费。过期后到 {{renew_deadline}} 前还能原地续费。",
 	},
 	{
 		Code:        TemplateSubscriptionExpiring,
@@ -114,8 +116,12 @@ var templateDefs = []templateDef{
 		Subject:     "【{{site}}】你的套餐 {{days}} 天后到期",
 		Body: `你好，
 
-你的「{{plan}}」将在 {{days}} 天后到期（{{expires_at}}）。
-到期后节点将停止服务，请及时续费以免影响使用。
+你的「{{plan}}」将在 {{days}} 天后到期（{{expires_at}}），到期后节点会停止服务。
+
+续费 {{renew_price}}，续费后链接不变，不用重新导入。点这里直接续费（没登录会先让你登录）：
+{{renew_url}}
+
+过期后到 {{renew_deadline}} 前还能原地续费；过了这个时间旧链接作废，只能重新购买。
 
 {{site}}`,
 	},
@@ -126,9 +132,11 @@ var templateDefs = []templateDef{
 		Description: "能续费的订阅剩 7、3、1 天到期时各发一条给已绑定 Telegram 的用户，带续费页链接（定时扫描）",
 		Allowed:     []string{"plan", "days", "expires_at", "renew_url", "renew_price", "renew_deadline"},
 		Subject:     "⏰ 套餐即将到期",
-		Body:        "你的「{{plan}}」将在 {{days}} 天后（{{expires_at}}）到期，记得续费。",
+		Body: `你的「{{plan}}」将在 {{days}} 天后（{{expires_at}}）到期。续费 {{renew_price}}，链接不变：
+{{renew_url}}
+过期后到 {{renew_deadline}} 前还能原地续费。`,
 	},
-	// ---- 到期当时（notify:scan）----
+	// ---- 到期当时（notify:scan）：能续费的发这套，不能续的发 subscription.ended ----
 	{
 		Code:        TemplateSubscriptionExpired,
 		Channel:     ChannelInApp,
@@ -136,7 +144,7 @@ var templateDefs = []templateDef{
 		Description: "能续费的订阅到期后一天内发一条，点开直接到这一份的续费页（定时扫描）",
 		Allowed:     []string{"plan", "expired_at", "renew_url", "renew_price", "renew_deadline"},
 		Subject:     "套餐已到期",
-		Body:        "你的「{{plan}}」已于 {{expired_at}} 到期，节点已停止服务。续费后在客户端里更新订阅即可恢复，订阅链接不变。",
+		Body:        "你的「{{plan}}」已于 {{expired_at}} 到期，节点已停止服务。续费 {{renew_price}} 即可恢复，链接不变，在 App 里更新一次订阅就行。点这条消息直接去续费；{{renew_deadline}} 后不能再原地续费。",
 	},
 	{
 		Code:        TemplateSubscriptionExpired,
@@ -148,8 +156,11 @@ var templateDefs = []templateDef{
 		Body: `你好，
 
 你的「{{plan}}」已于 {{expired_at}} 到期，节点已停止服务。
-续费后在客户端里更新一次订阅即可恢复，订阅链接不变，无需重新导入。
-过期满 30 天后将不能再原地续费，只能重新购买并更换订阅链接。
+
+续费 {{renew_price}} 即可恢复。订阅链接不变，在 App 里更新一次订阅就行，不用重新导入。点这里直接续费（没登录会先让你登录）：
+{{renew_url}}
+
+{{renew_deadline}} 前都能原地续费；过了这个时间旧链接作废，只能重新购买并更换订阅链接。
 
 {{site}}`,
 	},
@@ -160,9 +171,11 @@ var templateDefs = []templateDef{
 		Description: "能续费的订阅到期后一天内发一条给已绑定 Telegram 的用户，带续费页链接（定时扫描）",
 		Allowed:     []string{"plan", "expired_at", "renew_url", "renew_price", "renew_deadline"},
 		Subject:     "⌛ 套餐已到期",
-		Body:        "你的「{{plan}}」已于 {{expired_at}} 到期，续费后更新订阅即可恢复，链接不变。",
+		Body: `你的「{{plan}}」已于 {{expired_at}} 到期。续费 {{renew_price}} 即可恢复，链接不变：
+{{renew_url}}
+{{renew_deadline}} 后不能再原地续费。`,
 	},
-	// ---- 过期召回（notify:scan）：过期第 1、7 天，名下没有别的生效订阅才发 ----
+	// ---- 过期召回（notify:scan）：按 recallDays（缺省第 1、7、14、21、27 天），名下没有别的生效订阅、这一份能续费才发 ----
 	{
 		Code:        TemplateSubscriptionRecall,
 		Channel:     ChannelInApp,
@@ -170,7 +183,7 @@ var templateDefs = []templateDef{
 		Description: "能续费的订阅按召回天数（缺省过期第 1、7、14、21、27 天，scan.go 的 recallDays）各发一条，名下有别的生效订阅时不发；点开直接到续费页（定时扫描）",
 		Allowed:     []string{"plan", "expired_at", "days", "renew_url", "renew_price", "renew_deadline"},
 		Subject:     "套餐已过期 {{days}} 天",
-		Body:        "你的「{{plan}}」已于 {{expired_at}} 到期。现在续费，原订阅链接自动恢复，无需重新导入；过期满 30 天后只能重新购买。",
+		Body:        "你的「{{plan}}」已于 {{expired_at}} 到期。现在续费 {{renew_price}}，原订阅链接自动恢复，不用重新导入。点这条消息直接去续费；{{renew_deadline}} 后只能重新购买。",
 	},
 	{
 		Code:        TemplateSubscriptionRecall,
@@ -182,7 +195,11 @@ var templateDefs = []templateDef{
 		Body: `你好，
 
 你的「{{plan}}」已于 {{expired_at}} 到期，至今已 {{days}} 天。
-现在续费，原订阅链接自动恢复，无需重新导入；过期满 30 天后只能重新购买，并需要更换订阅链接。
+
+现在续费 {{renew_price}}，原订阅链接自动恢复，不用重新导入。点这里直接续费（没登录会先让你登录）：
+{{renew_url}}
+
+{{renew_deadline}} 后不能再原地续费，只能重新购买，并需要更换订阅链接。
 
 {{site}}`,
 	},
@@ -193,7 +210,9 @@ var templateDefs = []templateDef{
 		Description: "能续费的订阅按召回天数（缺省过期第 1、7、14、21、27 天，scan.go 的 recallDays）各发一条给已绑定 Telegram 的用户，名下有别的生效订阅时不发；带续费页链接（定时扫描）",
 		Allowed:     []string{"plan", "expired_at", "days", "renew_url", "renew_price", "renew_deadline"},
 		Subject:     "🔔 套餐已过期 {{days}} 天",
-		Body:        "你的「{{plan}}」已于 {{expired_at}} 到期，现在续费原链接自动恢复。",
+		Body: `你的「{{plan}}」已于 {{expired_at}} 到期。现在续费 {{renew_price}}，原链接自动恢复：
+{{renew_url}}
+{{renew_deadline}} 后只能重新购买。`,
 	},
 	// ---- 流量预警（notify:scan）：本期用量到 80%、95% 各一条 ----
 	{
