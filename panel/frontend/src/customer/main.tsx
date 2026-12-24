@@ -5,7 +5,7 @@ import { createAppRuntime } from '../shell/runtime'
 import '../styles/index.css'
 import './home.css'
 import { App } from './App'
-import { mailLoginTokenFromHash, quickLoginTokenFromHash, takeInviteFromUrl } from './entry-links'
+import { mailLoginTokenFromHash, quickLoginTokenFromHash, recordLanding, takeInviteFromUrl } from './entry-links'
 import { enhanceHome } from './home'
 import { preloadShell } from './ShellLoader'
 
@@ -16,6 +16,8 @@ installCrashReporter()
 const urlLogin =
   quickLoginTokenFromHash(window.location.hash) !== null || mailLoginTokenFromHash(window.location.hash) !== null
 const runtime = createAppRuntime('customer', { restoreSession: !urlLogin })
+// 先记落地来源（要读到还没抹掉的邀请码），再取邀请码
+recordLanding()
 const invite = takeInviteFromUrl()
 enhanceHome()
 

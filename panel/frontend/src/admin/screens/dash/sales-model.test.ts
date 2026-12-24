@@ -9,6 +9,11 @@ const SALES: Sales = {
     { kind: 'renewal', amount: 60000, orders: 6 },
     { kind: 'upgrade', amount: 0, orders: 0 },
   ],
+  // 零售 70000 里续费 20000，分销进货 20000 全是续费：合起来 66.7%，分开是 28.6% 与 100.0%
+  channels: [
+    { channel: 'retail', sales: 70000, renewal: 20000 },
+    { channel: 'reseller', sales: 20000, renewal: 20000 },
+  ],
   plans: [
     { plan_id: 'p1', name: '月付 100G', amount: 60000, orders: 5 },
     { plan_id: 'p2', name: '年付 1T', amount: 20000, orders: 2 },
@@ -29,7 +34,7 @@ describe('salesView', () => {
       ['新购', '33.3%'],
       ['续费', '66.7%'],
     ])
-    expect(v.renewalShare).toBe('66.7%')
+    expect(v.renewalShare).toEqual({ retail: '28.6%', reseller: '100.0%' })
     expect(v.plans[0]).toMatchObject({ name: '月付 100G', share: '66.7%', barPct: 100 })
     expect(v.plans[2]).toMatchObject({ key: 'other', barPct: expect.closeTo(16.67, 1) })
   })
@@ -47,8 +52,13 @@ describe('salesView', () => {
   })
 
   it('没有销售：empty，没有续费占比', () => {
-    const v = salesView({ days: 7, kinds: [], plans: [], expiring: [] })
+    const v = salesView({ days: 7, kinds: [], channels: [], plans: [], expiring: [] })
     expect(v.empty).toBe(true)
-    expect(v.renewalShare).toBe('')
+    expect(v.renewalShare).toBeNull()
+  })
+
+  it('只有零售销售：分销写「没有销售」', () => {
+    const v = salesView({ ...SALES, channels: [{ channel: 'retail', sales: 90000, renewal: 60000 }, { channel: 'reseller', sales: 0, renewal: 0 }] })
+    expect(v.renewalShare).toEqual({ retail: '66.7%', reseller: '没有销售' })
   })
 })

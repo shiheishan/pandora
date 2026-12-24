@@ -16,6 +16,10 @@ import {
   REGISTER_PATH,
   takeInviteFromUrl,
   INVITE_STORAGE_KEY,
+  LANDING_STORAGE_KEY,
+  clearLanding,
+  readLanding,
+  recordLanding,
 } from './entry-links'
 import { hasServerHome, homeOS, landingUrl, setHomeHidden, HOME_ATTR } from './home'
 import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner } from './pages'
@@ -113,6 +117,57 @@ describe('invite links', () => {
     const e = env('?utm=x')
     expect(takeInviteFromUrl(e)).toBeNull()
     expect(e.history.replaceState).not.toHaveBeenCalled()
+  })
+})
+
+describe('landing source', () => {
+  function env(search: string, referrer: string) {
+    const data = new Map<string, string>()
+    return {
+      location: { search, hostname: 'panel.example.test' },
+      referrer,
+      storage: {
+        getItem: (k: string) => data.get(k) ?? null,
+        setItem: (k: string, v: string) => void data.set(k, v),
+        removeItem: (k: string) => void data.delete(k),
+      },
+      data,
+    }
+  }
+  const t0 = Date.parse('2026-12-01T08:00:00Z')
+
+  it('keeps host only, lower-cases from, upper-cases invite', () => {
+    const e = env('?from=TG_Group&invite=k7q2&x=1', 'https://www.Forum.example.org/thread/42?secret=1')
+    recordLanding(e, t0)
+    expect(readLanding(e, t0)).toEqual({
+      referrer_host: 'forum.example.org',
+      channel: 'tg_group',
+      invite_code: 'K7Q2',
+      landed_at: '2026-12-01T08:00:00.000Z',
+    })
+    expect(e.data.get(LANDING_STORAGE_KEY)).not.toContain('thread')
+  })
+
+  it('first landing with a source wins for 30 days, then a new one replaces it', () => {
+    const e = env('', 'https://panel.example.test/#/plans')
+    recordLanding(e, t0)
+    expect(readLanding(e, t0)).toBeNull() // 本站跳转、没带标记：不记
+    e.location.search = '?utm_source=newsletter'
+    recordLanding(e, t0)
+    e.location.search = '?from=tg'
+    recordLanding(e, t0 + 29 * 86400_000)
+    expect(readLanding(e, t0 + 29 * 86400_000)?.channel).toBe('newsletter')
+    expect(readLanding(e, t0 + 30 * 86400_000)).toBeNull()
+    recordLanding(e, t0 + 30 * 86400_000)
+    expect(readLanding(e, t0 + 30 * 86400_000)?.channel).toBe('tg')
+    clearLanding(e)
+    expect(readLanding(e, t0 + 30 * 86400_000)).toBeNull()
+  })
+
+  it('drops values that are not plain tags', () => {
+    const e = env('?from=%E4%B8%AD%E6%96%87&invite=a-b', 'android-app://com.example.app/')
+    recordLanding(e, t0)
+    expect(readLanding(e, t0)).toBeNull()
   })
 })
 

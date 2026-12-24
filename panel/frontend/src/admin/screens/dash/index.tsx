@@ -7,6 +7,7 @@ import css from './Dash.module.css'
 import { Kpis } from './Kpis'
 import { greeting } from './logic'
 import { Section } from './parts'
+import { Growth } from './Growth'
 import { Sales } from './Sales'
 import { SetupHint } from './SetupHint'
 import { SystemStatus } from './SystemStatus'
@@ -42,7 +43,7 @@ export default function Dash() {
       <div className={css.more}>
         <Fold
           title="更多数据"
-          hint="销售构成、到期前瞻、近 24 小时流量排行"
+          hint="销售构成、到期前瞻、注册来源与续费批次、近 24 小时流量排行"
           open={more}
           onToggle={(open) => navigate(loc.path, { query: { more: open ? '1' : null }, replace: true })}
         >
@@ -59,6 +60,7 @@ function MoreData({ nodesOnline }: { nodesOnline: { online: number; total: numbe
   return (
     <>
       <Sales />
+      <Growth />
       <Section id="dash-rank" title="流量排行">
         <TrafficRank nodes={nodeTraffic} nodesOnline={nodesOnline} />
       </Section>

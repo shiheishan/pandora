@@ -283,6 +283,8 @@ const OVERVIEW_KEY = ['admin', 'dash', 'overview'] as const
 const REVENUE_KEY = (days: RevenueDays) => ['admin', 'dash', 'revenue', days] as const
 const ACTIVITY_KEY = (days: RevenueDays) => ['admin', 'dash', 'activity', days] as const
 const SALES_KEY = (days: RevenueDays) => ['admin', 'dash', 'sales', days] as const
+const SOURCES_KEY = (days: RevenueDays, by: SourceBy) => ['admin', 'dash', 'sources', days, by] as const
+const RENEWALS_KEY = ['admin', 'dash', 'renewals'] as const
 const SYSTEM_KEY = ['admin', 'dash', 'system'] as const
 
 export function useOverview() {
@@ -358,11 +360,13 @@ export function useActivity(days: RevenueDays) {
 
 // ---------------------------------------------------------------------------
 // GET v1/dashboard/sales（report handler salesInsight）：套餐销售的类型与套餐拆分，加未来 30 天的到期前瞻。金额都是分。
-// plan_id 为 null 的一行是「其它套餐」；kind 是 Go 订单类型里算销售的四种（含流量加油包）
+// plan_id 为 null 的一行是「其它套餐」；kind 是 Go 订单类型里算销售的四种（含流量加油包）；
+// channels 是零售（retail，含迁入的历史订单）与分销进货（reseller）各自的销售额与其中续费的部分，两行都在
 // ---------------------------------------------------------------------------
 export const salesSchema = z.object({
   days: count,
   kinds: z.array(z.object({ kind: z.enum(['new', 'renewal', 'upgrade', 'boost']), amount: int, orders: count })),
+  channels: z.array(z.object({ channel: z.enum(['retail', 'reseller']), sales: int, renewal: int })),
   plans: z.array(z.object({ plan_id: z.string().nullable(), name: z.string(), amount: int, orders: count })),
   expiring: z.array(z.object({ within_days: count, count, estimate_amount: int, no_history: count })),
 })
@@ -376,6 +380,52 @@ export function useSales(days: RevenueDays) {
     meta: { topics: ['orders.changed'], persist: true },
     ...seedFor(SALES_KEY(days), salesSchema),
     placeholderData: keepPreviousData,
+  })
+}
+
+// ---------------------------------------------------------------------------
+// GET v1/dashboard/sources?days=&by=（report handler signupSources）：近 N 天经用户端注册的账号按来源拆。
+// key 为空串是没有这一项（直接访问 / 没带标记 / 没带邀请码），other 为真是前 20 行之外的合并；
+// revenue_30d 是注册后 30 天内付的钱（分）；visits 只在按邀请码看时有（窗口内的打开次数）；maturing 是注册还不满 30 天的人数
+// ---------------------------------------------------------------------------
+export type SourceBy = 'channel' | 'referrer' | 'invite'
+const sourceRowSchema = z.object({ key: z.string(), other: z.boolean(), signups: count, paid: count, revenue_30d: int, visits: count })
+export const sourcesSchema = z.object({
+  days: count,
+  by: z.enum(['channel', 'referrer', 'invite']),
+  rows: z.array(sourceRowSchema),
+  total: sourceRowSchema,
+  maturing: count,
+})
+export type Sources = z.output<typeof sourcesSchema>
+
+export function useSources(days: RevenueDays, by: SourceBy) {
+  const api = useApi()
+  return useQuery({
+    queryKey: SOURCES_KEY(days, by),
+    queryFn: ({ signal }) => api.get('v1/dashboard/sources', sourcesSchema, { signal, query: { days, by } }),
+    meta: { topics: ['orders.changed'], persist: true },
+    ...seedFor(SOURCES_KEY(days, by), sourcesSchema),
+    placeholderData: keepPreviousData,
+  })
+}
+
+// ---------------------------------------------------------------------------
+// GET v1/dashboard/renewals（report handler renewalCohorts）：最近 12 周按到期周（周一起）分批的续费，从早到晚。
+// observing 为真是这周最后一天到期的还不满 14 天，续费率还会涨
+// ---------------------------------------------------------------------------
+export const renewalsSchema = z.object({
+  batches: z.array(z.object({ week_start: z.string(), periods: count, renewed: count, observing: z.boolean() })),
+})
+export type Renewals = z.output<typeof renewalsSchema>
+
+export function useRenewals() {
+  const api = useApi()
+  return useQuery({
+    queryKey: RENEWALS_KEY,
+    queryFn: ({ signal }) => api.get('v1/dashboard/renewals', renewalsSchema, { signal }),
+    meta: { topics: ['orders.changed', 'subscriptions.changed'], persist: true },
+    ...seedFor(RENEWALS_KEY, renewalsSchema),
   })
 }
 

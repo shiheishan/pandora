@@ -13,6 +13,13 @@ import { type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import captchaCss from '../ui/Captcha.module.css'
 import { Btn } from './kit/Btn'
 import { loginWithPassword, message, registerCompleteSchema, registerStartSchema } from './auth-requests'
+import { clearLanding, readLanding } from './entry-links'
+
+/** 注册第 2 步带上落地时记下的来源（entry-links 的 recordLanding）；没有就不带 */
+function landingBody() {
+  const source = readLanding()
+  return source ? { source } : {}
+}
 
 function RegisterSteps({ step }: { step: 1 | 2 }) {
   return (
@@ -64,7 +71,7 @@ export function RegisterForm({
 
   const emailHint =
     emailSuffixes.length > 0
-      ? `可用邮箱：${emailSuffixes.slice(0, 6).join('、')}${emailSuffixes.length > 6 ? '等' : ''}`
+      ? `可用邮箱：${emailSuffixes.join('、')}`
       : undefined
 
   const inviteLabel: ReactNode = (
@@ -91,6 +98,7 @@ export function RegisterForm({
 
   /** 注册完成后的自动登录：v3 无感再取一次 login 令牌；v2 / Turnstile 的令牌在第 1 步已用掉，要用户再解一次，交给登录页 */
   const signInAfterRegister = async (registeredEmail: string) => {
+    clearLanding()
     const needCaptcha = '注册成功，请完成人机验证后登录。'
     if (captcha && captcha.provider !== 'recaptcha_v3') return onRegistered(registeredEmail, needCaptcha)
     const captchaToken = captcha ? await cap.getToken('login').catch(() => '') : ''
@@ -169,7 +177,7 @@ export function RegisterForm({
       }
       const done = await api.post('v1/auth/register/complete', registerCompleteSchema, {
         auth: false,
-        body: { registration_token: out.registration_token, code: '', password },
+        body: { registration_token: out.registration_token, code: '', password, ...landingBody() },
       })
       await signInAfterRegister(done.email)
     } catch (err) {
@@ -195,7 +203,7 @@ export function RegisterForm({
     try {
       const out = await api.post('v1/auth/register/complete', registerCompleteSchema, {
         auth: false,
-        body: { registration_token: started.registration_token, code: needsCode ? code : '', password },
+        body: { registration_token: started.registration_token, code: needsCode ? code : '', password, ...landingBody() },
       })
       await signInAfterRegister(out.email)
     } catch (err) {

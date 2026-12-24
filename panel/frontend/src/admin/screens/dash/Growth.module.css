@@ -1,0 +1,33 @@
+/* 仪表盘「来源与续费」：两张表卡上下排（列多，并排放不下） */
+.stack {
+  display: grid;
+  gap: var(--space-24);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+.pad {
+  padding: var(--space-16);
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.hint {
+  margin: 0;
+  padding: var(--space-12) var(--row-pad-inline);
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body);
+}

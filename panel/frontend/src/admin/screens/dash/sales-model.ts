@@ -10,8 +10,8 @@ export interface SalesView {
   /** 订单类型：金额占比，最少画 2% 宽免得看不见 */
   kinds: { key: string; label: string; amount: string; share: string; widthPct: number }[]
   plans: { key: string; name: string; amount: string; share: string; barPct: number }[]
-  /** 续费占比：续费金额 / 销售额，没有销售为空 */
-  renewalShare: string
+  /** 续费占销售额，零售与分销进货分开算（分销进货是经销商批量开通，混在一起会把零售的续费占比压低）；没有销售为 null */
+  renewalShare: { retail: string; reseller: string } | null
   expiring: { key: string; label: string; count: string; estimate: string; note: string }[]
 }
 
@@ -36,13 +36,16 @@ export function salesView(s: Sales): SalesView {
     share: share(p.amount),
     barPct: top > 0 ? (p.amount / top) * 100 : 0,
   }))
-  const renewal = s.kinds.find((k) => k.kind === 'renewal')?.amount ?? 0
+  const channelShare = (channel: 'retail' | 'reseller') => {
+    const c = s.channels.find((x) => x.channel === channel)
+    return c && c.sales > 0 ? formatPercent(c.renewal / c.sales).replace(/^\+/, '') : '没有销售'
+  }
   return {
     empty: total === 0,
     total: formatMoney(total),
     kinds,
     plans,
-    renewalShare: total > 0 ? share(renewal) : '',
+    renewalShare: total > 0 ? { retail: channelShare('retail'), reseller: channelShare('reseller') } : null,
     expiring: s.expiring.map((b) => ({
       key: String(b.within_days),
       label: `${b.within_days} 天内到期`,

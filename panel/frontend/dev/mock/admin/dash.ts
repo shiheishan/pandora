@@ -250,7 +250,43 @@ export const dash: MockModule = {
         { within_days: 7, count: 731, estimate_amount: 16_840_000, no_history: 22 },
         { within_days: 30, count: 2_906, estimate_amount: 65_210_000, no_history: 94 },
       ]
-      ctx.send(200, { days, kinds, plans, expiring })
+      // 零售里续费约四成，分销进货几乎全是续费：两个渠道分开看
+      const channels = [
+        { channel: 'retail', sales: Math.round(7_200_000 * k), renewal: Math.round(2_900_000 * k) },
+        { channel: 'reseller', sales: Math.round(3_330_000 * k), renewal: Math.round(4_020_000 * k * 0.8) },
+      ]
+      ctx.send(200, { days, kinds, channels, plans, expiring })
+    },
+
+    'GET /v1/dashboard/sources': (ctx) => {
+      const daysRaw = ctx.query.get('days')
+      const days = daysRaw === null ? 30 : isInt(daysRaw) ? Number(daysRaw) : 0
+      if (![7, 30, 90].includes(days)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { days: '只支持 7、30、90' })
+      const by = ctx.query.get('by') ?? 'channel'
+      if (!['channel', 'referrer', 'invite'].includes(by)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { by: '只支持 channel、referrer、invite' })
+      const k = days / 30
+      const base: Record<string, [string, number, number, number, number][]> = {
+        channel: [['tg', 64, 21, 186_000, 0], ['', 41, 9, 72_000, 0], ['forum', 18, 4, 31_500, 0], ['yt', 7, 1, 9_900, 0]],
+        referrer: [['', 52, 13, 104_000, 0], ['t.me', 49, 15, 131_000, 0], ['google.com', 21, 5, 44_000, 0], ['github.com', 8, 2, 20_400, 0]],
+        invite: [['', 88, 22, 201_000, 0], ['K7Q2M9XA', 23, 8, 61_000, 57], ['HX4P2RTE', 12, 3, 23_400, 31], ['QW8ZN3LB', 0, 0, 0, 9]],
+      }
+      const rows = (base[by] ?? []).map(([key, s, p, r, v]) => ({ key, other: false, signups: Math.round(s * k), paid: Math.round(p * k), revenue_30d: Math.round(r * k), visits: Math.round(v * k) }))
+      const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
+      const total = { key: '', other: false, signups: sum((r) => r.signups), paid: sum((r) => r.paid), revenue_30d: sum((r) => r.revenue_30d), visits: sum((r) => r.visits) }
+      ctx.send(200, { days, by, rows, total, maturing: Math.min(total.signups, Math.round(38 * Math.min(k, 1))) })
+    },
+
+    'GET /v1/dashboard/renewals': (ctx) => {
+      const monday = new Date(mockNow())
+      monday.setUTCHours(0, 0, 0, 0)
+      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7 * 11)
+      const periods = [12, 18, 15, 22, 30, 41, 38, 44, 52, 47, 39, 16]
+      const renewed = [5, 7, 6, 8, 12, 15, 14, 17, 20, 14, 9, 2]
+      const batches = periods.map((n, i) => {
+        const start = new Date(monday.getTime() + i * 7 * 86_400_000)
+        return { week_start: start.toISOString().slice(0, 10), periods: n, renewed: renewed[i], observing: i >= 10 }
+      })
+      ctx.send(200, { batches })
     },
 
     'GET /v1/dashboard/traffic/nodes': (ctx) => {

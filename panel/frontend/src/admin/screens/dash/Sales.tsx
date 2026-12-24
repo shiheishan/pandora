@@ -107,7 +107,11 @@ export function Sales() {
               ))}
               <p className={css.hint}>
                 累计口径，7 天内包含 3 天内。估的是“如果都按上次的价格续”，实际续费率没算进去，只看大概量级。
-                {view.renewalShare !== '' && <> 近 {days} 天续费占销售额 {view.renewalShare}。</>}
+                {view.renewalShare && (
+                  <>
+                    近 {days} 天续费占销售额：零售 {view.renewalShare.retail}，分销进货 {view.renewalShare.reseller}。
+                  </>
+                )}
               </p>
             </div>
           )}
