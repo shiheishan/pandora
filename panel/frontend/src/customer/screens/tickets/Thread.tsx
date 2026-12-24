@@ -7,7 +7,7 @@ import { Btn, Icon } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { useCloseTicket, useReplyTicket, useTicket, useUploadImage, useWithdrawTicket, type TicketDetail } from './queries'
 import { MessageImages, MorePanel } from './Images'
-import { authorLabel, canClose, canWithdraw, clockTime, lostMessage, messageText, messageTime, REPLY_MAX, threadItems, ticketStatus } from './logic'
+import { agentSpokeLast, authorLabel, canClose, canWithdraw, clockTime, lostMessage, messageText, messageTime, REPLY_MAX, threadItems, ticketStatus } from './logic'
 import css from './Tickets.module.css'
 import threadCss from './Thread.module.css'
 
@@ -29,7 +29,7 @@ export function TicketView({ id, category, immersive }: { id: string; category: 
 
 function Thread({ ticket, category }: { ticket: TicketDetail; category: string }) {
   const toast = useToast()
-  const status = ticketStatus(ticket)
+  const status = ticketStatus(ticket, agentSpokeLast(ticket.messages))
   const close = useCloseTicket(ticket.id)
   const withdraw = useWithdrawTicket(ticket.id)
   const closeKey = useIntentKey()

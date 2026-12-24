@@ -19,9 +19,9 @@ func (h *Handler) myTickets(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	out := myTicketsResponse{Tickets: make([]ticketRowDTO, 0, len(rows))}
+	out := myTicketsResponse{Tickets: make([]myTicketRowDTO, 0, len(rows))}
 	for _, t := range rows {
-		out.Tickets = append(out.Tickets, ticketRowFrom(t))
+		out.Tickets = append(out.Tickets, myTicketRowDTO{ticketRowDTO: ticketRowFrom(t), LastMessageAuthorKind: t.LastMessageAuthorKind})
 	}
 	httpx.OK(c, out)
 }

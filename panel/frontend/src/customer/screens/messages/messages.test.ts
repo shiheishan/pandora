@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { notificationSchema } from './queries'
-import { groupByDay, matchesFilter, messageTab, noticeFilters, notificationIcon, noticeTime, notificationTarget } from './logic'
+import { groupByDay, messageKind, messageTab, noticeKind, noticeKinds, notificationIcon, noticeTime, notificationTarget } from './logic'
 
 describe('消息', () => {
   it('通知 schema：sent_at 与 read_at 可为 null', () => {
@@ -8,8 +8,11 @@ describe('消息', () => {
     expect(n.read_at).toBeNull()
   })
 
-  it('?tab=announcements 直达公告，其余都是通知', () => {
+  it('页签与类别写在地址里：?tab= 公告、未读，?kind= 类别，不认识的按全部通知', () => {
     expect(messageTab(new URLSearchParams('tab=announcements'))).toBe('announcements')
+    expect(messageTab(new URLSearchParams('tab=unread'))).toBe('unread')
+    expect(messageKind(new URLSearchParams('kind=sub'))).toBe('sub')
+    expect(messageKind(new URLSearchParams('kind=x'))).toBeNull()
     expect(messageTab(new URLSearchParams('tab=x'))).toBe('notifications')
     expect(messageTab(new URLSearchParams())).toBe('notifications')
   })
@@ -55,21 +58,11 @@ describe('通知列表的分组、时间与图标', () => {
     expect(groupByDay([], now)).toEqual([])
   })
 
-  it('筛选：全部、未读恒在（只有未读带数），类别按 code 前缀、只列有的', () => {
-    const n = (code: string, read: boolean) => ({ code, read_at: read ? 'x' : null })
-    const list = [n('order.paid', false), n('order.pending_created', true), n('quota.warning', true), n('subscription.expired', false), n('security.new_login', true), n('telegram.bound', true)]
-    expect(noticeFilters(list)).toEqual([
-      { value: 'all', label: '全部' },
-      { value: 'unread', label: '未读', count: 2 },
-      { value: 'order', label: '订单' },
-      { value: 'sub', label: '套餐' },
-      { value: 'security', label: '安全' },
-      { value: 'other', label: '其他' },
-    ])
-    expect(list.filter((x) => matchesFilter(x, 'sub')).map((x) => x.code)).toEqual(['quota.warning', 'subscription.expired'])
-    expect(list.filter((x) => matchesFilter(x, 'unread')).map((x) => x.code)).toEqual(['order.paid', 'subscription.expired'])
-    // 只有一类时不列类别（与「全部」一样）
-    expect(noticeFilters([n('order.paid', true)]).map((f) => f.value)).toEqual(['all', 'unread'])
+  it('类别按 code 前缀分，只列出现过的，顺序固定', () => {
+    const codes = ['telegram.bound', 'security.new_login', 'quota.warning', 'order.paid', 'subscription.expired'].map((code) => ({ code }))
+    expect(noticeKinds(codes)).toEqual(['order', 'sub', 'security', 'other'])
+    expect(noticeKind('ticket.replied')).toBe('ticket')
+    expect(noticeKinds([])).toEqual([])
   })
 
   it('相对时间：分钟、小时、天前，一周以外写月-日，跨年带年', () => {

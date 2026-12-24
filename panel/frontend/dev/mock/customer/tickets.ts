@@ -188,6 +188,9 @@ function rowView(t: TicketFixture) {
   return { id: t.id, ticket_no: t.ticket_no, subject: t.subject, category: t.category, priority: t.priority, status: t.status, created_at: t.created_at, updated_at: t.updated_at, resolved_at: t.resolved_at, message_count: t.messages.length, last_reply_at: last, closed_reason: t.closed_reason, related_order: null }
 }
 
+/** 列表行（handler 的 myTicketRowDTO）：比公共字段多最后一条非系统消息的作者 */
+const listView = (t: TicketFixture) => ({ ...rowView(t), last_message_author_kind: lastPublicAuthorKind(t.messages) ?? '' })
+
 /** 最后一条非 system 消息的作者 */
 function lastPublicAuthorKind(messages: MessageFixture[]): MessageFixture['author_kind'] | null {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -286,7 +289,7 @@ export const tickets: MockModule = {
     'GET /v1/support/tickets': async (ctx) => {
       if (!(await gate(ctx))) return
       const list = [...ticketsOf(ctx.user.userId)].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-      ctx.send(200, { tickets: list.slice(0, 100).map(rowView) })
+      ctx.send(200, { tickets: list.slice(0, 100).map(listView) })
     },
 
     'GET /v1/support/tickets/:id': async (ctx) => {

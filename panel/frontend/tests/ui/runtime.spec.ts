@@ -328,8 +328,9 @@ test('admin：工单列表标题不截断（「大」档 1440、标准 1280、37
   expect(cut, '被截断的工单标题').toEqual([])
 })
 
-// 筛选胶囊（FilterTabs）深色下选中项与未选中项也分得开。上面那条运行时检查只跑浅色；
-// 12-06 第七轮复测深色消息页「全部」选中对背后只有 1.33:1。按可见文字找这一组，不靠类名
+// 上面那条运行时检查只跑浅色、只认 FilterTabs。消息页的切换是 components/ui 的 Segmented，选中底是一个单独的滑块，
+// 量滑块对底槽，浅色深色都要分得开；12-06 第七轮复测深色只有 1.33:1，一眼看不出选中。
+// 颜色画到画布上逐层叠，oklab、color-mix 算出来的也读得准
 test('customer：筛选选中浅色、深色都看得出（消息页）', async ({ browser }) => {
   const page = await openApp(browser, 'customer', { path: '/messages', width: NARROW })
   const bad: string[] = []
@@ -338,32 +339,28 @@ test('customer：筛选选中浅色、深色都看得出（消息页）', async 
     await page.reload()
     await visit(page, { path: '/messages', width: NARROW })
     const r = await page.evaluate(() => {
-      const rgba = (c: string): number[] => {
-        const m = (c.match(/[\d.]+/g) ?? ['0', '0', '0', '0']).map(Number)
-        return c.startsWith('color(') ? [m[0]! * 255, m[1]! * 255, m[2]! * 255, m[3] ?? 1] : [m[0]!, m[1]!, m[2]!, m[3] ?? 1]
-      }
-      const backdrop = (e: Element | null): number[] => {
-        const layers: number[][] = []
-        for (let a = e; a; a = a.parentElement) {
-          const c = rgba(getComputedStyle(a).backgroundColor)
-          if (c[3]! > 0) layers.push(c)
-          if (c[3] === 1) break
+      const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const backdrop = (e: Element): number[] => {
+        const layers: string[] = []
+        for (let a: Element | null = e; a; a = a.parentElement) layers.unshift(getComputedStyle(a).backgroundColor)
+        for (const c of ['#fff', ...layers]) {
+          pen.fillStyle = c
+          pen.fillRect(0, 0, 1, 1)
         }
-        return layers.reverse().reduce((u, t) => [0, 1, 2].map((i) => t[i]! * t[3]! + u[i]! * (1 - t[3]!)), [255, 255, 255])
+        return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3)
       }
       const lum = (c: number[]) => {
         const f = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
         return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!)
       }
-      const filter = [...document.querySelectorAll('[role="radiogroup"]')].find((g) => g.querySelector('[role="radio"]')?.textContent?.trim() === '全部')
-      const on = filter?.querySelector('[role="radio"][aria-checked="true"]')
-      const off = filter?.querySelector('[role="radio"][aria-checked="false"]')
-      if (!on || !off) return null
-      const [lo, hi] = [lum(backdrop(on)), lum(backdrop(off))].sort((a, b) => a - b)
+      const group = document.querySelector('[role="radiogroup"][data-slot="segmented"]')
+      const thumb = group?.querySelector('[data-slot="segmented-thumb"]')
+      if (!group || !thumb) return null
+      const [lo, hi] = [lum(backdrop(thumb)), lum(backdrop(group))].sort((a, b) => a - b)
       return (hi! + 0.05) / (lo! + 0.05)
     })
-    if (r === null) bad.push(`${theme}：没找到「全部 / 未读」筛选的选中项与未选中项`)
-    else if (r < SELECTED_MIN) bad.push(`${theme}：「全部」选中对未选中 ${r.toFixed(2)}:1（要 ≥ ${SELECTED_MIN}）`)
+    if (r === null) bad.push(`${theme}：没找到「通知 / 未读 / 公告」切换的选中块`)
+    else if (r < SELECTED_MIN) bad.push(`${theme}：选中块对底槽 ${r.toFixed(2)}:1（要 ≥ ${SELECTED_MIN}）`)
   }
   expect(bad, bad.join('\n')).toEqual([])
 })

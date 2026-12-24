@@ -27,7 +27,12 @@ const ticketBase = {
 }
 
 /** 列表行：related_order 只在详情里填，列表恒为 null */
-export const ticketRowSchema = z.object({ ...ticketBase, related_order: z.null() })
+export const ticketRowSchema = z.object({
+  ...ticketBase,
+  related_order: z.null(),
+  // 最后一条非系统消息是谁发的；建单响应与旧后端没有这一项，按空串（不标「客服已回复」）
+  last_message_author_kind: z.enum(['user', 'agent', '']).optional().default(''),
+})
 export type TicketRow = z.output<typeof ticketRowSchema>
 
 // 图片附件（support 的 attachmentDTO）：只有元数据，字节经下载接口按 id 取；面板重新编码后只会是 JPEG / PNG

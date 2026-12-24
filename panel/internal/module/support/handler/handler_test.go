@@ -213,7 +213,7 @@ func TestCustomerListRowKeys(t *testing.T) {
 	f := &fakeSvc{myTickets: func() ([]service.Ticket, error) {
 		return []service.Ticket{{
 			ID: uuid.New(), TicketNo: "TK1", Subject: "s", Category: "other", Priority: "normal",
-			Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 0, LastReplyAt: now,
+			Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 0, LastReplyAt: now, LastMessageAuthorKind: "agent",
 		}}, nil
 	}}
 	w := do(newEngine(f, false, nil), http.MethodGet, "/v1/support/tickets", "")
@@ -223,7 +223,10 @@ func TestCustomerListRowKeys(t *testing.T) {
 		t.Fatalf("行数 %d", len(rows))
 	}
 	row := rows[0].(map[string]any)
-	keysExactly(t, row, customerRowKeys)
+	keysExactly(t, row, append([]string{"last_message_author_kind"}, customerRowKeys...))
+	if row["last_message_author_kind"] != "agent" {
+		t.Fatalf("最后回复者 %v", row["last_message_author_kind"])
+	}
 	if row["related_order"] != nil || row["resolved_at"] != nil || row["closed_reason"] != nil {
 		t.Fatalf("可空字段应为 null: %v", row)
 	}

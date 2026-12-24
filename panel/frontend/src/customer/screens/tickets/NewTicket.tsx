@@ -1,7 +1,7 @@
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api-error'
 import { href, navigate } from '../../../core/router'
-import { ImageDraftStrip, Select, Skeleton, TextArea, imageDropHandlers, useImageDrafts, useToast } from '../../../ui'
+import { focusFirstError, ImageDraftStrip, Select, Skeleton, TextArea, imageDropHandlers, useImageDrafts, useToast } from '../../../ui'
 import { Btn, Icon } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
@@ -10,6 +10,9 @@ import { FormNotice } from './FormNotice'
 import { ImagePick } from './Images'
 import { validateTicket, type TicketErrors } from './logic'
 import css from './Tickets.module.css'
+
+const CHOICE =
+  'h-9 cursor-pointer rounded-xl bg-foreground/[0.06] px-4 text-label text-foreground outline-none transition-colors hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-brand aria-checked:font-semibold aria-checked:text-primary-foreground'
 
 /** 分类接口没回来时的选项，与后端 `support/service/rules.go` 的五类同序 */
 const FALLBACK_CATEGORIES = [
@@ -30,6 +33,7 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
   const images = useImageDrafts(upload.mutateAsync, '提交工单最多带 10 张图片')
   const intentKey = useIntentKey()
   const catId = useId()
+  const formRef = useRef<HTMLDivElement>(null)
   // 分类必选：后端不补默认分类，起始不选，提交前提示
   const [category, setCategory] = useState('')
   const [order, setOrder] = useState(orderId ?? '')
@@ -38,8 +42,8 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
 
   function submit() {
     const found = validateTicket({ category, body })
-    setErrors({ ...found, form: found.category })
-    if (found.category || found.body) return
+    setErrors(found)
+    if (found.category || found.body) return focusFirstError(formRef.current ?? undefined)
     if (images.busy) return setErrors({ form: '图片还在上传，传完再提交' })
     const request = { category, body: body.trim(), attachment_ids: images.ids, ...(order ? { order_id: order } : {}) }
     create.mutate(
@@ -53,9 +57,10 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
           const f = e instanceof ApiError ? e.fields : {}
-          if (f.body || f.order_id || f.category || f.attachment_ids)
-            setErrors({ body: f.body, order: f.order_id, form: f.category ?? f.attachment_ids })
-          else setErrors({ form: e.message || '提交失败，请稍后重试' })
+          if (f.body || f.order_id || f.category || f.attachment_ids) {
+            setErrors({ body: f.body, order: f.order_id, category: f.category, form: f.attachment_ids })
+            focusFirstError(formRef.current ?? undefined)
+          } else setErrors({ form: e.message || '提交失败，请稍后重试' })
         },
       },
     )
@@ -64,7 +69,7 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
   const cats = categories.data ?? FALLBACK_CATEGORIES
   const pick = (code: string) => {
     setCategory(code)
-    setErrors((x) => ({ ...x, form: undefined }))
+    setErrors((x) => ({ ...x, category: undefined, form: undefined }))
   }
 
   // 方向键在分类之间移动并聚焦（radiogroup 约定）
@@ -86,25 +91,42 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
         <Icon name="chev" size={24} className={css.backIcon} />
         <span className={css.backText}>全部工单</span>
       </a>
-      <div className={css.nf} {...imageDropHandlers(images)}>
-        <h2 className={css.nfTitle}>提交新工单</h2>
-        {notice.data ? <FormNotice text={notice.data} /> : null}
-        <span className={css.lbl} id={catId}>
-          问题分类
-        </span>
-        {categories.isPending ? (
-          <Skeleton height={34} width={320} />
-        ) : (
-          <div className={css.cats} role="radiogroup" aria-labelledby={catId} onKeyDown={onCatsKeyDown}>
-            {cats.map((c) => (
-              <button key={c.code} type="button" role="radio" aria-checked={category === c.code} className={css.cat} onClick={() => pick(c.code)}>
-                {c.name}
-              </button>
-            ))}
+      <h2 data-slot="ticket-form-title" className="flex min-h-15 shrink-0 items-center pr-4 pl-12 text-body font-semibold min-[960px]:px-6 min-[960px]:pt-2">
+        提交新工单
+      </h2>
+      {/* 中间滚动，提交固定在底部：提示再长、键盘弹起时都看得见（参考 X 客服页固定在底部的主按钮） */}
+      <div ref={formRef} data-slot="ticket-form" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 min-[960px]:px-6" {...imageDropHandlers(images)}>
+        <div className="flex flex-col gap-5">
+          {notice.data ? <FormNotice text={notice.data} /> : null}
+          <div>
+            <span className="mb-2 block text-label text-muted-foreground" id={catId}>
+              问题分类
+            </span>
+            {categories.isPending ? (
+              <Skeleton height={36} width={320} />
+            ) : (
+              <div
+                className="flex flex-wrap gap-2 outline-none"
+                role="radiogroup"
+                aria-labelledby={catId}
+                aria-invalid={errors.category ? true : undefined}
+                aria-describedby={errors.category ? `${catId}-error` : undefined}
+                tabIndex={-1}
+                onKeyDown={onCatsKeyDown}
+              >
+                {cats.map((c) => (
+                  <button key={c.code} type="button" role="radio" aria-checked={category === c.code} className={CHOICE} onClick={() => pick(c.code)}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {errors.category && (
+              <p id={`${catId}-error`} className="mt-2 text-label text-destructive" role="alert">
+                {errors.category}
+              </p>
+            )}
           </div>
-        )}
-        <div className={css.fields}>
-          <OrderPicker value={order} onChange={setOrder} error={errors.order} />
           <TextArea
             label="问题描述"
             rows={6}
@@ -117,21 +139,25 @@ export function NewTicket({ orderId, immersive }: { orderId: string | null; imme
               setErrors((x) => ({ ...x, body: undefined }))
             }}
           />
-          <div className={css.attach}>
+          <div className="flex flex-col gap-2">
             <ImageDraftStrip drafts={images} />
             <ImagePick drafts={images} />
           </div>
+          <OrderPicker value={order} onChange={setOrder} error={errors.order} />
         </div>
+      </div>
+      <div
+        data-slot="ticket-form-foot"
+        className="flex shrink-0 flex-col gap-3 border-t border-border px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] min-[960px]:flex-row min-[960px]:items-center min-[960px]:justify-end min-[960px]:px-6 min-[960px]:py-4"
+      >
         {errors.form && (
-          <p className={css.error} role="alert">
+          <p className="text-label text-destructive min-[960px]:mr-auto" role="alert">
             {errors.form}
           </p>
         )}
-        <div className={css.foot}>
-          <Btn tone="hot" busy={create.isPending} onClick={submit}>
-            提交
-          </Btn>
-        </div>
+        <Btn tone="hot" busy={create.isPending} onClick={submit}>
+          提交
+        </Btn>
       </div>
     </article>
   )

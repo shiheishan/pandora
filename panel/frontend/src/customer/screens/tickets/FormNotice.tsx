@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { Icon } from '../../kit'
-import css from './FormNotice.module.css'
 
 /**
  * 建单前的自查提示卡：首行作标题，其余每行一段（后台按行写，如「1. …」）。
@@ -14,18 +13,24 @@ export function FormNotice({ text }: { text: string }) {
   const title = lines[0]
   const rest = lines.slice(1).filter(Boolean)
   return (
-    <section className={css.notice} aria-label="提交前请先看">
-      <div className={css.noticeHead}>
-        <Icon name="help" size={18} className={css.noticeIcon} />
-        <strong className={css.noticeTitle}>{title}</strong>
+    <section data-slot="form-notice" aria-label="提交前请先看" className="rounded-xl bg-warn-soft px-4 py-3 text-label text-foreground">
+      <div className="flex items-start gap-2">
+        <Icon name="help" size={18} className="mt-0.5 shrink-0 text-warn" />
+        <strong className="min-w-0 flex-1 font-semibold wrap-anywhere">{title}</strong>
         {rest.length > 0 && (
-          <button type="button" className={css.noticeToggle} aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
+          <button
+            type="button"
+            className="shrink-0 cursor-pointer rounded-md px-1 text-warn outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen((v) => !v)}
+          >
             {open ? '收起' : '展开'}
           </button>
         )}
       </div>
       {rest.length > 0 && open && (
-        <div id={bodyId} className={css.noticeBody}>
+        <div id={bodyId} className="mt-2 flex animate-enter flex-col gap-1 wrap-anywhere">
           {rest.map((l, i) => (
             <p key={i}>{l}</p>
           ))}

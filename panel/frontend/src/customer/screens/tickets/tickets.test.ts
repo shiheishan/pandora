@@ -3,7 +3,7 @@ import { ticketDetailSchema, ticketRowSchema, type TicketDetail } from './querie
 import { pickEncoding, type Encode } from '../../../ui/image-canvas'
 import { fitSize, SHRINK_MAX_BYTES } from '../../../ui/image-plan'
 import { systemText } from '../../../core/ticket-text'
-import { authorLabel, canClose, canWithdraw, dayLabel, listTime, lostMessage, messageText, messageTime, threadItems, ticketRoute, ticketStatus, validateTicket } from './logic'
+import { agentSpokeLast, authorLabel, canClose, canWithdraw, dayLabel, listTime, lostMessage, messageText, messageTime, threadItems, ticketRoute, ticketStatus, validateTicket } from './logic'
 
 const ROW = {
   id: 't1',
@@ -65,13 +65,17 @@ describe('子路由', () => {
 describe('状态与按钮', () => {
   it('状态文案：未解决「处理中」，已解决按 closed_reason 分', () => {
     const label = (status: string, closed_reason: 'withdrawn' | 'user_closed' | 'agent_closed' | 'auto_closed' | null = null) =>
-      ticketStatus(ticketRowSchema.parse({ ...ROW, status, closed_reason })).label
+      ticketStatus(ticketRowSchema.parse({ ...ROW, status, closed_reason }), false).label
     expect(label('open')).toBe('处理中')
     expect(label('resolved', 'agent_closed')).toBe('已解决')
     expect(label('resolved', 'user_closed')).toBe('已解决')
     expect(label('resolved', 'withdrawn')).toBe('已撤回')
     expect(label('resolved', 'auto_closed')).toBe('已自动解决')
-    expect(ticketStatus({ status: 'resolved', closed_reason: null }).label).toBe('已解决')
+    expect(ticketStatus({ status: 'resolved', closed_reason: null }, true).label).toBe('已解决')
+    // 只有没解决、最后是客服说话时才标「客服已回复」；系统消息不算
+    expect(ticketStatus({ status: 'open', closed_reason: null }, true)).toEqual({ label: '客服已回复', tone: 'info' })
+    expect(agentSpokeLast([{ author_kind: 'agent' }, { author_kind: 'system' }])).toBe(true)
+    expect(agentSpokeLast([{ author_kind: 'agent' }, { author_kind: 'user' }])).toBe(false)
   })
 
   it('旧的六状态不再被接受', () => {

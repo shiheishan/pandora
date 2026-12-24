@@ -1,8 +1,12 @@
 import type { IconName } from '../../kit'
 
-export type MessageTab = 'notifications' | 'announcements'
+export type MessageTab = 'notifications' | 'unread' | 'announcements'
 
-export const messageTab = (query: URLSearchParams): MessageTab => (query.get('tab') === 'announcements' ? 'announcements' : 'notifications')
+/** 页签写在地址的 ?tab=：unread 只看未读、announcements 公告，其余都是通知 */
+export function messageTab(query: URLSearchParams): MessageTab {
+  const tab = query.get('tab')
+  return tab === 'announcements' || tab === 'unread' ? tab : 'notifications'
+}
 
 const TARGETS: Readonly<Record<string, string>> = {
   'order.paid': '/orders',
@@ -81,13 +85,12 @@ export function groupByDay<T extends { sent_at: string | null }>(list: readonly 
 }
 
 // ---------------------------------------------------------------------------
-// 筛选：全部 / 未读 / 按类别（类别按 code 前缀；只列有通知的类别）
+// 类别：按 code 前缀分，写在地址的 ?kind=
 // ---------------------------------------------------------------------------
-export type NoticeKind = 'order' | 'ticket' | 'sub' | 'security' | 'other'
-export type NoticeFilter = 'all' | 'unread' | NoticeKind
+const KIND_ORDER = ['order', 'ticket', 'sub', 'security', 'other'] as const
+export type NoticeKind = (typeof KIND_ORDER)[number]
 
-const KIND_LABEL: Readonly<Record<NoticeKind, string>> = { order: '订单', ticket: '工单', sub: '套餐', security: '安全', other: '其他' }
-const KIND_ORDER: readonly NoticeKind[] = ['order', 'ticket', 'sub', 'security', 'other']
+export const KIND_LABEL: Readonly<Record<NoticeKind, string>> = { order: '订单', ticket: '工单', sub: '套餐', security: '安全', other: '其他' }
 
 export function noticeKind(code: string): NoticeKind {
   if (code.startsWith('order.')) return 'order'
@@ -97,23 +100,8 @@ export function noticeKind(code: string): NoticeKind {
   return 'other'
 }
 
-interface NoticeLike {
-  code: string
-  read_at: string | null
-}
+/** 地址里的类别；没有或不认识的是全部（null） */
+export const messageKind = (query: URLSearchParams): NoticeKind | null => KIND_ORDER.find((k) => k === query.get('kind')) ?? null
 
-export function matchesFilter(n: NoticeLike, f: NoticeFilter): boolean {
-  if (f === 'all') return true
-  if (f === 'unread') return !n.read_at
-  return noticeKind(n.code) === f
-}
-
-/** 筛选项：「全部」「未读」恒在，只有「未读」带数；类别只列有通知的，只有一类时不列（等于「全部」） */
-export function noticeFilters(list: readonly NoticeLike[]): { value: NoticeFilter; label: string; count?: number }[] {
-  const kinds = KIND_ORDER.filter((k) => list.some((n) => noticeKind(n.code) === k)).map((k) => ({ value: k as NoticeFilter, label: KIND_LABEL[k] }))
-  return [
-    { value: 'all', label: '全部' },
-    { value: 'unread', label: '未读', count: list.filter((n) => !n.read_at).length },
-    ...(kinds.length > 1 ? kinds : []),
-  ]
-}
+/** 列表里出现过的类别，固定顺序 */
+export const noticeKinds = (list: readonly { code: string }[]): NoticeKind[] => KIND_ORDER.filter((k) => list.some((n) => noticeKind(n.code) === k))

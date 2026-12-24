@@ -114,10 +114,14 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
     await expect(page).toHaveURL(/#\/help\?update=/)
     await expect(page.getByRole('heading', { name: '在 App 里点一次「更新」' })).toBeVisible()
     const device = await text(page.getByRole('radiogroup', { name: '你的设备' }).getByRole('radio', { checked: true }))
-    const apps = (await page.getByRole('article').getByRole('heading', { level: 3 }).allInnerTexts()).map((s) => s.trim())
+    // 一次只看一个 App：先在「你用的 App」里选，下面只有它的三步
+    const chooser = page.getByRole('radiogroup', { name: '你用的 App' })
+    const apps = (await chooser.getByRole('radio').allInnerTexts()).map((s) => s.trim())
     expect(apps.length, '这台设备至少有一个 App 的说明').toBeGreaterThan(0)
+    await expect(page.getByRole('article').getByRole('heading', { level: 3 })).toHaveText([apps[0]!])
     // 引用 App 自己的按钮名（用户 10-08 定的例外）：照它的中文界面写、按钮样式，第一次出现补半句说明
     await page.getByRole('radiogroup', { name: '你的设备' }).getByRole('radio', { name: '安卓手机' }).click()
+    await chooser.getByRole('radio', { name: 'v2rayNG' }).click()
     const v2rayNG = page.getByRole('article').locator('section').filter({ has: page.getByRole('heading', { name: 'v2rayNG', exact: true }) })
     await expect(v2rayNG.getByText('更新订阅', { exact: true })).toBeVisible()
     const tap = await text(v2rayNG.getByRole('listitem').nth(1))

@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { href, useHashLocation } from '../../../core/router'
-import { QueryView, Skeleton, Tag } from '../../../ui'
-import { Btn, cx } from '../../kit'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { cn } from '@/lib/utils'
+import { QueryView, Tag } from '../../../ui'
+import { Btn } from '../../kit'
 import type { CustomerScreenProps } from '../index'
 import { useCategories, useTickets, type TicketRow } from './queries'
 import { listTime, ticketRoute, ticketStatus } from './logic'
@@ -26,15 +28,25 @@ export default function Tickets({ rest }: CustomerScreenProps) {
           ＋ 提交新工单
         </Btn>
         <div className={css.list}>
-          <QueryView query={tickets} rows={3} empty={<div className={css.empty}>还没有工单</div>}>
-            {(rows) => (
-              <nav aria-label="我的工单">
-                {rows.map((t) => (
-                  <TicketItem key={t.id} ticket={t} current={route.kind !== 'new' && t.id === selected} />
+          {tickets.isPending ? (
+            <SkeletonOf label="工单加载中">
+              <div className="divide-y divide-border">
+                {SAMPLE.map((t) => (
+                  <TicketItem key={t.id} ticket={t} current={false} />
                 ))}
-              </nav>
-            )}
-          </QueryView>
+              </div>
+            </SkeletonOf>
+          ) : (
+            <QueryView query={tickets} empty={<div className="px-4 py-8 text-center text-label text-muted-foreground">还没有工单</div>}>
+              {(rows) => (
+                <nav aria-label="我的工单" className="animate-enter divide-y divide-border">
+                  {rows.map((t) => (
+                    <TicketItem key={t.id} ticket={t} current={route.kind !== 'new' && t.id === selected} />
+                  ))}
+                </nav>
+              )}
+            </QueryView>
+          )}
         </div>
       </div>
       <div className={css.main}>
@@ -46,7 +58,7 @@ export default function Tickets({ rest }: CustomerScreenProps) {
           // 宽屏且一张工单都没有：右侧直接给新建表单
           <NewTicket orderId={null} immersive={false} />
         ) : (
-          <Skeleton height={320} radius="var(--radius-lg)" />
+          <div className={css.th} aria-hidden="true" />
         )}
       </div>
     </div>
@@ -100,23 +112,41 @@ function useCategoryNames(): (code: string) => string {
   return (code) => categories.data?.find((c) => c.code === code)?.name ?? code
 }
 
-function TicketItem({ ticket, current }: { ticket: TicketRow; current: boolean }) {
-  const status = ticketStatus(ticket)
+type ItemTicket = Pick<TicketRow, 'id' | 'subject' | 'status' | 'closed_reason' | 'last_reply_at' | 'last_message_author_kind'>
+
+/** 骨架样例 */
+const SAMPLE: ItemTicket[] = ['晚高峰节点丢包严重', '续费后日期没变', '链接添加到 App 失败'].map((subject) => ({
+  id: subject,
+  subject,
+  status: 'open',
+  closed_reason: null,
+  last_reply_at: '2026-01-01T00:00:00Z',
+  last_message_author_kind: 'user',
+}))
+
+/** 一行：标题最显眼，右边时间；第二行是状态，只有「客服已回复」上色（参考 X 的客服会话列表） */
+function TicketItem({ ticket, current }: { ticket: ItemTicket; current: boolean }) {
+  const status = ticketStatus(ticket, ticket.last_message_author_kind === 'agent')
+  const replied = status.tone === 'info'
   return (
     <a
+      data-slot="ticket-item"
       href={href(`/tickets/${ticket.id}`)}
-      className={cx(css.item, current && css.itemOn, ticket.status === 'resolved' && css.off)}
       aria-current={current || undefined}
+      className={cn(
+        'block px-4 py-3.5 no-underline outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:inset-ring-2 focus-visible:inset-ring-ring',
+        current && 'min-[960px]:bg-foreground/[0.06] min-[960px]:shadow-[inset_3px_0_0_var(--foreground)]',
+      )}
     >
-      <span className={css.meta}>
-        <Tag className={css.tagSm} tone={status.tone}>
-          {status.label}
-        </Tag>
-        <time className={css.time} dateTime={ticket.last_reply_at}>
+      <span className="flex items-baseline gap-3">
+        <b className={cn('min-w-0 flex-1 text-body wrap-anywhere', ticket.status === 'resolved' ? 'font-normal text-muted-foreground' : 'font-semibold text-foreground')}>{ticket.subject}</b>
+        <time className="shrink-0 text-label text-muted-foreground tabular-nums" dateTime={ticket.last_reply_at}>
           {listTime(ticket.last_reply_at)}
         </time>
       </span>
-      <b className={css.title}>{ticket.subject}</b>
+      <span className="mt-1 block text-label text-muted-foreground">
+        {replied ? <Tag tone="info">{status.label}</Tag> : status.label}
+      </span>
     </a>
   )
 }

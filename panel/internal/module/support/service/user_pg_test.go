@@ -214,6 +214,18 @@ func TestCustomerAuthorNames(t *testing.T) {
 	if list[0].MessageCount != 2 {
 		t.Fatalf("MessageCount 期望 2 得到 %d", list[0].MessageCount)
 	}
+	if list[0].LastMessageAuthorKind != AuthorAgent {
+		t.Fatalf("客服回复后最后作者应为 agent，得到 %q", list[0].LastMessageAuthorKind)
+	}
+	if err := e.svc.UserReply(asUser(ctx, user), tk.ID, "用户又补充一句", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if list, err = e.svc.MyTickets(asUser(ctx, user)); err != nil {
+		t.Fatal(err)
+	}
+	if list[0].LastMessageAuthorKind != AuthorUser {
+		t.Fatalf("用户追问后最后作者应为 user，得到 %q", list[0].LastMessageAuthorKind)
+	}
 }
 
 func TestUserReplyStates(t *testing.T) {

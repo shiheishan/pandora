@@ -223,13 +223,19 @@ func (r *Repo) TicketNos(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]st
 func (r *Repo) UserTickets(ctx context.Context, userID uuid.UUID, limit int) ([]TicketRow, error) {
 	var rows []TicketRow
 	err := r.d.Conn(ctx).Raw(`
-SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_at) AS last_reply_at, '' AS last_author_kind
+SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_at) AS last_reply_at,
+       coalesce(lk.author_kind, '') AS last_author_kind
   FROM tickets t
   LEFT JOIN LATERAL (
     SELECT count(*)::int AS cnt, max(created_at) AS last_at
       FROM ticket_messages
      WHERE ticket_id = t.id
   ) m ON true
+  LEFT JOIN LATERAL (
+    SELECT author_kind FROM ticket_messages
+     WHERE ticket_id = t.id AND author_kind <> 'system'
+     ORDER BY created_at DESC, id DESC LIMIT 1
+  ) lk ON true
  WHERE t.user_id = ?
  ORDER BY t.updated_at DESC, t.id DESC
  LIMIT ?`, userID, limit).Scan(&rows).Error

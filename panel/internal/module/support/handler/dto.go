@@ -95,6 +95,12 @@ type ticketRowDTO struct {
 	RelatedOrder *orderRefDTO `json:"related_order"`
 }
 
+// myTicketRowDTO 是「我的工单」列表的一行：比公共字段多最后一条非系统消息的作者类型，用户端据此标「客服已回复」。
+type myTicketRowDTO struct {
+	ticketRowDTO
+	LastMessageAuthorKind string `json:"last_message_author_kind"`
+}
+
 type customerMessageDTO struct {
 	Edited      bool            `json:"edited"`
 	Withdrawn   bool            `json:"withdrawn"`
@@ -189,7 +195,7 @@ type categoriesResponse struct {
 }
 
 type myTicketsResponse struct {
-	Tickets []ticketRowDTO `json:"tickets"`
+	Tickets []myTicketRowDTO `json:"tickets"`
 }
 
 type okResponse struct {

@@ -16,12 +16,17 @@ export function ticketRoute(rest: readonly string[], query: URLSearchParams): Ti
 // ---------------------------------------------------------------------------
 // 状态（契约用户端-07 列表映射）
 // ---------------------------------------------------------------------------
-export function ticketStatus(t: Pick<TicketRow, 'status' | 'closed_reason'>): { label: string; tone: TagTone } {
-  if (t.status === 'open') return { label: '处理中', tone: 'warn' }
+/** agentLast：最后一条（不算系统消息）是客服发的。只有「客服已回复」上色：这时才有东西要用户看 */
+export function ticketStatus(t: Pick<TicketRow, 'status' | 'closed_reason'>, agentLast: boolean): { label: string; tone: TagTone } {
+  if (t.status === 'open') return agentLast ? { label: '客服已回复', tone: 'info' } : { label: '处理中', tone: 'neutral' }
   if (t.closed_reason === 'withdrawn') return { label: '已撤回', tone: 'neutral' }
   if (t.closed_reason === 'auto_closed') return { label: '已自动解决', tone: 'neutral' }
   return { label: '已解决', tone: 'neutral' }
 }
+
+/** 会话里最后一条（不算系统消息）是不是客服发的，与列表接口的 last_message_author_kind 同口径 */
+export const agentSpokeLast = (messages: readonly Pick<TicketMessage, 'author_kind'>[]) =>
+  messages.filter((m) => m.author_kind !== 'system').at(-1)?.author_kind === 'agent'
 
 /** 撤回：未解决且客服还没回复过（withdraw.go 数的是 author_kind=agent 的消息） */
 export const canWithdraw = (t: Pick<TicketDetail, 'status' | 'messages'>) => t.status === 'open' && !t.messages.some((m) => m.author_kind === 'agent')

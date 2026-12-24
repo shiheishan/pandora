@@ -46,77 +46,6 @@
   scrollbar-width: thin;
 }
 
-.item {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  display: block;
-  width: 100%;
-  padding: var(--space-16) var(--space-16) var(--space-16);
-}
-
-.item + .item {
-  box-shadow: 0 -1px 0 var(--border);
-}
-
-.item:hover {
-  background: var(--surface-2);
-}
-
-.item:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-.itemOn {
-  background: var(--surface-3);
-  box-shadow: inset 3px 0 0 var(--text);
-}
-
-.item + .itemOn {
-  box-shadow: inset 3px 0 0 var(--text), 0 -1px 0 var(--border);
-}
-
-.meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-/* 列表里的状态标签收紧内边距，字号照 Tag 的 --fs-caption（中文不小于 13） */
-.meta .tagSm {
-  padding: var(--space-2) var(--space-8);
-}
-
-.time {
-  margin-left: auto;
-}
-
-.title {
-  display: block;
-  margin-top: var(--space-8);
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* 已关闭的行：标题降为灰字 */
-.off .title {
-  color: var(--text-2);
-  font-weight: var(--fw-regular);
-}
-
-.empty {
-  text-align: center;
-  padding: var(--space-32) var(--space-16);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
 /* ---------------------------------------------------------------------------
  * 右列：会话卡（样稿 article.th）
  * ------------------------------------------------------------------------- */
@@ -146,7 +75,7 @@
   flex: none;
 }
 
-/* 操作失败的报错条；会话与新建表单里各有一个 */
+/* 会话里操作失败的报错条 */
 .error {
   margin: var(--space-16) var(--space-2) 0;
   padding: var(--space-8) var(--space-16);
@@ -247,71 +176,6 @@
 }
 
 /* ---------------------------------------------------------------------------
- * 新建工单（样稿 .nf）
- * ------------------------------------------------------------------------- */
-/* 新建表单比会话卡高时在卡里滚 */
-.nf {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-24) var(--space-24) var(--space-24);
-}
-
-/* 关联订单、标题、详细描述三个字段（ui Field）之间的间距 */
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  margin-top: var(--space-24);
-}
-
-.nfTitle {
-  margin: 0 0 var(--space-4);
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-}
-
-.lbl {
-  display: block;
-  margin: var(--space-24) var(--space-2) var(--space-8);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
-.cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.cat {
-  all: unset;
-  cursor: pointer;
-  padding: var(--space-8) var(--space-16);
-  border-radius: 12px;
-  font-size: var(--fs-body-sm);
-  background: var(--bg);
-  color: var(--text);
-}
-
-.cat[aria-checked='true'] {
-  background: var(--brand);
-  color: var(--on-brand);
-  font-weight: var(--fw-semibold);
-}
-
-.cat:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-24);
-}
-
-/* ---------------------------------------------------------------------------
  * 图片：消息里的缩略图、看原图、添加图片按钮
  * ------------------------------------------------------------------------- */
 .pics {
@@ -339,12 +203,6 @@
   display: flex;
   gap: var(--space-16);
   padding: var(--space-12) var(--space-2) var(--space-2);
-}
-
-.attach {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
 }
 
 /* ---------------------------------------------------------------------------
@@ -439,16 +297,4 @@
     max-width: 80%;
   }
 
-  .nf {
-    padding: var(--space-8) var(--space-16) calc(var(--space-24) + env(safe-area-inset-bottom, 0px)); /* 几何：底部加安全区 */
-  }
-
-  /* 标题与左上角的「‹」同一行 */
-  .nfTitle {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    margin-left: var(--space-32);
-    font-size: var(--fs-body);
-  }
 }
