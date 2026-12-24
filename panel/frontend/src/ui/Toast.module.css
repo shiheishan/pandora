@@ -95,3 +95,31 @@
     bottom: 92px;
   }
 }
+
+/* 后台的提示条在顶部正中：后台页面的输入区和保存条都在底部（工单回复框、吸底保存条、批量确认），
+ * 底部正中的提示条正好压在上面（12-24：1280 宽时盖住工单回复框的下半截）。页头中间是空的 */
+:root[data-app='admin'] .host {
+  inset: 16px auto auto 50%;
+}
+
+:root[data-app='admin'] .toast {
+  animation-name: drop;
+}
+
+:root[data-app='admin'] .toast[data-exit] {
+  animation-name: lift;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes lift {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-shift) * -1));
+  }
+}

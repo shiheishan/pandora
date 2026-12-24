@@ -10,13 +10,13 @@
   margin-bottom: var(--space-12);
 }
 
-/* 手机：底部标签栏（bottom 12 + 高 64）上方，靠右，挨着「我的」 */
+/* 手机：底部标签栏（bottom 12 + 高 64）上方，和它同宽 */
 .float {
   position: fixed;
+  left: 12px;
   right: 12px;
   bottom: 86px;
   z-index: 19;
-  width: min(340px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -28,6 +28,28 @@
 
 .float > .pill {
   width: auto;
+}
+
+/* 手机上压成两行、和标签栏同宽：它浮在页面内容上，越矮挡得越少（12-24：三行高的一摞盖住分销中心的订阅列表）。
+ * 「还有 N 条」挪到第二行右边，不另占一行；叠在后面的两层不画 */
+.float .deckLayers {
+  padding-bottom: 0;
+}
+
+.float .layer {
+  display: none;
+}
+
+.float .card {
+  padding: var(--space-8) var(--space-16);
+}
+
+.float .card .more {
+  position: absolute;
+  right: var(--space-16);
+  bottom: var(--space-8);
+  margin-top: 0;
+  line-height: var(--lh-heading);
 }
 
 /* ---- 收着的一摞 ---- */

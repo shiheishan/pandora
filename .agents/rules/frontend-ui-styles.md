@@ -14,7 +14,7 @@ globs:
   - 密度选择器不带 `:root`（`[data-density='compact']`），页面里一块区域也能单独换密度；引用字号的角色令牌（`--body-size`、`--button-font-size` 等）因此写在密度块里，var() 在声明处求值
   - 圆角刻度：tag 6、sm 8、md 10、lg 12、xl 16、pill 999；`ui/` 组件经 `--radius-control`（md）、`--radius-card`（lg）、`--dialog-radius`（xl）取
   - 动效：时长与缓动取 `--motion-*`（press 80、fast 140、base 220 / 140、slow 300 / 140、spring 550 / 140、exit 180 / 0；紧凑全部 ≤ 150ms、没有回弹、不播退出）；弹簧 `--motion-ease-spring` 是 Motion Plus `generate_css_easing` 生成的 `linear()`（perceptual 0.3s、bounce 0.25）。`prefers-reduced-motion: reduce` 在 tokens.css 里把位移、缩放、回弹归零、时长降到 120ms（`REDUCED_MOTION`），组件不各自判断。长按确认时长 `HOLD_CONFIRM_MS`（1200）在 `design-tokens.ts`，CSS 是 `--motion-dur-hold`
-  - 组件里不写入口或密度分支。确实要入口选择器时用 `:root[data-app='…']`，现有一处：`Toast.module.css` 的用户端窄屏上移
+  - 组件里不写入口或密度分支。确实要入口选择器时用 `:root[data-app='…']`，现有两处，都在 `Toast.module.css`：用户端窄屏抬到标签栏上方；后台的提示条在顶部正中（后台的输入区、保存条都在底部，12-24 改）
   - 用户端也在用的组件（Skeleton、Toast、Empty、QueryView、Input、Tag、Segmented、ConfirmModal、Switch、Select、Modal、Button、CountBadge）只经角色令牌改外观
 - 颜色两端同一套，后台没有另外的颜色覆盖，怎么用见 `design-spec.md` 第 3 节；文字色在所有浅底（含 `--surface-3`、各 `-soft`）上 ≥ 4.5:1，Storybook 的无障碍检查不给任何 story 关对比度一条
 - `Table` 单元格上下 `--space-8`、左右 `--space-12`，行尾「⋯」用 `--h-control-xs`，不撑高单行

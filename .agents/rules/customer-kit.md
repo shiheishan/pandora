@@ -22,7 +22,7 @@ kit 是用户端旧的一套组件（CSS Modules，照样稿 `panel/frontend/dev
 - 弹层：kit 的 `Sheet`（= `ui/Modal` + 右上角圆形 ×）。只要「确认 / 取消」两个按钮的简单确认用 `ui/ConfirmModal`。不自己造弹层，不用 `position: fixed` 的 div 冒充。
 - 分段控件（样稿 `.seg`）：`ui/Segmented`（radiogroup，方向键可用）。`size="md"` = `.seg`，`size="sm"` = `.me-theme`；角色令牌已把它变成样稿的样子。选项里要带计数（样稿订单页 `.seg em`）就把 label 写成 ReactNode。
 - 输入框、下拉、开关、复选：`ui/Input` / `TextArea` / `Select` / `Switch` / `Checkbox`，表单字段 `ui` 的 `Field` 写法照旧。外观由角色令牌定（高 `--h-control`、圆角 `--radius-control`）。
-- 底部提示：`ui/useToast`（959 以下自动抬到标签栏上方）。加载、出错、空：`ui/QueryView`、`ui/Skeleton`、`ui/Empty`。
+- 提示条：`ui/useToast`（用户端在底部，959 以下自动抬到标签栏上方；后台在顶部正中）。加载、出错、空：`ui/QueryView`、`ui/Skeleton`、`ui/Empty`。
 - 状态小标签（样稿 `.st`）：`ui/Tag`。档位名胶囊（样稿 `.chip`）：kit 的 `Chip`。
 
 ## 组件一览（样稿类 → 组件）

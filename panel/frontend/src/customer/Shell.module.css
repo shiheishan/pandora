@@ -460,7 +460,7 @@ button.amItem:hover,
 
   /* 角落提醒浮在标签栏上方：页面底部多留出它的高度，最后一屏不被挡 */
   .app:has([data-notices]) .main {
-    padding-bottom: 200px; /* 几何：给浮在标签栏上方的角落提醒让位 */
+    padding-bottom: 170px; /* 几何：给浮在标签栏上方的角落提醒（两行，约 60 高）让位 */
   }
 
   .tabOn,
