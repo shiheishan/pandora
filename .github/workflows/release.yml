@@ -184,8 +184,8 @@ jobs:
           path: ${{ runner.temp }}/pdnd-signed/
           if-no-files-found: error
           retention-days: 14
-  # 回滚兼容（RUNBOOK 第 10 章「只换程序的回滚」）：预测基准（release.sh predicted-base：这一版之前最新一个已发布、不含没修的
-  # 失败版的 Release 将来跑的程序；前一版还在出包时先等它发布或失败，只换前端时仍是旧程序）在这一版迁移后的库上
+  # 回滚兼容（RUNBOOK 第 10 章「只换程序的回滚」）：基准（release.sh predicted-base：一次只有一版在路上，出包时就是生产在跑的
+  # 程序；生产之后还有已发布、不含没修的失败版的 Release 时是它，只换前端时仍是旧程序）在这一版迁移后的库上
   # 跑一遍，dev 上同一基准的凭据直接复用。过了，发布包的 release-artifact.env 写 PANDORA_ROLLBACK_SWAP_FROM=<那一版>，生产回滚到它只换程序、不退迁移。
   # 用户 2026-12-12 定（独立审查）：证明不了能无损回滚的不上线。没过、登记了要退库（ROLLBACK-BREAKING）、检查出错或超时，
   # 重试一次仍不是 ok 就让这个 job 失败，build 不跑、这一版不出包，退回开发拆成扩展再收缩（panel-migrations.md）。

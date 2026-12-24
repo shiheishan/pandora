@@ -1,54 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# 回滚兼容检查跑在哪个程序上：dev 推送（candidate）与正式发版（release）用同一个预测基准（release.sh predicted-base），
+# 回滚兼容检查跑在哪个程序上：dev 推送（candidate）与正式发版（release）用同一个基准（release.sh predicted-base），
 # 凭据按「架构-基准-基准提交」记，后面跟实跑的程序摘要。查询失败不能当成首次部署。
-#   candidate：基准已发布就用发布包里的程序（先核来源证明）；基准还在出包或还没打标签（--pending，连续发版时的基准漂移，
-#              2026-12-19）就用它的 dev 候选程序。候选没有签名，凭据只记它的摘要。还没打标签的基准只在本机打一个
-#              轻量标签给检查用（不推送），版本号是候选构建定的、出包时会打的那个
+# 一次只有一版在路上（release.sh in_flight，2026-12-24）：正式发版时前面没有别的版本在出包，基准就是生产在跑的程序，
+# 不用等、不用猜（之前每一版等前一版出完包再定基准，连推时逐版排队，12-24 有 3 版等了约 27 分钟后失败、没出包）。
+#   candidate：基准已发布就用发布包里的程序（先核来源证明）；在路上的那一版还在出包（--pending）就用它的 dev 候选程序，
+#              它上线后正是下一版出包时的生产。候选没有签名，凭据只记它的摘要。它的候选取不到（那个提交没有首次成功的
+#              候选构建、产物过期）时改对已发布的基准验证，不让 dev 变红：出包时基准对不上，在那里完整重跑
+#              （12-24 12:43 到 13:09Z 在路上那一版的候选取不到，dev 的这项检查连红 7 次推送，期间一版都发不出）
 #   release：  基准必须已发布。核过发布包的来源证明后取程序算摘要，等于凭据里的摘要才复用（候选与发布包是同一个
 #              程序时才成立）；对不上、没有凭据就原地完整验证
 mode=${1:?用法：release-rollback.sh <candidate|release>}
 [[ $mode == candidate || $mode == release ]]
 pending=""
 if [[ $mode == candidate ]]; then pending=--pending; fi
-# 连推时先等前一版，等到了基准才定得对（12-19 连推三版，基准预测错的都在出包时重跑 5 分钟）。每 ROLLBACK_WAIT_SECONDS 秒看一次：
-#   candidate：前面提交的 dev 候选构建还在编译（两次推送相隔不到约 3.5 分钟），等它出结果，否则预测时跳过它、对着更早的
-#              版本验证。最多约 8 分钟，等不到照旧往下走（只是出包时复用不上）
-#   release：  前一版已推标签、release.yml 还在出包（plan 不再为它排队，12-19）。基准必须已发布，等它发布或出包失败；
-#              约 25 分钟等不到就不出包，免得发布包写的回滚基准对不上它上线后的生产
-wait_s=${ROLLBACK_WAIT_SECONDS:-20}
-if [[ $mode == candidate ]]; then
-  for ((i = 0; i < ${ROLLBACK_WAIT_TRIES:-24}; i++)); do
-    busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/panel-candidate.yml/runs?branch=dev&event=push&per_page=20" \
-      --jq '.workflow_runs[] | select(.status != "completed") | .head_sha' 2>/dev/null |
-      grep -Fxf <(git rev-list --max-count=30 HEAD^) | head -n 1) || true
-    [[ -n $busy ]] || break
-    echo "等 ${busy:0:9} 的 dev 候选构建出结果，再定回滚基准"
-    sleep "$wait_s"
-  done
-else
-  for ((i = 0; ; i++)); do
-    rc=0; inflight=$(bash .agents/skills/release/release.sh building-before HEAD) || rc=$?
-    # 1：前面没有还在出包的标签。查不到（2）不能当成没有，照样等
-    [[ $rc != 1 ]] || break
-    ((i < ${ROLLBACK_WAIT_TRIES:-75})) || { echo "::error::${inflight%% *} 出包超过 $((i * wait_s)) 秒还没结束（或查不到），定不了回滚基准，这一版不出包"; exit 1; }
-    echo "等 ${inflight%% *} 出完包，再定回滚基准"
-    sleep "$wait_s"
-  done
-fi
-# 等的这几分钟里生产可能换了版、前一版可能发布了：按此刻的标签预测，不用 checkout 时的（12-24 v2026.12.1798114875
-# 等了 16 分钟，没看到期间推的 prod/，把只换前端的上一版当成整包，恢复程序记错，生产升级计划因此对不上认领）
+# 检出之后隔了装工具的时间，生产可能换了版：按此刻的标签定基准，不用 checkout 时的（12-24 v2026.12.1798114875
+# 用了开工时的标签，没看到期间推的 prod/，恢复程序记错，生产升级计划因此对不上认领）
 git fetch --quiet --force origin '+refs/tags/*:refs/tags/*'
 base="$(bash .agents/skills/release/release.sh predicted-base HEAD $pending)"
-read -r base base_commit extra <<<"$base"
-[[ -z ${extra:-} ]]
-if [[ -n ${base_commit:-} ]]; then
-  # 只有 --pending 会给出还没打标签的基准；标签已经有了就必须指向同一个提交
-  [[ $mode == candidate && $base =~ ^v[0-9][0-9.]*$ && $base_commit =~ ^[0-9a-f]{40}$ ]]
-  git merge-base --is-ancestor "$base_commit" HEAD^
-  if ! git rev-parse -q --verify "refs/tags/$base" >/dev/null; then git tag "$base" "$base_commit"; fi
-  [[ $(git rev-parse "refs/tags/$base^{commit}") == "$base_commit" ]]
-fi
+# 基准只能是一个已有的标签（还没打标签的提交不当基准）
+[[ $base != *[[:space:]]* ]]
 if [ -z "$base" ]; then
   logical=$(bash .agents/skills/release/release.sh production-base)
   [[ -z $logical ]] || { echo "::error::生产版 $logical 缺少程序基准"; exit 1; }
@@ -57,7 +28,8 @@ if [ -z "$base" ]; then
   done)
 fi
 digest="" proof=""
-if [ -n "$base" ]; then
+# 最多两轮：第二轮只在 dev 推送取不到在路上那一版的程序时走，换成已发布的基准
+while [ -n "$base" ]; do
   [[ $base =~ ^v[0-9A-Za-z._-]+$ ]]
   git merge-base --is-ancestor "refs/tags/$base" HEAD^
   name="pandora-panel_${base}_linux_${ARCH}"
@@ -68,7 +40,7 @@ if [ -n "$base" ]; then
      [[ $sum =~ ^sha256:[0-9a-f]{64}$ ]]; then
     gh release download "$base" -p "$name.tar.gz" -D "$RUNNER_TEMP"
     echo "${sum#sha256:}  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
-    # 先核来源证明再取程序：执行它要靠它（预测基准可能是还没上生产的 Release），复用凭据也要靠它——凭据可能是在
+    # 先核来源证明再取程序：执行它要靠它（基准可能是还没上生产的 Release），复用凭据也要靠它——凭据可能是在
     # 未签名的候选上实跑的，只有这份有来源证明的包里正是同一个程序，结论才算在它身上（12-19 审查）
     gh attestation verify "$RUNNER_TEMP/$name.tar.gz" --repo "$GITHUB_REPOSITORY" \
       --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
@@ -80,22 +52,34 @@ if [ -n "$base" ]; then
       echo "$ARCH=$base:$digest" >> "$GITHUB_OUTPUT"
       exit 0
     fi
-  elif [[ $mode == candidate ]] && cv=$(bash .github/scripts/panel-candidate.sh "$commit" plan) &&
+  elif [[ -n $pending ]] && cv=$(bash .github/scripts/panel-candidate.sh "$commit" plan) &&
        [[ $cv =~ ^v[0-9A-Za-z._-]+$ ]] && id=$(bash .github/scripts/panel-candidate.sh "$commit" "$cv") &&
        gh run download "$id" -n "candidate-1-$ARCH" -D "$RUNNER_TEMP/base" &&
        (cd "$RUNNER_TEMP/base" && sha256sum --strict -c "$ARCH.sha256"); then
     # 基准还在出包：候选号等于标签时它出包复用的就是这个候选程序。plan 取了新号、完整重编的（候选号对不上标签，
     # 12-24 v2026.12.1798116106 的候选号是 1798115826），候选与发布包是同一份源码、只差编进去的版本号，照样拿它实跑；
-    # 凭据记的是候选的摘要，出包时与发布包对不上，原地重跑（不等出包：前面排着几版时要等很久）
+    # 凭据记的是候选的摘要，出包时与发布包对不上，原地重跑
     cp "$RUNNER_TEMP/base/pandora-panel_${cv}_linux_${ARCH}/bin/pandora" "$ROLLBACK_CANDIDATE_BIN"
     digest=$(sha256sum "$ROLLBACK_CANDIDATE_BIN" | cut -c1-64)
+  elif [[ -n $pending ]]; then
+    # 在路上的那一版既没发布、候选也取不到：不带 --pending 再问一次，改对已发布的基准。问到的还是它（这几秒里它刚发布）
+    # 就再取一次它的发布包；第二轮还取不到才报错
+    pending=""
+    settled="$(bash .agents/skills/release/release.sh predicted-base HEAD)"
+    [[ -n $settled && $settled != *[[:space:]]* ]] || { echo "::error::取不到 $base 的程序：没有发布包，也没有它的 dev 候选"; exit 1; }
+    [[ $settled == "$base" ]] ||
+      echo "::warning::取不到在路上的 $base 的程序（还没发布，也没有它的 dev 候选），改对已发布的 $settled 验证；出包时基准对不上，在那里完整重跑"
+    rm -rf -- "$RUNNER_TEMP/base"
+    base=$settled
+    continue
   else
-    echo "::error::取不到 $base 的程序：没有发布包，也没有它的 dev 候选"
+    echo "::error::取不到 $base 的程序：没有发布包"
     exit 1
   fi
   chmod 0555 "$ROLLBACK_CANDIDATE_BIN"
   proof="$proof-$digest"
-fi
+  break
+done
 verdict="" from=""
 for attempt in 1 2; do
   rc=0; out="$RUNNER_TEMP/rollback-compat.$attempt.log"

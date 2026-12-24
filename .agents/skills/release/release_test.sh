@@ -3,7 +3,7 @@
 # 生产跳过了版本时逐版升，每一步都能只换程序回滚）。在一次性的 git 仓库与假 gh 上跑，不连 GitHub：
 # 七个 Release，v(n) 的发布包写明回滚兼容检查验证过 v(n-1)（v7 没有结论）：
 #   v2、v3 各一条迁移；v4 一条迁移且改了安装器（走 install）；v5 两条迁移；v6 一条 NO TRANSACTION 迁移；v7 一条迁移
-# RELEASE_SH=<别的版本的 release.sh> 拿它对照跑（2026-12-08 之前的版本在 b、c、d、f 上红；2026-12-10 之前的在排队与守护期几条上红；2026-12-11 之前的在「别的标签还在出包」两条上红、2026-12-19 之前的在「照样发新提交」「照样推」上红；改成自动发版之前的在 night、quiet、handoff、夜里 plan、ship 同时到上红；2026-12-18 之前的在夜里 plan、handoff 上红；2026-12-21 之前的在 i、g1、handoff 礼品卡闸上红）。
+# RELEASE_SH=<别的版本的 release.sh> 拿它对照跑（2026-12-08 之前的版本在 b、c、d、f 上红；2026-12-10 之前的在排队与守护期几条上红；2026-12-24「一次只有一版在路上」之前的在文件末尾 W2 那一套与「没打标签的提交不算」上红；改成自动发版之前的在 night、quiet、handoff、夜里 plan、ship 同时到上红；2026-12-18 之前的在夜里 plan、handoff 上红；2026-12-21 之前的在 i、g1、handoff 礼品卡闸上红）。
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 RS="${RELEASE_SH:-$HERE/release.sh}"
@@ -15,14 +15,17 @@ mkdir -p "$W/bin" "$W/pkg"
 cat >"$W/bin/gh" <<EOF
 #!/usr/bin/env bash
 # 假 gh：只答 release.sh diff 用到的三句
+# $W/flip 是一段脚本：答完下一次状态查询（Release、出包的 run）之后执行一次，冒充两次查询之间状态变了
+trap '[ ! -f "$W/flip" ] || case "\$1 \$2" in "release view" | "run list" | "api repos/test/pandora/releases"*) mv "$W/flip" "$W/flip.run"; . "$W/flip.run" ;; esac' EXIT
 case "\$1 \$2" in
   "repo view") echo test/pandora ;;
   "release download") t="\$3"; [ -f "$W/pkg/\$t.tar.gz" ] || exit 1; d=""; while [ \$# -gt 0 ]; do [ "\$1" != -D ] || d="\$2"; shift; done
     cp "$W/pkg/\$t.tar.gz" "\$d/pandora-panel_\${t}_linux_amd64.tar.gz" ;;
   "release view") [ -f "$W/pkg/\$3.tar.gz" ] && echo 1 ;;
-  "api repos/test/pandora/releases"*) cat "$W/last-release" ;;
+  # GH_DOWN 冒充连不上
+  "api repos/test/pandora/releases"*) [ -z "\${GH_DOWN:-}" ] || { echo 'error connecting to api.github.com' >&2; exit 1; }
+    cat "$W/last-release" ;;
   "api repos/test/pandora/actions/runs/80/artifacts"*) cat "$W/artifacts" ;;
-  "api repos/test/pandora/actions/runs?head_sha="*) c="\${2#*head_sha=}"; cat "$W/red/\${c%%&*}" 2>/dev/null || echo 0 ;;
   "api repos/test/pandora/actions/runs"*) git -C "$W/origin.git" rev-parse dev; echo "\${QUEUE_HEAD:-}" ;;
   "run list") [[ "\$*" != *databaseId* ]] || { echo "1 https://example.test/runs/1"; exit 0; }
     [ "\$(cat "$W/run-status" 2>/dev/null)" != fail ] || exit 1; cat "$W/run-status" 2>/dev/null || true ;;
@@ -233,30 +236,19 @@ echo completed >"$W/run-status"
 got="$(bash "$RS" predicted-base v5 --pending 2>&1)" || got="退出码 $?"
 [ "$got" = v3 ] && echo 'PASS predicted-base --pending 出包跑完没发布的不算' || { echo "FAIL predicted-base --pending 出包跑完：$got"; FAILED=1; }
 rm -f "$W/run-status"
-# --pending：上一个提交还没打标签（它的 CI 还没绿），dev 候选构建已成功，就以它为基准、版本号取候选定的号，打印「<版本> <提交>」
-# （12-19 连推时三版出包都因上一个提交还没标签而对错基准、整套重跑）。候选没成功的不算，往前找
+# 还没打标签的提交不当基准，它的 dev 候选构建成功、产物齐全也不算（2026-12-24 起一次只有一版在路上：没打标签的提交多半并进
+# 后面的版本、不单独出包。12-19 到 12-24 按候选预测它，连推时一版接一版对错基准、整套重跑）。下面的候选脚本与产物就是
+# 旧做法认的那一套：v4 之后的 u1 候选号 v4.5、run 80、两个架构的产物都在
 git checkout -q -b untagged v4
 echo u >panel/u.go; git add -A; git commit -q -m u1; u1=$(git rev-parse HEAD)
 git commit -q --allow-empty -m u2
 mkdir -p .github/scripts
-printf '[[ $1 == %s && -z ${CAND_FAIL:-} ]] || exit 1; [[ $2 == plan ]] && echo v4.5 || { [[ $2 == v4.5 ]] && echo 80; }\n' "$u1" >.github/scripts/panel-candidate.sh
+printf '[[ $1 == %s ]] || exit 1; [[ $2 == plan ]] && echo v4.5 || { [[ $2 == v4.5 ]] && echo 80; }\n' "$u1" >.github/scripts/panel-candidate.sh
 echo '{"artifacts":[{"name":"candidate-1-amd64","expired":false},{"name":"candidate-1-arm64","expired":false}]}' >"$W/artifacts"
 got="$(bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
-[ "$got" = "v4.5 $u1" ] && echo 'PASS predicted-base --pending 没打标签、候选已成功的上一个提交算' || { echo "FAIL predicted-base --pending 没打标签的上一个提交：$got"; FAILED=1; }
+[ "$got" = v3 ] && echo 'PASS predicted-base --pending 没打标签的提交不算，候选成功了也不算' || { echo "FAIL predicted-base --pending 没打标签的提交：$got"; FAILED=1; }
 got="$(bash "$RS" predicted-base HEAD 2>&1)" || got="退出码 $?"
 [ "$got" = v3 ] && echo 'PASS predicted-base 出包时不认没打标签的提交' || { echo "FAIL predicted-base 出包时没打标签的：$got"; FAILED=1; }
-# 上一个提交的 dev CI 已经有跑完没过的（过不了绿灯闸，不会单独出版本，修它的下一个提交把它带上）：不算，往前找
-# （12-24 九版里三版的预验证对着这种提交验，出包时基准对不上，各重跑 3.5 到 5 分钟）
-mkdir -p "$W/red"; echo 1 >"$W/red/$u1"
-got="$(bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
-[ "$got" = v3 ] && echo 'PASS predicted-base --pending 没打标签、dev CI 已红的不算' || { echo "FAIL predicted-base --pending 没打标签、dev CI 已红：$got"; FAILED=1; }
-rm -rf "$W/red"
-got="$(CAND_FAIL=1 bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
-[ "$got" = v3 ] && echo 'PASS predicted-base --pending 候选没成功的不算' || { echo "FAIL predicted-base --pending 候选没成功：$got"; FAILED=1; }
-# 候选成功记录还在、产物已过期（只留 1 天）：下载不到，不算，往前找
-echo '{"artifacts":[{"name":"candidate-1-amd64","expired":true},{"name":"candidate-1-arm64","expired":false}]}' >"$W/artifacts"
-got="$(bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?"
-[ "$got" = v3 ] && echo 'PASS predicted-base --pending 候选产物过期的不算' || { echo "FAIL predicted-base --pending 候选产物过期：$got"; FAILED=1; }
 rm -f "$W/artifacts"
 rm -rf .github; git checkout -q dev; git branch -q -D untagged
 mv "$W/v4.held" "$W/pkg/v4.tar.gz"
@@ -401,11 +393,12 @@ mkdir -p .github/scripts .github/workflows panel/deploy docs .agents/skills/x pa
 printf '#!/usr/bin/env bash\nexit 0\n' >.github/scripts/release-gate.sh
 printf "DBIP_MONTH='%s'\n" "$(date -u +%Y-%m)" >panel/deploy/update-geoip.sh
 git add -A; git commit -q -m 'gate'; git tag -f v9 >/dev/null; git push -q -f origin dev dev:main --tags
-# 不等上一版上线（xiaobai 2026-12-19 定）：v9 已发布、还没有任何结果标签，照样出下一版
+# 还没有部署记录（一个 prod/ 标签都没有）时不排队：v9 已发布、没有结果标签，照样出下一版。有部署记录时一次只有一版在路上，
+# 见文件后面 W2 那一套
 echo x >>panel/internal/x/a.go; git add -A; git commit -q -m go; git push -q origin dev
 rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 0 ] && grep -q '部署：启动检查' "$W/plan.out"; then echo "PASS plan 上一版还没上线：照样出下一版，改了清单外的 Go 统一启动检查"
-else echo "FAIL plan 上一版还没上线：期望退出码 0 与统一启动检查，实际 $rc：$(tail -n 3 "$W/plan.out")"; FAILED=1; fi
+if [ "$rc" = 0 ] && grep -q '部署：启动检查' "$W/plan.out"; then echo "PASS plan 还没有部署记录：不排队，改了清单外的 Go 统一启动检查"
+else echo "FAIL plan 还没有部署记录：期望退出码 0 与统一启动检查，实际 $rc：$(tail -n 3 "$W/plan.out")"; FAILED=1; fi
 # 别的运行已推了标签 v10、release.yml 还在出包（Release 还没建出来，last_release 仍是 v9），之后没有新提交：退出码 4，
 # 不给同一个提交再打号。查 run 时 gh 出错不能当成跑完了（退出码 1）；跑完了失败照旧报错
 # 标签日期放早：超过 15 分钟，「没有 run」不再算在路上，只剩 run 的状态说了算
@@ -417,21 +410,8 @@ for st in in_progress:4:'v10，还在出包' fail:1:'查不到 v10' completed:1:
   if [ "$rc" = "$want" ] && grep -q "$msg" "$W/plan.out"; then echo "PASS plan 只有在出包的 v10（$s）：退出码 $want"
   else echo "FAIL plan 只有在出包的 v10（$s）：期望退出码 $want「$msg」，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 done
-# v10 还在出包时又推了新提交：不等它出完包，直接发新的（12-19 e504f83f3 绿了干等 823b4a964 出包 6.5 分钟）；
-# 回滚兼容在 release.yml 里等基准发布（release-rollback.sh）。ship 也不再因它排队
-echo x >>panel/internal/x/a.go; git add -A; git commit -q -m go2; git push -q origin dev
-echo in_progress >"$W/run-status"
-rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 0 ] && grep -q "^ship $(git rev-parse HEAD) " "$W/plan.out"; then echo "PASS plan 别的标签还在出包：照样发新提交"
-else echo "FAIL plan 别的标签还在出包：期望退出码 0 与 ship 新提交，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-rc="$(bash "$RS" ship HEAD v2099.1.1 >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
-if [ "$rc" = 0 ] && [ "$(git -C "$W/origin.git" rev-parse main)" = "$(git rev-parse HEAD)" ] && [ -n "$(git ls-remote --tags origin v2099.1.1)" ]; then
-  echo "PASS ship 别的标签还在出包：照样推"
-else echo "FAIL ship 别的标签还在出包：期望退出码 0 且推上去，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-git tag -d v2099.1.1 "rel-claim/$(git rev-parse HEAD)" >/dev/null 2>&1 || true
-git push -q origin :refs/tags/v2099.1.1 ":refs/tags/rel-claim/$(git rev-parse HEAD)" 2>/dev/null || true
 rm -f "$W/run-status"; git tag -d v10 >/dev/null; git push -q origin :refs/tags/v10
-git revert --no-edit HEAD >/dev/null; git revert --no-edit HEAD~2 >/dev/null; git push -q origin dev
+git revert --no-edit HEAD >/dev/null; git push -q origin dev
 # 只改前端页面：统一启动检查；前端加 release.yml：统一启动检查；前端加清单外的 Go：统一启动检查
 mkdir -p panel/frontend/src; echo x >>panel/frontend/src/a.tsx; git add -A; git commit -q -m fe; git push -q origin dev
 fe_commit="$(git rev-parse HEAD)"
@@ -478,42 +458,6 @@ rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 0 ] && grep -q '部署：启动检查' "$W/plan.out"; then echo "PASS plan 前端加清单外的 Go：统一启动检查"
 else echo "FAIL plan 前端加清单外的 Go：期望统一启动检查，实际 $rc：$(tail -n 3 "$W/plan.out")"; FAILED=1; fi
 git revert --no-edit HEAD >/dev/null; git revert --no-edit "$fe_commit" >/dev/null; git push -q origin dev
-# 带新迁移、预测基准取决于一个只改前端还没结果的 Release（oracle 审查 2026-12-19）：它热切还是整包升级定不了回滚基准，
-# 等它有结果；不带迁移的照样出。生产 v9.4，v9.5 只改前端、已发布
-git tag v9.4; git tag -a prod/v9.4 -m ok v9.4; mkdir -p panel/frontend/src; echo f >>panel/frontend/src/f.tsx; git add -A; git commit -q -m fe-only
-GIT_COMMITTER_DATE='2020-01-01T00:00:00Z' git tag -a v9.5 -m v9.5 HEAD; cp "$W/pkg/v7.tar.gz" "$W/pkg/v9.5.tar.gz"; echo v9.5 >"$W/last-release"
-mkdir -p panel/internal/x; echo x >>panel/internal/x/c.go; git add -A; git commit -q -m go-after-fe; git push -q origin dev --tags
-rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 0 ]; then echo "PASS plan 只改前端的上一版没结果、这一版不带迁移：照样出"
-else echo "FAIL plan 只改前端的上一版没结果、不带迁移：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-mkdir -p panel/db/migrations; echo m >panel/db/migrations/00010_fe.sql; git add -A; git commit -q -m mig-after-fe; git push -q origin dev
-rc=0; PANEL_WEB_PULL=on bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 4 ] && grep -q '只改前端的 v9.5 还没有结果' "$W/plan.out"; then echo "PASS plan 带迁移、只改前端的上一版没结果：等它"
-else echo "FAIL plan 带迁移、只改前端的上一版没结果：期望 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-# 热切换关着：只改前端的上一版照整包升级，基准就是它，不用等
-rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 0 ]; then echo "PASS plan 带迁移、只改前端的上一版没结果、热切换关着：照样出"
-else echo "FAIL plan 带迁移、只改前端的上一版没结果、热切换关着：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-# 已经签了认领的按认领里写的交付方式算：面板机照签名执行，不再读开关（oracle 审查 12-24）。带 web 的认领在途时开关被关掉，
-# 照样等它；签的是整包时开关开着也不用等
-claim95() { git tag -a prod-claim/v9.5-1 -m "panel-pull-v1 test/pandora v9.4 v9.5 $(git rev-parse 'v9.5^{commit}') amd64 $(bin sums) 1700000000$1" v9.5; git push -q origin prod-claim/v9.5-1; }
-unclaim95() { git push -q origin :refs/tags/prod-claim/v9.5-1; git tag -d prod-claim/v9.5-1 >/dev/null; }
-claim95 " web $(bin id) $(bin digest)"
-rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 4 ] && grep -q '只改前端的 v9.5 还没有结果' "$W/plan.out"; then echo "PASS plan 带迁移、上一版已签热切换认领、开关后来关了：照样等它"
-else echo "FAIL plan 带迁移、上一版已签热切换认领、开关后来关了：期望 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-unclaim95; claim95 ""
-rc=0; PANEL_WEB_PULL=on bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 0 ]; then echo "PASS plan 带迁移、上一版签的是整包认领、开关开着：不用等"
-else echo "FAIL plan 带迁移、上一版签的是整包认领、开关开着：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-unclaim95
-git tag -a prod/v9.5 -m ok v9.5; git push -q origin prod/v9.5
-rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 0 ]; then echo "PASS plan 只改前端的上一版有了结果：出带迁移的下一版"
-else echo "FAIL plan 只改前端的上一版有了结果：期望 0，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
-git push -q origin :refs/tags/v9.4 :refs/tags/prod/v9.4 :refs/tags/prod/v9.5 :refs/tags/v9.5; git tag -d v9.4 prod/v9.4 prod/v9.5 v9.5 >/dev/null
-rm "$W/pkg/v9.5.tar.gz"; echo v9 >"$W/last-release"
-git revert --no-edit HEAD HEAD~1 HEAD~2 >/dev/null; git push -q origin dev
 # 路径只决定是否发版与安装方式，不能改变启动检查。
 check_plan() {
   local name="$1" f; shift
@@ -683,33 +627,72 @@ git tag prod-failed/x16 x16; git push -q origin prod-failed/x16
 ps 全都回滚了 "$mixed" 'failed x17'
 git tag x18; git tag prod/x18 x18; git push -q origin x18 prod/x18
 ps 重上之后 "$mixed" 'online x18'
-# 两版同时出包（plan 不再为出包排队，oracle 审查 12-19）：生产 v50.1，A（v50.2，只改前端）已打标签还在出包，B 没打标签
-# （dev 候选好了、别的 CI 没跑完），C 带新迁移。另起一套假 origin 与假 gh，不和上面的标签混在一起
+# 一次只有一版在路上（2026-12-24，取代 12-19「不等上一版上线」）：生产 v50.1，A（v50.2，只改前端）已打标签，之后又推了
+# B 与带新迁移的 C。A 还在出包，或已发布而生产还没有结果时，不出下一版（12-24 12:15Z 起 27 分钟打了 13 个版本：出包逐版
+# 等前一版，3 版等了约 27 分钟后失败，排在后面的版本从推送到上线 24 到 87 分钟）；它有了结果（上线、失败）或出包失败，
+# 才取那时最新的绿提交 C，B 并进这一版。另起一套假 origin 与假 gh，不和上面的标签混在一起
 W2="$W/two"; mkdir -p "$W2/bin" "$W2/pkg"
 sed "s#$W/#$W2/#g" "$W/bin/gh" >"$W2/bin/gh"; chmod 0755 "$W2/bin/gh"
 git init -q --bare "$W2/origin.git"; git init -q -b dev "$W2/repo"; cd "$W2/repo"
 git remote add origin "$W2/origin.git"
-mkdir -p .github/scripts panel/internal panel/frontend/src panel/db/migrations
+mkdir -p .github/scripts panel/internal panel/frontend/src panel/db/migrations panel/deploy
 printf '#!/usr/bin/env bash\nexit 0\n' >.github/scripts/release-gate.sh
+printf "DBIP_MONTH='%s'\n" "$(date -u +%Y-%m)" >panel/deploy/update-geoip.sh
 echo p >panel/internal/p.go; git add -A; git commit -q -m P; git tag v50.1; git tag prod/v50.1; touch "$W2/pkg/v50.1.tar.gz"
 echo a >panel/frontend/src/a.tsx; git add -A; git commit -q -m A; git tag v50.2
 echo b >panel/internal/b.go; git add -A; git commit -q -m B
 echo 'SELECT 1;' >panel/db/migrations/00009_c.sql; git add -A; git commit -q -m C
 git push -q origin dev v50.1:refs/heads/main --tags; echo v50.1 >"$W2/last-release"
-bb() { local rc=0 out; out="$(PATH="$W2/bin:$PATH" bash "$RS" building-before HEAD 2>&1)" || rc=$?; echo "$rc ${out%% *}"; }
-echo in_progress >"$W2/run-status"
-for c in 'in_progress:0 v50.2:还在出包、B 没打标签也遮不住' 'fail:2 v50.2:查不到不当成没有' 'completed:1 :出包失败的跳过'; do
-  IFS=: read -r st want why <<<"$c"; echo "$st" >"$W2/run-status"
-  got="$(bb)"; if [ "$got" = "$want" ]; then echo "PASS building-before $why"; else echo "FAIL building-before $why：期望「$want」，实际「$got」"; FAILED=1; fi
-done
-touch "$W2/pkg/v50.2.tar.gz"
-got="$(bb)"; if [ "$got" = "1 " ]; then echo "PASS building-before 已发布就到此为止"; else echo "FAIL building-before 已发布：实际「$got」"; FAILED=1; fi
-rm "$W2/pkg/v50.2.tar.gz"
-# C 带新迁移、只改前端的 A 还在出包：A 热切前端还是整包升级没定，C 不能发（回滚基准取决于它）
-echo in_progress >"$W2/run-status"
-rc=0; PANEL_WEB_PULL=on PATH="$W2/bin:$PATH" bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
-if [ "$rc" = 4 ] && grep -q '只改前端的 v50.2' "$W/plan.out"; then echo "PASS plan 带迁移、只改前端的上一版还在出包：排队"
-else echo "FAIL plan 带迁移、只改前端的上一版还在出包：期望退出码 4，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+head2="$(git rev-parse HEAD)"
+two() { local rc=0; PATH="$W2/bin:$PATH" bash "$RS" "$@" >"$W/plan.out" 2>&1 || rc=$?; echo "$rc"; }
+flying() { # <用例> <期望退出码> <期望输出里有的一段（grep）>
+  local rc; rc="$(two plan)"
+  if [ "$rc" = "$2" ] && grep -q -- "$3" "$W/plan.out"; then echo "PASS plan $1：退出码 $rc"
+  else echo "FAIL plan $1：期望退出码 $2 与「$3」，实际 $rc：$(tail -n 2 "$W/plan.out" | paste -sd'|')"; FAILED=1; fi
+}
+echo in_progress >"$W2/run-status"; flying 上一版还在出包 4 'v50.2 还在路上'
+# dev 上的回滚兼容预验证对着在路上的那一版验（它上线后就是下一版出包时的生产）；没打标签的 B 不算
+got="$(PATH="$W2/bin:$PATH" bash "$RS" predicted-base HEAD --pending 2>&1)" || got="退出码 $?：$got"
+if [ "$got" = v50.2 ]; then echo "PASS predicted-base --pending 在路上的那一版算，没打标签的提交不算"; else echo "FAIL predicted-base --pending 在路上：$got"; FAILED=1; fi
+# 查不到不能当成没有（查 run 出错、查 Release 出错都是）：宁可这次不发
+echo fail >"$W2/run-status"; flying 查不到上一版的出包 1 '查不到 v50.2'
+echo completed >"$W2/run-status"; GH_DOWN=1 flying 查不到上一版发布了没有 1 '查不到 v50.2'
+flying 上一版出包失败了 0 "^ship $head2 "
+# 推之前再判一次：plan 之后别的发版刚推了标签
+touch "$W2/pkg/v50.2.tar.gz"; echo v50.2 >"$W2/last-release"
+flying 上一版已发布、生产还没有结果 4 'v50.2 还在路上'
+main2="$(git -C "$W2/origin.git" rev-parse main)"
+rc="$(two ship HEAD v50.2.1)"
+if [ "$rc" = 4 ] && grep -q 'v50.2 还在路上' "$W/plan.out" && [ "$(git -C "$W2/origin.git" rev-parse main)" = "$main2" ] && [ -z "$(git ls-remote --tags origin 'v50.2.1')" ]; then
+  echo "PASS ship 上一版还在路上：不推"
+else echo "FAIL ship 上一版还在路上：期望退出码 4 且什么都没推，实际 $rc：$(tail -n 2 "$W/plan.out" | paste -sd'|')"; FAILED=1; fi
+# 复查的两次查询之间上一版刚好发布完（先问时 Release 还没建、run 还在跑，再问时都好了）：仍然算在路上。
+# 先查发布、后查出包会两头落空，多推一版（oracle 审查 12-24）；出包结束在发布之后，所以先查出包
+echo in_progress >"$W2/run-status"; rm "$W2/pkg/v50.2.tar.gz"; echo v50.1 >"$W2/last-release"
+printf 'echo completed >%q; touch %q; echo v50.2 >%q\n' "$W2/run-status" "$W2/pkg/v50.2.tar.gz" "$W2/last-release" >"$W2/flip"
+rc="$(two ship HEAD v50.2.1)"
+if [ "$rc" = 4 ] && grep -q 'v50.2 还在路上' "$W/plan.out" && [ ! -e "$W2/flip" ] && [ "$(git -C "$W2/origin.git" rev-parse main)" = "$main2" ] && [ -z "$(git ls-remote --tags origin 'v50.2.1')" ]; then
+  echo "PASS ship 复查时上一版刚好发布完：不推"
+else echo "FAIL ship 复查时上一版刚好发布完：期望退出码 4 且什么都没推，实际 $rc：$(tail -n 2 "$W/plan.out" | paste -sd'|')"; FAILED=1; fi
+git tag -d v50.2.1 "rel-claim/$head2" >/dev/null 2>&1 || true
+# 已发布的只认最新的那个 Release（handoff 只交它，或为它先升中间版）：B 上的 v50.3 是最新的、已失败，更早的 v50.2 已发布、
+# 没认领也没结果，没人会再交它，不能让它一直挡着（oracle 审查 12-24：旧流程留下这种版本时 plan 永远退出码 4，巡检也不报）。
+# 下一版出包时的回滚基准还是 v50.2（最新一个已发布、没失败的），handoff 会先升它（见上面「按顺序先升」的用例）
+git tag v50.3 HEAD~1; git tag -a prod-failed/v50.3 -m rollback v50.3; git push -q origin v50.3 prod-failed/v50.3
+touch "$W2/pkg/v50.3.tar.gz"; echo v50.3 >"$W2/last-release"
+flying '更早的遗留 Release 没人会交：不挡' 0 "^ship $head2 "
+got="$(PATH="$W2/bin:$PATH" bash "$RS" predicted-base HEAD 2>&1)" || got="退出码 $?：$got"
+if [ "$got" = v50.2 ]; then echo "PASS predicted-base 遗留的已发布版本仍是下一版的基准"; else echo "FAIL predicted-base 遗留的已发布版本：$got"; FAILED=1; fi
+git push -q origin :refs/tags/v50.3 :refs/tags/prod-failed/v50.3; git tag -d v50.3 prod-failed/v50.3 >/dev/null
+rm "$W2/pkg/v50.3.tar.gz"; echo v50.2 >"$W2/last-release"
+git tag -a prod/v50.2 -m ok v50.2; git push -q origin prod/v50.2
+flying 上一版上线了：取最新的绿提交，中间的提交并进去 0 "^ship $head2 "
+# 这时没有别的版本在路上：出包时的回滚基准就是生产在跑的程序，不用预测
+got="$(PATH="$W2/bin:$PATH" bash "$RS" predicted-base HEAD 2>&1)" || got="退出码 $?：$got"
+if [ "$got" = v50.2 ]; then echo "PASS predicted-base 出包时就是生产在跑的那一版"; else echo "FAIL predicted-base 出包时：$got"; FAILED=1; fi
+git push -q origin :refs/tags/prod/v50.2; git tag -d prod/v50.2 >/dev/null
+git tag -a prod-failed/v50.2 -m rollback v50.2; git push -q origin prod-failed/v50.2
+flying 上一版升级失败了 0 "^ship $head2 "
 cd "$W/repo"
 # 前端热切换的开关只有一个（仓库变量 PANEL_WEB_PULL）：定回滚基准的两处（dev 预验证、出包）都要把它传给 release-rollback.sh，
 # 和签名认领读的是同一个；漏传就当关着，开关打开后预测与实际又对不上（auto-release.yml 的 plan 步骤由 auto-release_test.sh 核）

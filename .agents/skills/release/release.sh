@@ -6,19 +6,18 @@
 #                                 上个 Release 以来只改了说明、skill、测试、CI 的（NO_RELEASE_PATHS）当没有新东西（退出码 3）；
 #                                 算下一个版本号，列出要发的提交、新迁移、生产上走 upgrade 还是 install、守护期哪一档、DB-IP 钉，
 #                                 打印一页摘要。最后一行是 `ship <提交> <版本>`，原样交给下一步。
-#                                 不等上一版上线，也不等上一版出完包（12-19 连推时后一版在这里干等 6.5 分钟）：回滚兼容
-#                                 检查在 release.yml 里等基准发布（release-rollback.sh）。只在要发的提交自己已打标签、
-#                                 release.yml 还在出包，或前端热切换开着、带新迁移而只改前端的上一版还没结果时退出码 4
-#                                 「已排队」（见 frontend_pending）。上线由 handoff 挑最新可上的；程序变了的版本要过礼品卡闸，
-#                                 实际是逐版升（见 migration_verdict）。
+#                                 一次只有一版在路上（见 in_flight）：上一版还在出包，或已发布、生产还没有结果时退出码 4
+#                                 「已排队」；它有结果后再 plan，取那一刻最新的绿提交，期间推的提交并进这一版。
+#                                 上线由 handoff 交最新的 Release（见 migration_verdict）。
 #                                 不分白天夜里（xiaobai 2026-12-18 定，见下面 NIGHT_QUIET_FROM）。
 #   release.sh ship <提交> <版本> 绿灯闸不再重跑：plan 刚跑过，
-#                                 签名之前 release.yml 还有一道（发版流水线合并第 1 步，2026-12-19），
+#                                 签名之前 release.yml 还有一道（发版流水线合并第 1 步，2026-12-19）。推之前再判一次有没有
+#                                 版本在路上（有就退出码 4），
 #                                 main 快进到这个提交、推附注标签与认领标签 rel-claim/<提交>（一次原子推送：同一个提交
 #                                 两路同时 ship 只推得上一路，另一路退出码 4），打印实际推上去的标签（从 origin 读）与
 #                                 release.yml 这次 run 的地址与 id。不签名、不建 Release，那些由 release.yml 做。
 #   release.sh predicted-base [提交] [--pending]  只读。回滚兼容检查对哪个版本的程序验证（见 predicted_base），缺省 HEAD；
-#                                 还没有 prod/ 标签时什么都不打印。--pending 预测到还没打标签的提交时打印「<版本> <提交>」。
+#                                 还没有 prod/ 标签时什么都不打印。--pending 时还在出包的那一版也算（dev 上的预验证用）。
 #   release.sh version <提交>     只读。origin 上指向这个提交的 v* 标签（回报版本号一律用它，不抄 plan 算出的号）；没有退出码 3。
 #   release.sh auto               只读。自动发版的开关开着退出码 0，关着 3（见文件末尾 auto 一段）。
 #   release.sh quiet              只读。升级有了结果要不要 notify_user（夜里顺利上线不推送，出事照推），打印一行「通知：…」。
@@ -286,9 +285,62 @@ building() {
   [ "$age" -lt 900 ]
 }
 
+# 一次只有一版在路上（xiaobai 2026-12-24 授权照 Amp 的做法重做发版，取代 12-19「不等上一版上线」）：比生产新、没失败的
+# v* 标签里有一个还在出包，或最新的 Release 已发布、生产还没有结果（prod/、prod-failed/），就不再打新标签。它有结果后
+# 重新 plan，取那一刻最新的绿提交，期间推的提交并进这一版。要出的包数跟着时间走、不跟着推送次数走；出包时生产在跑哪个程序
+# 是确定的，回滚基准不用预测（12-24 12:15Z 起 27 分钟打了 13 个版本：每一版的包都记着前一版的程序，出包逐版等前一版、3 版等了
+# 约 27 分钟后失败，生产逐版升，排在后面的版本从推送到上线 24 到 87 分钟，不堵时约 10 分钟）。
+# 有就打印那一版、返回 0；没有返回 1；查不到（gh、git 出错）打印那一版、返回 2，不能当成没有。
+# 还没有 prod/ 标签（没有部署记录）时不排队。出包失败的（跑完了、没有 Release）与不会被交给升级的（unfixed_failure）不算。
+# 两条都是 oracle 审查 12-24 指出的：
+#   先查出包、后查发布：release.yml 建完 Release 才结束，反过来查的话，上一版在两次查询之间发布完就两头落空，多打一版
+#   已发布的只认最新的那个 Release（last_release，与 handoff 同一个）：handoff 只交它（或为它先升中间版），巡检也只盯它；
+#   更早的、没人会再交的遗留 Release 算进来会让 plan 永远退出码 4，还没有任何告警。这种遗留版本仍是下一版的回滚基准
+#   （predicted_base），handoff 的「按顺序先升」会先升它
+in_flight() {
+  local prod prod_c tags t c rc latest live=()
+  prod="$(production_base)" || return 2
+  [ -n "$prod" ] || return 1
+  # 这里在 `|| rc=$?` 的上下文里跑，set -e 不管用：读不到的一律明确返回 2
+  prod_c="$(git rev-parse --verify "refs/tags/${prod}^{commit}")" || { echo "$prod"; return 2; }
+  tags="$(git tag -l 'v*' --contains "$prod_c" --sort=-v:refname)" || { echo "$prod"; return 2; }
+  for t in $tags; do
+    # 预发布（带连字符）不会被交接
+    [[ $t =~ ^v[0-9][0-9.]*$ ]] || continue
+    c="$(git rev-parse --verify "refs/tags/${t}^{commit}")" || { echo "$t"; return 2; }
+    [ "$c" != "$prod_c" ] || continue
+    ! unfixed_failure "$t" "$prod_c" || continue
+    rc=0; building "$t" || rc=$?
+    case "$rc" in 0) echo "$t"; return 0 ;; 1) ;; *) echo "$t"; return 2 ;; esac
+    live+=("$t")
+  done
+  [ "${#live[@]}" -gt 0 ] || return 1
+  latest="$(last_release)" || { echo "${live[0]}"; return 2; }
+  for t in "${live[@]}"; do
+    [ "$t" = "$latest" ] || continue
+    # 旧的观察记录 prod-guard/ 也算结果，与 handoff 一致
+    [ -z "$(git tag -l "prod-guard/$t")" ] || return 1
+    echo "$t"; return 0
+  done
+  return 1
+}
+
+# plan 与 ship 共用：有版本在路上退出码 4；没有才往下走；别的结果（查不到、出错）一律退出码 1，不能当成没有。
+# <排队时接着说的半句> <查不到时接着说的半句>
+queue_behind_flight() {
+  local flying rc=0
+  flying="$(in_flight)" || rc=$?
+  case "$rc" in
+    0) echo "release: 已排队：${flying} 还在路上（出包中，或已发布、生产还没有结果），$1" >&2; exit 4 ;;
+    1) ;;
+    *) die "查不到 ${flying:-生产版本之后的标签} 是否还在路上（gh 或 git 出错），$2" ;;
+  esac
+}
+
 plan() {
   fetch
-  local base_tag base sha="" why="" c n=0 busy
+  queue_behind_flight "它有结果后再 plan，取那时最新的绿提交" "这次不发新版本"
+  local base_tag base sha="" why="" c n=0
   base_tag="$(last_release)"
   base="$(git rev-parse --verify "refs/tags/${base_tag}^{commit}")"
   if [ -n "${1:-}" ]; then
@@ -327,10 +379,6 @@ plan() {
     die "${sha:0:9} 已打过标签 ${tagged}：先看那次 release.yml（gh run list --workflow release.yml），失败了就修好往 dev 推新提交"
   fi
   git merge-base --is-ancestor origin/main "$sha" || die "main 不能快进到 ${sha:0:9}：有人直接往 main 提交过，先把 main 合回 dev"
-  if busy="$(frontend_pending "$sha")"; then
-    echo "release: 已排队：${sha:0:9} 带新迁移，只改前端的 ${busy} 还没有结果（它热切还是整包升级决定回滚基准），它有结果后再 plan" >&2
-    exit 4
-  fi
 
   local version
   version="$(next_version)"
@@ -391,6 +439,8 @@ ship() {
   sha="$(git rev-parse --verify "${sha}^{commit}")"
   git merge-base --is-ancestor "$sha" origin/dev || die "${sha:0:9} 不在 origin/dev 上"
   git merge-base --is-ancestor origin/main "$sha" || die "main 不能快进到 ${sha:0:9}"
+  # plan 之后别的发版可能刚推了标签：一次只有一版在路上，推之前再判一次（两路同时过了这里的，由下面的原子推送只放一路）
+  queue_behind_flight "不推 ${version}" "不推 ${version}"
   local tagged
   tagged="$(git tag --points-at "$sha" -l 'v*' | grep -vx "$version" | paste -sd' ' - || true)"
   [ -z "$tagged" ] || die "${sha:0:9} 已打过标签 ${tagged}，不再打 ${version}"
@@ -477,15 +527,15 @@ unfixed_failure() {
   [ -n "$(git tag -l "prod-failed/$t")" ]
 }
 
-# 回滚兼容检查的预测基准（发版流水线合并设计，2026-12-19）：<提交> 之前最新一个已发布、不含没修的失败版的 Release
-# 将来在面板机上跑的程序；生产之后没有这样的 Release 时就是生产在跑的程序。dev 上的预验证与 release.yml 都用它，
-# 凭据按基准记，基准不同就不复用。排队还在时出包那一刻最新的 Release 已有结果，这里等于 production_binary_base。
+# 回滚兼容检查的基准（发版流水线合并设计，2026-12-19；2026-12-24 起一次只有一版在路上，见 in_flight）：<提交> 之前最新一个
+# 已发布、不含没修的失败版的 Release 将来在面板机上跑的程序；生产之后没有这样的 Release 时就是生产在跑的程序。
+# dev 上的预验证与 release.yml 都用它，凭据按基准记，基准不同就不复用。出包时没有别的版本在路上，这里就是生产在跑的程序
+# （production_binary_base），不用预测。
 # 只换前端的 Release 在前端热切换开着时预测仍跑生产的程序（见 web_swap）；关着时它照整包升级，基准就是它。
-# --pending（dev 上的预验证用）：已推了标签、release.yml 正在出包的版本也算，它出完包就是出包时的基准（连续发版时
-# 基准漂移，2026-12-19）。还没打标签、dev 候选构建已成功的提交也算：dev 上的检查跑的时候上一个提交的 CI 多半还没绿、
-# 标签还没推（12-19 连推六个提交，三版出包都因此重跑约 4 分钟），它的版本号由候选构建定（panel-candidate.sh plan，
-# plan 出包用同一个号）。这时打印「<版本> <提交>」。程序取 dev 候选构建，出包时核对发布包里的程序摘要，对不上就重跑
-# （release-rollback.sh）。dev 上已有跑完没过的 workflow 的提交不算（见 dev_red）
+# --pending（dev 上的预验证用）：已推了标签、release.yml 正在出包的那一版也算，它上线后就是下一版出包时的生产。程序取它的
+# dev 候选构建（取不到就改对已发布的基准验），出包时核对发布包里的程序摘要，对不上就重跑（release-rollback.sh）。
+# 还没打标签的提交不算：它多半并进后面的版本、不单独出包，对着它验的凭据用不上（12-19 到 12-24 按 dev 候选预测没打标签的
+# 提交，12-24 九版里三版对着过不了绿灯闸的提交验，出包时基准对不上，各重跑 3.5 到 5 分钟）
 predicted_base() {
   local head="$1" pending="${2:-}" prod prod_c t c
   prod=$(production_base)
@@ -493,54 +543,20 @@ predicted_base() {
   prod_c=$(git rev-parse --verify "refs/tags/$prod^{commit}")
   t=$(newest_pending "$head" "$prod_c" "$pending"); read -r t c <<<"$t"
   if [[ -n $t ]] && ! web_swap "$prod_c" "$t" "$c"; then
-    if [[ -n $(git tag -l "$t") ]]; then echo "$t"; else echo "$t $c"; fi
+    echo "$t"
     return 0
   fi
   production_binary_base
 }
 
 # <提交> 之前最新一个比生产（<生产提交>）新、已发布、不含没修的失败版的 Release，打印「<版本> <提交>」；没有就空。
-# 第 3 个参数非空时，release.yml 正在出包（排队或运行中）的标签，与还没打标签、dev 候选构建已成功的提交也算
+# 第 3 个参数非空时，release.yml 正在出包（排队或运行中）的标签也算
 newest_pending() {
   local head="$1" prod_c="$2" pending="${3:-}" t c
-  if [[ -z $pending ]]; then
-    for t in $(git tag -l 'v*' --merged "$head^" --sort=-v:refname); do
-      c=$(git rev-parse "refs/tags/$t^{commit}")
-      ! pending_tag "$t" "$c" "$prod_c" "" || { echo "$t $c"; return 0; }
-    done
-    return 0
-  fi
-  # dev 只 rebase、不合并，提交按时间从新到旧；只看最近 30 个
-  for c in $(git rev-list --max-count=30 "$head^" "^$prod_c"); do
-    git merge-base --is-ancestor "$prod_c" "$c" || continue
-    t=$(git tag --points-at "$c" -l 'v*' --sort=-v:refname | sed -n 1p)
-    if [[ -n $t ]]; then
-      ! pending_tag "$t" "$c" "$prod_c" "$pending" || { echo "$t $c"; return 0; }
-    elif [[ -f .github/scripts/panel-candidate.sh ]] && ! dev_red "$c" &&
-         t=$(GITHUB_REPOSITORY="$repo" bash .github/scripts/panel-candidate.sh "$c" plan 2>/dev/null) &&
-         [[ $t =~ ^v[0-9][0-9.]*$ && -z $(git tag -l "$t") ]] &&
-         candidate_ready "$(GITHUB_REPOSITORY="$repo" bash .github/scripts/panel-candidate.sh "$c" "$t" 2>/dev/null)"; then
-      echo "$t $c"; return 0
-    fi
+  for t in $(git tag -l 'v*' --merged "$head^" --contains "$prod_c" --sort=-v:refname); do
+    c=$(git rev-parse "refs/tags/$t^{commit}")
+    ! pending_tag "$t" "$c" "$prod_c" "$pending" || { echo "$t $c"; return 0; }
   done
-}
-
-# <提交> 在 dev 的推送上已有跑完、结论不是 success / skipped / neutral 的 workflow（与绿灯闸 release-gate.sh 同一口径）：
-# 它过不了绿灯闸，不会单独出版本，修它的下一个提交把它带上，所以不能当预测基准（12-24 九版里三版的预验证对着这种提交验，
-# 出包时基准对不上，各重跑 3.5 到 5 分钟，排在后面的两版跟着等）。查不到当没有：照旧预测，猜错只是出包时重跑。
-# 红的后来被重跑成绿再单独发版时同样只是重跑
-dev_red() {
-  local n
-  n=$(gh api "repos/$repo/actions/runs?head_sha=$1&branch=dev&event=push&per_page=100" --jq '[.workflow_runs[] |
-    select(.status == "completed" and (.conclusion as $c | ["success", "skipped", "neutral"] | index($c) | not))] | length' 2>/dev/null) || return 1
-  [[ $n =~ ^[1-9][0-9]*$ ]]
-}
-
-# 候选构建 <run id> 两个架构的程序都还能下载（产物只留 1 天：成功记录还在、产物过期了的不能当基准，oracle 审查 12-19）
-candidate_ready() {
-  [[ $1 =~ ^[0-9]+$ ]] || return 1
-  gh api "repos/$repo/actions/runs/$1/artifacts?per_page=100" 2>/dev/null |
-    jq -e '[.artifacts[] | select(.expired | not) | .name] | index("candidate-1-amd64") and index("candidate-1-arm64")' >/dev/null
 }
 
 # 标签 <版本>（指向 <提交>）会成为预测基准：已发布、不含没修的失败版；第 4 个参数非空时 release.yml 正在出包的也算
@@ -574,44 +590,6 @@ web_swap() {
     return
   fi
   [[ ${PANEL_WEB_PULL:-} == on ]]
-}
-
-# <提交> 之前（祖先上）比生产新、还没发布、release.yml 还在出包（或刚推、run 还没起来）的 v* 标签：从新到旧看，最新一个已发布的
-# 就是基准、到此为止，出包失败的跳过。有就打印「<版本> <提交>」、返回 0；没有返回 1；查不到返回 2（不能当成没有）。
-# 不看 dev 候选：没打标签的提交不会再发，挡不住、也不能遮住真正在出包的那一版（oracle 审查 12-19）
-building_before() {
-  local head="$1" prod prod_c t c rc
-  prod=$(production_base)
-  [[ -n $prod ]] || return 1
-  prod_c=$(git rev-parse --verify "refs/tags/$prod^{commit}")
-  for t in $(git tag -l 'v*' --merged "$head^" --sort=-v:refname); do
-    [[ $t =~ ^v[0-9][0-9.]*$ ]] || continue
-    c=$(git rev-parse "refs/tags/$t^{commit}")
-    [[ $c != "$prod_c" ]] && git merge-base --is-ancestor "$prod_c" "$c" || return 1
-    if gh release view "$t" -R "$repo" --json isDraft --jq 'select(.isDraft | not) | 1' 2>/dev/null | grep -qx 1; then return 1; fi
-    rc=0; building "$t" || rc=$?
-    case $rc in 0) echo "$t $c"; return 0 ;; 2) echo "$t $c"; return 2 ;; esac
-  done
-  return 1
-}
-
-# 撤掉排队后唯一还要等的一种（oracle 审查 2026-12-19）：<提交> 带新迁移，而它的预测基准取决于一个只改前端、还没有结果的
-# Release（前端热切换开着时 predicted_base 按热切前端、程序不变来猜，见 web_swap；关着时不用等）。那一版若退回整包升级，面板机快照的版本就和新包写的回滚基准对不上
-# （upgrade.sh 要求逐字相等），出事时不能只换程序。是就打印那一版，返回 0
-frontend_pending() {
-  local head="$1" prod prod_c t c
-  prod=$(production_base)
-  [[ -n $prod ]] || return 1
-  prod_c=$(git rev-parse --verify "refs/tags/$prod^{commit}")
-  [[ -n $(git diff --name-only --diff-filter=A "$prod_c" "$head" -- ':(glob)panel/db/migrations/*.sql') ]] || return 1
-  # 还在出包的上一版也算（plan 不再为出包排队，它发布后才轮到这里的已发布判断）；查不到就当它是
-  if t=$(building_before "$head") || [[ $? == 2 ]]; then
-    read -r t c <<<"$t"
-    if [[ -n $t ]] && web_swap "$prod_c" "$t" "$c"; then echo "$t"; return 0; fi
-  fi
-  t=$(newest_pending "$head" "$prod_c"); read -r t c <<<"$t"
-  [[ -n $t ]] && web_swap "$prod_c" "$t" "$c" && [[ -z $(git tag -l "prod/$t" "prod-guard/$t" "prod-failed/$t") ]] || return 1
-  echo "$t"
 }
 
 # 把最新的 Release 交给升级（自动发版 auto-release.yml 用，release skill 第 3 节）。状态全在 origin 的标签里：
@@ -797,8 +775,6 @@ case "${1:-}" in quiet | production-base | production-binary-base) ;; *) init_re
 case "${1:-}" in
   production-base) production_base ;;
   production-binary-base) production_binary_base ;;
-  # 只读。release-rollback.sh 发版前等它：<提交>（缺省 HEAD）之前还在出包的 v* 标签，见 building_before
-  building-before) building_before "$(git rev-parse --verify "${2:-HEAD}^{commit}")" ;;
   predicted-base) if [[ ${2:-} == --pending ]]; then set -- "$1" HEAD --pending; fi
     [[ ${3:-} == '' || $3 == --pending ]] || die "用法：release.sh predicted-base [<提交>] [--pending]"
     predicted_base "$(git rev-parse --verify "${2:-HEAD}^{commit}")" "${3:-}" ;;

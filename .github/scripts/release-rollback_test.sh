@@ -12,17 +12,11 @@ cat >.agents/skills/release/release.sh <<'SH'
 case $1 in
   production-base) echo "${LOGICAL-v1.0.1}" ;;
   predicted-base) echo "$*" >>pb-args
-    # late：等待期间 origin 上多了的标签（生产换版的 prod/）；预测要看到它
+    # late：检出之后 origin 上多了的标签（生产换版的 prod/）；定基准要看到它
     if [[ -n $(git tag -l late) ]]; then echo v1.0.3; exit 0; fi
-    if [[ -s landed ]]; then cat landed; exit 0; fi
+    # PENDING：带 --pending 问（dev 推送）时答的是在路上、还在出包的那一版；不带时只答已发布的
+    if [[ $* == *--pending* && -v PENDING ]]; then echo "$PENDING"; exit 0; fi
     echo "${PREDICTED-v1.0.1}"; exit "${RC:-0}" ;;
-  # inflight「<版本> <还要看几次>」：那一版还在出包；看够次数就算发布了（landed），之后预测基准是它。BB_RC=2 是查不到
-  building-before) echo "$*" >>bb-args
-    [[ -z ${BB_RC:-} ]] || { echo v1.0.2 x; exit "$BB_RC"; }
-    [[ -s inflight ]] || exit 1
-    read -r v n <inflight
-    if ((n > 0)); then echo "$v $((n - 1))" >inflight; echo "$v x"; exit 0; fi
-    : >inflight; echo "$v" >landed; exit 1 ;;
   *) exit 1 ;;
 esac
 SH
@@ -48,7 +42,9 @@ export GITHUB_SHA=$(git rev-parse HEAD)
 gh() {
   case "$1 $2" in
     'release list') echo v1.0.2 ;;
-    'release view') [[ ${READY:-yes} == yes && $3 != "${UNPUBLISHED:-}" ]] || return 1
+    # publishing：写着的那一版第一次查还没发布，之后就发布了
+    'release view') if [[ -s publishing && $3 == "$(<publishing)" ]]; then : >publishing; return 1; fi
+      [[ ${READY:-yes} == yes && $3 != "${UNPUBLISHED:-}" ]] || return 1
       echo "sha256:$(sha256sum "pandora-panel_${3}_linux_${ARCH}.tar.gz" | cut -c1-64)" ;;
     'attestation verify') echo "$*" >>attested
       [[ $3 =~ pandora-panel_(v[0-9.]+)_linux_ ]] || return 1
@@ -57,9 +53,6 @@ gh() {
     'release download') echo "$3" >>downloads; cp "$5" "$7/" ;;
     'run download') [[ $3 =~ ^8[01]$ && $5 == "candidate-1-$ARCH" ]] || return 1; echo "$3" >>downloads
       if [[ $3 == 80 ]]; then cp -r cand/. "$7/"; else cp -r cand81/. "$7/"; fi ;;
-    # cand-busy：前一个提交的候选还要编几轮（假 gh 不跑 --jq，直接给 head_sha）
-    api*/workflows/panel-candidate.yml/runs*) if [[ -s cand-busy ]] && (($(<cand-busy) > 0)); then
-        echo $(($(<cand-busy) - 1)) >cand-busy; git rev-parse HEAD^; fi ;;
     api*/runs/75/artifacts) jq -n --arg name "rollback-1-$PROOF" '{artifacts:[{name:$name,expired:false}]}' ;;
     api*/workflows/*) jq -n --arg sha "$GITHUB_SHA" '{workflow_runs:[{id:75,run_attempt:1,path:".github/workflows/rollback-compat.yml",
       head_repository:{full_name:"test/panel"},head_branch:"dev",event:"push",head_sha:$sha,status:"completed",conclusion:"success"}]}' ;;
@@ -146,47 +139,44 @@ printf 'case $2 in plan) [[ $1 == %s ]] && echo v1.0.15 ;; v1.0.15) [[ $1 == %s 
 PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 run candidate >/dev/null
 [[ $(cat checks) == v1.0.2 && ! -s attested && $(cat downloads) == 81 ]]
 grep -qx "proof=$ARCH-v1.0.2-$(git rev-parse v1.0.2)-$(echo v1.0.2 | sha256sum | cut -c1-64)" output
-# 发版时前一版 v1.0.2 还在出包（plan 不再为它排队，12-19 e504f83f3 干等 6.5 分钟）：已发布的最新还是 v1.0.1，
-# 等 v1.0.2 发布后对它定基准、复用 dev 在它候选上的凭据，不对着 v1.0.1 重跑；一直出不完就不出包
-echo 'v1.0.2 2' >inflight; : >bb-args
-ROLLBACK_WAIT_SECONDS=0 run release
-[[ $(cat downloads) == v1.0.2 && ! -s checks && $(wc -l <bb-args) == 3 ]]
-rm -f landed
-echo 'v1.0.2 9' >inflight
-ROLLBACK_WAIT_SECONDS=0 ROLLBACK_WAIT_TRIES=3 fails release; [[ ! -s checks ]]
-: >inflight
-# 查不到在出包的标签不能当成没有：等，等不到不出包
-BB_RC=2 ROLLBACK_WAIT_SECONDS=0 ROLLBACK_WAIT_TRIES=2 fails release; [[ ! -s checks ]]
-# 基准还没打标签（上一个提交的 CI 还没绿，12-19 连推时三版因此对错基准）：predicted-base --pending 给出「<版本> <提交>」，
-# 本机打轻量标签给检查用，候选程序实跑，凭据键里是候选定的版本号与那个提交；出包时它已发布，复用
-git -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm next
-u=$(git rev-parse HEAD^)
-mkdir -p cand/pandora-panel_v1.0.4_linux_$ARCH/bin
-echo v1.0.4 >cand/pandora-panel_v1.0.4_linux_$ARCH/bin/pandora
-(cd cand && sha256sum pandora-panel_v1.0.4_linux_$ARCH/bin/pandora >"$ARCH.sha256")
-printf '[[ $1 == %s ]] || exit 1; case $2 in plan) echo v1.0.4 ;; v1.0.4) echo 80 ;; *) exit 1 ;; esac\n' "$u" >.github/scripts/panel-candidate.sh
-export GITHUB_SHA=$(git rev-parse HEAD)
-PREDICTED="v1.0.4 $u" UNPUBLISHED=v1.0.4 run candidate
-[[ $(cat checks) == v1.0.4 && ! -s attested && $(cat downloads) == 80 && $(git rev-parse v1.0.4) == "$u" ]]
-export PROOF=$(sed -n 's/^proof=//p' output)
-[[ $PROOF == "$ARCH-v1.0.4-$u-$(echo v1.0.4 | sha256sum | cut -c1-64)" ]]
-name=pandora-panel_v1.0.4_linux_${ARCH}
-mkdir -p "$name/bin"; echo v1.0.4 >"$name/bin/pandora"; tar czf "$name.tar.gz" "$name"
-PREDICTED=v1.0.4 run release
-[[ $(cat downloads) == v1.0.4 && ! -s checks && -s attested ]]
-# 出包时不会有没打标签的基准；本机已有同名标签却指向别的提交：都不交凭据
-PREDICTED="v1.0.4 $u" fails release
-PREDICTED="v1.0.4 $(git rev-parse v1.0.1)" UNPUBLISHED=v1.0.4 fails candidate; [[ ! -s checks ]]
+# 没打标签的提交不当基准（2026-12-24 起一次只有一版在路上，release.sh predicted-base 只给已有的标签）：
+# 给出「<版本> <提交>」两段的一律不认，不交凭据
+PREDICTED="v1.0.2 $(git rev-parse v1.0.2)" UNPUBLISHED=v1.0.2 fails candidate; [[ ! -s checks ]]
+PREDICTED="v1.0.2 $(git rev-parse v1.0.2)" fails release; [[ ! -s checks ]]
+# 在路上的 v1.0.2 没发布，它的候选下载下来了但校验和对不上：不用这个候选，改对已发布的 v1.0.1 验证。被执行的程序与凭据
+# 都只属于 v1.0.1（假的检查脚本核对被执行的程序正是基准那一版）
+cp "cand81/$ARCH.sha256" "$t/cand81.sha256"
+echo "$(printf 0%.0s {1..64})  pandora-panel_v1.0.15_linux_$ARCH/bin/pandora" >"cand81/$ARCH.sha256"
+PENDING=v1.0.2 UNPUBLISHED=v1.0.2 run candidate >"$t/fallback.out"
+[[ $(cat checks) == v1.0.1 && -s attested && $(paste -sd' ' downloads) == '81 v1.0.1' ]]
+grep -q '^::warning::取不到在路上的 v1.0.2 的程序' "$t/fallback.out"
+grep -qx "proof=$ARCH-v1.0.1-$(git rev-parse v1.0.1)-$(echo v1.0.1 | sha256sum | cut -c1-64)" output
+cp "$t/cand81.sha256" "cand81/$ARCH.sha256"
+# 它的候选根本取不到（12-24 dev 的这项检查因此连红 7 次推送）：同样不报错，改对已发布的 v1.0.1 验证，
+# 凭据记的是 v1.0.1；出包时基准是 v1.0.2，这份凭据命不中，在那里原地验证（上面「dev 之后基准变了」那一条）
 rm .github/scripts/panel-candidate.sh
+: >pb-args
+PENDING=v1.0.2 UNPUBLISHED=v1.0.2 run candidate >"$t/fallback.out"
+[[ $(cat checks) == v1.0.1 && -s attested && $(cat downloads) == v1.0.1 ]]
+grep -q '^::warning::取不到在路上的 v1.0.2 的程序' "$t/fallback.out"
+grep -qx "proof=$ARCH-v1.0.1-$(git rev-parse v1.0.1)-$(echo v1.0.1 | sha256sum | cut -c1-64)" output
+[[ $(cat pb-args) == $'predicted-base HEAD --pending\npredicted-base HEAD' ]]
+# 它在这几秒里刚发布（第一次查没有发布包，再问基准还是它）：再取一次它的发布包，照常验证，不报错也不警告
+echo v1.0.2 >publishing
+PREDICTED=v1.0.2 run candidate >"$t/fallback.out"
+[[ $(cat checks) == v1.0.2 && -s attested && $(cat downloads) == v1.0.2 && ! -s publishing ]]
+! grep -q '^::' "$t/fallback.out"
+grep -qx "proof=$ARCH-v1.0.2-$(git rev-parse v1.0.2)-$(echo v1.0.2 | sha256sum | cut -c1-64)" output
+# 再问到的还是它、发布包仍取不到（或什么都没问到）：真的取不到，不交凭据；出包时不走这条退路
 PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 fails candidate; [[ ! -s checks ]]
-# dev 连推间隔短于候选构建（约 3.5 分钟）：前一个提交的候选还在编，等它出结果再预测基准
-echo 2 >cand-busy
-ROLLBACK_WAIT_SECONDS=0 run candidate
-[[ $(cat cand-busy) == 0 && $(cat checks) == v1.0.1 ]]
-# 等前一版出包的这段时间里生产换了版（12-24 v2026.12.1798114875 等了 16 分钟，用的还是开工时的标签，没看到
-# prod/v2026.12.1798114614，把只换前端的 1798114745 当成整包、恢复程序记错）：预测基准前先取一次最新标签
+PENDING=v1.0.2 PREDICTED='' UNPUBLISHED=v1.0.2 fails candidate; [[ ! -s checks ]]
+PENDING=v1.0.2 PREDICTED=v1.0.2 UNPUBLISHED=v1.0.2 fails release; [[ ! -s checks ]]
+# 检出之后生产换了版（12-24 v2026.12.1798114875 用的还是开工时的标签，没看到期间推的 prod/v2026.12.1798114614，
+# 恢复程序记错）：定基准前先取一次最新标签
+git -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm next
+export GITHUB_SHA=$(git rev-parse HEAD)
 git push -q origin v1.0.1:refs/tags/late
 PROOF=none run release >/dev/null
 [[ $(cat checks) == v1.0.3 && $(git rev-parse late) == "$(git rev-parse v1.0.1)" ]]
 git tag -d late >/dev/null; git push -q origin :refs/tags/late
-echo '回滚兼容基准：预测基准、凭据复用与失效通过'
+echo '回滚兼容基准：基准、凭据复用与失效通过'

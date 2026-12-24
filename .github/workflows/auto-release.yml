@@ -116,17 +116,16 @@ jobs:
         if: steps.switch.outputs.on == 'true' && inputs.check != true
         env:
           GH_TOKEN: ${{ github.token }}
-          # 与下面签名认领同一个开关：开着时带新迁移的版本要等只改前端的上一版有结果（release.sh frontend_pending）
-          PANEL_WEB_PULL: ${{ vars.PANEL_WEB_PULL }}
         run: |
-          # 不等上一版上线、也不等它出完包（xiaobai 2026-12-19 定；回滚兼容在 release.yml 里等基准发布）；同一次运行接着交接
+          # 一次只有一版在路上（2026-12-24，release.sh in_flight）：上一版还在出包或还没有结果时 plan 退出码 4，这次不发；
+          # 它有结果后 Panel receipt 派发本 workflow 重新 plan。同一次运行接着交接
           rs=.agents/skills/release/release.sh
           rc=0; out="$(bash "$rs" plan 2>&1)" || rc=$?
           printf '%s\n' "$out"
           case "$rc" in
             0) ;;
             3) echo "plan：没有新东西可发" >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
-            4) echo "排队：$(tail -n 1 <<<"$out")，出完包后重新检查" >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+            4) echo "排队：$(tail -n 1 <<<"$out")" >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
             # CI 红了由推它的改动线程修（verify skill），这里只记一笔，不把每次运行都弄红
             *) echo "::warning::release.sh plan 退出码 $rc：$(tail -n 1 <<<"$out")"
                echo "plan 退出码 $rc：$(tail -n 1 <<<"$out")" >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
