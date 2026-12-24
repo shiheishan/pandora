@@ -15,7 +15,8 @@ export function CoverHosts() {
     queryFn: ({ signal }) => api.get('v1/node-cover-hosts', coverHostListSchema, { signal }),
   })
   return (
-    <QueryView query={covers} rows={3} empty={null}>
+    // 一条都没有时也要显示：添加入口在里面
+    <QueryView query={covers} rows={3} isEmpty={() => false} empty={null}>
       {(list) => <CoverHostsView list={list} />}
     </QueryView>
   )
