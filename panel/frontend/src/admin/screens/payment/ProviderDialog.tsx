@@ -21,6 +21,7 @@ import {
   type ProviderForm,
 } from './provider-form'
 import { methodLabel } from '../billing/logic'
+import { keepErrors } from '../marketing/logic'
 import { providerTestText, secretLine } from './providers'
 import { ProviderCreated } from './ProviderCreated'
 import { CredentialNote, FeeFields } from './ProviderFields'
@@ -64,9 +65,11 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
   const testProvider = useTestProvider()
   const [testing, setTesting] = useState(false)
   const [tested, setTested] = useState<ReturnType<typeof providerTestText> | null>(null)
+  const existing = editing ? { hasCredentials: editing.has_credentials, hasWebhookSecret: editing.has_webhook_secret, baseURL: editing.base_url } : undefined
+  const recheck = (next: ProviderForm) => setErrors((shown) => keepErrors(shown, providerProblems(next, mode, existing)))
   const set = <K extends keyof ProviderForm>(key: K, value: ProviderForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
-    setErrors({})
+    recheck({ ...form, [key]: value })
     setTested(null)
   }
 
@@ -85,11 +88,7 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
   }
 
   const submit = async () => {
-    const problems = providerProblems(
-      form,
-      mode,
-      editing ? { hasCredentials: editing.has_credentials, hasWebhookSecret: editing.has_webhook_secret, baseURL: editing.base_url } : undefined,
-    )
+    const problems = providerProblems(form, mode, existing)
     if (Object.keys(problems).length) return showErrors(problems)
     const body = providerBody(form, mode)
     setBusy(true)
@@ -230,7 +229,7 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
                 value={form.methods_text}
                 onChange={(e) => {
                   setForm((f) => setMethodsText(f, e.target.value))
-                  setErrors({})
+                  recheck(setMethodsText(form, e.target.value))
                   setTested(null)
                 }}
                 error={errors.methods}
@@ -280,9 +279,10 @@ function ProviderFormModal({ editing, onCreated, onClose }: { editing: Provider 
           />
           {errors.allow_private_host && <span className={`${css.small} ${css.tone_danger}`}>{errors.allow_private_host}</span>}
         </Fold>
-        {tested && (
-          <p role="status" className={`${css.small} ${tested.tone === 'ok' ? css.tone_ok : css.tone_danger}`}>
-            {tested.text}
+        {/* 结果的位置一直占着：测完才冒出来的话，整个弹窗会跳一下 */}
+        {editing && (
+          <p role="status" className={`${css.small} ${tested ? (tested.tone === 'ok' ? css.tone_ok : css.tone_danger) : ''}`}>
+            {tested?.text ?? '测试连通用的是上面现在填的内容，不产生订单'}
           </p>
         )}
       </div>

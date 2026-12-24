@@ -237,7 +237,7 @@ function ApproveDialog({ application, onClose }: { application: Application | nu
       open={application !== null}
       onClose={close}
       dismissible={!approve.isPending}
-      title="通过这条分销申请？"
+      title={confirming !== null ? '比统一折扣更优惠，确认通过？' : '通过这条分销申请？'}
       subtitle={application?.email}
       actions={
         confirming !== null ? (
@@ -245,8 +245,9 @@ function ApproveDialog({ application, onClose }: { application: Application | nu
             <Button size="dialog" onClick={() => setConfirming(null)} disabled={approve.isPending}>
               返回修改
             </Button>
+            {/* 和「通过」在同一个位置：双击的第二下不算确认 */}
             {/* 通过分销申请不算高风险（可以再停用），普通确认（xiaobai 12-06 定的长按清单） */}
-            <Button size="dialog" variant="primary" busy={approve.isPending} onClick={() => void confirm()}>
+            <Button size="dialog" variant="primary" busy={approve.isPending} onClick={(e) => e.detail < 2 && void confirm()}>
               确认通过
             </Button>
           </>
@@ -275,9 +276,17 @@ function ApproveDialog({ application, onClose }: { application: Application | nu
               setConfirming(null)
             }}
             placeholder={`留空跟${unifiedDiscount}`}
-            error={errors.discount_bp}
+            error={errors.discount_bp && <span className={css.note2}>{errors.discount_bp}</span>}
             data-autofocus=""
-            hint="0 表示按零售价"
+            hint={
+              confirming !== null && ownBp !== null ? (
+                <span className={`${css.note2} ${css.warnText}`} role="alert">
+                  {aboveUnifiedText(ownBp, confirming)}。开通与续费照专属折扣算。
+                </span>
+              ) : (
+                <span className={css.note2}>0 表示按零售价</span>
+              )
+            }
           />
           <Input
             label="每天最多新开（选填）"
@@ -291,11 +300,6 @@ function ApproveDialog({ application, onClose }: { application: Application | nu
             placeholder={`留空跟${unifiedLimit}`}
             error={errors.daily_limit}
           />
-          {confirming !== null && ownBp !== null && (
-            <p className={css.confirm} role="alert">
-              {aboveUnifiedText(ownBp, confirming)}。开通与续费照专属折扣算，点下面的按钮确认通过。
-            </p>
-          )}
         </form>
       )}
     </Modal>

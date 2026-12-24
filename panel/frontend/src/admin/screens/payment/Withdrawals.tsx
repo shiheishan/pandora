@@ -190,8 +190,8 @@ function withdrawalColumns(filter: WithdrawalFilter, onAct: (act: Act) => void):
     { key: 'status', header: '状态', width: '84px', hideOnMobile: true, render: (w) => <StateTag status={w.status} /> },
     // 处理过的没有按钮，按钮那一列就写结果（流水号、实付数量、驳回理由），不另占一列
     filter === 'open'
-      ? { key: 'acts', header: '', width: '164px', align: 'right', hideOnMobile: true, render: actions }
-      : { key: 'outcome', header: '处理结果', width: '220px', hideOnMobile: true, render: (w) => actions(w) ?? <span className={css.wrap}>{withdrawalOutcome(w)}</span> },
+      ? { key: 'acts', header: '', width: '200px', align: 'right', hideOnMobile: true, render: actions }
+      : { key: 'outcome', header: '处理结果', width: '200px', hideOnMobile: true, render: (w) => actions(w) ?? <span className={css.wrap}>{withdrawalOutcome(w)}</span> },
   ]
 }
 

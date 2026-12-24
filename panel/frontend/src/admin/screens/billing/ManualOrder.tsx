@@ -4,6 +4,7 @@ import { errorRef } from '../../../core/error-ref'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, Modal, Segmented, Select, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
+import { keepErrors } from '../marketing/logic'
 import { usePlans } from '../plans/queries'
 import { useInvalidateUsers, useUser } from '../users/queries'
 import { manualCreatedSchema, useInvalidateBilling, useManualPreview, useUserPick } from './queries'
@@ -72,7 +73,7 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
   const set = <K extends keyof ManualForm>(key: K, value: ManualForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
     if (key === 'user' || key === 'choice') setPicked('')
-    setErrors({})
+    setErrors((shown) => keepErrors(shown, manualProblems({ ...form, [key]: value }, target)))
   }
 
   // 入口订阅只对入口那位用户有效：中途换了人就不再预选；服务端说它不对（422 entry_subscription_id）时也不再带
@@ -176,17 +177,13 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
           </span>
           <Segmented label="结算方式" options={SETTLEMENTS} value={form.settlement} onChange={(v) => set('settlement', v)} />
           {/* 只写选中这一种的后果 */}
-          <span className={css.small}>{SETTLEMENTS.find((s) => s.value === form.settlement)!.hint}</span>
+          <span className={`${css.small} max-sm:min-h-[2lh]`}>{SETTLEMENTS.find((s) => s.value === form.settlement)!.hint}</span>
           {errors.settlement && (
             <span role="alert" className={`${css.small} ${css.tone_danger}`}>
               {errors.settlement}
             </span>
           )}
         </div>
-        {form.settlement === 'offline' && (
-          <Input label="线下凭证号" mono placeholder="银行流水号、收据编号等" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
-        )}
-
         {params !== null && failure.general !== null && <PlacementError message={failure.general} onRetry={() => void preview.refetch()} />}
         {preview.data && chosen && (
           <PlacementPicker
@@ -222,7 +219,13 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
             </span>
           </div>
         )}
-        <Input label="开单原因（写入审计）" placeholder="如：工单 #2041 补偿" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
+        {/* 凭证号和原因排一行：切到线下已收款时弹窗不变高，正在点的分段按钮不挪位 */}
+        <div className={form.settlement === 'offline' ? css.grid2 : undefined}>
+          <Input label="开单原因（写入审计）" placeholder="如：工单 #2041 补偿" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} />
+          {form.settlement === 'offline' && (
+            <Input label="线下凭证号" mono placeholder="流水号、收据编号" value={form.reference} onChange={(e) => set('reference', e.target.value)} error={errors.reference} />
+          )}
+        </div>
       </div>
     </Modal>
   )

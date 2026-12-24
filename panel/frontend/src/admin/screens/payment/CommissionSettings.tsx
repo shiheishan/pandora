@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { WITHDRAW_METHODS, isUSDTMethod, withdrawMethodLabel } from '../../../core/withdraw-methods'
 import { useApi } from '../../../shell/runtime'
 import { useAutoSave } from '../../kit'
-import { Button, Card, Checkbox, Input, Segmented, Switch, useToast } from '../../../ui'
+import { Button, Card, Checkbox, Input, Reveal, Segmented, Switch, useToast } from '../../../ui'
 import { CommissionOverrides } from './CommissionOverrides'
 import {
   buildSettingsConfig,
@@ -13,7 +13,7 @@ import {
   type SettingsForm,
 } from './levels-model'
 import local from './CommissionSettings.module.css'
-import type { FieldErrors } from '../marketing/logic'
+import { keepErrors, type FieldErrors } from '../marketing/logic'
 import css from '../marketing/marketing.module.css'
 import { useFailure, useInvalidateMarketing } from '../marketing/queries'
 import { okResponse, type CommissionOverview } from '../marketing/schemas'
@@ -44,6 +44,12 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
   })
   const form: SettingsForm = { ...manual, distributionOn: auto.form.distributionOn, withdrawOn: auto.form.withdrawOn }
   const errors: FieldErrors = { ...manualErrors, ...auto.errors }
+
+  const edit = (patch: Partial<SettingsForm>) => {
+    setForm((f) => ({ ...f, ...patch }))
+    const built = buildSettingsConfig({ ...form, ...patch })
+    setErrors((shown) => (built.ok ? {} : keepErrors(shown, built.errors)))
+  }
 
   // 关掉开关，下面的输入就收起来：没保存的改动一起还原，免得看不见的错误挡住保存
   const distribution = auto.toggle('distributionOn')
@@ -77,11 +83,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
   }
 
   const toggleMethod = (method: string) => {
-    setForm((prev) => {
-      const exists = prev.methods.includes(method)
-      const next = exists ? prev.methods.filter((m) => m !== method) : [...prev.methods, method]
-      return { ...prev, methods: next }
-    })
+    edit({ methods: form.methods.includes(method) ? form.methods.filter((m) => m !== method) : [...form.methods, method] })
   }
 
   const sum = levelsSum(form)
@@ -115,19 +117,20 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 label="返佣比例" suffix="%"
                 inputMode="numeric"
                 value={form.rate}
-                onChange={(e) => setForm({ ...form, rate: e.target.value })}
+                onChange={(e) => edit({ rate: e.target.value })}
                 error={errors.rate_percent}
+                hint="0 到 50"
               />
               <Input
                 label="结算冻结期" suffix="天"
                 inputMode="numeric"
                 value={form.freezeDays}
-                onChange={(e) => setForm({ ...form, freezeDays: e.target.value })}
+                onChange={(e) => edit({ freezeDays: e.target.value })}
                 error={errors.freeze_days}
               />
               <div className={local.fl}>
                 <span>计佣范围</span>
-                <Segmented label="计佣范围" options={SCOPE_ITEMS} value={form.scope} onChange={(scope) => setForm({ ...form, scope })} />
+                <Segmented label="计佣范围" options={SCOPE_ITEMS} value={form.scope} onChange={(scope) => edit({ scope })} />
               </div>
             </div>
           </div>
@@ -139,32 +142,32 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
             <span className={css.faint} role="status">{auto.statusOf('distributionOn')}</span>
             <Switch aria-label="三级分销" {...distribution} disabled={distribution.disabled || save.isPending} onChange={onDistribution} />
           </div>
-          {form.distributionOn && <div className={local.cbody}>
+          <Reveal open={form.distributionOn}><div className={local.cbody}>
             <div className={local.fg}>
               <Input
                 label="第一级" suffix="%"
                 inputMode="numeric"
                 value={form.l1}
-                onChange={(e) => setForm({ ...form, l1: e.target.value })}
+                onChange={(e) => edit({ l1: e.target.value })}
                 error={errors.distribution_l1}
               />
               <Input
                 label="第二级" suffix="%"
                 inputMode="numeric"
                 value={form.l2}
-                onChange={(e) => setForm({ ...form, l2: e.target.value })}
+                onChange={(e) => edit({ l2: e.target.value })}
                 error={errors.distribution_l2}
               />
               <Input
                 label="第三级" suffix="%"
                 inputMode="numeric"
                 value={form.l3}
-                onChange={(e) => setForm({ ...form, l3: e.target.value })}
+                onChange={(e) => edit({ l3: e.target.value })}
                 error={errors.distribution_l3}
               />
             </div>
             <small className={local.hint}>合计 {sum}%（不超过 100）</small>
-          </div>}
+          </div></Reveal>
 
           {/* 段 3：开放提现 */}
           <div className={local.bhBt}>
@@ -174,13 +177,13 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
             <span className={css.faint} role="status">{auto.statusOf('withdrawOn')}</span>
             <Switch aria-label="开放提现" {...withdraw} disabled={withdraw.disabled || save.isPending} onChange={onWithdraw} />
           </div>
-          {form.withdrawOn && <div className={local.cbody}>
+          <Reveal open={form.withdrawOn}><div className={local.cbody}>
             <div className={local.fgSingle}>
               <Input
                 label="最低提现（¥）"
                 inputMode="decimal"
                 value={form.minWithdraw}
-                onChange={(e) => setForm({ ...form, minWithdraw: e.target.value })}
+                onChange={(e) => edit({ minWithdraw: e.target.value })}
                 error={errors.min_withdraw}
               />
             </div>
@@ -203,7 +206,7 @@ export function CommissionSettings({ overview }: { overview: CommissionOverview 
                 </div>
               )}
             </div>
-          </div>}
+          </div></Reveal>
         </Card>
       </form>
 

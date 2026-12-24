@@ -288,10 +288,10 @@ test('admin：手机上列表行的主文不被右侧按钮挤窄（主题、Web
 
 // 勾选后批量条浮在面板底部、筛选条留在原处：被勾的那一行不能挪位，否则下一次点击就点到别的行。
 // 12-24 之前批量条顶替筛选条，两条不一样高，表格上下跳 12 到 131px；服务器页的「N 台可升级」勾选时收起，上跳 75px
-test('admin：勾选一行后列表不挪位（用户、节点、服务器、优惠券，1280 与 375）', async ({ browser }) => {
+test('admin：勾选一行后列表不挪位（用户、节点、服务器、优惠券、提现、待处理到账，1280 与 375）', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/users/list', width: 1280 })
   for (const width of [1280, 375]) {
-    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons']) {
+    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons', '/payment/withdraw', '/billing/arrears']) {
       await visit(page, { path, width })
       // 第一行的勾选框（跳过表头的全选）；量它外面那层的位置，输入框本身是藏起来的
       const top = () =>
@@ -311,6 +311,26 @@ test('admin：勾选一行后列表不挪位（用户、节点、服务器、优
       await expect(page.getByRole('toolbar', { name: '批量操作' })).toHaveCount(0)
     }
   }
+})
+
+// 弹窗居中，里面多一行字整个弹窗就上下跳，正在点的按钮跟着挪走：切换、测试的结果都要有固定的位置
+test('admin：弹窗里切换选项、测试连通后不变高（1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
+  const dialog = page.getByRole('dialog')
+  const height = async () => (await dialog.locator('form, [class*="dialogBody"]').first().boundingBox())!.height
+  await page.getByRole('button', { name: '人工开单' }).click()
+  const manual = await height()
+  await dialog.getByRole('radio', { name: '线下已收款' }).click()
+  await expect(dialog.getByLabel('线下凭证号')).toBeVisible()
+  expect(Math.abs((await height()) - manual), '人工开单切到线下已收款').toBeLessThan(1)
+  await visit(page, { path: '/payment/providers', width: 1280 })
+  await page.getByRole('button', { name: '编辑' }).first().click()
+  const provider = await height()
+  const result = dialog.getByRole('status').last()
+  const idle = await result.textContent()
+  await dialog.getByRole('button', { name: '测试连通' }).click()
+  await expect(result).not.toHaveText(idle!)
+  expect(Math.abs((await height()) - provider), '渠道测试连通').toBeLessThan(1)
 })
 
 // 打款动钱、撤不回，只有长按能提交：弹窗里只有一个输入框时，浏览器缺省按回车就提交表单

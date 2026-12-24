@@ -164,6 +164,13 @@ export const emptyCouponForm = (batch: boolean): CouponForm => ({
 })
 
 export type FieldErrors = Record<string, string>
+/**
+ * 改了一格之后还该留着的报错：已经报出来的里面，按现在的内容仍然不对的。
+ * 一次提交报几处错时，改对一处只收掉那一处；全清掉的话其余几处看不见了，弹窗也会一下子矮一截
+ */
+export function keepErrors(shown: FieldErrors, now: FieldErrors): FieldErrors {
+  return Object.fromEntries(Object.entries(now).filter(([k]) => k in shown))
+}
 export type Built<T> = { ok: true; body: T } | { ok: false; errors: FieldErrors }
 
 /** 券表单上有输入框、能就地标红的字段（错误键与后端 fields 同名）；不在这里的键没有位置显示 */

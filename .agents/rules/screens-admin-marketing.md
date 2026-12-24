@@ -10,6 +10,8 @@ globs:
 - 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`、`/marketing/signup`。「注册试用与邀请」直接挂 users 模块的 `SignupGrowth`（无 props，样式自带），本模块不改 users/ 下的文件。
 - 佣金与提现的页面（`Withdrawals.tsx`、`WithdrawalDialogs.tsx`、`ReviewEntries.tsx`、`Commission*.tsx`）与 `commission-model.ts`、`levels-model.ts` 在 `screens/payment/`（侧栏「支付」模块），共用本目录的 `logic.ts`、`queries.ts`、`schemas.ts`。
 - 文件分工：`logic.ts` 放输入换算与优惠券，`gift-model.ts` 放礼品卡，`commission-model.ts` 放提现与复核，`levels-model.ts` 放佣金规则表单与单独设置；各配单测（`marketing.test.ts` / `gifts.test.ts` / `commission-model.test.ts` / `levels-model.test.ts`）。
+- 表单报错：改一格只收掉那一格的（`logic.ts` 的 `keepErrors`，拿现在的内容重新校验），不写 `setErrors({})` 全清——其余几处会一起消失，弹窗也跟着变矮。渠道、优惠券、人工开单、佣金规则、套餐都用它。
+- 优惠券：列表的列宽撑在格子里（`Coupons.module.css`），换筛选列不移，活动名再长也不把「启用」挤出屏外；表单里「最多减」在减固定金额时灰掉、不拿走，后面几格不换位置。
 - 只有人民币：券、礼品卡、佣金、提现都没有币种，`formatMoney` 单参。
 - 优惠券：「新建」「批量生成」在页头 `PageActions`，都在弹窗里（`CouponFormModal`）；表单先露码、优惠、结束时间，其余收进「使用限制」折叠（收起时写一行现状 `couponLimitSummary`；里面有错就展开并留着，不跟着 errors 自动收回）；列表是 ui `Table boxed`，只有一页时没有表尾、超过一页是 `<Pager inline>`；手机上适用套餐 / 使用 / 有效期三列 `hideOnMobile`，使用与有效期挪到优惠码下一行（全局类 `m-only`），不可切换的券（已过期、已用完）整行淡显、灰标签（`rowClassName`）；详情（规则 + 最近 200 条兑换）也是弹窗。有开始时间 `valid_from`（空 = 创建即生效）；没有「限定时长」（后端没有 `applicable_intervals`）。批量上限前端 500（`COUPON_BATCH_MAX`），后端 1000，保持现状。
 - 礼品卡明文只在两处出现：生码响应里的前 4 张样例（`sample`）与批次的一次性导出 CSV；列表、使用记录、按筛选导出的报表一律掩码。不要在别处展示或拼出明文。
@@ -31,5 +33,6 @@ globs:
 - 礼品卡（av4）：页头「新建」（模板）在三个子视图都显示；模板是 `RowList`（面额块 + 名称与类型标签 + 一行说明 + 生成卡码 / 暂停恢复）；批次、卡码、使用记录都是 ui `Table`，批次第二行写建批时间与建批人邮箱（`created_by_email`）；批次列表与某一批的卡码分两屏（`batches/<批次 id>`，有「全部批次」返回），未导出的在两屏都能一次性导出；批次与卡码表尾同优惠券（一页「共 N 批 / 张」，多页 `<Pager inline>`）；照样稿 `.h-m` 把次要列设 `hideOnMobile`。
 - 分销（`screens/reseller/`，侧栏「分销」）：
   - 「分销商」：列为分销商、品牌名、折扣、每天上限、后台备注；折扣与上限都是值在上、来源在下（`memberDiscount` / `memberDailyLimit`：「专属」「统一」），专属比统一更优惠的来源写「专属，比统一更优惠」，不另上颜色。TG 群、自定义线路、简介、介绍点整行在详情弹窗里看（`ResellerDetail`），没填的不列。
+  - 折扣比统一更优惠时的再次确认（用户 12-01 定）：提醒占折扣框下面固定的两行、标题换成问句，弹窗不变高；「确认」和「保存」在同一个位置，所以双击的第二下不算（`e.detail < 2`）。通过申请的弹窗同样。查订阅编号的结果浮在搜索框下面，不推表格。
   - 「申请审核」：默认只列待审核；状态标签只在「全部」里写，与「通过」「驳回」同一列。点整行看申请全文（`ApplicationDetail`），待审核的在弹窗里也能直接通过或驳回。
   - 行里的链接、按钮、菜单要拦住冒泡，不触发整行的详情。

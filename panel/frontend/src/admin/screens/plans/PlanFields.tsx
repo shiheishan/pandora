@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
-import { Button, Input, Switch } from '../../../ui'
+import { Button, Input, Reveal, Switch } from '../../../ui'
 import css from './Detail.module.css'
 import { hiddenTiers, type OnceForm, type ResetForm } from './form'
 import { tierHint, TIERS, type Fields, type TierKey } from './logic'
@@ -25,12 +25,15 @@ export function TierSection({ tiers, errors, onChange }: { tiers: Record<TierKey
   // 加出来或改过的留着：清空金额时那一格不能当场消失
   const [opened, setOpened] = useState<readonly TierKey[]>([])
   const [added, setAdded] = useState<TierKey | null>(null)
+  // 点按钮加出来的排在最后，已经在看的几格不换位置；下次打开再按时长排
+  const [appended, setAppended] = useState<readonly TierKey[]>([])
   const hidden = hiddenTiers(tiers, opened)
+  const shown = [...TIERS.filter((t) => !hidden.includes(t) && !appended.includes(t.key)), ...appended.flatMap((k) => TIERS.filter((t) => t.key === k))]
   const open = (key: TierKey) => setOpened((o) => (o.includes(key) ? o : [...o, key]))
   return (
     <Section title="价格" hint="留空的周期不卖">
       <div className={css.grid3}>
-        {TIERS.filter((t) => !hidden.includes(t)).map((t) => (
+        {shown.map((t) => (
           <Input
             key={t.key}
             label={t.label}
@@ -39,7 +42,8 @@ export function TierSection({ tiers, errors, onChange }: { tiers: Record<TierKey
             inputMode="decimal"
             autoFocus={added === t.key}
             value={tiers[t.key]}
-            hint={tierHint(tiers[t.key], t.key, tiers['month:1']) || undefined}
+            // 空着也占一行：填到一半冒出「折合每月」时，下面的内容不往下掉
+            hint={tierHint(tiers[t.key], t.key, tiers['month:1']) || '\u00a0'}
             error={errors[`tier.${t.key}`]}
             onChange={(e) => {
               open(t.key)
@@ -59,6 +63,7 @@ export function TierSection({ tiers, errors, onChange }: { tiers: Record<TierKey
               onClick={() => {
                 open(t.key)
                 setAdded(t.key)
+                setAppended((a) => [...a, t.key])
               }}
             >
               {t.label}
@@ -85,14 +90,14 @@ export function OnceSection({ value, errors, onChange }: { value: OnceForm; erro
 /** 付费重置：开关，打开才出价格与次数 */
 export function ResetFields({ value, limitLabel, errors, onChange }: { value: ResetForm; limitLabel: string; errors: Fields; onChange: (next: ResetForm) => void }) {
   return (
-    <>
+    <div>
       <Switch label="允许用户付费重置流量" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} />
-      {value.on && (
+      <Reveal open={value.on} className={css.revealed}>
         <div className={css.grid2}>
           <Input label="每次价格" suffix="元" inputMode="decimal" value={value.price} error={errors['reset.price']} onChange={(e) => onChange({ ...value, price: e.target.value })} />
           <Input label={limitLabel} placeholder="留空为不限" inputMode="numeric" value={value.limit} error={errors['reset.limit']} onChange={(e) => onChange({ ...value, limit: e.target.value })} />
         </div>
-      )}
-    </>
+      </Reveal>
+    </div>
   )
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { HelpTip } from '@/components/ui/help-tip'
-import { Button, Checkbox, focusFirstError, Input, QueryView, Select, Switch, TextArea, useToast } from '../../../ui'
+import { Button, Checkbox, focusFirstError, Input, QueryView, Reveal, Select, Switch, TextArea, useToast } from '../../../ui'
 import { Callout, Fold } from '../../kit'
+import { keepErrors } from '../marketing/logic'
 import { formatCount } from '../../../core/format'
 import { useUserGroups } from '../users/queries'
 import { assignableGroups, groupOptionLabel } from '../users/groups'
@@ -69,7 +70,7 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
 
   const set = (patch: Partial<EditForm>) => {
     setForm((f) => ({ ...f, ...patch }))
-    setErrors({})
+    setErrors((shown) => keepErrors(shown, editProblems({ ...form, ...patch }, base.kind)))
   }
   // 收起的字段有错就展开并留着：改字段会清掉错误，只跟着 errors 展开的话会当场收起
   const showErrors = (next: Fields) => {
@@ -144,10 +145,12 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
       <PoolField planId={base.id} picked={form.poolIds} onPick={(ids) => set({ poolIds: ids })} />
 
       <Section title="销售">
-        <Select label="可见范围" options={VISIBILITY_OPTIONS} value={form.sales.visibility} onChange={(e) => set({ sales: { ...form.sales, visibility: e.target.value as Visibility } })} />
-        {form.sales.visibility === 'group' && (
-          <GroupPicker picked={form.sales.groupIds} onChange={(ids) => set({ sales: { ...form.sales, groupIds: ids } })} error={errors.visible_group_ids} />
-        )}
+        <div>
+          <Select label="可见范围" options={VISIBILITY_OPTIONS} value={form.sales.visibility} onChange={(e) => set({ sales: { ...form.sales, visibility: e.target.value as Visibility } })} />
+          <Reveal open={form.sales.visibility === 'group'} className={css.revealed}>
+            <GroupPicker picked={form.sales.groupIds} onChange={(ids) => set({ sales: { ...form.sales, groupIds: ids } })} error={errors.visible_group_ids} />
+          </Reveal>
+        </div>
         <div className={css.toggles}>
           <Switch label="允许新购" checked={form.sales.allowNew} onChange={(e) => set({ sales: { ...form.sales, allowNew: e.target.checked } })} />
           {sub && <Switch label="允许续费" checked={form.sales.allowRenewal} onChange={(e) => set({ sales: { ...form.sales, allowRenewal: e.target.checked } })} />}

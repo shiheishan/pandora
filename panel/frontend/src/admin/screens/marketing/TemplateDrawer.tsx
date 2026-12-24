@@ -106,7 +106,7 @@ export function TemplateModal({
         </div>
 
         {/* 兑换后获得 */}
-        <section className={local.formSection}>
+        <section className={`${local.formSection} ${local.rewards}`}>
           <div className={local.secTitle}>兑换后获得</div>
           {form.type === 'general' && (
             <div className={css.stack}>
