@@ -24,7 +24,15 @@ for f in "$ROOT"/.github/workflows/*.yml; do
     { echo "dev 的 CI「$name」跑完不会触发自动发版，加进 workflow_run.workflows"; exit 1; }
 done
 require '.on.workflow_dispatch.inputs.check.default == false'
-require '.concurrency.group == "auto-release" and .concurrency.cancel-in-progress == false'
+# 排队写在 job 上：if 不成立的运行（PR、别的分支的 CI 跑完）不进队列，顶不掉排着的真运行（12-24：写在 workflow 上时
+# 四次触发被空运行顶掉，只能等 30 分钟的时钟）。开关是这个 job 的第一步，不另起一台 runner；后面每一步都看它
+require 'has("concurrency") | not'
+require '(.jobs | length) == 2 and (.jobs | has("release")) and (.jobs | has("receipt"))'
+require '.jobs.release.concurrency.group == "auto-release" and .jobs.release.concurrency.cancel-in-progress == false'
+require '.jobs.release.if | (test("github.event_name != .workflow_run.") and test("workflow_run.name == .Release.") and
+  test("workflow_run.head_branch == .dev.") and test("head_repository.full_name == github.repository"))'
+require '.jobs.release.steps[0].id == "switch" and (.jobs.release.steps[0] | has("if") | not)'
+require '[.jobs.release.steps[] | select(.id != "switch") | (.if // "") | select((test("^steps.switch.outputs.on == .true.") or test("^steps.handoff.outputs.version != ")) | not)] | length == 0'
 [[ $(yq '.jobs.receipt.if' "$WORKFLOW") == "needs.release.outputs.claimed != '' && vars.PANEL_RECEIPT == 'on'" ]]
 receipt=$ROOT/.github/workflows/panel-receipt.yml
 yq -e '.concurrency == "panel-receipt" and .jobs.receive.outputs.wake == "${{ steps.append.outputs.wake }}" and
@@ -41,10 +49,18 @@ require '.jobs.release.steps[] | select(.id == "handoff") | .env.PANEL_PULL == "
 require '.jobs.release.steps[] | select(.id == "sign") | .env.PANEL_WEB_PULL == "${{ vars.PANEL_WEB_PULL }}"'
 require '.jobs.release.steps[] | select(.name == "release.sh plan, ship") | .env.PANEL_WEB_PULL == "${{ vars.PANEL_WEB_PULL }}"'
 require '.jobs.release.steps[] | select(.id == "sign") | (.env.VERSION == "${{ steps.handoff.outputs.version }}" and .env.SHA == "${{ steps.handoff.outputs.sha }}")'
-[[ $(step 'release.sh plan, ship' if) == 'inputs.check != true' ]]
-[[ $(step 'release.sh handoff' if) == 'inputs.check != true' ]]
+[[ $(step 'release.sh plan, ship' if) == "steps.switch.outputs.on == 'true' && inputs.check != true" ]]
+[[ $(step 'release.sh handoff' if) == "steps.switch.outputs.on == 'true' && inputs.check != true" ]]
 [[ $(step 'Sign the panel claim' if) == "steps.handoff.outputs.version != '' && vars.PANEL_PULL == 'on'" ]]
-[[ $(step 'Check the App can push main' if) == 'inputs.check == true' ]]
+[[ $(step 'Check the App can push main' if) == "steps.switch.outputs.on == 'true' && inputs.check == true" ]]
+# 开关那一步真跑：on 才放行，别的值、读不到都算关
+step 'Read .github/auto-release.env on dev' run >switch.sh
+for c in 'AUTO_RELEASE=on:true' 'AUTO_RELEASE=off:false' '# AUTO_RELEASE=on:false' ':false'; do
+  : >"$GITHUB_OUTPUT"
+  CONTENT=${c%:*} RUNNER_TEMP=$W GITHUB_REPOSITORY=test/repo bash -eo pipefail -c 'gh() { printf "%s\n" "$CONTENT"; }; . ./switch.sh'
+  [[ $(cat "$GITHUB_OUTPUT") == "on=${c##*:}" ]] || { echo "开关「${c%:*}」应当是 ${c##*:}：$(cat "$GITHUB_OUTPUT")"; exit 1; }
+done
+: >"$GITHUB_OUTPUT"; : >"$GITHUB_STEP_SUMMARY"
 step 'Check the App can push main' run >check.sh
 step 'release.sh plan, ship' run >plan.sh
 step 'release.sh handoff' run >handoff.sh

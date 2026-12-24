@@ -155,6 +155,73 @@ echo record >"$W/host/events"
 diff -u <(printf '%s\n' daemon-reload 'enable --now pandora-panel-pull.timer' 'disable --now pandora-panel-pull.timer') "$W/actions"
 echo 'PASS 安装默认关闭，启停只动定时器，保留事件'
 
+# 已装好的机器换脚本（update）：换 run.sh、包装脚本与单元，公钥、事件、启用状态不动；启用着才重启定时器
+: >"$W/actions"
+echo '# next' >>run.sh; sed -i 's/^OnUnitInactiveSec=.*/OnUnitInactiveSec=7s/' pandora-panel-pull.timer
+cp "$W/host/signers" "$W/signers.before"
+bash install.sh update
+cmp run.sh "$W/host/run.sh"; cmp local.sh "$W/host/bin/gh"; cmp local.sh "$W/host/bin/ssh"; cmp install.sh "$W/host/manage.sh"
+grep -qx 'OnUnitInactiveSec=7s' "$W/system/pandora-panel-pull.timer"
+cmp "$W/signers.before" "$W/host/signers"
+[[ $(cat "$W/host/events") == record && ! -e $W/host/enabled && $(stat -c %a "$W/host/run.sh") == 700 ]]
+[[ -z $(find "$W/host" -name '*.new') ]]
+diff -u <(echo daemon-reload) "$W/actions"
+"$W/host/manage.sh" enable; : >"$W/actions"
+bash install.sh update
+[[ -f $W/host/enabled ]]
+diff -u <(printf '%s\n' daemon-reload 'restart pandora-panel-pull.timer') "$W/actions"
+# 有拉取在跑（持着 run.sh 的锁）：等不到就什么都不换
+echo '# later' >>run.sh; : >"$W/actions"
+( exec 9>"$W/host/lock"; flock 9; /bin/sleep 3 ) &
+/bin/sleep 0.5
+if PANEL_PULL_UPDATE_WAIT=1 bash install.sh update; then echo 'FAIL 有拉取在跑时 update 没有等'; exit 1; fi
+wait
+if cmp -s run.sh "$W/host/run.sh" || [[ -s $W/actions ]]; then echo 'FAIL 等不到锁却换了东西'; exit 1; fi
+# 没装过的机器不给 update（要走 install：它核公钥）
+mkdir "$W/nohost"
+sed "s|$W/host|$W/nohost|g" install.sh >install-fresh.sh
+if bash install-fresh.sh update 2>/dev/null; then echo 'FAIL 没装过的机器 update 成功了'; exit 1; fi
+if [[ -n $(ls -A "$W/nohost") ]]; then echo 'FAIL 没装过的机器 update 留下了文件'; exit 1; fi
+"$W/host/manage.sh" disable
+echo 'PASS update 原子换脚本与单元，不动公钥、事件与启用状态，有拉取在跑就等'
+
+# push.sh：只传 origin/main 那个提交里的那一份，改过的检出拒绝、不连面板机。origin 必须是本仓库，
+# 这里用 git 的 insteadOf 把它指到假远端
+mkdir -p "$W/pushrepo/pull" "$W/pushbin" "$W/pushed"
+git init -q --bare "$W/pushorigin"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$W/pushorigin.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/shiheishan/pandora.git
+(
+  cd "$W/pushrepo"; git init -q -b main; git remote add origin https://github.com/shiheishan/pandora.git
+  cp "$here"/{install.sh,run.sh,local.sh,push.sh,pandora-panel-pull.service,pandora-panel-pull.timer} pull/
+  git add .; git commit -qm pull; git push -q origin main
+)
+printf '%s\n' '#!/bin/bash' 'echo "$1" >>"$FAKE_DIR/pushed/host"; printf "%s\n" "$2" >"$FAKE_DIR/pushed/cmd"; cat >"$FAKE_DIR/pushed/tar"' >"$W/pushbin/ssh"
+/bin/chmod +x "$W/pushbin/ssh"
+PATH="$W/pushbin:$PATH" bash "$W/pushrepo/pull/push.sh" >/dev/null
+[[ $(cat "$W/pushed/host") == prod ]]
+diff -u <(printf '%s\n' install.sh local.sh pandora-panel-pull.service pandora-panel-pull.timer run.sh) <(tar -tf "$W/pushed/tar" | sort)
+grep -q 'bash install.sh update' "$W/pushed/cmd"
+tar -xOf "$W/pushed/tar" run.sh | cmp - "$here/run.sh"
+rm "$W/pushed/host"
+echo '# 没发版的改动' >>"$W/pushrepo/pull/run.sh"
+if PATH="$W/pushbin:$PATH" bash "$W/pushrepo/pull/push.sh" >/dev/null 2>&1; then echo 'FAIL 改过的检出也传了'; exit 1; fi
+[[ ! -e $W/pushed/host ]]
+# 索引把文件标成没变（git diff 看不出来）：照样拒绝（oracle 审查 12-24）
+git -C "$W/pushrepo" update-index --assume-unchanged pull/run.sh
+git -C "$W/pushrepo" diff --quiet origin/main -- pull/run.sh
+if PATH="$W/pushbin:$PATH" bash "$W/pushrepo/pull/push.sh" >/dev/null 2>&1; then echo 'FAIL 索引标成没变的改动也传了'; exit 1; fi
+[[ ! -e $W/pushed/host ]]
+git -C "$W/pushrepo" update-index --no-assume-unchanged pull/run.sh; git -C "$W/pushrepo" checkout -q -- pull/run.sh
+# 提交了但没上 origin/main 的也不传；origin 不是本仓库的不传
+(cd "$W/pushrepo"; echo '# dev' >>pull/local.sh; git commit -qam dev)
+if PATH="$W/pushbin:$PATH" bash "$W/pushrepo/pull/push.sh" >/dev/null 2>&1; then echo 'FAIL 没上 main 的提交也传了'; exit 1; fi
+git -C "$W/pushrepo" reset -q --hard origin/main
+git -C "$W/pushrepo" remote set-url origin "$W/pushorigin"
+if PATH="$W/pushbin:$PATH" bash "$W/pushrepo/pull/push.sh" >/dev/null 2>&1; then echo 'FAIL origin 不是本仓库也传了'; exit 1; fi
+[[ ! -e $W/pushed/host ]]
+export GIT_CONFIG_COUNT=0; unset GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+echo 'PASS push.sh 只传 origin/main 那个提交里的那一份'
+
 # 真标签、计划与签名回执。替换主机路径、两个 HTTP 端口和安装器。
 cd "$W/src"
 git revert --no-edit HEAD >/dev/null

@@ -46,23 +46,34 @@ defaults:
   run:
     shell: bash
 
-# 同一时间只跑一个；排着的只留最新一个（每次都重新 plan，丢掉旧的不丢东西）
-concurrency:
-  group: auto-release
-  cancel-in-progress: false
-
 jobs:
-  switch:
-    name: Is auto release on
-    # 别的分支、PR 上跑完的 CI 不算；Release 的 head_branch 是标签名
+  release:
+    name: Plan, ship and hand off
+    # 别的分支、PR、fork 上跑完的 CI 不算；Release 的 head_branch 是标签名
     if: >-
       github.event_name != 'workflow_run' ||
-      github.event.workflow_run.head_branch == 'dev' || github.event.workflow_run.name == 'Release'
+      github.event.workflow_run.name == 'Release' ||
+      (github.event.workflow_run.head_branch == 'dev' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    # 同一时间只跑一个；排着的只留最新一个（每次都重新 plan，丢掉旧的不丢东西）。写在 job 上、不写在 workflow 上：
+    # 上面 if 不成立的运行不进这个队列。写在 workflow 上时，PR 的 CI 跑完触发的空运行也排进来，把排着的真运行顶掉，
+    # 自己又什么都不做（12-21 到 12-24 的 300 次运行里 53 次空运行、41 次被顶掉，其中 4 次顶掉它的就是空运行，
+    # 那次触发只能等 30 分钟的时钟）
+    concurrency:
+      group: auto-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
+    # App 私钥与面板签名密钥只在这个 environment 里（部署分支只许 main 与 dev）：别的分支上改出来的 workflow 拿不到
+    environment: auto-release
     outputs:
-      on: ${{ steps.switch.outputs.on }}
+      claimed: ${{ steps.sign.outputs.claimed }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
     steps:
+      # 开关关着时后面的步骤都不跑：不取 App 令牌、不检出
       - name: Read .github/auto-release.env on dev
         id: switch
         env:
@@ -76,25 +87,10 @@ jobs:
             echo "on=false" >> "$GITHUB_OUTPUT"
             echo "自动发版关着（dev 上 .github/auto-release.env 不是 AUTO_RELEASE=on），照旧由 agent 开发版运行" >> "$GITHUB_STEP_SUMMARY"
           fi
-
-  release:
-    name: Plan, ship and hand off
-    needs: switch
-    if: needs.switch.outputs.on == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # App 私钥与面板签名密钥只在这个 environment 里（部署分支只许 main 与 dev）：别的分支上改出来的 workflow 拿不到
-    environment: auto-release
-    outputs:
-      claimed: ${{ steps.sign.outputs.claimed }}
-    permissions:
-      contents: read
-      actions: read
-      attestations: read
-    steps:
       # 只要这两项：contents 推 main 与标签，workflows 让 main 能快进到改过 .github/workflows 的提交
       - uses: actions/create-github-app-token@v3
         id: app
+        if: steps.switch.outputs.on == 'true'
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -102,11 +98,13 @@ jobs:
           permission-workflows: write
       # 推送用 App 令牌（留在 .git/config 里，只在这个 job）；读 Actions、Release 用 GITHUB_TOKEN
       - uses: actions/checkout@v7
+        if: steps.switch.outputs.on == 'true'
         with:
           ref: dev
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - name: Commit identity of the App
+        if: steps.switch.outputs.on == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SLUG: ${{ steps.app.outputs.app-slug }}
@@ -115,7 +113,7 @@ jobs:
           git config user.name "${SLUG}[bot]"
           git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
       - name: release.sh plan, ship
-        if: inputs.check != true
+        if: steps.switch.outputs.on == 'true' && inputs.check != true
         env:
           GH_TOKEN: ${{ github.token }}
           # 与下面签名认领同一个开关：开着时带新迁移的版本要等只改前端的上一版有结果（release.sh frontend_pending）
@@ -145,7 +143,7 @@ jobs:
           esac
       - name: release.sh handoff
         id: handoff
-        if: inputs.check != true
+        if: steps.switch.outputs.on == 'true' && inputs.check != true
         env:
           GH_TOKEN: ${{ github.token }}
           PANEL_PULL: ${{ vars.PANEL_PULL }}
@@ -181,7 +179,7 @@ jobs:
         run: bash .agents/skills/prod-ops/panel-pull/sign.sh "$VERSION" "$SHA"
       # 手动勾选 check 时只核 App 的写权限，--dry-run 不改任何 ref。
       - name: Check the App can push main
-        if: inputs.check == true
+        if: steps.switch.outputs.on == 'true' && inputs.check == true
         run: |
           git push --dry-run origin HEAD:refs/heads/main
           echo "App 令牌对 main 推得动（--dry-run）" >> "$GITHUB_STEP_SUMMARY"

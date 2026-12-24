@@ -3,8 +3,10 @@ Description=Check for a signed panel release
 
 [Timer]
 OnBootSec=1min
-OnUnitInactiveSec=1min
-AccuracySec=10s
+# 上一次跑完 15 秒后再看（空转一次约 1 秒：一次 git fetch）。原来 1 分钟加 10 秒的对齐误差，认领签出后要等 0 到 70 秒才被看到
+# （12-24 三连升每跳都等了一整轮）。面板机上的这份不随发版更新，改了要在运维项目跑 push.sh
+OnUnitInactiveSec=15s
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

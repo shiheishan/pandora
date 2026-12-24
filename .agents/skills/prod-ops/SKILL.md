@@ -169,6 +169,17 @@ bash .agents/skills/prod-ops/deploy.sh install v2026.12.1
 
 `upgrade.sh` 只动面板自己的程序与脚本，不碰系统包、PostgreSQL / Redis / nginx 配置、systemd 单元、防火墙；这些变了走 `deploy.sh install`。快照留最近 3 个，历史在 `/var/lib/pandora-upgrade/history`。
 
+### 面板机上的拉取脚本与定时器
+
+自动交接靠面板机上的 `pandora-panel-pull.timer`：上一次跑完 15 秒后再跑 `run.sh` 看有没有新的签名认领（空转一次约 1 秒）。`/var/lib/pandora-panel-pull/` 里的 `run.sh`、包装脚本和两个单元是装的时候从仓库拷过去的，**不随发版更新**。改了 `.agents/skills/prod-ops/panel-pull/` 下的 `run.sh`、`local.sh`、`install.sh` 或单元，等改动随 Release 上了 `main`，在运维项目跑一次（root，算手改面板机，弹框照上面「红线」）：
+
+```bash
+exit 1  # 示例，勿执行：单独复制要用的那一条
+bash .agents/skills/prod-ops/panel-pull/push.sh
+```
+
+它只传 `origin/main` 那个提交里的那一份（从 git 对象取，不读工作树；`origin` 不是本仓库、检出和它不一样都拒绝），在面板机上跑 `install.sh update`：等正在跑的拉取或升级结束，逐个文件原子替换，启用着就重启定时器；验签公钥、事件记录、启用状态不动。不用 `scp` 手传。巡检账号能看装上的日期（`ssh prod-ro 'stat -c "%y %n" /var/lib/pandora-panel-pull/run.sh /etc/systemd/system/pandora-panel-pull.timer'`），比仓库里这几份最后一次改动早就是该推了。
+
 ### 升级前在临时库里演练
 
 `install` 前（尤其是没有安装记录的旧装法）可以先用 `rehearse.sh` 在面板机上起临时库、恢复最新备份、跑一遍迁移往返。演练用临时库、不碰线上数据，不用问。做法、拒绝条件与中途怎么停在本目录 `rehearse.md`，要演练时再打开。
