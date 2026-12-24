@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { useDebounced } from '../../../core/useDebounced'
 import { href } from '../../../core/router'
-import { Skeleton, TextArea, useToast } from '../../../ui'
+import { Reveal, Skeleton, TextArea, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { formatDate } from '../common/traffic'
@@ -122,8 +122,11 @@ export function LinksSheet({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} onClose={onClose} title="按链接续费" size={480} dismissible={!r.busy} actions={<Actions r={r} onClose={onClose} />}>
       <div className={css.form}>
         <TextArea label="链接" hint="每行一条，按原来买的时长续" rows={6} value={text} onChange={(e) => setText(e.target.value)} error={error} />
-        {r.loading && <Skeleton height={140} />}
-        {r.quote && <Quote q={r.quote} short={r.short} />}
+        {/* 贴好链接才出现的一块：平滑长出来，不把弹窗一帧撑高 */}
+        <Reveal open={r.loading || r.quote !== undefined}>
+          {r.loading && <Skeleton height={140} />}
+          {r.quote && <Quote q={r.quote} short={r.short} />}
+        </Reveal>
       </div>
     </Sheet>
   )
