@@ -82,8 +82,8 @@ start_cmd() {
   case "$1" in
     pandora-serve) echo "$panel_env && ./bin/pandora-dev serve 2>&1 | $tag" ;;
     pandora-worker) echo "$panel_env && ./bin/pandora-dev worker 2>&1 | $tag" ;;
-    customer-web) echo "PANDORA_API=http://127.0.0.1:$public PANDORA_DEV_LOG='$log' npm run dev:customer -- --host 0.0.0.0 --port $customer_web --strictPort 2>&1 | $tag" ;;
-    admin-web) echo "PANDORA_API=http://127.0.0.1:$admin PANDORA_DEV_LOG='$log' npm run dev:admin -- --host 0.0.0.0 --port $admin_web --strictPort 2>&1 | $tag" ;;
+    customer-web) echo "PANDORA_API=http://127.0.0.1:$public PANDORA_DEV_LOG='$log' npm run dev:customer -- --host 0.0.0.0 --port $customer_web --strictPort --bypass-lock 2>&1 | $tag" ;;
+    admin-web) echo "PANDORA_API=http://127.0.0.1:$admin PANDORA_DEV_LOG='$log' npm run dev:admin -- --host 0.0.0.0 --port $admin_web --strictPort --bypass-lock 2>&1 | $tag" ;;
   esac
 }
 service_cwd() { case "$1" in pandora-*) echo panel ;; *) echo panel/frontend ;; esac; }
