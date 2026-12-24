@@ -92,9 +92,8 @@ export default function RegisterForm({
       if (await loginWithPassword(api, tokens, registeredEmail, password, captchaToken)) onRegistered(registeredEmail, '注册成功，请登录。')
       else toast('注册成功，欢迎使用')
     } catch (err) {
-      // 账号已经建好：自动登录不成功也不能报「注册失败」
-      if (isApiError(err) && err.fields.captcha) onRegistered(registeredEmail, needCaptcha)
-      else throw err
+      // 账号已经建好：自动登录不成功也不能报「注册失败」，回登录页让他自己登
+      onRegistered(registeredEmail, isApiError(err) && err.fields.captcha ? needCaptcha : '注册成功，请登录。')
     }
   }
 
