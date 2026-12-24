@@ -48,7 +48,7 @@ func TestPluginUserRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345")
+	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestPluginUserRegisteredEmitError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); !errors.Is(err, emitErr) {
+	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{}); !errors.Is(err, emitErr) {
 		t.Fatalf("期望注册因事件失败而失败，得 %v", err)
 	}
 }

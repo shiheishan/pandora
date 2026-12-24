@@ -294,6 +294,9 @@ type fakePorts struct {
 	// 系统状态的业务指标与支付渠道连通（system_business.go）
 	business businessFakes
 
+	// 按来源看与续费批次（growth.go）
+	growth growthFakes
+
 	errFor map[string]error
 }
 

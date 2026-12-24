@@ -96,7 +96,7 @@ func TestPGUserDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	child, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345")
+	child, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}

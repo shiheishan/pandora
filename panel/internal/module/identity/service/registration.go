@@ -130,9 +130,9 @@ func (s *Service) StartRegistration(ctx context.Context, email, inviteCode, capt
 	return out, nil
 }
 
-// CompleteRegistration 是注册第 2 步：凭注册令牌与验证码建号。返回新用户。
+// CompleteRegistration 是注册第 2 步：凭注册令牌与验证码建号，同一事务里记下注册来源。返回新用户。
 // 开了邮箱验证时，试用在验证码核对通过、账号建成的同一事务里发放；试用不建订单，不计佣、不进收入。
-func (s *Service) CompleteRegistration(ctx context.Context, token, code, password string) (User, error) {
+func (s *Service) CompleteRegistration(ctx context.Context, token, code, password string, src SignupSource) (User, error) {
 	if err := validatePassword(password, false); err != nil {
 		return User{}, err
 	}
@@ -242,6 +242,10 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 			return err
 		}
 		if err := s.markReregistered(ctx, u.ID, u.Email); err != nil {
+			return err
+		}
+		source := cleanSignupSource(u.ID, src, now)
+		if err := s.repo.InsertSignupSource(ctx, &source); err != nil {
 			return err
 		}
 		if err := s.repo.UpsertPassword(ctx, u.ID, phc); err != nil {

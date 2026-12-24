@@ -107,3 +107,16 @@ type Referral struct {
 
 // TableName 固定表名。
 func (Referral) TableName() string { return "referrals" }
+
+// UserSignupSource 是 user_signup_sources 的一行：走完用户端注册的账号第一次落地时带来的来源（00246）。
+type UserSignupSource struct {
+	UserID       uuid.UUID  `gorm:"column:user_id;type:uuid;primaryKey"`
+	ReferrerHost *string    `gorm:"column:referrer_host"`
+	Channel      *string    `gorm:"column:channel"`
+	InviteCode   *string    `gorm:"column:invite_code"`
+	LandedAt     *time.Time `gorm:"column:landed_at"`
+	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
+}
+
+// TableName 固定表名。
+func (UserSignupSource) TableName() string { return "user_signup_sources" }

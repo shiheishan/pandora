@@ -51,10 +51,18 @@ type PlanSales struct {
 	Orders int64
 }
 
-// SalesBreakdown 是窗口内套餐销售（新购、续费、换套餐、流量加油包，不含充值）按类型与按套餐的拆分。
+// ChannelSales 是窗口内一个渠道的套餐销售额与其中续费的部分：retail 零售（含迁入的历史订单），reseller 分销商进货。
+type ChannelSales struct {
+	Channel string
+	Sales   decimal.Decimal
+	Renewal decimal.Decimal
+}
+
+// SalesBreakdown 是窗口内套餐销售（新购、续费、换套餐、流量加油包，不含充值）按类型、按渠道与按套餐的拆分。
 type SalesBreakdown struct {
-	Kinds []KindSales
-	Plans []PlanSales // 实付从高到低
+	Kinds    []KindSales    // 两个渠道合计
+	Channels []ChannelSales // 先零售后分销，两行都在（没有销售为 0）
+	Plans    []PlanSales    // 实付从高到低
 }
 
 // SalesBreakdown 汇总 paid_at 落在 [from, to) 的套餐订单实付。
@@ -75,9 +83,22 @@ func (s *Service) SalesBreakdown(ctx context.Context, from, to time.Time) (Sales
 	if err != nil {
 		return SalesBreakdown{}, err
 	}
-	out := SalesBreakdown{Kinds: make([]KindSales, 0, len(kinds)+len(legacyKindRows)), Plans: make([]PlanSales, 0, len(plans)+len(legacyPlanRows))}
+	out := SalesBreakdown{
+		Kinds:    make([]KindSales, 0, len(kinds)+len(legacyKindRows)),
+		Channels: []ChannelSales{{Channel: ChannelRetail, Sales: decimal.Zero, Renewal: decimal.Zero}, {Channel: ChannelReseller, Sales: decimal.Zero, Renewal: decimal.Zero}},
+		Plans:    make([]PlanSales, 0, len(plans)+len(legacyPlanRows)),
+	}
 	kindIdx := map[string]int{}
 	for _, k := range append(kinds, legacyKindRows...) {
+		// 迁入的历史订单没有渠道，都是零售
+		ch := &out.Channels[0]
+		if k.Channel == ChannelReseller {
+			ch = &out.Channels[1]
+		}
+		ch.Sales = ch.Sales.Add(k.Amount)
+		if k.Kind == KindRenewal {
+			ch.Renewal = ch.Renewal.Add(k.Amount)
+		}
 		if i, ok := kindIdx[k.Kind]; ok {
 			out.Kinds[i].Amount = out.Kinds[i].Amount.Add(k.Amount)
 			out.Kinds[i].Orders += k.Orders

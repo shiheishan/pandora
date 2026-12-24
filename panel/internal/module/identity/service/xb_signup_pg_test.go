@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -132,6 +133,30 @@ func TestPGRecordInviteVisit(t *testing.T) {
 	if visitCnt() != 3 {
 		t.Fatalf("lowercase padded code want visit_count=3 got %d", visitCnt())
 	}
+
+	// 按天的打开次数与累计数同一次加：今天 3 次；把钟拨到 2001-01-02 再从新 IP 打开一次，那天单独记 1 次
+	site, err := e.settings.Site(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation(site.Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().In(loc)
+	byDay, err := e.svc.InviteVisitsByCode(ctx, today.AddDate(0, 0, -1).Format(time.DateOnly), today.AddDate(0, 0, 1).Format(time.DateOnly))
+	if err != nil || byDay[strings.ToUpper(code)] != 3 {
+		t.Fatalf("今天的打开次数 %v err=%v", byDay, err)
+	}
+	e.svc.now = func() time.Time { return time.Date(2001, 1, 2, 12, 0, 0, 0, time.UTC) }
+	ip4Ctx := reqmeta.With(ctx, reqmeta.Meta{IP: "192.0.2.16", UserAgent: "test-agent/1.0"})
+	if err := e.svc.RecordInviteVisit(ip4Ctx, code); err != nil {
+		t.Fatal(err)
+	}
+	old, err := e.svc.InviteVisitsByCode(ctx, "2001-01-01", "2001-01-03")
+	if err != nil || len(old) != 1 || old[strings.ToUpper(code)] != 1 || visitCnt() != 4 {
+		t.Fatalf("2001-01-02 的打开次数 %v，累计 %d，err=%v", old, visitCnt(), err)
+	}
 }
 
 func TestPGRegistrationEmailPolicy(t *testing.T) {
@@ -153,7 +178,7 @@ func TestPGRegistrationEmailPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); err != nil {
+	if _, err = e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{}); err != nil {
 		t.Fatalf("example.test ok: %v", err)
 	}
 
@@ -182,7 +207,7 @@ func TestPGRegistrationEmailPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plain gmail: %v", err)
 	}
-	if _, err = e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); err != nil {
+	if _, err = e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{}); err != nil {
 		t.Fatalf("complete gmail: %v", err)
 	}
 }
@@ -209,7 +234,7 @@ func TestPGRegistrationGrantsTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u1, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345")
+	u1, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +254,7 @@ func TestPGRegistrationGrantsTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = e.svc.CompleteRegistration(ctx, start2.Token, "", "abc12345"); err != nil {
+	if _, err = e.svc.CompleteRegistration(ctx, start2.Token, "", "abc12345", SignupSource{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(trials.calls) != 1 {
@@ -245,7 +270,7 @@ func TestPGRegistrationGrantsTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = bare.CompleteRegistration(ctx, start3.Token, "", "abc12345")
+	_, err = bare.CompleteRegistration(ctx, start3.Token, "", "abc12345", SignupSource{})
 	if codeOf(err) != errs.Internal {
 		t.Fatalf("no granter: %v", err)
 	}
@@ -282,7 +307,7 @@ func TestPGInviteSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = e.svc.CompleteRegistration(ctx, startB.Token, "", "abc12345"); err != nil {
+	if _, err = e.svc.CompleteRegistration(ctx, startB.Token, "", "abc12345", SignupSource{}); err != nil {
 		t.Fatalf("B register: %v", err)
 	}
 

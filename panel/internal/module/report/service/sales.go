@@ -42,10 +42,18 @@ type ExpiringBucket struct {
 	NoHistory int64
 }
 
+// ChannelSales 是一个渠道的套餐销售额与其中续费的部分：retail 零售，reseller 分销商进货。
+type ChannelSales struct {
+	Channel string
+	Sales   decimal.Decimal
+	Renewal decimal.Decimal
+}
+
 // SalesInsight 给看板的销售拆分与到期前瞻。
 type SalesInsight struct {
 	Days     int
 	Kinds    []KindSales
+	Channels []ChannelSales
 	Plans    []PlanSales
 	Expiring []ExpiringBucket
 }
@@ -58,7 +66,7 @@ func (s *Service) SalesInsight(ctx context.Context, days int) (SalesInsight, err
 	if days != 7 && days != 30 && days != 90 {
 		return SalesInsight{}, errs.Invalid(map[string]string{"days": "只支持 7、30、90"})
 	}
-	return cached(ctx, s, "report:v1:sales:"+strconv.Itoa(days), func(ctx context.Context) (SalesInsight, error) {
+	return cached(ctx, s, "report:v2:sales:"+strconv.Itoa(days), func(ctx context.Context) (SalesInsight, error) {
 		return s.loadSalesInsight(ctx, days)
 	})
 }
@@ -74,9 +82,12 @@ func (s *Service) loadSalesInsight(ctx context.Context, days int) (SalesInsight,
 	if err != nil {
 		return SalesInsight{}, err
 	}
-	out := SalesInsight{Days: days, Kinds: []KindSales{}, Plans: []PlanSales{}}
+	out := SalesInsight{Days: days, Kinds: []KindSales{}, Channels: []ChannelSales{}, Plans: []PlanSales{}}
 	for _, k := range sales.Kinds {
 		out.Kinds = append(out.Kinds, KindSales{Kind: k.Kind, Amount: k.Amount, Orders: k.Orders})
+	}
+	for _, c := range sales.Channels {
+		out.Channels = append(out.Channels, ChannelSales{Channel: c.Channel, Sales: c.Sales, Renewal: c.Renewal})
 	}
 	other := PlanSales{Amount: decimal.Zero}
 	for i, p := range sales.Plans {

@@ -379,6 +379,7 @@ func TestShapeDashboardSales(t *testing.T) {
 	f := &fakeSvc{sales: service.SalesInsight{
 		Days:     30,
 		Kinds:    []service.KindSales{{Kind: "new", Amount: d, Orders: 2}},
+		Channels: []service.ChannelSales{{Channel: "retail", Sales: d, Renewal: decimal.New(500, -2)}},
 		Plans:    []service.PlanSales{{PlanID: uuid.New(), Name: "月付", Amount: d, Orders: 2}, {Name: "其它套餐", Amount: d, Orders: 1}},
 		Expiring: []service.ExpiringBucket{{WithinDays: 3, Count: 4, Estimate: d, NoHistory: 1}},
 	}}
@@ -390,8 +391,13 @@ func TestShapeDashboardSales(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &root); err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "sales", root, "days", "kinds", "plans", "expiring")
+	wantKeys(t, "sales", root, "days", "kinds", "channels", "plans", "expiring")
 	wantKeys(t, "kind", root["kinds"].([]any)[0].(map[string]any), "kind", "amount", "orders")
+	ch := root["channels"].([]any)[0].(map[string]any)
+	wantKeys(t, "channel", ch, "channel", "sales", "renewal")
+	if ch["renewal"].(float64) != 500 {
+		t.Fatalf("renewal 应为分: %v", ch["renewal"])
+	}
 	plans := root["plans"].([]any)
 	wantKeys(t, "plan", plans[0].(map[string]any), "plan_id", "name", "amount", "orders")
 	if plans[1].(map[string]any)["plan_id"] != nil {
@@ -420,4 +426,38 @@ func fullOverview() service.Overview {
 		LedgerDriftAccounts: 5,
 		Nodes:               service.NodeCounts{Total: 10, Online: 9},
 	}
+}
+
+func TestShapeDashboardSourcesAndRenewals(t *testing.T) {
+	f := &fakeSvc{
+		sources: service.SourceReport{Days: 30, By: "channel", Rows: []service.SourceRow{{Key: "tg", Signups: 3, Paid: 1, Revenue30d: decimal.New(2050, -2)}, {Other: true}},
+			Total: service.SourceRow{Signups: 3, Paid: 1, Revenue30d: decimal.New(2050, -2)}, Maturing: 2},
+		renewals: service.RenewalCohorts{Batches: []service.RenewalBatch{{WeekStart: "2026-12-14", Periods: 40, Renewed: 15, Observing: true}}},
+	}
+	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/sources?days=30&by=channel", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	var root map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &root); err != nil {
+		t.Fatal(err)
+	}
+	wantKeys(t, "sources", root, "days", "by", "rows", "total", "maturing")
+	row := root["rows"].([]any)[0].(map[string]any)
+	wantKeys(t, "row", row, "key", "other", "signups", "paid", "revenue_30d", "visits")
+	if row["revenue_30d"].(float64) != 2050 {
+		t.Fatalf("revenue_30d 应为分: %v", row["revenue_30d"])
+	}
+	wantKeys(t, "total", root["total"].(map[string]any), "key", "other", "signups", "paid", "revenue_30d", "visits")
+
+	w = do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/renewals", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	root = nil
+	if err := json.Unmarshal(w.Body.Bytes(), &root); err != nil {
+		t.Fatal(err)
+	}
+	wantKeys(t, "renewals", root, "batches")
+	wantKeys(t, "batch", root["batches"].([]any)[0].(map[string]any), "week_start", "periods", "renewed", "observing")
 }

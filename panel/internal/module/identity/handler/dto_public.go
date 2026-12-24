@@ -26,6 +26,23 @@ type registerCompleteRequest struct {
 	RegistrationToken string `json:"registration_token" binding:"max=256"`
 	Code              string `json:"code" binding:"max=16"`
 	Password          string `json:"password" binding:"max=1024"`
+	// Source 是访客第一次落地时带来的来源（用户端存的），没有就不传；格式不对的一项服务端记为空、不挡注册
+	Source *signupSourceRequest `json:"source"`
+}
+
+// signupSourceRequest 是注册来源：来路网站的主机名、链接上的渠道标记与邀请码、落地时刻。
+type signupSourceRequest struct {
+	ReferrerHost string     `json:"referrer_host" binding:"max=253"`
+	Channel      string     `json:"channel" binding:"max=32"`
+	InviteCode   string     `json:"invite_code" binding:"max=32"`
+	LandedAt     *time.Time `json:"landed_at"`
+}
+
+func (r *signupSourceRequest) toService() service.SignupSource {
+	if r == nil {
+		return service.SignupSource{}
+	}
+	return service.SignupSource{ReferrerHost: r.ReferrerHost, Channel: r.Channel, InviteCode: r.InviteCode, LandedAt: r.LandedAt}
 }
 
 type registerCompleteResponse struct {

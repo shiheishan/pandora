@@ -101,11 +101,16 @@ func (r *Repo) CountActiveOwnerInvites(ctx context.Context, ownerID uuid.UUID) (
 	return n, err
 }
 
-// IncInviteVisit 给一个 active 的邀请码访问量加一；码不存在或不是 active 时什么都不做（不算错）。
-func (r *Repo) IncInviteVisit(ctx context.Context, code string) error {
-	return r.d.Conn(ctx).Exec(
-		"UPDATE invite_codes SET visit_count = visit_count + 1 WHERE code = ? AND status = 'active'",
-		code,
+// IncInviteVisit 给一个 active 的邀请码访问量加一，同一条语句里给这个码在 day（站点时区的 YYYY-MM-DD）的打开次数加一；
+// 码不存在或不是 active 时什么都不做（不算错）。
+func (r *Repo) IncInviteVisit(ctx context.Context, code, day string) error {
+	return r.d.Conn(ctx).Exec(`
+		WITH c AS (
+		  UPDATE invite_codes SET visit_count = visit_count + 1 WHERE code = ? AND status = 'active' RETURNING id
+		)
+		INSERT INTO invite_visit_days (invite_code_id, day, visits) SELECT id, ?::date, 1 FROM c
+		ON CONFLICT (invite_code_id, day) DO UPDATE SET visits = invite_visit_days.visits + 1`,
+		code, day,
 	).Error
 }
 

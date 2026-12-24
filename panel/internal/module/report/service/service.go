@@ -103,6 +103,11 @@ type Users interface {
 	Emails(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 	// SignupWindows 给系统状态的业务指标：最近一段与前几天同一时段走完注册入口的次数（不含分销商挂靠、后台生成的账号）。
 	SignupWindows(ctx context.Context, end time.Time, window time.Duration, days int) ([]int64, error)
+	// SignupsWithSource、InviteVisitsByCode 给「按来源看」：一段时间里经用户端注册的账号与来源、邀请码按天的打开次数汇总。
+	SignupsWithSource(ctx context.Context, from, to time.Time) ([]identitysvc.SignupWithSource, error)
+	InviteVisitsByCode(ctx context.Context, fromDay, toDay string) (map[string]int64, error)
+	// LastLogins 给续费批次「主人到过本面板」：用户最近一次登录。
+	LastLogins(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]time.Time, error)
 }
 
 // Subscriptions 是 subscription 的聚合读；*subsvc.Service 直接满足。
@@ -122,6 +127,9 @@ type Subscriptions interface {
 	FetchWindows(ctx context.Context, end time.Time, window time.Duration, days int) ([]int64, error)
 	// ExpiringLive 给销售看板的到期前瞻：周期在 (now, until] 内结束的生效订阅。
 	ExpiringLive(ctx context.Context, now, until time.Time) ([]subsvc.ExpiringSubscription, error)
+	// RenewalPeriods 与 FirstSubscriptionAt 给续费批次：到期的订阅期、本面板开始用的时刻。
+	RenewalPeriods(ctx context.Context, from, to time.Time) ([]subsvc.RenewalPeriod, error)
+	FirstSubscriptionAt(ctx context.Context) (*time.Time, error)
 }
 
 // Nodes 是 node 的聚合读；*nodesvc.Service 直接满足。
@@ -169,6 +177,10 @@ type Orders interface {
 	LegacyLastPaidByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
 	// TopupTotals 给每日日报：窗口内余额充值的实付与单数。
 	TopupTotals(ctx context.Context, from, to time.Time) (ordersvc.KindSales, error)
+	// SignupPaidByUsers 给「按来源看」：新注册账号注册后的第一笔付费与 30 天内的实付。
+	SignupPaidByUsers(ctx context.Context, signupAt map[uuid.UUID]time.Time) (map[uuid.UUID]ordersvc.SignupPaid, error)
+	// FulfilledNewOrderTimes 给续费批次「同一个人新买了一份」。
+	FulfilledNewOrderTimes(ctx context.Context, ids []uuid.UUID, from, to time.Time) (map[uuid.UUID][]time.Time, error)
 }
 
 // Payments 是 payment 的聚合读；*paymentsvc.Service 直接满足。

@@ -20,7 +20,7 @@ var coreTables = []string{
 	"gift_card_batches", "gift_card_codes", "gift_card_prizes", "gift_card_redemptions", "gift_card_templates",
 	"goose_db_version", "guard_canary_bindings", "guard_case_snapshots", "guard_cases", "guard_co_use_disconnects", "guard_gateway_history",
 	"guard_insider_account_events", "guard_insiders", "guard_rules", "guard_settings", "guard_sub_verdicts",
-	"guard_verdicts", "guard_watch_group_baits", "guard_watch_groups", "guard_watch_member_events", "idempotency_keys", "integrity_checks", "invite_codes", "ip_cluster_reviews",
+	"guard_verdicts", "guard_watch_group_baits", "guard_watch_groups", "guard_watch_member_events", "idempotency_keys", "integrity_checks", "invite_codes", "invite_visit_days", "ip_cluster_reviews",
 	"ip_intel_status", "late_payment_cases", "ledger_accounts", "ledger_entries", "ledger_transactions",
 	"legacy_orders", "node_ca", "node_cover_hosts", "node_defense_bundle", "node_defense_chain_sources", "node_defense_exemptions",
 	"node_defense_group_settings", "node_defense_observation", "node_defense_own_sources",
@@ -40,7 +40,7 @@ var coreTables = []string{
 	"subscriptions", "telegram_bind_codes", "telegram_bindings", "telegram_ticket_messages",
 	"ticket_attachment_blobs", "ticket_attachments", "ticket_macros", "ticket_message_revisions",
 	"ticket_messages", "tickets", "traffic_reset_logs", "user_device_probes", "user_generation_jobs",
-	"user_groups", "user_legacy_passwords", "user_passwords", "user_totp", "user_totp_recovery", "users",
+	"user_groups", "user_legacy_passwords", "user_passwords", "user_signup_sources", "user_totp", "user_totp_recovery", "users",
 	"verification_codes", "withdrawals",
 }
 

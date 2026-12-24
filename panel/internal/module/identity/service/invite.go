@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
@@ -183,7 +184,7 @@ func (s *Service) CreateInviteCode(ctx context.Context, userID uuid.UUID) (Invit
 	}, nil
 }
 
-// RecordInviteVisit 记一次邀请链接访问：同一 IP 对同一个码 24 小时内只计一次；不存 IP 原文。
+// RecordInviteVisit 记一次邀请链接访问：同一 IP 对同一个码 24 小时内只计一次，累计数与站点时区当天的次数一起加；不存 IP 原文。
 // 码不存在、不是 active、拿不到 IP、Redis 出错都静默返回 nil（访问量只是参考，不能挡住打开页面）。
 func (s *Service) RecordInviteVisit(ctx context.Context, code string) error {
 	code = strings.ToUpper(strings.TrimSpace(code))
@@ -210,7 +211,12 @@ func (s *Service) RecordInviteVisit(ctx context.Context, code string) error {
 	if !first {
 		return nil
 	}
-	if err := s.repo.IncInviteVisit(ctx, code); err != nil {
+	day, err := s.siteDay(ctx)
+	if err != nil {
+		plog.From(ctx).Warn("记录邀请访问失败", zap.Error(err))
+		return nil
+	}
+	if err := s.repo.IncInviteVisit(ctx, code, day); err != nil {
 		plog.From(ctx).Warn("记录邀请访问失败", zap.Error(err))
 		return nil
 	}
@@ -263,4 +269,17 @@ func MaskEmail(e string) string {
 		i++
 	}
 	return string(prefix) + "***" + domain
+}
+
+// siteDay 是此刻在站点时区的日子（YYYY-MM-DD），邀请链接按天的打开次数用它切日（与后台报表同一时区）。
+func (s *Service) siteDay(ctx context.Context) (string, error) {
+	site, err := s.settings.Site(ctx)
+	if err != nil {
+		return "", err
+	}
+	loc, err := time.LoadLocation(site.Timezone)
+	if err != nil {
+		return "", err
+	}
+	return s.now().In(loc).Format(time.DateOnly), nil
 }

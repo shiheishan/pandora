@@ -33,7 +33,7 @@ func (h *Handler) registerComplete(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	u, err := h.svc.CompleteRegistration(c.Request.Context(), req.RegistrationToken, req.Code, req.Password)
+	u, err := h.svc.CompleteRegistration(c.Request.Context(), req.RegistrationToken, req.Code, req.Password, req.Source.toService())
 	if err != nil {
 		httpx.Fail(c, err)
 		return

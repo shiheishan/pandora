@@ -17,7 +17,7 @@ import (
 // Service 是 handler 用到的 identity service 方法；*service.Service 实现它。
 type Service interface {
 	StartRegistration(ctx context.Context, email, inviteCode, captchaToken string) (service.RegistrationStart, error)
-	CompleteRegistration(ctx context.Context, token, code, password string) (service.User, error)
+	CompleteRegistration(ctx context.Context, token, code, password string, src service.SignupSource) (service.User, error)
 	StartPasswordReset(ctx context.Context, email, captchaToken string) (service.PasswordResetStart, error)
 	CompletePasswordReset(ctx context.Context, email, code, newPassword string) error
 	Profile(ctx context.Context, id uuid.UUID) (service.Profile, error)

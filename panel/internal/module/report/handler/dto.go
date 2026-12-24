@@ -689,9 +689,17 @@ type expiringBucketResponse struct {
 	NoHistory      int64 `json:"no_history"`
 }
 
+// channelSalesResponse 是一个渠道（retail 零售 / reseller 分销进货）的套餐销售额与其中续费的部分，单位分。
+type channelSalesResponse struct {
+	Channel string `json:"channel"`
+	Sales   int64  `json:"sales"`
+	Renewal int64  `json:"renewal"`
+}
+
 type salesInsightResponse struct {
 	Days     int                      `json:"days"`
 	Kinds    []kindSalesResponse      `json:"kinds"`
+	Channels []channelSalesResponse   `json:"channels"`
 	Plans    []planSalesResponse      `json:"plans"`
 	Expiring []expiringBucketResponse `json:"expiring"`
 }
@@ -700,6 +708,7 @@ func salesInsightFrom(s service.SalesInsight) (salesInsightResponse, error) {
 	out := salesInsightResponse{
 		Days:     s.Days,
 		Kinds:    make([]kindSalesResponse, 0, len(s.Kinds)),
+		Channels: make([]channelSalesResponse, 0, len(s.Channels)),
 		Plans:    make([]planSalesResponse, 0, len(s.Plans)),
 		Expiring: make([]expiringBucketResponse, 0, len(s.Expiring)),
 	}
@@ -709,6 +718,17 @@ func salesInsightFrom(s service.SalesInsight) (salesInsightResponse, error) {
 			return salesInsightResponse{}, err
 		}
 		out.Kinds = append(out.Kinds, kindSalesResponse{Kind: k.Kind, Amount: n, Orders: k.Orders})
+	}
+	for _, ch := range s.Channels {
+		sales, err := cents(ch.Sales)
+		if err != nil {
+			return salesInsightResponse{}, err
+		}
+		renewal, err := cents(ch.Renewal)
+		if err != nil {
+			return salesInsightResponse{}, err
+		}
+		out.Channels = append(out.Channels, channelSalesResponse{Channel: ch.Channel, Sales: sales, Renewal: renewal})
 	}
 	for _, p := range s.Plans {
 		n, err := cents(p.Amount)

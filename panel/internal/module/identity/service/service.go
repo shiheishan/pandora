@@ -37,6 +37,8 @@ type settingsReader interface {
 	SwitchEnabled(ctx context.Context, code string) (bool, error)
 	// SiteURLAliases 是本站认的全部根地址：人机验证核对令牌来源的主机名用它
 	SiteURLAliases(ctx context.Context) []string
+	// Site 给站点时区：邀请链接按天的打开次数按它切日
+	Site(ctx context.Context) (settingssvc.Site, error)
 }
 
 // txRunner 是 *tx.Manager 的事务入口。

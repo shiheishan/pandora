@@ -26,7 +26,7 @@ func TestPGRegistrationOpenNoVerify(t *testing.T) {
 		t.Fatalf("start %+v", start)
 	}
 
-	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345")
+	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestPGRegistrationOpenNoVerify(t *testing.T) {
 	if e.auditCount(ctx, ActionRegistered, u.ID) != 1 {
 		t.Fatalf("audit registered")
 	}
-	if _, err = e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); codeOf(err) != errs.Forbidden {
+	if _, err = e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{}); codeOf(err) != errs.Forbidden {
 		t.Fatalf("reuse token: %v", err)
 	}
 }
@@ -62,7 +62,7 @@ func TestPGRegistrationEmailVerify(t *testing.T) {
 		t.Fatalf("dev code %q vars %v", start.DevCode, e.mailer.sent[0].vars)
 	}
 
-	_, err = e.svc.CompleteRegistration(ctx, start.Token, "000000", "abc12345")
+	_, err = e.svc.CompleteRegistration(ctx, start.Token, "000000", "abc12345", SignupSource{})
 	if codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("wrong code: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestPGRegistrationEmailVerify(t *testing.T) {
 		t.Fatalf("attempts=%d err=%v", attempts, err)
 	}
 
-	u, err := e.svc.CompleteRegistration(ctx, start.Token, start.DevCode, "abc12345")
+	u, err := e.svc.CompleteRegistration(ctx, start.Token, start.DevCode, "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestPGCompleteRegistrationEmailTakenMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.mkUser(t, ctx, email, "Passw0rdLong1")
-	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); !errors.Is(err, ErrRegistrationExpired) {
+	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{}); !errors.Is(err, ErrRegistrationExpired) {
 		t.Fatalf("taken meanwhile: %v", err)
 	}
 
@@ -132,7 +132,7 @@ func TestPGCompleteRegistrationEmailTakenMeanwhile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); !errors.Is(err, ErrRegistrationExpired) {
+	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{}); !errors.Is(err, ErrRegistrationExpired) {
 		t.Fatalf("staff: %v", err)
 	}
 }
@@ -170,7 +170,7 @@ func TestPGRegistrationInviteOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345")
+	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestPGRegistrationInviteOnly(t *testing.T) {
 
 func TestPGCompleteRegistrationWeakPassword(t *testing.T) {
 	e, ctx := newEnv(t)
-	if _, err := e.svc.CompleteRegistration(ctx, "whatever", "", "short"); codeOf(err) != errs.ValidationFailed {
+	if _, err := e.svc.CompleteRegistration(ctx, "whatever", "", "short", SignupSource{}); codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("%v", err)
 	}
 }
@@ -468,7 +468,7 @@ func TestPGAuthenticateRehashWeakPHC(t *testing.T) {
 // 注册第 2 步：令牌无效直接拒（进事务前的预检），不报别的错。
 func TestPGCompleteRegistrationUnknownToken(t *testing.T) {
 	e, ctx := newEnv(t)
-	if _, err := e.svc.CompleteRegistration(ctx, "no-such-token", "", "abc12345"); !errors.Is(err, ErrRegistrationExpired) {
+	if _, err := e.svc.CompleteRegistration(ctx, "no-such-token", "", "abc12345", SignupSource{}); !errors.Is(err, ErrRegistrationExpired) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -499,7 +499,7 @@ func TestPGRegistrationCodeRotationAndAttempts(t *testing.T) {
 		wrong = "111111"
 	}
 	for i := 0; i < registrationMaxAttempts; i++ {
-		if _, err := e.svc.CompleteRegistration(ctx, second.Token, wrong, "abc12345"); codeOf(err) != errs.ValidationFailed {
+		if _, err := e.svc.CompleteRegistration(ctx, second.Token, wrong, "abc12345", SignupSource{}); codeOf(err) != errs.ValidationFailed {
 			t.Fatalf("第 %d 次错码: %v", i+1, err)
 		}
 		if i == 0 {
@@ -525,7 +525,7 @@ func TestPGSelfAuditActor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345")
+	u, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +539,7 @@ func TestPGSelfAuditActor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u2, err := e.svc.CompleteRegistration(asUser(ctx, other.ID), start2.Token, "", "abc12345")
+	u2, err := e.svc.CompleteRegistration(asUser(ctx, other.ID), start2.Token, "", "abc12345", SignupSource{})
 	if err != nil {
 		t.Fatal(err)
 	}

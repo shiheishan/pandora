@@ -44,11 +44,12 @@ func (r *Repo) PendingStaleCount(ctx context.Context, staleBefore time.Time) (in
 	return count, nil
 }
 
-// SalesKindRow 是窗口内按订单类型汇总的实付一行。
+// SalesKindRow 是窗口内按订单类型汇总的实付一行；Channel 只有 SalesByKind 填（retail / reseller），别的读为空串。
 type SalesKindRow struct {
-	Kind   string          `gorm:"column:kind"`
-	Amount decimal.Decimal `gorm:"column:amount"`
-	Orders int64           `gorm:"column:orders"`
+	Kind    string          `gorm:"column:kind"`
+	Channel string          `gorm:"column:channel"`
+	Amount  decimal.Decimal `gorm:"column:amount"`
+	Orders  int64           `gorm:"column:orders"`
 }
 
 // SalesPlanRow 是窗口内按套餐汇总的实付一行。
@@ -62,14 +63,14 @@ type SalesPlanRow struct {
 // salesOrderCond 是「算进销售额」的订单：新购、续费、换套餐、流量加油包，已付或已履约，paid_at 落在 [from, to)；充值不是套餐销售（叠加、流量重置原来就不在内）。加油包在收入构成里单列一类。
 const salesOrderCond = `status IN ('paid', 'fulfilled') AND kind IN ('new', 'renewal', 'upgrade', 'boost') AND paid_at >= ? AND paid_at < ?`
 
-// SalesByKind 一条 SQL 按订单类型汇总实付（含余额支付的部分）与单数。
+// SalesByKind 一条 SQL 按订单类型与渠道（零售 / 分销进货）汇总实付（含余额支付的部分）与单数。
 func (r *Repo) SalesByKind(ctx context.Context, from, to time.Time) ([]SalesKindRow, error) {
 	var out []SalesKindRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT kind, coalesce(sum(paid_amount), 0) AS amount, count(*) AS orders
+		SELECT kind, channel, coalesce(sum(paid_amount), 0) AS amount, count(*) AS orders
 		  FROM orders
 		 WHERE `+salesOrderCond+`
-		 GROUP BY kind`, from, to).Scan(&out).Error
+		 GROUP BY kind, channel`, from, to).Scan(&out).Error
 	if err != nil {
 		return nil, mapErr(err)
 	}

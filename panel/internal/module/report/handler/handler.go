@@ -32,6 +32,8 @@ type Service interface {
 	Diagnostics(ctx context.Context) (service.Diagnostics, error)
 	ActivityTimeseries(ctx context.Context, days int) ([]service.ActivityPoint, error)
 	SalesInsight(ctx context.Context, days int) (service.SalesInsight, error)
+	SignupSources(ctx context.Context, days int, by string) (service.SourceReport, error)
+	RenewalCohorts(ctx context.Context) (service.RenewalCohorts, error)
 }
 
 var _ Service = (*service.Service)(nil)
@@ -72,6 +74,8 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/system/table-sizes", k.RequireAuth, h.tableSizes)
 	v1.GET("/stats/timeseries", k.RequireAuth, h.activityTimeseries)
 	v1.GET("/dashboard/sales", k.RequireAuth, h.salesInsight)
+	v1.GET("/dashboard/sources", k.RequireAuth, h.signupSources)
+	v1.GET("/dashboard/renewals", k.RequireAuth, h.renewalCohorts)
 }
 
 func (h *Handler) overview(c *gin.Context) {

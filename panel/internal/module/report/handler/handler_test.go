@@ -55,6 +55,8 @@ type fakeSvc struct {
 
 	activityPts []service.ActivityPoint
 	sales       service.SalesInsight
+	sources     service.SourceReport
+	renewals    service.RenewalCohorts
 	activityErr error
 	lastDays    int
 
@@ -157,6 +159,15 @@ func (f *fakeSvc) ActivityTimeseries(_ context.Context, days int) ([]service.Act
 func (f *fakeSvc) SalesInsight(_ context.Context, days int) (service.SalesInsight, error) {
 	f.lastDays = days
 	return f.sales, nil
+}
+
+func (f *fakeSvc) SignupSources(_ context.Context, days int, _ string) (service.SourceReport, error) {
+	f.lastDays = days
+	return f.sources, nil
+}
+
+func (f *fakeSvc) RenewalCohorts(context.Context) (service.RenewalCohorts, error) {
+	return f.renewals, nil
 }
 
 type kitHooks struct {
@@ -342,8 +353,10 @@ func TestRoutesRegistered(t *testing.T) {
 	want := []string{
 		"DELETE /v1/dashboard/integrity/:code/ack",
 		"GET /v1/dashboard/backlog/notifications",
+		"GET /v1/dashboard/renewals",
 		"GET /v1/dashboard/sales",
 		"GET /v1/dashboard/setup",
+		"GET /v1/dashboard/sources",
 		"GET /v1/dashboard/tasks",
 		"GET /v1/dashboard/traffic/nodes",
 		"GET /v1/dashboard/traffic/users",
