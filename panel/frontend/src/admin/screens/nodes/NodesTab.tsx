@@ -296,7 +296,7 @@ export function NodesTab() {
           <BulkAction busy={batch.isPending && batch.variables === 'disabled'} onClick={() => setBatchConfirm('disabled')}>
             隐藏
           </BulkAction>
-          <BulkAction onClick={openBatchEdit}>批量修改</BulkAction>
+          <BulkAction primary onClick={openBatchEdit}>批量修改</BulkAction>
         </BulkBar>
       ) : (
         <div className={s.filters}>

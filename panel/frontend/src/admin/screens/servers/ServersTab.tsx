@@ -138,7 +138,7 @@ export function ServersTab() {
       )}
       {target && live.size > 0 ? (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
-          <BulkAction busy={upgrade.isPending} onClick={() => setConfirmUpgrade('picked')}>
+          <BulkAction primary busy={upgrade.isPending} onClick={() => setConfirmUpgrade('picked')}>
             升级到 {target}（{live.size} 台）
           </BulkAction>
           {live.size >= UPGRADE_BATCH_MAX && <span>一次最多 {UPGRADE_BATCH_MAX} 台</span>}
