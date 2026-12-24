@@ -127,14 +127,12 @@ func Mount(r gin.IRoutes, fsys fs.FS, opts ...Option) {
 //------------------------------------------------------------------------------
 
 type handler struct {
-	releases *Releases
-	domain   string
-	fsys     fs.FS
-	index    []byte
-	etag     string
-	extra    func(ctx context.Context) ExtraSources
-	meta     func(ctx context.Context) IndexMeta
-	home     func(ctx context.Context) (Home, bool)
+	fsys  fs.FS
+	index []byte
+	etag  string
+	extra func(ctx context.Context) ExtraSources
+	meta  func(ctx context.Context) IndexMeta
+	home  func(ctx context.Context) (Home, bool)
 
 	mu          sync.Mutex
 	lastMeta    IndexMeta
@@ -169,33 +167,17 @@ func Handler(fsys fs.FS, opts ...Option) http.Handler {
 	// 入口页随二进制固定，启动时读一次；缺失时入口返回 404，不 panic ——
 	// 这是构建链的问题，不该让整个网关起不来
 	if index, err := fs.ReadFile(fsys, "index.html"); err == nil {
-		h.setIndex(index)
+		sum := sha256.Sum256(index)
+		h.index = index
+		h.etag = `"` + hex.EncodeToString(sum[:8]) + `"`
 	}
 	return h
-}
-
-func (h *handler) setIndex(index []byte) {
-	sum := sha256.Sum256(index)
-	h.index = index
-	h.etag = `"` + hex.EncodeToString(sum[:8]) + `"`
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if p == "/" {
-		if h.releases != nil {
-			v, ok := h.releases.current()
-			if ok {
-				w.Header().Set("X-Pandora-Web-Delivery", "1")
-			}
-			if v != nil {
-				w.Header().Set("X-Pandora-Web-Version", v.ID)
-				h.serveIndex(w, r, v.pages[h.domain])
-				return
-			}
-		}
-		w.Header().Set("X-Pandora-Web-Version", "embedded")
-		h.serveIndex(w, r, h)
+		h.serveIndex(w, r)
 		return
 	}
 	rel := strings.TrimPrefix(p, "/")
@@ -203,25 +185,15 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if rest, ok := strings.CutPrefix(rel, "assets/v/"); ok && h.releases != nil {
-		id, name, _ := strings.Cut(rest, "/")
-		data := h.releases.asset(id, h.domain+"/assets/"+name)
-		if data == nil {
-			http.NotFound(w, r)
-			return
-		}
-		writeAsset(w, r, name, bytes.NewReader(data))
-		return
-	}
 	h.serveAsset(w, r, rel)
 }
 
-func (h *handler) serveIndex(w http.ResponseWriter, r *http.Request, page *handler) {
-	if page.index == nil {
+func (h *handler) serveIndex(w http.ResponseWriter, r *http.Request) {
+	if h.index == nil {
 		http.NotFound(w, r)
 		return
 	}
-	body, etag := page.index, page.etag
+	body, etag := h.index, h.etag
 	var m IndexMeta
 	if h.meta != nil {
 		m = sanitizeMeta(h.meta(r.Context()))
@@ -232,7 +204,7 @@ func (h *handler) serveIndex(w http.ResponseWriter, r *http.Request, page *handl
 		raw, rawOK = h.home(r.Context())
 	}
 	if !m.zero() || rawOK {
-		body, etag = page.rendered(m, raw, rawOK)
+		body, etag = h.rendered(m, raw, rawOK)
 	}
 	csp := indexCSP
 	if h.extra != nil {
@@ -274,10 +246,6 @@ func (h *handler) serveAsset(w http.ResponseWriter, r *http.Request, rel string)
 		}
 		rs = bytes.NewReader(data)
 	}
-	writeAsset(w, r, rel, rs)
-}
-
-func writeAsset(w http.ResponseWriter, r *http.Request, rel string, rs io.ReadSeeker) {
 	hd := w.Header()
 	contentType, known := contentTypes[strings.ToLower(path.Ext(rel))]
 	if !known {
@@ -285,7 +253,7 @@ func writeAsset(w http.ResponseWriter, r *http.Request, rel string, rs io.ReadSe
 	}
 	hd.Set("Content-Type", contentType)
 	hd.Set("Cache-Control", assetCache)
-	http.ServeContent(w, r, path.Base(rel), time.Time{}, rs)
+	http.ServeContent(w, r, info.Name(), time.Time{}, rs)
 }
 
 // servable 拒绝一切不是「构建产物里的普通文件路径」的输入：

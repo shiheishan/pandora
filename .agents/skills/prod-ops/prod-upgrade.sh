@@ -162,21 +162,13 @@ plan_panel() {
   [ -n "$PANEL_VER" ] || die "读不出生产现在的面板版本（/opt/pandora/release.env）"
   if [ "$want" = "$PANEL_VER" ]; then say "生产已经是 $want，不用升"; say "结论：没有要做的"; exit 0; fi
   target="$want"
-  # 只换过前端（prod/ 的说明里 actual= 正是面板机上的程序）：按生产版本判、拿程序版本比礼品卡闸，与签认领的 handoff 同一判据。
-  # 只按程序版本判会让「先升」指向已经热切上去的那一版，与认领对不上、检出也不在它上面，计划有阻塞（12-24 拉取每 30 秒退 9）
-  local old="$PANEL_VER" logical prog=()
-  logical="$(cd "$repo" && bash "$RELEASE_SH" production-base 2>/dev/null)" || logical=""
-  if [ -n "$logical" ] && [ "$logical" != "$PANEL_VER" ] && [ "$logical" != "$want" ] &&
-     [ "$(cd "$repo" && bash "$RELEASE_SH" production-binary-base 2>/dev/null)" = "$PANEL_VER" ]; then
-    old="$logical" prog=("$PANEL_VER")
-  fi
-  diff="$(bash "$RELEASE_SH" diff "$old" "$target" "${prog[@]}" 2>&1)" || die "出不了 $old → $target 的摘要：$(tail -n 3 <<<"$diff")"
+  diff="$(bash "$RELEASE_SH" diff "$PANEL_VER" "$target" 2>&1)" || die "出不了 $PANEL_VER → $target 的摘要：$(tail -n 3 <<<"$diff")"
   verdict="$(grep '^迁移升级：' <<<"$diff" | tail -n 1 || true)"
   # 生产跳过了版本时按顺序先升紧挨着生产的那一版（release skill「迁移升级」），这一份计划只管这一步
   if [[ "$verdict" == 迁移升级：按顺序先升\ * ]]; then
     target="${verdict#迁移升级：按顺序先升 }"; target="${target%%（*}"
     RISKS+=("生产跳过了版本：这一步先升 $target，升完再对 $want 出计划（逐版升，出事尽量只换程序回滚）")
-    diff="$(bash "$RELEASE_SH" diff "$old" "$target" "${prog[@]}" 2>&1)" || die "出不了 $old → $target 的摘要"
+    diff="$(bash "$RELEASE_SH" diff "$PANEL_VER" "$target" 2>&1)" || die "出不了 $PANEL_VER → $target 的摘要"
     verdict="$(grep '^迁移升级：' <<<"$diff" | tail -n 1 || true)"
   fi
   tag_commit="$(git -C "$repo" rev-parse --verify -q "refs/tags/$target^{commit}")" || die "本检出没有标签 $target"

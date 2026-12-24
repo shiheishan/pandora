@@ -3,7 +3,7 @@ set -euo pipefail
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=0
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); trap 'rm -rf -- "$W"' EXIT
-export HOME=$W/home FAKE_DIR=$W PANDORA_RELEASE_BJ_TIME=12:00 PANDORA_DEPLOY_PAUSE_ENV=$W/pause
+export HOME=$W/home FAKE_DIR=$W PANDORA_RELEASE_BJ_TIME=12:00
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 mkdir -p "$HOME" "$W/bin" "$W/units" "$W/src" "$W/state"
 cp -r "$here/../../.." "$W/src/.agents"
@@ -46,7 +46,6 @@ EOF
 /bin/chmod +x "$W/bin/ssh" "$W/bin/gh"
 printf '1\t观察\n8\t结论：成功\nEND\t8\n' >"$W/scenario"
 echo 'echo launch >>"$FAKE_DIR/count"' >>"$W/bin/systemd-run"
-echo AUTO_RELEASE=on >"$W/pause"
 git init -q --bare "$W/origin"
 ssh-keygen -q -t ed25519 -N '' -f "$W/key"
 ssh-keygen -q -t ed25519 -N '' -f "$W/other"
@@ -93,7 +92,6 @@ echo "panel $(cat "$W/key.pub")" >signers
 echo 2 >"$W/sum"
 if run; then exit 1; fi
 echo 1 >"$W/sum"
-echo AUTO_RELEASE=on >"$W/pause"
 # prod-start/ 撤掉之后只认签名认领；还有的指向别的提交就拒绝
 git -C "$W/src" tag -f -a -m wrong "prod-start/$v" v1.0.0 >/dev/null; git -C "$W/src" push -q -f origin "refs/tags/prod-start/$v"
 git -C repo tag -d "prod-start/$v" >/dev/null
@@ -222,7 +220,7 @@ if PATH="$W/pushbin:$PATH" bash "$W/pushrepo/pull/push.sh" >/dev/null 2>&1; then
 export GIT_CONFIG_COUNT=0; unset GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 echo 'PASS push.sh 只传 origin/main 那个提交里的那一份'
 
-# 真标签、计划与签名回执。替换主机路径、两个 HTTP 端口和安装器。
+# 真标签、计划与签名回执。回执脚本只替换主机路径。
 cd "$W/src"
 git revert --no-edit HEAD >/dev/null
 mkdir -p panel/frontend
@@ -230,95 +228,62 @@ publish() {
   v=$1
   echo "$v" >panel/frontend/ui
   git add .; git commit -qm "$v"; sha=$(git rev-parse HEAD)
-  git tag "$v"; git tag -am start "prod-start/$v"
+  git tag "$v"
   git push -q origin main HEAD:dev --tags
 }
+pull() (cd "$W/state"; bash "$here/run.sh")
+reject() { if "$@"; then echo "应拒绝：$*"; exit 1; fi; }
+launches() { wc -l <"$W/count"; }
+sum=$(printf '%064d' 1)
+# 前端热切换 2026-12-24 撤掉：带 web 的旧式认领（签名是对的）面板机不执行，不留状态
 publish v1.0.2
-sign
-[[ $(git tag -l --format='%(contents:subject)' "prod-claim/$v-1") != *' web '* ]]
-export PANEL_WEB_PULL=on
+git -c gpg.format=ssh -c user.signingkey="$W/key" tag -s "prod-claim/$v-1" "$sha" \
+  -m "panel-pull-v1 shiheishan/pandora v1.0.0 $v $sha amd64 $sum $(date +%s) web $sum $sum"
+git push -q origin "refs/tags/prod-claim/$v-1"
+before=$(launches)
+reject pull
+[[ ! -e $W/state/$v && $(launches) == "$before" ]]
+# 只改前端的版本照样签整包认领，仓库变量 PANEL_WEB_PULL 没人读了
 publish v1.0.3
-for name in "pandora-web_$v.tar.gz" "pandora-web_$v.tar.gz.manifest.sha256"; do
-  if DENY=$name sign; then exit 1; fi
-done
-sign
-id=$(printf '%064d' 1)
-[[ $(git tag -l --format='%(contents:subject)' "prod-claim/$v-1") == *" web $id "* ]]
-mkdir -p "$W/deploy" "$W/results"
-sed "s|/opt/pandora/|$W/|g;s|/run/pandora-upgrade.lock|$W/upgrade.lock|" "$here/run.sh" >"$W/run"
+PANEL_WEB_PULL=on sign
+claim_oid=$(git rev-parse "refs/tags/prod-claim/$v-1")
+[[ $(git tag -l --format='%(contents:subject)' "prod-claim/$v-1") =~ ^panel-pull-v1\ shiheishan/pandora\ v1\.0\.0\ v1\.0\.3\ $sha\ amd64\ $sum\ [0-9]{10}$ ]]
+mkdir -p "$W/results"
 sed "s|^root=.*|root=$W/state|;s|^results=.*|results=$W/results|;s|^release=.*|release=$W/release.env|" \
   "$here/../../../../panel/deploy/panel-result.sh" >"$W/sign"
 cp "$W/other" "$W/state/result-key"
-printf '#!/bin/bash\necho pandora v1.0.0\necho 提交 %s\n' "$(git rev-parse v1.0.0)" >"$W/bin/pandora"
-chmod +x "$W/bin/pandora"
-printf 'PANDORA_RELEASE_VERSION=v1.0.0\nPANDORA_BINARY_SHA256=%s\n' "$(sha256sum /proc/$$/exe | cut -c1-64)" >"$W/release.env"
-printf '#!/bin/bash\necho %s\n' "$$" >"$W/bin/systemctl"
-cat >"$W/deploy/install-web.sh" <<'EOF'
-set -eu
-case $1 in
-  status) cat "$FAKE_DIR/live"; exit ;;
-  install|rollback) if flock -n "$FAKE_DIR/upgrade.lock" true; then exit 42; fi ;;
-  *) exit 1 ;;
-esac
-echo "$1 ${!#}" >>"$FAKE_DIR/web-actions"
-echo "${!#}" >"$FAKE_DIR/live"
-EOF
-cat >"$W/bin/curl" <<'EOF'
-#!/bin/bash
-live=$(cat "$FAKE_DIR/live")
-if [[ ${!#} == */readyz ]]; then echo 200; exit; fi
-if [[ ${!#} == *9001/ && $live != embedded && ${BAD:-} == yes ]]; then live=wrong; fi
-printf 'HTTP/1.1 200 OK\r\nX-Pandora-Web-Version: %s\r\nX-Pandora-Web-Delivery: %s\r\n' "$live" "${DELIVERY:-1}"
-EOF
-chmod +x "$W/bin/curl"
-pull() (cd "$W/state"; bash "$W/run")
-reject() { if "$@"; then echo "应拒绝：$*"; exit 1; fi; }
-echo embedded >"$W/live"
-ARCHIVE=changed reject pull
-(exec 7>"$W/upgrade.lock"; flock 7; pull)
-test ! -e "$W/state/$v"
-BAD=yes pull
-[[ $(cat "$W/live") == embedded && $(tail -1 "$W/web-actions") == 'rollback embedded' ]]
-bash "$W/sign" | grep '^panel-result-v1 .* failed rolled-back$'
-publish v1.0.4; sign; pull; pull
-[[ $(cat "$W/live") == "$id" && $(wc -l <"$W/web-actions") == 3 ]]
-bash "$W/sign" >"$W/result"
-bash "$W/sign" read | cmp - "$W/result"
-echo embedded >"$W/live"
-reject bash "$W/sign" read
-echo "$id" >"$W/live"
-git tag "prod/$v"
-publish v1.0.5; sign
-# 不支持热切换的进程走原整包。计划从程序版本开始，回执从上一逻辑版开始。
 mv "$W/units" "$W/old"; mkdir "$W/units"
 cp "$W/original-systemctl" "$W/bin/systemctl"
-DELIVERY=0 pull
+pull; pull
+[[ $(launches) == $((before + 1)) ]]
 unit=$(tail -1 "$W/state/events" | cut -f3)
-grep -q ' full ' "$W/state/proof-$v"
-printf 'unit=%s\naction=upgrade\nfrom=v1.0.0\nto=%s\nresult=ok\n' "$unit" "$v" >"$W/results/$unit"
-echo "PANDORA_RELEASE_VERSION=$v" >"$W/release.env"
-reject bash "$W/sign"
-echo embedded >"$W/live"
-bash "$W/sign" | grep "^panel-result-v1 shiheishan/pandora v1.0.4 $v .* ok ok$"
-printf 'unit=%s-monitor\naction=monitor\nfrom=%s\nto=%s\nresult=rolled-back\n' "$unit" "$v" "$v" >"$W/results/$unit-monitor"
+# 认领记录的格式不变（五个字段）：撤掉之前那些版本的回执脚本还按它读
+[[ $(cat "$W/state/proof-$v") == "$claim_oid v1.0.0 full - embedded" ]]
+printf 'unit=%s\naction=upgrade\nfrom=v1.0.0\nto=%s\nresult=ok\nfirst_ready=%s\n' "$unit" "$v" "$EPOCHSECONDS" >"$W/results/$unit"
+# 装着的还不是这一版：不签
 echo PANDORA_RELEASE_VERSION=v1.0.0 >"$W/release.env"
 reject bash "$W/sign"
-echo "$id" >"$W/live"
-bash "$W/sign" | grep "^panel-result-v1 shiheishan/pandora v1.0.4 $v .* monitor rolled-back$"
+echo "PANDORA_RELEASE_VERSION=$v" >"$W/release.env"
+bash "$W/sign" >"$W/result"
+grep -E "^panel-result-v2 shiheishan/pandora v1\.0\.0 $v $sha $claim_oid $unit ok ok first_ready=[0-9]{10}$" "$W/result"
+bash "$W/sign" read | cmp - "$W/result"
+# 回执只签给 run.sh 验过签的那个认领对象；交付方式不是整包的记录（热切换留下的）不签
+cp "$W/state/proof-$v" "$W/proof.ok"
+printf '%s v1.0.0 full - embedded\n' "$(git rev-parse v1.0.0)" >"$W/state/proof-$v"
+reject bash "$W/sign"
+reject bash "$W/sign" read
+sed 's/ full / web /' "$W/proof.ok" >"$W/state/proof-$v"
+reject bash "$W/sign"
+cp "$W/proof.ok" "$W/state/proof-$v"
+bash "$W/sign" read | cmp - "$W/result"
+# 后台监控回滚：装回起点之后才签，旧的成功缓存作废
+printf 'unit=%s-monitor\naction=monitor\nfrom=%s\nto=%s\nresult=rolled-back\n' "$unit" "$v" "$v" >"$W/results/$unit-monitor"
+reject bash "$W/sign"
+echo PANDORA_RELEASE_VERSION=v1.0.0 >"$W/release.env"
+bash "$W/sign" | grep "^panel-result-v1 shiheishan/pandora v1.0.0 $v .* monitor rolled-back$"
+reject bash "$W/sign" read
+# 整包回滚后的下一版从回滚前的生产版本认领
 git tag "prod/$v"; git tag "prod-failed/$v"
-publish v1.0.6; sign
-base=$(git tag -l --format='%(contents:subject)' "prod-claim/$v-1" | cut -d' ' -f3)
-echo "整包回滚后认领基准：$base"
-mv "$W/units" "$W/old2"; mkdir "$W/units"
-sed -i "2i if [[ \$* == 'show -p MainPID --value pandora-serve.service' ]]; then echo $$; exit; fi" "$W/bin/systemctl"
-printf 'PANDORA_BINARY_SHA256=%s\n' "$(sha256sum /proc/$$/exe | cut -c1-64)" >>"$W/release.env"
-printf 'id=test\nversion=v1.0.0\nuntil=%s\n' "$((EPOCHSECONDS+600))" >"$W/pandora-upgrade/monitor.env"
-[[ $base == v1.0.4 ]]
-pull
-grep ' full ' "$W/state/proof-$v"
-[[ $(wc -l <"$W/web-actions") == 3 ]]
-grep -E '^panel-result-v2 .* ok ok first_ready=[0-9]{10} actual=v1\.0\.0$' "$W/result"
-touch panel/backend.go
-publish v1.0.7; sign
-[[ $(git tag -l --format='%(contents:subject)' "prod-claim/$v-1") != *' web '* ]]
-echo 'PASS 默认关闭、双附件来源、篡改、互斥、双端核验回退、缓存失效、前端之后整包回执'
+publish v1.0.4; sign
+[[ $(git tag -l --format='%(contents:subject)' "prod-claim/$v-1" | cut -d' ' -f3) == v1.0.0 ]]
+echo 'PASS 只签整包认领、不执行带 web 的旧认领、回执绑定认领对象、缓存失效、监控回滚、回滚后的认领基准'

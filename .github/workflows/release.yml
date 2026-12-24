@@ -220,8 +220,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARCH: ${{ matrix.arch }}
-          # 与 auto-release.yml 签名认领同一个开关：只改前端的版本热切前端还是整包升级，定回滚基准（release.sh web_swap）
-          PANEL_WEB_PULL: ${{ vars.PANEL_WEB_PULL }}
         run: bash .github/scripts/release-rollback.sh release
 
   reproduce:
@@ -328,9 +326,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.HUGEICONS_NPM_TOKEN }}
         run: |
           bash panel/deploy/build-release.sh "$RUNNER_TEMP/dist" --compile "$ARCH"
-          if [[ $ARCH == amd64 ]]; then
-            bash panel/deploy/build-web.sh "$RUNNER_TEMP/dist" "$PANDORA_VERSION"
-          fi
           cd "$RUNNER_TEMP/dist"
           sha256sum "pandora-panel_${PANDORA_VERSION}_linux_${ARCH}/bin/pandora" > "$ARCH.sha256"
       - uses: actions/upload-artifact@v7
@@ -422,13 +417,12 @@ jobs:
                 || { echo "::error::发布包缺少 pdnd-manifest.json.sig: $pkg"; exit 1; }
             fi
           done
-          web="pandora-web_${VERSION}.tar.gz"
-          cp -- "$dist/$web" "$dist/$web.manifest.sha256" "$out/"
           cp -- panel/deploy/get.sh "$out/get.sh"
           cd "$out"
           sha256sum --strict -c -- *.tar.gz.sha256
-          files=(get.sh pandora-panel_* pandora-web_*)
-          [ "${#files[@]}" -eq 9 ] || { echo "::error::附件数不对：${files[*]}"; exit 1; }
+          # SHA256SUMS 覆盖其余全部附件（两个包、它们的 .sha256 与 .manifest.sha256、get.sh）
+          files=(get.sh pandora-panel_*)
+          [ "${#files[@]}" -eq 7 ] || { echo "::error::附件数不对：${files[*]}"; exit 1; }
           sha256sum -- "${files[@]}" > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v7
@@ -465,8 +459,6 @@ jobs:
           subject-path: |
             assets/pandora-panel_*.tar.gz
             assets/pandora-panel_*.tar.gz.manifest.sha256
-            assets/pandora-web_*.tar.gz
-            assets/pandora-web_*.tar.gz.manifest.sha256
             assets/get.sh
             assets/SHA256SUMS
       - name: Create the GitHub Release
@@ -490,5 +482,5 @@ jobs:
           } > "$notes"
           gh release create "$TAG" \
             pandora-panel_*.tar.gz pandora-panel_*.tar.gz.sha256 pandora-panel_*.tar.gz.manifest.sha256 \
-            pandora-web_*.tar.gz pandora-web_*.tar.gz.manifest.sha256 get.sh SHA256SUMS \
+            get.sh SHA256SUMS \
             --verify-tag --title "$TAG" --notes-file "$notes" "${prerelease[@]}"

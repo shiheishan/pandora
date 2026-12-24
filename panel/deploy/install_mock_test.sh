@@ -56,7 +56,7 @@ deploy_real_files() {
   local root="$1/deploy"
   mkdir -p "$root/systemd"
   local f
-  for f in install.sh install-lib.sh install-web.sh public-base-url.sh platform.sh bootstrap.sh admin-url.sh \
+  for f in install.sh install-lib.sh public-base-url.sh platform.sh bootstrap.sh admin-url.sh \
     render-nginx.sh configure-app-role.sql nginx-pandora.conf postgresql-pandora.conf \
     config.example.yaml secrets.env.example; do
     cp "$DEPLOY/$f" "$root/$f"
@@ -654,7 +654,7 @@ done
 [ -f "$SB/opt/pandora/geoip/ip2region_v4.xdb" ] || fail 'geoip'
 [ -f "$SB/opt/pandora/geoip/ip2region_v6.xdb" ] || fail 'geoip v6'
 [ -f "$SB/opt/pandora/release.env" ] || fail 'release.env'
-for f in install-web.sh admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh \
+for f in admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh \
   healthcheck.sh error-groups.sh edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh; do
   [ -f "$SB/opt/pandora/deploy/$f" ] || fail "host script $f"
 done
@@ -727,9 +727,13 @@ REL_ROOT2="$(make_release t2 '# build=t2')"
 rd="$SB/var/lib/pandora-node-round"
 mkdir -p "$rd"; touch "$rd/round.env"; cp -a "$SB/opt/pandora/pdnd-dist" "$rd/dist"; cp -a "$SB/opt/pandora/pdnd-dist" "$rd/pending-dist"
 touch "$SB/opt/pandora/deploy/node-round.sh" "$SB/opt/pandora/deploy/node-round.src"
+# 撤掉的前端热切换（2026-12-24）留下的切换脚本、前端包目录与指针：同样删掉
+mkdir -p "$SB/opt/pandora/web/releases/old"; touch "$SB/opt/pandora/web/current.build" "$SB/opt/pandora/web/releases/old/SHA256SUMS"
+touch "$SB/opt/pandora/deploy/install-web.sh"
 run_install "$REL_ROOT2" '' || fail "leftover round install: $(tail -5 "$OUT")"
 diff -rq "$REL_ROOT2/pdnd-dist" "$SB/opt/pandora/pdnd-dist" || fail 'leftover round: pdnd-dist is not this release'
 [ ! -e "$SB/opt/pandora/deploy/node-round.sh" ] && [ ! -e "$SB/opt/pandora/deploy/node-round.src" ] || fail 'leftover round: node-round scripts kept'
+[ ! -e "$SB/opt/pandora/deploy/install-web.sh" ] && [ ! -e "$SB/opt/pandora/web" ] || fail 'leftover web swap: install-web.sh or web/ kept'
 run_install "$REL_ROOT" '' || fail "leftover round reinstall t1: $(tail -5 "$OUT")"
 diff -rq "$REL_ROOT/pdnd-dist" "$SB/opt/pandora/pdnd-dist" || fail 'leftover round: back to t1 did not install t1 pdnd-dist'
 rm -rf "$rd"
@@ -790,6 +794,21 @@ grep -q '停不下 pandora 服务' "$OUT" || fail "case3c: 没说停不下：$(t
 ! grep -q '^pandora migrate up' "$EV" || fail 'case3c: 停不下还跑了迁移'
 [ "$(sha256sum <"$SB/opt/pandora/bin/pandora")" = "$bin_before" ] && [ "$(cat "$SB/opt/pandora/pdnd-dist/pdnd-manifest.json")" = "$dist_before" ] \
   && [ "$(cat "$SB/opt/pandora/install.sha256")" = "$rec_before" ] || fail 'case3c: 停不下还换了程序、节点升级包或安装记录'
+
+# --- 用例 3d：安装目录不是部署方独占的真实目录（换成了指向别处的链接，或别的账号能写）：停服务、删旧文件之前就拒绝 ------
+# 安装时要递归删掉 <安装目录>/web（撤掉的前端热切换留下的），目录不安全就什么都不能动（oracle 审查 12-24）
+mv "$SB/opt/pandora" "$T/real-pandora"; mkdir -p "$T/elsewhere/web"; touch "$T/elsewhere/web/keep"
+ln -s "$T/elsewhere" "$SB/opt/pandora"
+if run_install "$REL_ROOT" ''; then fail 'case3d: 安装目录是链接也装了'; fi
+grep -q '安装目录属主或权限不安全' "$OUT" || fail "case3d: 没说安装目录不安全：$(tail -3 "$OUT")"
+[ -e "$T/elsewhere/web/keep" ] || fail 'case3d: 沿着链接删了别处的 web/'
+! grep -q 'systemctl stop pandora-serve' "$EV" || fail 'case3d: 拒绝之前停了服务'
+rm "$SB/opt/pandora"; mv "$T/real-pandora" "$SB/opt/pandora"
+chmod 0777 "$SB/opt/pandora"
+if run_install "$REL_ROOT" ''; then fail 'case3d: 安装目录别的账号能写也装了'; fi
+grep -q '安装目录属主或权限不安全' "$OUT" || fail "case3d: 没说安装目录不安全（0777）：$(tail -3 "$OUT")"
+! grep -q 'systemctl stop pandora-serve' "$EV" || fail 'case3d: 拒绝之前停了服务（0777）'
+chmod 0755 "$SB/opt/pandora"
 
 # --- 用例 4：首装迁移失败 ----------------------------------------------------
 prepare_sandbox

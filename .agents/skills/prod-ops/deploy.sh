@@ -17,7 +17,6 @@
 #   deploy.sh install <vX.Y.Z>          用这一版发布包的 install.sh 装它：改了单元、nginx、geoip 的新版（出事自动装回上一版），
 #                                       以及用 install.sh 升上来之后回到上一版（要退迁移时另加 PANDORA_UPGRADE_CONFIRM_DOWN=1，先问用户）
 #   deploy.sh status                    当前程序、迁移版本、安装记录、快照（能不能 rollback）与历史
-#   deploy.sh paused                    只读，只留给面板机上还没重装的 panel-pull/run.sh：打 RELEASE_PAUSED=0|1、DEPLOY_PAUSED=0|1
 #   deploy.sh ro-key                    把运维项目 secret PROD_RO_SSH_KEY 的公钥装成巡检只读账号 pandora-ro 唯一的 authorized_keys
 #                                       （带 restrict：不给端口转发、agent 转发、pty）。换钥后重跑；账号由 install.sh 建，先装带它的版本
 #
@@ -31,26 +30,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 repo="$(cd "$here/../../.." && pwd -P)"
 export SSH_AUTH_SOCK="${SSH_AUTH_SOCK_PROD:-$HOME/.ssh/prod/agent.sock}"
-case "${1:-}" in upgrade | rollback | install | status | ro-key | wait | paused) ;; *) sed -n '2,29p' "$0" >&2; exit 64 ;; esac
-
-# 发版暂停与停止部署已撤（发版流水线合并，2026-12-19，xiaobai 授权）：upgrade、install 不再看 dev 上的 .github/auto-release.env。
-# paused 子命令只留给面板机上还没重装的 panel-pull/run.sh（它在前端热切换前调一次），run.sh 重装后第三段删。
-# PANDORA_DEPLOY_PAUSE_ENV 只给测试，指一份本地文件代替
-pause_flags() {
-  local f
-  if [ -n "${PANDORA_DEPLOY_PAUSE_ENV:-}" ]; then f="$(cat -- "$PANDORA_DEPLOY_PAUSE_ENV")" || return 4
-  else
-    # 写明 refspec：单分支检出里 fetch origin dev 不一定更新 origin/dev
-    timeout 60 git -C "$repo" fetch -q origin +refs/heads/dev:refs/remotes/origin/dev 2>/dev/null || return 4
-    f="$(git -C "$repo" show origin/dev:.github/auto-release.env 2>/dev/null)" || return 4
-  fi
-  printf 'RELEASE_PAUSED=%s\nDEPLOY_PAUSED=%s\n' "$(grep -qx 'RELEASE_PAUSED=1' <<<"$f" && echo 1 || echo 0)" \
-    "$(grep -qx 'DEPLOY_PAUSED=1' <<<"$f" && echo 1 || echo 0)"
-}
-if [ "$1" = paused ]; then
-  pause_flags || { echo "deploy: 取不到 origin/dev 的 .github/auto-release.env，判不了暂停" >&2; exit 4; }
-  exit 0
-fi
+case "${1:-}" in upgrade | rollback | install | status | ro-key | wait) ;; *) sed -n '2,28p' "$0" >&2; exit 64 ;; esac
 
 if [ "$1" = ro-key ]; then
   # 公钥从 secret 的私钥推出来：先清空 prod-ro 的 agent（不然 connect.sh 复用里面的旧钥匙，换钥时会把旧公钥再装一遍），

@@ -14,61 +14,45 @@ IFS=$'\t' read -r v from unit stage at extra <<<"$row"
 [[ $v =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $from =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ $unit =~ ^pandora-upgrade-[0-9]{8}T[0-9]{6}Z$ && $at =~ ^[0-9]{10}$ && -z $extra ]]
 current=$(sed -n 's/^PANDORA_RELEASE_VERSION=//p' "$release")
-actual=$from mode=full previous=embedded expected_oid=''
-installer=${release%/*}/deploy/install-web.sh
+# run.sh 认领时记下它验过签的那个认领对象，回执只签给它。第三个字段是交付方式，只认整包；它后面的字段是 2026-12-24 撤掉的
+# 前端热切换留下的固定值，不读
+expected_oid=''
 if [[ -e $root/proof-$v ]]; then
-  read -r expected_oid actual mode id previous <"$root/proof-$v"
-  [[ $expected_oid =~ ^[a-f0-9]{40}$ && $actual =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-  [[ $mode == full || ( $mode == web && $id =~ ^[a-f0-9]{64}$ ) ]]
-  [[ $previous == embedded || $previous =~ ^[a-f0-9]{64}$ ]]
+  read -r expected_oid _ mode _ <"$root/proof-$v"
+  [[ $expected_oid =~ ^[a-f0-9]{40}$ && $mode == full ]]
 fi
-if [[ $mode == web ]]; then
-  [[ $current == "$actual" ]]
-  case $stage in
-    ok) status=ok; expected=$id ;;
-    failed) status=rolled-back; expected=$previous ;;
-    *) exit 1 ;;
-  esac
-  record="first_ready=$at"
-else
-  field() { sed -n "s/^$1=//p" <<<"$record"; }
-  record=$(cat "$results/$unit")
-  [[ $(field unit) == "$unit" && $(field action) =~ ^(install|upgrade)$ ]]
+field() { sed -n "s/^$1=//p" <<<"$record"; }
+record=$(cat "$results/$unit")
+[[ $(field unit) == "$unit" && $(field action) =~ ^(install|upgrade)$ ]]
+status=$(field result)
+# 预检就拒绝时 upgrade.sh 还没读出起点，from 是空的
+[[ ( $(field from) == "$from" || ( $status == refused && -z $(field from) ) ) && $(field to) == "$v" ]]
+if [[ -e $results/$unit-monitor ]]; then
+  [[ $stage == ok && $status == ok ]]
+  # upgrade 的 fault_settle 从故障版回退；install_rollback 沿用安装时的起点。
+  monitor_from=$from
+  if [[ $(field action) == upgrade ]]; then monitor_from=$v; fi
+  record=$(cat "$results/$unit-monitor")
+  [[ $(field unit) == "$unit-monitor" && $(field action) == monitor ]]
+  [[ $(field from) == "$monitor_from" && $(field to) == "$v" ]]
   status=$(field result)
-  # 预检就拒绝时 upgrade.sh 还没读出起点，from 是空的
-  [[ ( $(field from) == "$actual" || ( $status == refused && -z $(field from) ) ) && $(field to) == "$v" ]]
-  if [[ -e $results/$unit-monitor ]]; then
-    [[ $stage == ok && $status == ok ]]
-    # upgrade 的 fault_settle 从故障版回退；install_rollback 沿用安装时的起点。
-    monitor_from=$actual
-    if [[ $(field action) == upgrade ]]; then monitor_from=$v; fi
-    record=$(cat "$results/$unit-monitor")
-    [[ $(field unit) == "$unit-monitor" && $(field action) == monitor ]]
-    [[ $(field from) == "$monitor_from" && $(field to) == "$v" ]]
-    status=$(field result)
-    stage=monitor
-  fi
-  case $stage:$status in
-    ok:ok) [[ $current == "$v" ]]; expected=embedded ;;
-    failed:rolled-back|monitor:rolled-back|failed:failed) [[ $current == "$actual" ]]; expected=$previous ;;
-    # 拒绝：改任何东西之前停下，生产没变，收件方记成失败（12-21 生产：签不出回执，收件每分钟失败，交接停到 stuck 兜底）。
-    # 结局是这个单元自己记的，不看现在装着什么：接手线程之后可能已经升了别的版本，回执照签，收件方见到接手的认领就不记
-    refused:refused) expected='' ;;
-    *) echo '没有可自动确认的结局' >&2; exit 1 ;;
-  esac
+  stage=monitor
 fi
-if [[ -n $expected && ( $mode == web || -f $installer || $expected != embedded ) ]]; then
-  live=$(bash "$installer" status)
-  [[ $live == "$expected" ]]
-fi
+case $stage:$status in
+  ok:ok) [[ $current == "$v" ]] ;;
+  failed:rolled-back|monitor:rolled-back|failed:failed) [[ $current == "$from" ]] ;;
+  # 拒绝：改任何东西之前停下，生产没变，收件方记成失败（12-21 生产：签不出回执，收件每分钟失败，交接停到 stuck 兜底）。
+  # 结局是这个单元自己记的，不看现在装着什么：接手线程之后可能已经升了别的版本，回执照签，收件方见到接手的认领就不记
+  refused:refused) ;;
+  *) echo '没有可自动确认的结局' >&2; exit 1 ;;
+esac
 protocol=panel-result-v1
 suffix=''
 if [[ $stage == ok ]]; then
-  ready=$(sed -n 's/^first_ready=//p' <<<"$record")
+  ready=$(field first_ready)
   if [[ $ready =~ ^[0-9]{10}$ ]]; then
     protocol=panel-result-v2
     suffix=" first_ready=$ready"
-    if [[ $mode == web ]]; then suffix+=" actual=$actual"; fi
   fi
 fi
 if [[ ${1:-} == read ]]; then
@@ -83,10 +67,6 @@ claim=refs/tags/prod-claim/$v-1
 sha=$(git -C "$root/repo" rev-parse --verify "$claim^{commit}")
 oid=$(git -C "$root/repo" rev-parse --verify "$claim")
 [[ -z $expected_oid || $oid == "$expected_oid" ]]
-if [[ $mode == web ]]; then
-  subject=$(git -C "$root/repo" for-each-ref --format='%(contents:subject)' "$claim")
-  [[ $subject == *" web $id "* ]]
-fi
 message="$protocol shiheishan/pandora $from $v $sha $oid $unit $stage $status$suffix"
 sig=$(ssh-keygen -Y sign -q -n pandora-result -f "$root/result-key" <<<"$message")
 printf '%s\n%s\n' "$message" "$sig"

@@ -41,37 +41,23 @@ verified_download() {
   done
 }
 manifest() {
-  if [[ $1 == "$panel" ]]; then
-    # 新旧整包都有总清单的来源证明，旧版未给子清单单独出证明。
-    verified_download SHA256SUMS >&2
-    gh release download "$v" -p "$1.manifest.sha256" -D "$tmp"
-    (cd "$tmp" && sha256sum -- "$1.manifest.sha256") | grep -Fx -f - "$tmp/SHA256SUMS" >&2
-  else
-    verified_download "$1.manifest.sha256" >&2
-  fi
+  # 新旧整包都有总清单的来源证明，旧版未给子清单单独出证明：一律核子清单在总清单里
+  verified_download SHA256SUMS >&2
+  gh release download "$v" -p "$asset.manifest.sha256" -D "$tmp"
+  (cd "$tmp" && sha256sum -- "$asset.manifest.sha256") | grep -Fx -f - "$tmp/SHA256SUMS" >&2
   local line
-  IFS= read -r line <"$tmp/$1.manifest.sha256"
+  IFS= read -r line <"$tmp/$asset.manifest.sha256"
   [[ $line =~ ^([a-f0-9]{64})'  SHA256SUMS'$ ]]
   echo "${BASH_REMATCH[1]}"
 }
 shopt -s inherit_errexit
-panel=$asset
-sum=$(manifest "$panel")
-web=''
+sum=$(manifest)
+# 生产那一版的结果标签与版本标签指向同一个提交才签
 base_sha=$(git rev-parse --verify "refs/tags/prod/$base^{commit}")
 [[ $(git rev-parse --verify "refs/tags/$base^{commit}") == "$base_sha" ]]
-if [[ ${PANEL_WEB_PULL:-} == on ]] &&
-   git diff --quiet --no-renames --ignore-submodules=none "$base_sha" "$sha" -- ':(exclude)panel/frontend/**' &&
-   changed=$(git diff --name-only --no-renames "$base_sha" "$sha" -- panel/frontend/) && [[ -n $changed ]]; then
-  asset="pandora-web_${v}.tar.gz"
-  id=$(manifest "$asset")
-  verified_download "$asset"
-  digest=$(sha256sum "$tmp/$asset")
-  web=" web $id ${digest%% *}"
-fi
 printf '%s\n' "$key" >"$tmp/key"; unset key
 claim=prod-claim/$v-1
 git -c gpg.format=ssh -c user.signingkey="$tmp/key" tag -s "$claim" "$sha" \
-  -m "panel-pull-v1 shiheishan/pandora $base $v $sha amd64 $sum $(date +%s)$web"
+  -m "panel-pull-v1 shiheishan/pandora $base $v $sha amd64 $sum $(date +%s)"
 git push -q origin "refs/tags/$claim"
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "claimed=$v" >>"$GITHUB_OUTPUT"; fi

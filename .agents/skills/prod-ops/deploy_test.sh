@@ -24,8 +24,7 @@ cleanup() {
 trap cleanup EXIT
 FAILED=0
 mkdir -p "$W/bin" "$W/units" "$W/home"
-export FAKE_DIR="$W" HOME="$W/home" PANDORA_DEPLOY_PAUSE_ENV="$W/auto-release.env"
-: >"$W/auto-release.env"
+export FAKE_DIR="$W" HOME="$W/home"
 
 # 假 ssh：远端命令交给 bash 在本机跑（PATH 里是下面的假命令），面板机的 /var/lib/pandora-upgrade 换成 $FAKE_DIR/remote；
 # ro-key 之类不在这里测
@@ -171,19 +170,6 @@ tick; scen '1|[t] 结论：成功' 'END|1'
 before="$(ls "$W/units" | wc -l)"
 PANDORA_RELEASE_BJ_TIME=23:30 run 0 'n 夜里照常升' upgrade v9
 [ "$(ls "$W/units" | wc -l)" -gt "$before" ] && echo "PASS n：起了单元" || { echo "FAIL n：没起单元：$(tail -n 2 "$W/out" | tr '\n' ' ')"; FAILED=1; }
-
-# n2 停止部署已撤（2026-12-19）：dev 上留着旧的 DEPLOY_PAUSED=1、或开关文件读不到，upgrade 都照常起单元；
-# paused 子命令只留给面板机上还没重装的 run.sh，照旧打两档
-printf 'AUTO_RELEASE=on\nDEPLOY_PAUSED=1\n' >"$W/auto-release.env"
-tick; scen '1|[t] 结论：成功' 'END|1'
-before="$(ls "$W/units" | wc -l)"
-run 0 'n2 停止部署已撤：照常升' upgrade v9
-[ "$(ls "$W/units" | wc -l)" -gt "$before" ] && echo "PASS n2：起了单元" || { echo "FAIL n2：没起单元：$(tail -n 2 "$W/out" | tr '\n' ' ')"; FAILED=1; }
-tick; scen '1|[t] 结论：成功' 'END|1'
-PANDORA_DEPLOY_PAUSE_ENV="$W/nonexist" run 0 'n2 读不到开关也照常升' upgrade v9
-run 0 'n2 paused 打两档' paused
-grep -qx 'DEPLOY_PAUSED=1' "$W/out" && grep -qx 'RELEASE_PAUSED=0' "$W/out" && echo "PASS n2：paused" || { echo "FAIL n2：paused 输出 $(cat "$W/out")"; FAILED=1; }
-: >"$W/auto-release.env"
 
 # n3 检出不含要装的版本（运维检出落后）：在 /tmp 的 worktree 里切到那个标签、用它的 deploy.sh 重跑，不拿旧检出的 upgrade.sh 去升
 vb="$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.test \

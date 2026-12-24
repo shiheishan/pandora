@@ -45,9 +45,6 @@ GITHUB_REPOSITORY=test/repo bash -eo pipefail -c "$(yq -e '.jobs.wake.steps[].ru
 [[ $(cat dispatch) == 'workflow run auto-release.yml -R test/repo --ref main' ]]
 require '.jobs.receipt.permissions.actions == "write" and .jobs.release.permissions.actions == "read"'
 require '.jobs.release.steps[] | select(.id == "handoff") | .env.PANEL_PULL == "${{ vars.PANEL_PULL }}"'
-# 前端热切换的开关只有一个：签名认领（sign.sh）与定回滚基准（release.sh web_swap，由 rollback-compat.yml 与 release.yml 传）
-# 读同一个仓库变量。plan 不再读它（2026-12-24 起有版本在路上一律排队，不分它改了什么）
-require '.jobs.release.steps[] | select(.id == "sign") | .env.PANEL_WEB_PULL == "${{ vars.PANEL_WEB_PULL }}"'
 require '.jobs.release.steps[] | select(.id == "sign") | (.env.VERSION == "${{ steps.handoff.outputs.version }}" and .env.SHA == "${{ steps.handoff.outputs.sha }}")'
 [[ $(step 'release.sh plan, ship' if) == "steps.switch.outputs.on == 'true' && inputs.check != true" ]]
 [[ $(step 'release.sh handoff' if) == "steps.switch.outputs.on == 'true' && inputs.check != true" ]]

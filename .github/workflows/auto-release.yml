@@ -172,7 +172,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PANEL_SIGNING_KEY: ${{ secrets.PANEL_SIGNING_KEY }}
-          PANEL_WEB_PULL: ${{ vars.PANEL_WEB_PULL }}
           VERSION: ${{ steps.handoff.outputs.version }}
           SHA: ${{ steps.handoff.outputs.sha }}
         run: bash .agents/skills/prod-ops/panel-pull/sign.sh "$VERSION" "$SHA"

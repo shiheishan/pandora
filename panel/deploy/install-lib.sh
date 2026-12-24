@@ -32,7 +32,7 @@ UNITS=(pandora-serve.service pandora-worker.service pandora-backup.service pando
   pandora-health.service pandora-health.timer pandora-tls-renew.service pandora-tls-renew.timer
   pandora-shop-tls.service pandora-shop-tls.timer
   pandora-geoip.service pandora-geoip.timer pandora-upgrade-resume.service)
-HOST_SCRIPTS=(install-web.sh admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh
+HOST_SCRIPTS=(admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh
   healthcheck.sh error-groups.sh edge-tls.sh shop-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh)
 HOST_DATA=(configure-app-role.sql nginx-pandora.conf backup-webdav.example.json RUNBOOK.md)
 DROPIN=pandora.conf
@@ -275,15 +275,11 @@ pandora_ensure_user() {
 }
 
 pandora_ensure_dirs() {
-  # 不接管可能已由其他账号填充的资源树，也不跟随链接。
-  local dir
-  for dir in "$INSTALL_DIR" "$INSTALL_DIR/web" "$INSTALL_DIR/web/releases"; do
-    if [[ ! -e $dir ]]; then mkdir -p -m 0755 "$dir"; fi
-    [[ -d $dir && ! -L $dir && $(stat -c %u "$dir") == "$EUID" && $(stat -c %a "$dir") == 755 ]] || die "前端目录属主或权限不安全：$dir"
-  done
-  local unsafe
-  unsafe=$(find "$INSTALL_DIR/web" \( ! -uid "$EUID" -o -perm /022 -o \( ! -type d ! -type f \) \) -print -quit) || die '检查前端目录失败'
-  [[ -z $unsafe ]] || die '前端目录存在非部署方独占的文件'
+  # 安装目录必须是部署方独占的真实目录，不跟随链接：往里装的是程序与 root 定时跑的脚本，
+  # pandora_install_host_files 还要递归删掉里面以前留下的目录
+  if [[ ! -e $INSTALL_DIR ]]; then mkdir -p -m 0755 "$INSTALL_DIR"; fi
+  [[ -d $INSTALL_DIR && ! -L $INSTALL_DIR && $(stat -c %u "$INSTALL_DIR") == "$EUID" && $(stat -c %a "$INSTALL_DIR") == 755 ]] \
+    || die "安装目录属主或权限不安全：$INSTALL_DIR"
   install -d -m 0755 "$INSTALL_DIR/bin" "$INSTALL_DIR/deploy" "$INSTALL_DIR/pdnd-dist" "$INSTALL_DIR/geoip"
   pandora_own root:root "$INSTALL_DIR/bin" "$INSTALL_DIR/deploy" "$INSTALL_DIR/pdnd-dist" "$INSTALL_DIR/geoip"
   install -d -m 0750 "$ETC_DIR"
@@ -909,6 +905,10 @@ pandora_install_host_files() {
   fi
   # 节点轮次脚本 2026-12-19 撤掉（面板自己收敛），以前的包装过它与来历；面板机上的定时器与轮次目录由 upgrade.sh 清
   rm -f -- "$INSTALL_DIR/deploy/node-round.sh" "$INSTALL_DIR/deploy/node-round.src"
+  # 前端热切换 2026-12-24 撤掉（前端只随整包里的程序走），以前的包装过它的切换脚本、建过存前端包的目录。
+  # 这里服务已停（install.sh 第 4 步）；装回旧版时旧版的 install.sh 会重建
+  rm -f -- "$INSTALL_DIR/deploy/install-web.sh"
+  rm -rf -- "${INSTALL_DIR:?}/web"
   pandora_own root:root "$INSTALL_DIR/deploy"/*
 }
 
