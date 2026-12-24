@@ -11,6 +11,7 @@ import {
   Empty,
   Input,
   QueryView,
+  Reveal,
   SearchField,
   Select,
   Table,
@@ -209,13 +210,16 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
                 <span className={ops.opCardDesc}>登出并停止下发订阅</span>
               </button>
             </div>
-            {op === 'csv' && <ExportOpPanel filter={filter} total={total} />}
-            {op === 'mail' && <MailForm filter={filter} total={total} onSent={() => setOp(null)} />}
-            {op === 'ban' && (
-              <div className={ops.opForm}>
-                <BulkBanForm filter={filter} total={total} onDone={() => setOp(null)} />
-              </div>
-            )}
+            {/* 三种操作的表单占同一处：第一次选平滑展开，再点一次收起 */}
+            <Reveal open={op !== null}>
+              {op === 'csv' && <ExportOpPanel filter={filter} total={total} />}
+              {op === 'mail' && <MailForm filter={filter} total={total} onSent={() => setOp(null)} />}
+              {op === 'ban' && (
+                <div className={ops.opForm}>
+                  <BulkBanForm filter={filter} total={total} onDone={() => setOp(null)} />
+                </div>
+              )}
+            </Reveal>
           </div>
         </div>
       </div>
@@ -227,10 +231,12 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
 export function previewColumns(now: Date): TableColumn<{ email: string; plan_name: string | null; current_period_end: string | null; permanent: boolean }>[] {
   return [
     { key: 'email', header: '邮箱', render: (u) => u.email },
-    { key: 'plan', header: '套餐', hideOnMobile: true, render: (u) => <span className={ops.dim}>{u.plan_name ?? '无订阅'}</span> },
+    // 套餐、到期给定宽：换条件、多看几位时换的是行，列不左右跳
+    { key: 'plan', header: '套餐', width: '180px', hideOnMobile: true, render: (u) => <span className={ops.dim}>{u.plan_name ?? '无订阅'}</span> },
     {
       key: 'exp',
       header: '到期',
+      width: '160px',
       align: 'right',
       render: (u) => (
         <span className={`${ops.dim} ${ops.num}`}>{u.current_period_end ? subExpiryView(u, now).text : '—'}</span>

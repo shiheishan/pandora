@@ -76,7 +76,7 @@ export function UserSide({ d, now }: { d: UserDetail; now: Date }) {
           {groupEdit ? (
             <GroupPicker d={d} onDone={() => setGroupEdit(false)} />
           ) : (
-            d.group_name || '默认'
+            <span className={css.groupName}>{d.group_name || '默认'}</span>
           )}
         </SideFact>
         <SideFact label="余额">

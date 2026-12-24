@@ -3,7 +3,7 @@ import { useId, useMemo, useState } from 'react'
 import { useSaveForm } from '../../../components/ui/save-scope'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { useApi } from '../../../shell/runtime'
-import { Card, Checkbox, Input, QueryView, Select, Switch } from '../../../ui'
+import { Card, Checkbox, Input, QueryView, Reveal, Select, Switch } from '../../../ui'
 import { RadioCards } from '../../kit'
 import { useFailure } from '../../actions'
 import { UK, usePlanOptions, useSignupSettings } from './queries'
@@ -140,43 +140,41 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                 }}
               />
             </SettingLine>
-            {captchaOn && (
-              <div className={styles.revealStack}>
-                <p className={styles.fieldLabel}>验证服务</p>
-                <RadioCards label="验证服务" options={CAPTCHA_RADIO_OPTIONS} value={captchaProvider} columns={3} onChange={chooseCaptcha} />
-                <p className={styles.fieldLabel}>触发方式</p>
-                <RadioCards label="触发方式" options={CAPTCHA_MODE_OPTIONS} value={values.captcha_mode} columns={2} onChange={(v) => form.edit({ captcha_mode: v })} />
-                <div className={styles.fieldGrid}>
-                  <Input
-                    label="站点密钥"
-                    mono
-                    hint="site key，会下发到用户端页面"
-                    {...captchaKey('captcha_site_key')}
-                    error={errors.captcha_site_key ?? errors.captcha_provider}
-                  />
-                  <Input
-                    label="服务端密钥"
-                    type="password"
-                    autoComplete="off"
-                    hint="保存后不再显示"
-                    {...captchaKey('captcha_secret')}
-                    placeholder={saved.has_captcha_secret ? '已保存，留空不改' : '未设置'}
-                    disabled={form.busy || values.clear_secret}
-                  />
-                </div>
-                {saved.has_captcha_secret && (
-                  <Checkbox
-                    label="清除已保存的服务端密钥"
-                    checked={values.clear_secret}
-                    disabled={form.busy}
-                    onChange={(e) => form.edit({ clear_secret: e.target.checked, ...(e.target.checked ? { captcha_secret: '' } : {}) }, 'captcha_secret')}
-                  />
-                )}
-                {values.captcha_provider === 'recaptcha_v3' && (
-                  <Input label="分数阈值" inputMode="decimal" hint="低于这个分数拒绝，建议 0.5" className={styles.inputThreshold} {...form.text('recaptcha_v3_threshold')} />
-                )}
+            <Reveal open={captchaOn} className={styles.revealStack}>
+              <p className={styles.fieldLabel}>验证服务</p>
+              <RadioCards label="验证服务" options={CAPTCHA_RADIO_OPTIONS} value={captchaProvider} columns={3} onChange={chooseCaptcha} />
+              <p className={styles.fieldLabel}>触发方式</p>
+              <RadioCards label="触发方式" options={CAPTCHA_MODE_OPTIONS} value={values.captcha_mode} columns={2} onChange={(v) => form.edit({ captcha_mode: v })} />
+              <div className={styles.fieldGrid}>
+                <Input
+                  label="站点密钥"
+                  mono
+                  hint="site key，会下发到用户端页面"
+                  {...captchaKey('captcha_site_key')}
+                  error={errors.captcha_site_key ?? errors.captcha_provider}
+                />
+                <Input
+                  label="服务端密钥"
+                  type="password"
+                  autoComplete="off"
+                  hint="保存后不再显示"
+                  {...captchaKey('captcha_secret')}
+                  placeholder={saved.has_captcha_secret ? '已保存，留空不改' : '未设置'}
+                  disabled={form.busy || values.clear_secret}
+                />
               </div>
-            )}
+              {saved.has_captcha_secret && (
+                <Checkbox
+                  label="清除已保存的服务端密钥"
+                  checked={values.clear_secret}
+                  disabled={form.busy}
+                  onChange={(e) => form.edit({ clear_secret: e.target.checked, ...(e.target.checked ? { captcha_secret: '' } : {}) }, 'captcha_secret')}
+                />
+              )}
+              {values.captcha_provider === 'recaptcha_v3' && (
+                <Input label="分数阈值" inputMode="decimal" hint="低于这个分数拒绝，建议 0.5" className={styles.inputThreshold} {...form.text('recaptcha_v3_threshold')} />
+              )}
+            </Reveal>
           </div>
           <div>
             <SettingLine toggle focus="email_suffix" label="邮箱后缀白名单" hint="只允许这些后缀的邮箱注册">
@@ -188,11 +186,9 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                 }
               />
             </SettingLine>
-            {values.email_suffix_whitelist_enabled && (
-              <div className={styles.revealStack}>
-                <Input aria-label="邮箱后缀" mono placeholder="gmail.com,qq.com" hint="用逗号隔开" {...form.text('suffix_text', 'email_suffixes')} />
-              </div>
-            )}
+            <Reveal open={values.email_suffix_whitelist_enabled} className={styles.revealStack}>
+              <Input aria-label="邮箱后缀" mono placeholder="gmail.com,qq.com" hint="用逗号隔开" {...form.text('suffix_text', 'email_suffixes')} />
+            </Reveal>
           </div>
           <SettingLine toggle label="禁止 Gmail 别名" hint="拦掉地址里带「.」或「+」的变体">
             <Switch aria-label="禁止 Gmail 别名" {...form.toggle('gmail_alias_block')} />
@@ -210,17 +206,15 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                 }
               />
             </SettingLine>
-            {values.ip_limit_enabled && (
-              <div className={styles.revealStack}>
-                <div className={styles.sent}>
-                  同一 IP 每
-                  <Input aria-label="分钟" inputMode="numeric" className={styles.inputMinutes} {...form.text('ip_limit_window_minutes')} />
-                  分钟内最多注册
-                  <Input aria-label="次数" inputMode="numeric" className={styles.inputCount} {...form.text('ip_limit_count')} />
-                  次
-                </div>
+            <Reveal open={values.ip_limit_enabled} className={styles.revealStack}>
+              <div className={styles.sent}>
+                同一 IP 每
+                <Input aria-label="分钟" inputMode="numeric" className={styles.inputMinutes} {...form.text('ip_limit_window_minutes')} />
+                分钟内最多注册
+                <Input aria-label="次数" inputMode="numeric" className={styles.inputCount} {...form.text('ip_limit_count')} />
+                次
               </div>
-            )}
+            </Reveal>
           </div>
         </SettingLines>
       </Card>

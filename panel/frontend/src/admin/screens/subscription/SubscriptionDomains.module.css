@@ -4,7 +4,7 @@
 .addRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start; /* 输入框下面冒出报错时，旁边的下拉和按钮不跟着挪 */
   gap: var(--space-8);
   padding: var(--space-12) var(--row-pad-inline);
   border-bottom: 1px solid var(--border);

@@ -79,6 +79,8 @@ export function SubFetchTab({ d, now }: { d: UserDetail; now: Date }) {
               {
                 key: 'ip',
                 header: 'IP',
+                // 打码加「显示」与完整 IPv4 都放得下，点开时右边几列不跟着挪
+                width: '180px',
                 mono: true,
                 render: (r) => {
                   const shown = revealed[r.reveal]

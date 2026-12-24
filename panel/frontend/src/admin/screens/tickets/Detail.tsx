@@ -1,21 +1,24 @@
 import { ArrowDown01Icon, ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { memo, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { errorRef } from '../../../core/error-ref'
 import { Button, Empty, Skeleton, SkeletonView, Tag } from '../../../ui'
-import { Avatar } from '../../kit'
-import { useInvalidateTickets, useTicketDetail, type Message, type TicketDetail } from './queries'
-import { AttachmentView } from './AttachmentView'
-import { MessageActions } from './MessageActions'
+import { useInvalidateTickets, useTicketDetail, type TicketDetail } from './queries'
 import { Composer } from './Composer'
 import { useTicketControls } from './Controls'
 import type { TicketDrawer } from './drawer'
-import { CATEGORY_LABELS, CLOSED_REASON_LABELS, dayLabel, messageTime, messageView, systemText } from './logic'
+import { CATEGORY_LABELS, CLOSED_REASON_LABELS, messageTime } from './logic'
 import { Props } from './Props'
+import { Thread } from './Thread'
 import { TicketDrawers } from './TicketDrawers'
 import { useNow } from '../../kit'
 import css from './Detail.module.css'
+
+/** 放不下右栏的宽度：状态、升级挪进对话头 */
+const COMPACT = '(max-width: 1279px)'
+/** 空着的回复框多高（占位用） */
+const COMPOSER_H = 119
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => {
@@ -45,17 +48,7 @@ type Around = { backHref: string; prevHref: string | null; nextHref: string | nu
 export function Detail({ id, ...rest }: { id: string | null } & Around & DrawerControl) {
   const q = useTicketDetail(id)
   if (id === null) return <Empty bare className={css.detailEmpty} title="选择一张工单" description="对话与状态都在这里处理。" />
-  if (q.isPending) {
-    return (
-      <div className={css.detailSkeleton}>
-        <div className={css.head}>
-          <Skeleton width="38%" height={18} />
-          <Skeleton width="24%" height={12} />
-        </div>
-        <SkeletonView shape="thread" rows={4} className={css.skeletonThread} />
-      </div>
-    )
-  }
+  if (q.isPending) return <DetailSkeleton />
   if (q.isError) {
     // 契约：工单不存在回 404（CodeNotFound）
     if (isApiError(q.error, 'not_found')) return <Empty bare className={css.detailEmpty} title="工单不存在" description="它可能已被删除，或链接有误。" />
@@ -78,9 +71,47 @@ export function Detail({ id, ...rest }: { id: string | null } & Around & DrawerC
   return <Loaded key={q.data.id} t={q.data} {...rest} />
 }
 
+/** 与加载完同一副骨架：对话头、对话、回复框、右栏各占原来的地方，换工单时不会先少一栏再挤回来 */
+function DetailSkeleton() {
+  const compact = useMediaQuery(COMPACT)
+  return (
+    <div className={compact ? css.detail : `${css.detail} ${css.withProps}`}>
+      <section className={css.conv}>
+        <div className={css.head}>
+          <div className="mb-2 sm:hidden">
+            <Skeleton width={96} height={20} />
+          </div>
+          <div className={css.titleRow}>
+            <Skeleton width="46%" height={28} />
+          </div>
+          <div className={css.meta}>
+            <Skeleton width="32%" height={compact ? 37 : 20} />
+          </div>
+          {compact && (
+            <div className={css.ctl}>
+              <Skeleton width={180} height={32} />
+            </div>
+          )}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden bg-sunken p-4">
+          <SkeletonView shape="thread" rows={4} />
+        </div>
+        <div className="p-4 pt-2 max-sm:p-2">
+          <Skeleton width="100%" height={COMPOSER_H} />
+        </div>
+      </section>
+      {!compact && (
+        <aside className="border-l border-border px-4 pt-4" aria-hidden="true">
+          <SkeletonView shape="detail" rows={4} />
+        </aside>
+      )}
+    </div>
+  )
+}
+
 function Loaded({ t, backHref, prevHref, nextHref, drawer, drawerHref, onDrawer }: { t: TicketDetail } & Around & DrawerControl) {
   const now = useNow()
-  const compact = useMediaQuery('(max-width: 1279px)')
+  const compact = useMediaQuery(COMPACT)
   const controls = useTicketControls(t)
   const invalidateTickets = useInvalidateTickets()
   const userHref = drawerHref({ kind: 'user', tab: 'profile' })
@@ -142,7 +173,7 @@ function Loaded({ t, backHref, prevHref, nextHref, drawer, drawerHref, onDrawer 
             </div>
           )}
         </header>
-        <Messages t={t} now={now} />
+        <Thread t={t} now={now} />
         {/* 换工单时整块重挂：待发的图是传在上一张工单上的，不能带过去 */}
         <Composer key={t.id} ticket={t} nextHref={nextHref} />
       </section>
@@ -169,89 +200,3 @@ function StepLink({ href, label, icon }: { href: string | null; label: string; i
     </a>
   )
 }
-
-// ---------------------------------------------------------------------------
-// 对话流
-// ---------------------------------------------------------------------------
-function Messages({ t, now }: { t: TicketDetail; now: Date }) {
-  const end = useRef<HTMLDivElement>(null)
-  const last = t.messages.at(-1)?.id
-  // 打开工单与来了新消息时滚到底
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [last])
-
-  return (
-    <div className={css.thr} role="log" aria-label="对话记录">
-      {t.messages.length === 0 && <Empty bare title="还没有消息" description="用户的第一条描述会出现在这里。" />}
-      {t.messages.map((m, idx) => {
-        const prev = t.messages[idx - 1]
-        const showDay = !prev || dayLabel(prev.created_at, now) !== dayLabel(m.created_at, now)
-        return <MessageBubble key={m.id} m={m} userEmail={t.user_email} ticketId={t.id} now={now} showDay={showDay} />
-      })}
-      <div ref={end} />
-    </div>
-  )
-}
-
-/**
- * 单条消息气泡。用 memo 按内容（id + version + 撤回 / 编辑 + 是否显示日期 + now）比对：
- * 回复后详情重拉回来，react-query 会给每条消息换一个新对象，内容没变的消息不必重渲染。
- * 不 memo 时整段对话每次重拉都重建所有气泡（头像、操作菜单、附件），对话越长越慢
- * （av4 改版后单条更重，长对话上尤为明显，是「回复变慢」的来源）；memo 后只有新消息重渲染，和对话长度无关。
- */
-const MessageBubble = memo(
-  function MessageBubble({ m, userEmail, ticketId, now, showDay }: { m: Message; userEmail: string; ticketId: string; now: Date; showDay: boolean }) {
-    const v = messageView(m, userEmail, now)
-    const day = showDay ? <span className={css.day}>{dayLabel(m.created_at, now)}</span> : null
-
-    if (v.kind === 'system') {
-      return (
-        <>
-          {day}
-          <div className={css.sys}>
-            {systemText(m.body)} · {v.at}
-          </div>
-        </>
-      )
-    }
-
-    const msgKindClass = v.kind === 'user' ? css.msgUser : css.msgAgent
-    return (
-      <>
-        {day}
-        <div className={`${css.msg} ${msgKindClass}`}>
-          <Avatar text={v.who.toUpperCase()} size="sm" />
-          <div className={css.msgBody}>
-            <div className={css.msgWho}>
-              <span className={css.msgIdentity}>
-                <b>{v.who}</b> · {v.at}
-              </span>
-              {m.edited && !m.withdrawn && <span>已编辑</span>}
-              <MessageActions ticketId={ticketId} message={m} />
-            </div>
-            {m.withdrawn ? (
-              <div className={css.bb}>客服已撤回这条消息</div>
-            ) : (
-              <>
-                {m.body && <div className={css.bb}>{m.body}</div>}
-                <AttachmentView ticketId={ticketId} attachments={m.attachments} />
-              </>
-            )}
-          </div>
-        </div>
-      </>
-    )
-  },
-  // react-query 每次重拉换新对象，所以按内容比对而不是对象引用：同一条消息（id、版本、撤回 / 编辑都没变）
-  // 且 now、是否显示日期、用户邮箱、工单未变时跳过重渲染。now 每分钟才变一次，变时所有气泡一起刷新相对时间。
-  (a, b) =>
-    a.m.id === b.m.id &&
-    a.m.version === b.m.version &&
-    a.m.withdrawn === b.m.withdrawn &&
-    a.m.edited === b.m.edited &&
-    a.showDay === b.showDay &&
-    a.now === b.now &&
-    a.userEmail === b.userEmail &&
-    a.ticketId === b.ticketId,
-)

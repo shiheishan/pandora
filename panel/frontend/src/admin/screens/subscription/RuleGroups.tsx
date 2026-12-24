@@ -4,7 +4,7 @@ import { RowMenu } from '../../../components/ui/row-menu'
 import type { SaveResult } from '../../../components/ui/save-scope-logic'
 import { useSaveSection } from '../../../components/ui/save-scope'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Input, QueryView, Switch, Tag, TextArea } from '../../../ui'
+import { Button, Card, Input, QueryView, Reveal, Switch, Tag, TextArea } from '../../../ui'
 import { IconChevronDown } from '../../../ui/icons'
 import {
   MAX_RULE_GROUPS,
@@ -133,40 +133,38 @@ function RuleGroupsForm({ saved }: { saved: RuleGroup[] }) {
                 entries={[{ key: 'remove', label: '删除', danger: true, disabled: busy, onSelect: () => setDrafts((cur) => cur.filter((x) => x.key !== d.key)) }]}
               />
             </div>
-            {expanded && (
-              <div className={css.body}>
-                <div className={css.fields}>
-                  <Input
-                    label="组名"
-                    value={d.name}
-                    maxLength={64}
-                    disabled={busy}
-                    error={field(i, 'name') ?? field(i, 'preset')}
-                    onChange={(e) => update(d.key, { name: e.target.value })}
-                  />
-                  <Input
-                    label="排除的落地国家"
-                    placeholder="JP,US"
-                    mono
-                    value={d.countries}
-                    disabled={busy}
-                    error={field(i, 'exclude_countries')}
-                    onChange={(e) => update(d.key, { countries: e.target.value })}
-                  />
-                </div>
-                <TextArea
-                  label="规则（一行一条）"
-                  mono
-                  rows={10}
-                  value={d.rules}
+            <Reveal open={expanded} className={css.body}>
+              <div className={css.fields}>
+                <Input
+                  label="组名"
+                  value={d.name}
+                  maxLength={64}
                   disabled={busy}
-                  placeholder={`DOMAIN-SUFFIX,example.com\nIP-CIDR,198.51.100.0/24\n可用类型：${RULE_TYPES.join(' ')}`}
-                  error={field(i, 'rules')}
-                  onChange={(e) => update(d.key, { rules: e.target.value })}
+                  error={field(i, 'name') ?? field(i, 'preset')}
+                  onChange={(e) => update(d.key, { name: e.target.value })}
                 />
-                {note && <p className={css.note}>{note}</p>}
+                <Input
+                  label="排除的落地国家"
+                  placeholder="JP,US"
+                  mono
+                  value={d.countries}
+                  disabled={busy}
+                  error={field(i, 'exclude_countries')}
+                  onChange={(e) => update(d.key, { countries: e.target.value })}
+                />
               </div>
-            )}
+              <TextArea
+                label="规则（一行一条）"
+                mono
+                rows={10}
+                value={d.rules}
+                disabled={busy}
+                placeholder={`DOMAIN-SUFFIX,example.com\nIP-CIDR,198.51.100.0/24\n可用类型：${RULE_TYPES.join(' ')}`}
+                error={field(i, 'rules')}
+                onChange={(e) => update(d.key, { rules: e.target.value })}
+              />
+              {note && <p className={css.note}>{note}</p>}
+            </Reveal>
           </section>
         )
       })}

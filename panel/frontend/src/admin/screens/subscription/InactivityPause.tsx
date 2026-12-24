@@ -5,7 +5,7 @@ import { useSaveSection } from '../../../components/ui/save-scope'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Card, ConfirmModal, FilterTabs, Input, Pager, QueryView, Switch, Table, Tag, useToast } from '../../../ui'
+import { Card, ConfirmModal, FilterTabs, Input, Pager, QueryView, Reveal, Switch, Table, Tag, useToast } from '../../../ui'
 import { AccountLink, BulkAction, BulkBar } from '../../kit'
 import {
   checkInactivityForm,
@@ -110,14 +110,14 @@ function PolicyForm({ saved }: { saved: Inactivity }) {
         >
           <Switch aria-label="暂停长期不用的订阅" checked={form.enabled} disabled={busy} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />
         </SettingLine>
-        {form.enabled && (
+        <Reveal open={form.enabled}>
           <SettingLine label="怎样算不活跃" hint="拉订阅不算使用；豁免的不暂停">
             <div className={css.inactInputs}>
               <Input label="连续" suffix="天" inputMode="numeric" {...number('days', 'days')} />
               <Input label="节点流量少于" suffix="MB" inputMode="numeric" {...number('mb', 'threshold_mb')} />
             </div>
           </SettingLine>
-        )}
+        </Reveal>
       </SettingLines>
       <ConfirmModal
         open={confirm !== null}

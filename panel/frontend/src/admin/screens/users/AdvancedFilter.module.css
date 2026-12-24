@@ -26,6 +26,12 @@
   min-height: var(--h-control);
 }
 
+/* 人数从五位数变成一位数，按钮也一样宽，左边的「清除」不跟着跳 */
+.apply {
+  min-width: 11em;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 已选条件 */
 .chips {
   display: flex;

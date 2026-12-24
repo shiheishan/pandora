@@ -25,20 +25,6 @@
   margin: auto;
 }
 
-.detailSkeleton {
-  min-width: 0;
-}
-
-.detailSkeleton .head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.skeletonThread {
-  padding: var(--space-16);
-}
-
 .head {
   padding: var(--space-12) var(--space-16) var(--space-12);
   border-bottom: 1px solid var(--border);
@@ -180,110 +166,6 @@
   color: var(--text-2);
 }
 
-.thr {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-16) var(--space-16) var(--space-8);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
-.day {
-  align-self: center;
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  padding: var(--space-2) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-}
-
-.sys {
-  align-self: center;
-  text-align: center;
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  line-height: var(--lh-body);
-}
-
-.msg {
-  display: flex;
-  gap: var(--space-8);
-  max-width: 78%;
-  align-self: flex-start;
-}
-
-.msgWho {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4) var(--space-8);
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-  margin-bottom: var(--space-4);
-}
-
-.msgWho b {
-  color: var(--text-2);
-  font-weight: var(--fw-regular);
-}
-
-.msgBody {
-  min-width: 0;
-}
-
-.bb {
-  padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.msgUser .bb {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-
-.msgAgent {
-  align-self: flex-end;
-  flex-direction: row-reverse;
-}
-
-/* 编辑、撤回平时收着，指到这条消息或键盘走到时才出现；没有悬停的设备一直显示 */
-.msgActs {
-  display: inline-flex;
-}
-
-@media (hover: hover) {
-  .msgActs {
-    opacity: 0;
-    transition: opacity var(--motion-dur-fast) var(--motion-ease-out);
-  }
-
-  .msg:hover .msgActs,
-  .msgActs:focus-within {
-    opacity: 1;
-  }
-}
-
-.msgIdentity {
-  white-space: nowrap;
-}
-
-.msgAgent .msgWho {
-  justify-content: flex-end;
-  text-align: right;
-}
-
-.msgAgent .bb {
-  background: var(--surface-3);
-  color: var(--text);
-}
-
 /* 笔记本宽度上右栏让出一点，留给对话 */
 @media (max-width: 1439px) {
   .withProps {
@@ -298,9 +180,5 @@
 
   .back {
     display: inline-flex;
-  }
-
-  .msg {
-    max-width: 88%;
   }
 }

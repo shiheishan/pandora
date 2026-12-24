@@ -162,3 +162,32 @@ test('customer：换优惠码等新报价时，点按钮不下单，起的名字
   await expect.poll(() => placed.length).toBe(1)
   expect(placed[0]).toContain('AUTUMN26')
 })
+
+// 编辑、撤回只在消息的右键菜单里，消息上没有别的入口：鼠标、键盘、触屏长按哪一路断了都等于没这个功能
+test('admin：工单消息的菜单右键、回车、长按都打得开，打开时对话不挪位', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/tickets?f=all', width: 1280 })
+  await page.getByRole('link', { name: /想把套餐从标准版升级到专业版/ }).click()
+  // 按文字找：菜单打开时其余内容对读屏隐藏，按角色就找不到了
+  const mine = page.getByText('补差价后马上生效。')
+  const items = page.getByRole('menuitem')
+  const box = (await mine.boundingBox())!
+  await page.mouse.click(box.x + 20, box.y + 12, { button: 'right' })
+  await expect(items).toHaveText(['复制', '编辑', '撤回'])
+  expect((await mine.boundingBox())!.y, '打开菜单后消息的位置').toBe(box.y)
+  await page.keyboard.press('Escape')
+  await expect(items).toHaveCount(0)
+
+  // 从回复框往回走一步就到最后一条
+  await page.getByRole('textbox', { name: '回复内容' }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(items).toHaveText(['复制', '编辑', '撤回'])
+  await page.keyboard.press('Escape')
+  await expect(items).toHaveCount(0)
+
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 12 }] })
+  await expect(items).toHaveText(['复制', '编辑', '撤回'])
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(items).toHaveCount(3)
+})

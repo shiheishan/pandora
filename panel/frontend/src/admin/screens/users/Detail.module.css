@@ -188,3 +188,10 @@
   margin: var(--space-4) 0 0;
   padding-left: var(--space-16);
 }
+
+/* 右栏用户组：平时的文字与点「调整」后换上的下拉一样高，下面几行不跟着挪 */
+.groupName {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-control-sm);
+}

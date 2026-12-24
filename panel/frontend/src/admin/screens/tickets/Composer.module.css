@@ -147,8 +147,15 @@
 }
 
 .error {
+  /* 浮在回复框和对话之间的空当里，不把输入框往上顶 */
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 0;
+  max-width: 100%;
   margin: 0;
-  padding: 0 var(--space-12) var(--space-8);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
   color: var(--danger);
   font-size: var(--fs-body-sm);
 }

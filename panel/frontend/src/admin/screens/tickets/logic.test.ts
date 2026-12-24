@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { queueSchema } from './queries'
-import { CLOSED_REASON_LABELS, dayLabel, filterQuery, insertText, isFilter, messageTime, messageView, neighbors, queueParams, replyToast, rowFlag, rowShowsStatus, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './logic'
+import { CLOSED_REASON_LABELS, dayLabel, filterQuery, insertText, isFilter, messageTime, messageView, neighbors, queueParams, replyToast, rowFlag, rowShowsStatus, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, threadDays, waitLabel } from './logic'
 
 const NOW = new Date('2026-09-24T12:00:00')
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -83,10 +83,33 @@ describe('消息', () => {
   const base = { edited: false, withdrawn: false, version: 1, id: 'm', body: 'x', attachments: [], created_at: ago(5) }
 
   it('发言人：author_name ?? (user ? 用户邮箱 : 客服)；系统单独成类', () => {
-    expect(messageView({ ...base, author_kind: 'user', author_name: null }, 'a@b.c', NOW)).toEqual({ kind: 'user', who: 'a@b.c', at: '11:55' })
-    expect(messageView({ ...base, author_kind: 'agent', author_name: null }, 'a@b.c', NOW).who).toBe('客服')
-    expect(messageView({ ...base, author_kind: 'agent', author_name: '林舟' }, 'a@b.c', NOW)).toMatchObject({ kind: 'agent', who: '林舟' })
-    expect(messageView({ ...base, author_kind: 'system', author_name: null }, 'a@b.c', NOW).kind).toBe('system')
+    expect(messageView({ ...base, author_kind: 'user', author_name: null }, 'a@b.c')).toEqual({ kind: 'user', who: 'a@b.c', at: '11:55' })
+    expect(messageView({ ...base, author_kind: 'agent', author_name: null }, 'a@b.c').who).toBe('客服')
+    expect(messageView({ ...base, author_kind: 'agent', author_name: '林舟' }, 'a@b.c')).toMatchObject({ kind: 'agent', who: '林舟' })
+    expect(messageView({ ...base, author_kind: 'system', author_name: null }, 'a@b.c').kind).toBe('system')
+  })
+
+  it('同一个人 5 分钟内连着发的成一组；换人、隔久了、跨天、系统消息或撤回的消息插进来都另起一组', () => {
+    const at = (id: string, author_kind: 'user' | 'agent' | 'system', author_name: string | null, created_at: string) => ({ ...base, id, author_kind, author_name, created_at })
+    const days = threadDays(
+      [
+        at('a', 'user', null, '2026-09-23T23:58:00'),
+        at('b', 'user', null, '2026-09-24T00:01:00'),
+        at('c', 'user', null, '2026-09-24T00:06:00'),
+        at('d', 'user', null, '2026-09-24T00:11:01'),
+        at('e', 'agent', '林舟', '2026-09-24T00:12:00'),
+        at('f', 'agent', '周敏', '2026-09-24T00:12:30'),
+        at('g', 'system', null, '2026-09-24T00:12:40'),
+        at('h', 'agent', '周敏', '2026-09-24T00:13:00'),
+        { ...at('i', 'agent', '周敏', '2026-09-24T00:13:10'), withdrawn: true },
+        at('j', 'agent', '周敏', '2026-09-24T00:13:20'),
+      ],
+      NOW,
+    )
+    expect(days.map((d) => [d.label, d.rows.map((r) => `${r.message.id}${r.first ? '头' : ''}${r.last ? '尾' : ''}`)])).toEqual([
+      ['昨天', ['a头尾']],
+      ['今天', ['b头', 'c尾', 'd头尾', 'e头尾', 'f头尾', 'g头尾', 'h头尾', 'i头尾', 'j头尾']],
+    ])
   })
 
   it('新系统消息已是中文，原样；迁移前的历史消息里的状态码换成当年的叫法，其余原样', () => {

@@ -239,6 +239,8 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                   {
                     key: 'ip',
                     header: 'IP',
+                    // 按完整的 IPv4 留宽：点「显示完整 IP」时右边几列不跟着挪
+                    width: '148px',
                     mono: true,
                     render: (r) => {
                       if (!r.ip) return '—'

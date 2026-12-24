@@ -198,12 +198,19 @@ export function slaLines(t: Pick<TicketDetail, 'status' | 'sla_first_response_du
 // ===========================================================================
 // 消息
 // ===========================================================================
+/** 「21:04」 */
+function clock(at: string): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return at
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 /** 今天的消息只给「21:04」，更早的给「09-22 11:20」，跨年再带年份 */
 export function messageTime(at: string, now: Date): string {
   const d = new Date(at)
   if (Number.isNaN(d.getTime())) return at
   const p = (n: number) => String(n).padStart(2, '0')
-  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`
+  const hm = clock(at)
   if (d.toDateString() === now.toDateString()) return hm
   const md = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`
   return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`
@@ -225,10 +232,41 @@ export { systemText } from '../../../core/ticket-text'
 
 type BubbleKind = 'user' | 'agent' | 'system'
 
-export function messageView(m: Message, userEmail: string, now: Date): { kind: BubbleKind; who: string; at: string } {
+/** at 只给时分：哪一天写在对话里的日期分隔上 */
+export function messageView(m: Message, userEmail: string): { kind: BubbleKind; who: string; at: string } {
   const kind: BubbleKind = m.author_kind
   // 契约映射：who = author_name ?? (user ? user_email : '客服')
   const who = m.author_name ?? (m.author_kind === 'user' ? userEmail || '用户' : m.author_kind === 'system' ? '系统' : '客服')
-  return { kind, who, at: messageTime(m.created_at, now) }
+  return { kind, who, at: clock(m.created_at) }
+}
+
+/** 同一个人隔得不超过这么久连着发的算一组 */
+const GROUP_GAP_MS = 5 * 60_000
+
+type ThreadRow = { message: Message; first: boolean; last: boolean }
+
+/** 对话按天分段，段里标出每条是不是一组的头和尾（同一个人、中间没有别人插话、相隔不超过 5 分钟）。
+ *  撤回的不进组：它不写名字，当了组头后面几条就看不出是谁发的 */
+export function threadDays(messages: readonly Message[], now: Date): { key: string; label: string; rows: ThreadRow[] }[] {
+  const days: { key: string; label: string; rows: ThreadRow[] }[] = []
+  for (const message of messages) {
+    const label = dayLabel(message.created_at, now)
+    let day = days.at(-1)
+    if (day?.label !== label) {
+      day = { key: message.id, label, rows: [] }
+      days.push(day)
+    }
+    const prev = day.rows.at(-1)
+    const joined =
+      prev !== undefined &&
+      !prev.message.withdrawn &&
+      !message.withdrawn &&
+      prev.message.author_kind === message.author_kind &&
+      prev.message.author_name === message.author_name &&
+      Date.parse(message.created_at) - Date.parse(prev.message.created_at) <= GROUP_GAP_MS
+    if (joined) prev.last = false
+    day.rows.push({ message, first: !joined, last: true })
+  }
+  return days
 }
 

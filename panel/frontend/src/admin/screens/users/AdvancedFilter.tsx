@@ -134,7 +134,7 @@ export function AdvancedFilterDrawer({
           <Button variant="text" onClick={onClear} disabled={Object.keys(adv).length === 0}>
             清除
           </Button>
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" className={css.apply} onClick={onClose}>
             {total === null ? '查看结果' : `查看 ${formatCount(total)} 位用户`}
           </Button>
         </>

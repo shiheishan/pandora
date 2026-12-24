@@ -145,8 +145,17 @@ const rows: Row[] = [
     'other',
     'low',
     'open',
-    300,
-    [msg('user', null, '剩余天数可以折算吗？', 300), msg('agent', '周敏', '可以，按剩余价值折算后补差价。需要我帮您操作吗？', 270)],
+    1500,
+    [
+      msg('user', null, '想从标准版升到专业版。', 1500),
+      msg('user', null, '剩余天数可以折算吗？', 1499),
+      msg('agent', '周敏', '可以，按剩余价值折算后补差价。', 1470),
+      msg('agent', '周敏', '需要我帮您操作吗？', 1469),
+      { ...msg('agent', '周敏', '', 1468), withdrawn: true, version: 2 },
+      msg('user', null, '我自己点「换套餐」，页面上写要补 12.40 元，截图在这里。\n想确认三件事：\n1. 补完差价以后，到期日会不会变？\n2. 这个月已经用掉的流量，是从新套餐里扣，还是重新算？\n3. 手机和电脑上要不要重新导入订阅？', 320),
+      { ...msg('agent', '林舟', '到期日不变；本期已用流量带到新套餐里；订阅地址不变，客户端更新一次订阅就行。', 280), edited: true, version: 2 },
+      msg('agent', '林舟', '补差价后马上生效。', 279),
+    ],
   ),
   seed(4812, '账号被盗，登录记录里有陌生 IP', 'sec.check@mail.example.com', '标准版', 'other', 'high', 'open', 7 * 60, [msg('user', null, '昨晚收到异地登录提醒，我已经改了密码。', 7 * 60)]),
   seed(
@@ -219,11 +228,13 @@ for (const r of rows) {
   }
 }
 
-// 「在 Clash 中导入失败」那张说了「截图附上」：第一条消息挂两张演示图
+// 「在 Clash 中导入失败」那张说了「截图附上」：第一条消息挂两张演示图；换套餐那张的长消息挂一张（图配文字）
 {
   const shot = rows.find((r) => r.subject.startsWith('订阅链接在 Clash'))!
   seedImage(shot.user_id, shot.id, shot.messages[0]!.id)
   seedImage(shot.user_id, shot.id, shot.messages[0]!.id, [46, 125, 80])
+  const upgrade = rows.find((r) => r.ticket_no.endsWith('4815'))!
+  seedImage(upgrade.user_id, upgrade.id, upgrade.messages[5]!.id)
 }
 
 // 设计稿给了 13 条快捷回复，撑起「前 4 个 + 全部 N」浮层

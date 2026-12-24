@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { SaveScopeProvider, useSaveForm } from '../../../components/ui/save-scope'
 import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { useApi } from '../../../shell/runtime'
-import { Card, Input, QueryView, Select, Switch } from '../../../ui'
+import { Card, Input, QueryView, Reveal, Select, Switch } from '../../../ui'
 import {
   extrasFormFrom,
   extrasSaveBody,
@@ -121,11 +121,11 @@ function ExtrasFormView({ saved }: { saved: SubscriptionExtras }) {
           <SettingLine label="订阅防泄露" hint="第三方客户端只在用户点添加后可导入">
             <Select aria-label="订阅防泄露" options={IMPORT_GUARD_OPTIONS} {...form.text('importGuard', 'import_guard')} />
           </SettingLine>
-          {guard !== 'off' && (
+          <Reveal open={guard !== 'off'}>
             <SettingLine label="导入窗口" hint={guard === 'first' ? '没人导入时也到点关' : undefined} htmlFor={`${id}-minutes`}>
               <Input id={`${id}-minutes`} suffix="分钟" inputMode="numeric" {...form.text('importMinutes', 'import_guard_minutes')} />
             </SettingLine>
-          )}
+          </Reveal>
           <SettingLine label="短链转换网站" hint="导入失败时在导入页推荐" htmlFor={`${id}-short`}>
             <Input id={`${id}-short`} inputMode="url" placeholder="https://" {...form.text('shortlink', 'import_shortlink_url')} />
           </SettingLine>

@@ -7,7 +7,7 @@ import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, Input, Menu, Modal, QueryView, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
 import { useFailure } from '../../actions'
-import { PageActions } from '../../kit'
+import { Fold, PageActions } from '../../kit'
 import { groupSavedSchema, okSchema, useInvalidateUsers, useUserGroups, type UserGroup } from './queries'
 import { EXCLUSIVE_NONE_HINT, GROUP_DELETE_NOTICE, exclusivePoolsLabel, groupBlocker, groupRefs } from './groups'
 import gcss from './Groups.module.css'
@@ -404,8 +404,7 @@ function CreateGroupModal({ open, onClose, onDone }: { open: boolean; onClose: (
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
-        <details className={gcss.advanced} open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
-          <summary>高级选项</summary>
+        <Fold title="高级选项" open={advanced} onToggle={setAdvanced}>
           <Input
             label="标识（英文）"
             mono
@@ -418,7 +417,7 @@ function CreateGroupModal({ open, onClose, onDone }: { open: boolean; onClose: (
               setErrors({})
             }}
           />
-        </details>
+        </Fold>
       </form>
     </Modal>
   )
