@@ -47,6 +47,7 @@ func (s *Service) Inbox(ctx context.Context, userID uuid.UUID, onlyUnread bool, 
 			Code:    r.TemplateCode,
 			Subject: r.Subject,
 			Body:    r.Body,
+			Target:  r.Target,
 			SentAt:  r.CreatedAt,
 			ReadAt:  r.ReadAt,
 		})

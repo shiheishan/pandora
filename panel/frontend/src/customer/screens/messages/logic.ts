@@ -16,8 +16,9 @@ const TARGETS: Readonly<Record<string, string>> = {
   'order.late_applied': '/wallet',
 }
 
-/** 通知点开后跳到哪一页；不认识的 code 返回 null，只标已读不跳转 */
-export const notificationTarget = (code: string): string | null => TARGETS[code] ?? null
+/** 通知点开后跳到哪一页：服务端给了站内路径（如续费页）用它，否则按 code；不认识的 code 返回 null，只标已读不跳转 */
+export const notificationTarget = (code: string, target?: string | null): string | null =>
+  target && target.startsWith('/') && !target.startsWith('//') ? target : (TARGETS[code] ?? null)
 
 // ---------------------------------------------------------------------------
 // 样稿 .nt：每条左侧一个圆形图标，按 code 取；不认识的 code 用铃铛兜底
@@ -28,6 +29,8 @@ const ICONS: Readonly<Record<string, IconName>> = {
   'subscription.expiring': 'subs',
   'subscription.expired': 'subs',
   'subscription.recall': 'subs',
+  'subscription.ending': 'subs',
+  'subscription.ended': 'subs',
   'subscription.inactive_warning': 'subs',
   'subscription.inactive_paused': 'subs',
   'quota.warning': 'chart',

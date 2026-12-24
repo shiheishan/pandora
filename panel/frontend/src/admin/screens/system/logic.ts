@@ -215,6 +215,10 @@ export const CHANNEL_LABEL: Record<Channel, string> = { email: '邮件', inapp: 
 
 const TEMPLATE_NAME: Readonly<Record<string, string>> = {
   'subscription.expiring': '订阅即将到期',
+  'subscription.expired': '订阅已到期',
+  'subscription.recall': '过期召回',
+  'subscription.ending': '订阅即将到期（不能续费）',
+  'subscription.ended': '订阅已到期（不能续费）',
   'subscription.inactive_warning': '长期未用即将暂停',
   'subscription.inactive_paused': '长期未用已暂停',
   'quota.warning': '流量预警',

@@ -37,6 +37,10 @@ type Plans interface {
 	ListPlans(ctx context.Context, f catalogsvc.PlanFilter) ([]catalogsvc.PlanSummary, error)
 	// PlansByIDs 批量取套餐（含已归档）。
 	PlansByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Plan, error)
+	// PricesByIDs 批量取价格（含已归档）；到期提醒找这一份现在的价格档。
+	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
+	// ActivePricesByPlans 批量取套餐的在售价格，组内从短到长；原价格档下架时找同样长的在售档。
+	ActivePricesByPlans(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID][]catalogsvc.Price, error)
 }
 
 // Subscriptions 是 notify 要的订阅读取面；*subsvc.Service 满足（subscription/service/notify_reads.go）。
@@ -210,6 +214,7 @@ type InboxEntry struct {
 	Code    string
 	Subject string
 	Body    string
+	Target  *string // 点开后去的用户端路径；nil = 按 Code 跳
 	SentAt  time.Time
 	ReadAt  *time.Time
 }

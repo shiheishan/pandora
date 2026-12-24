@@ -393,3 +393,17 @@ func (s *Service) PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UU
 	}
 	return out, nil
 }
+
+// ActivePricesByPlans 批量取这些套餐的在售价格，按套餐分组、组内从短到长（一条 SQL）；没有在售价格的套餐不在结果里。
+// 到期提醒按续费页的默认档写价格用：原价格档 → 同样长的在售档 → 最短的一档。
+func (s *Service) ActivePricesByPlans(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID][]Price, error) {
+	rows, err := s.repo.ActivePrices(ctx, planIDs, repo.NoLock)
+	if err != nil {
+		return nil, catalogErr(err)
+	}
+	out := groupActivePricesByPlan(rows)
+	for _, ps := range out {
+		sortPricesByTier(ps)
+	}
+	return out, nil
+}

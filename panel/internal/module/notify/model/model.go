@@ -53,13 +53,15 @@ func (Delivery) TableName() string { return "notification_deliveries" }
 
 // InboxItem 对应 notification_inbox 的一行（站内信，写入时已渲染）。
 type InboxItem struct {
-	ID           uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
-	UserID       uuid.UUID  `gorm:"column:user_id;type:uuid"`
-	TemplateCode string     `gorm:"column:template_code"`
-	Subject      string     `gorm:"column:subject"`
-	Body         string     `gorm:"column:body"`
-	ReadAt       *time.Time `gorm:"column:read_at"`
-	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
+	ID           uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	UserID       uuid.UUID `gorm:"column:user_id;type:uuid"`
+	TemplateCode string    `gorm:"column:template_code"`
+	Subject      string    `gorm:"column:subject"`
+	Body         string    `gorm:"column:body"`
+	// Target 是点开后去的用户端页面（hash 路由路径，如 /checkout?renew=<订阅>，迁移 00244）；空 = 按模板码跳
+	Target    *string    `gorm:"column:target"`
+	ReadAt    *time.Time `gorm:"column:read_at"`
+	CreatedAt time.Time  `gorm:"column:created_at;autoCreateTime"`
 }
 
 // TableName 固定表名。

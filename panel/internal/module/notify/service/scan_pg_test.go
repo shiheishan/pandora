@@ -9,6 +9,7 @@ import (
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
 func scanFixedNow() time.Time {
@@ -17,38 +18,72 @@ func scanFixedNow() time.Time {
 
 func TestScanExpiringWritesInboxAndEmail(t *testing.T) {
 	e := newPG(t)
+	e.st.siteURL = "https://panel.example.test/"
+	e.st.site.Timezone = "Asia/Shanghai"
 	dir, plans, subs := e.usePorts()
 	uid := e.insertTestUser(t, dir)
+	uidClosed := e.insertTestUser(t, dir)
 	planID := uuid.MustParse("018f0000-0000-7000-8000-000000000001")
 	subID := uuid.MustParse("018f0000-0000-7000-8000-000000000002")
-	plans.plans = []catalogsvc.Plan{{ID: planID, Name: "基础套餐"}}
+	closedPlan := uuid.MustParse("018f0000-0000-7000-8000-000000000003")
+	closedSub := uuid.MustParse("018f0000-0000-7000-8000-000000000004")
+	plans.plans = []catalogsvc.Plan{
+		{ID: planID, Name: "基础套餐", Kind: catalogsvc.KindSubscription, AllowRenewal: true},
+		{ID: closedPlan, Name: "年卡", Kind: catalogsvc.KindSubscription, AllowRenewal: false},
+	}
+	// 这一份原来的月付档已改价归档：续费页默认选同样长的在售档（15 元），不是归档的 12 元、也不是最短以外的季付
+	oldPrice := uuid.MustParse("018f0000-0000-7000-8000-0000000000a0")
+	plans.prices = []catalogsvc.Price{
+		{ID: oldPrice, PlanID: planID, UnitAmount: decimal.RequireFromString("12"), BillingInterval: "month", IntervalCount: 1, Status: catalogsvc.PriceArchived},
+		{ID: uuid.New(), PlanID: planID, UnitAmount: decimal.RequireFromString("40"), BillingInterval: "month", IntervalCount: 3, Status: catalogsvc.PriceActive},
+		{ID: uuid.New(), PlanID: planID, UnitAmount: decimal.RequireFromString("15"), BillingInterval: "month", IntervalCount: 1, Status: catalogsvc.PriceActive},
+	}
 	periodEnd := time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC)
-	subs.expiring = []subsvc.NotifyCandidate{{
-		SubscriptionID: subID,
-		UserID:         uid,
-		PlanID:         planID,
-		PeriodEnd:      periodEnd,
-	}}
+	subs.expiring = []subsvc.NotifyCandidate{
+		{SubscriptionID: subID, UserID: uid, PlanID: planID, PriceID: &oldPrice, PeriodEnd: periodEnd},
+		{SubscriptionID: closedSub, UserID: uidClosed, PlanID: closedPlan, PeriodEnd: periodEnd},
+	}
 	e.svc.now = scanFixedNow
 
 	n, err := e.svc.Scan(e.ctx)
-	if err != nil || n != 1 {
+	if err != nil || n != 2 {
 		t.Fatalf("scan %d %v", n, err)
-	}
-	if noticeCountInbox(t, e, uid) != 1 {
-		t.Fatal("应有 1 条站内信")
 	}
 	items, err := e.repo.ListInbox(e.ctx, uid, false, 5)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("inbox %v", err)
 	}
-	if items[0].TemplateCode != TemplateSubscriptionExpiring || !strings.Contains(items[0].Body, "基础套餐") {
-		t.Fatalf("inbox %+v", items[0])
+	it := items[0]
+	if it.TemplateCode != TemplateSubscriptionExpiring || !strings.Contains(it.Body, "基础套餐") {
+		t.Fatalf("inbox %+v", it)
 	}
-	em := noticeClaimEmail(t, e)
-	pe := noticeOpenPayload(t, e, em)
-	if pe.Vars["plan"] != "基础套餐" || pe.Vars["days"] != "2" {
+	if it.Target == nil || *it.Target != "/checkout?renew="+subID.String() {
+		t.Fatalf("站内信应点开到这一份的续费页：%v", it.Target)
+	}
+	ds, err := e.repo.ClaimDeliveries(e.ctx, ChannelEmail, 10, time.Minute, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pe deliveryPayload
+	for _, d := range ds {
+		if d.UserID != nil && *d.UserID == uid {
+			pe = noticeOpenPayload(t, e, d)
+		}
+	}
+	if pe.Vars["plan"] != "基础套餐" || pe.Vars["days"] != "2" ||
+		pe.Vars["renew_url"] != "https://panel.example.test/#/checkout?renew="+subID.String() ||
+		pe.Vars["renew_price"] != "15.00 元（月付）" || pe.Vars["renew_deadline"] != "2026-07-12 20:00" {
 		t.Fatalf("email vars %+v", pe.Vars)
+	}
+
+	// 停止续费的套餐不写「记得续费」，改发指去选购的那套
+	closed, err := e.repo.ListInbox(e.ctx, uidClosed, false, 5)
+	if err != nil || len(closed) != 1 {
+		t.Fatalf("closed inbox %v", err)
+	}
+	if closed[0].TemplateCode != TemplateSubscriptionEnding || strings.Contains(closed[0].Body, "续费 ") ||
+		closed[0].Target == nil || *closed[0].Target != "/plans" {
+		t.Fatalf("closed %+v", closed[0])
 	}
 
 	n2, err := e.svc.Scan(e.ctx)
@@ -114,8 +149,13 @@ func TestScanExpiredAndRecall(t *testing.T) {
 	dir, plans, subs := e.usePorts()
 	uidExp := e.insertTestUser(t, dir)
 	uidRecall := e.insertTestUser(t, dir)
+	uidOneTime := e.insertTestUser(t, dir)
 	planID := uuid.MustParse("018f0000-0000-7000-8000-000000000010")
-	plans.plans = []catalogsvc.Plan{{ID: planID, Name: "月付"}}
+	oneTime := uuid.MustParse("018f0000-0000-7000-8000-00000000001a")
+	plans.plans = []catalogsvc.Plan{
+		{ID: planID, Name: "月付", Kind: catalogsvc.KindSubscription, AllowRenewal: true},
+		{ID: oneTime, Name: "200G 流量包", Kind: catalogsvc.KindOneTime},
+	}
 	now := scanFixedNow()
 	subs.expired[false] = []subsvc.NotifyCandidate{{
 		SubscriptionID: uuid.New(),
@@ -128,12 +168,21 @@ func TestScanExpiredAndRecall(t *testing.T) {
 		UserID:         uidRecall,
 		PlanID:         planID,
 		PeriodEnd:      now.Add(-48 * time.Hour),
+	}, {
+		// 一次性套餐不能续费：不发召回
+		SubscriptionID: uuid.New(),
+		UserID:         uidOneTime,
+		PlanID:         oneTime,
+		PeriodEnd:      now.Add(-48 * time.Hour),
 	}}
 	e.svc.now = scanFixedNow
 
 	n, err := e.svc.Scan(e.ctx)
 	if err != nil || n != 2 {
 		t.Fatalf("scan %d %v", n, err)
+	}
+	if noticeCountInbox(t, e, uidOneTime) != 0 {
+		t.Fatal("不能续费的不发召回")
 	}
 	if noticeCountInbox(t, e, uidExp) != 1 {
 		t.Fatal("过期应有站内信")

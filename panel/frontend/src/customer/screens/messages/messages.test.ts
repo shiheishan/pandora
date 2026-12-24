@@ -24,6 +24,13 @@ describe('消息', () => {
     expect(notificationTarget('order.late_applied')).toBe('/wallet')
     expect(notificationTarget('security.new_login')).toBeNull()
   })
+
+  it('服务端给了站内路径就去那里（到期提醒直达这一份的续费页），站外地址不认', () => {
+    expect(notificationTarget('subscription.expiring', '/checkout?renew=abc')).toBe('/checkout?renew=abc')
+    expect(notificationTarget('subscription.expiring', null)).toBe('/subs')
+    expect(notificationTarget('subscription.expiring', '//evil.example')).toBe('/subs')
+    expect(notificationTarget('subscription.expiring', 'https://evil.example')).toBe('/subs')
+  })
 })
 
 describe('通知列表的分组、时间与图标', () => {

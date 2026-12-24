@@ -9,10 +9,11 @@ import (
 
 // NotifyCandidateRow 是到期/过期类通知扫描的一行。分销订阅不进任何通知扫描：通知会发到分销商邮箱、带着站点名，客户也看不到。
 type NotifyCandidateRow struct {
-	SubscriptionID uuid.UUID `gorm:"column:subscription_id"`
-	UserID         uuid.UUID `gorm:"column:user_id"`
-	PlanID         uuid.UUID `gorm:"column:plan_id"`
-	PeriodEnd      time.Time `gorm:"column:period_end"`
+	SubscriptionID uuid.UUID  `gorm:"column:subscription_id"`
+	UserID         uuid.UUID  `gorm:"column:user_id"`
+	PlanID         uuid.UUID  `gorm:"column:plan_id"`
+	PriceID        *uuid.UUID `gorm:"column:price_id"`
+	PeriodEnd      time.Time  `gorm:"column:period_end"`
 }
 
 // QuotaNoticeRow 是流量预警扫描的一行。
@@ -29,7 +30,7 @@ type QuotaNoticeRow struct {
 func (r *Repo) ExpiringForNotify(ctx context.Context, after, until time.Time) ([]NotifyCandidateRow, error) {
 	var out []NotifyCandidateRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT s.id AS subscription_id, s.user_id, s.plan_id, s.current_period_end AS period_end
+		SELECT s.id AS subscription_id, s.user_id, s.plan_id, s.price_id, s.current_period_end AS period_end
 		  FROM subscriptions s
 		 WHERE s.status = 'active'
 		   AND NOT s.reseller
@@ -50,7 +51,7 @@ func (r *Repo) ExpiringForNotify(ctx context.Context, after, until time.Time) ([
 func (r *Repo) ExpiredForNotify(ctx context.Context, endedAfter, endedUntil time.Time, onlyWithoutLive bool, now time.Time) ([]NotifyCandidateRow, error) {
 	var out []NotifyCandidateRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT s.id AS subscription_id, s.user_id, s.plan_id, s.current_period_end AS period_end
+		SELECT s.id AS subscription_id, s.user_id, s.plan_id, s.price_id, s.current_period_end AS period_end
 		  FROM subscriptions s
 		 WHERE s.status = 'expired'
 		   AND NOT s.reseller

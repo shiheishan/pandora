@@ -55,8 +55,36 @@ func (f *fakeDir) ListGroups(context.Context) ([]identitysvc.Group, error) {
 	return append([]identitysvc.Group(nil), f.groups...), nil
 }
 
-// fakePlans 是内存里的 catalog 套餐。
-type fakePlans struct{ plans []catalogsvc.Plan }
+// fakePlans 是内存里的 catalog 套餐与价格。
+type fakePlans struct {
+	plans  []catalogsvc.Plan
+	prices []catalogsvc.Price
+}
+
+func (f *fakePlans) PricesByIDs(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error) {
+	out := map[uuid.UUID]catalogsvc.Price{}
+	for _, id := range ids {
+		for _, p := range f.prices {
+			if p.ID == id {
+				out[id] = p
+			}
+		}
+	}
+	return out, nil
+}
+
+// ActivePricesByPlans 按 prices 的登记顺序分组（测试按从短到长登记）。
+func (f *fakePlans) ActivePricesByPlans(_ context.Context, planIDs []uuid.UUID) (map[uuid.UUID][]catalogsvc.Price, error) {
+	out := map[uuid.UUID][]catalogsvc.Price{}
+	for _, id := range planIDs {
+		for _, p := range f.prices {
+			if p.PlanID == id && p.Status == catalogsvc.PriceActive {
+				out[id] = append(out[id], p)
+			}
+		}
+	}
+	return out, nil
+}
 
 func (f *fakePlans) ListPlans(context.Context, catalogsvc.PlanFilter) ([]catalogsvc.PlanSummary, error) {
 	out := make([]catalogsvc.PlanSummary, 0, len(f.plans))

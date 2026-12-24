@@ -155,8 +155,8 @@ func (s *Service) queueDelivery(ctx context.Context, userID uuid.UUID, code, cha
 
 // writeNotice 在 ctx 的事务里给一个用户写一件事的通知：先插去重键（撞了返回 false, nil，什么都不写），
 // 再按 code 在 templateDefs 里登记的各渠道写：站内信写 notification_inbox；邮件、Telegram 写一条 queued 投递并在提交后入队派发。
-// 返回是否新写。
-func (s *Service) writeNotice(ctx context.Context, env noticeEnv, userID uuid.UUID, c noticeContact, code string, vars map[string]string, dedupeKey string) (bool, error) {
+// target 非空时记进站内信，用户端点开直接去这个页面（hash 路径，须以 / 开头）。返回是否新写。
+func (s *Service) writeNotice(ctx context.Context, env noticeEnv, userID uuid.UUID, c noticeContact, code string, vars map[string]string, dedupeKey, target string) (bool, error) {
 	log := plog.From(ctx)
 	if dedupeKey == "" || len(dedupeKey) > 200 {
 		return false, errs.Wrap(errs.Internal, fmt.Errorf("notify: 去重键无效"))
@@ -204,12 +204,11 @@ func (s *Service) writeNotice(ctx context.Context, env noticeEnv, userID uuid.UU
 			if sub == "" || body == "" {
 				continue
 			}
-			if err := s.store.InsertInbox(ctx, &model.InboxItem{
-				UserID:       userID,
-				TemplateCode: code,
-				Subject:      sub,
-				Body:         body,
-			}); err != nil {
+			item := &model.InboxItem{UserID: userID, TemplateCode: code, Subject: sub, Body: body}
+			if target != "" {
+				item.Target = &target
+			}
+			if err := s.store.InsertInbox(ctx, item); err != nil {
 				return false, err
 			}
 
@@ -256,7 +255,7 @@ func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, code string,
 			return err
 		}
 		c := contacts[userID]
-		_, err = s.writeNotice(ctx, env, userID, c, code, vars, dedupeKey)
+		_, err = s.writeNotice(ctx, env, userID, c, code, vars, dedupeKey, "")
 		return err
 	})
 }

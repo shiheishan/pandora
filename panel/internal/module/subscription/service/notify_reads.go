@@ -14,7 +14,9 @@ type NotifyCandidate struct {
 	SubscriptionID uuid.UUID
 	UserID         uuid.UUID
 	PlanID         uuid.UUID
-	PeriodEnd      time.Time
+	// PriceID 是这一份现在的价格档（续费沿用它）；赠送、后台开的可能为 nil
+	PriceID   *uuid.UUID
+	PeriodEnd time.Time
 }
 
 // QuotaNotice 是本期流量用量达到预警线的一行配额：Total = 配额上限 + 挂在这一份上的流量包余量。
@@ -39,6 +41,7 @@ func (s *Service) ExpiringForNotify(ctx context.Context, after, until time.Time)
 			SubscriptionID: r.SubscriptionID,
 			UserID:         r.UserID,
 			PlanID:         r.PlanID,
+			PriceID:        r.PriceID,
 			PeriodEnd:      r.PeriodEnd,
 		}
 	}
@@ -58,6 +61,7 @@ func (s *Service) ExpiredForNotify(ctx context.Context, endedAfter, endedUntil t
 			SubscriptionID: r.SubscriptionID,
 			UserID:         r.UserID,
 			PlanID:         r.PlanID,
+			PriceID:        r.PriceID,
 			PeriodEnd:      r.PeriodEnd,
 		}
 	}

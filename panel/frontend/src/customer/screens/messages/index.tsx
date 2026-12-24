@@ -72,7 +72,7 @@ function NotificationList() {
 
   function open(n: Notification) {
     if (!n.read_at) markRead.mutate(n.id)
-    const target = notificationTarget(n.code)
+    const target = notificationTarget(n.code, n.target)
     if (target) navigate(target)
   }
 
@@ -138,7 +138,7 @@ function NotificationList() {
 
 /** 一条通知：正文只留一行（完整内容在悬停提示里，点开去对应页面看详情） */
 function NoticeRow({ n, onOpen }: { n: Notification; onOpen: (n: Notification) => void }) {
-  const clickable = notificationTarget(n.code) !== null || !n.read_at
+  const clickable = notificationTarget(n.code, n.target) !== null || !n.read_at
   const inner = (
     <>
       <IconDisc name={notificationIcon(n.code)} className={css.ntIco} />

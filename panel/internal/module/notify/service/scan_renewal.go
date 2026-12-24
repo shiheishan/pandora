@@ -1,0 +1,107 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+)
+
+// renewal 是到期类通知里「这一份怎么续」：能续就带续费页、价格与最后期限，不能续（一次性套餐、停止续费、已删除）就指去选购。
+type renewal struct {
+	Renewable bool
+	Vars      map[string]string // 能续：renew_url、renew_price、renew_deadline；不能续：plans_url
+	Target    string            // 站内信点开去的页面
+}
+
+// renewPriceUnknown 是套餐一个在售价格都没有时的价格写法（续费页会说明为什么续不了）。
+const renewPriceUnknown = "以续费页为准"
+
+// renewals 批量算一批到期类候选的续费信息（套餐、价格档各一次批量读），键是订阅 id。
+// 能不能续与用户端「我的套餐」的 renewable 同口径（订阅套餐、允许续费、没删）；价格与续费页的默认档同口径
+// （customer/screens/common/quote.ts 的 defaultTier：原价格档仍在售 → 同样长的在售档 → 最短的一档）。
+func (s *Service) renewals(ctx context.Context, cands []subsvc.NotifyCandidate, loc *time.Location) (map[uuid.UUID]renewal, error) {
+	out := make(map[uuid.UUID]renewal, len(cands))
+	if len(cands) == 0 {
+		return out, nil
+	}
+	planSet, priceSet := map[uuid.UUID]struct{}{}, map[uuid.UUID]struct{}{}
+	for _, c := range cands {
+		planSet[c.PlanID] = struct{}{}
+		if c.PriceID != nil {
+			priceSet[*c.PriceID] = struct{}{}
+		}
+	}
+	plans, err := s.plans.PlansByIDs(ctx, setKeys(planSet))
+	if err != nil {
+		return nil, err
+	}
+	prices, err := s.plans.PricesByIDs(ctx, setKeys(priceSet))
+	if err != nil {
+		return nil, err
+	}
+	active, err := s.plans.ActivePricesByPlans(ctx, setKeys(planSet))
+	if err != nil {
+		return nil, err
+	}
+	base := strings.TrimRight(s.settings.SiteURL(ctx), "/")
+	link := func(path string) string {
+		if base == "" {
+			return ""
+		}
+		return base + "/#" + path
+	}
+	for _, c := range cands {
+		p, ok := plans[c.PlanID]
+		if !ok || p.Kind != catalogsvc.KindSubscription || !p.AllowRenewal || p.DeletedAt != nil {
+			out[c.SubscriptionID] = renewal{Vars: map[string]string{"plans_url": link("/plans")}, Target: "/plans"}
+			continue
+		}
+		path := "/checkout?renew=" + c.SubscriptionID.String()
+		out[c.SubscriptionID] = renewal{
+			Renewable: true,
+			Vars: map[string]string{
+				"renew_url":      link(path),
+				"renew_price":    renewPriceText(c, prices, active[c.PlanID]),
+				"renew_deadline": noticeTime(c.PeriodEnd.Add(subsvc.RenewalWindow), loc),
+			},
+			Target: path,
+		}
+	}
+	return out, nil
+}
+
+// renewPriceText 写续费页默认那一档的价格，如「15.00 元（月付）」。tiers 是这个套餐的在售价格，从短到长。
+func renewPriceText(c subsvc.NotifyCandidate, prices map[uuid.UUID]catalogsvc.Price, tiers []catalogsvc.Price) string {
+	pick := func(pr catalogsvc.Price) string {
+		return pr.UnitAmount.StringFixed(2) + " 元（" + paidCycleLabel(pr.BillingInterval, pr.IntervalCount) + "）"
+	}
+	if c.PriceID != nil {
+		if cur, ok := prices[*c.PriceID]; ok {
+			if cur.Status == catalogsvc.PriceActive && cur.PlanID == c.PlanID {
+				return pick(cur)
+			}
+			for _, t := range tiers {
+				if t.BillingInterval == cur.BillingInterval && t.IntervalCount == cur.IntervalCount {
+					return pick(t)
+				}
+			}
+		}
+	}
+	if len(tiers) > 0 {
+		return pick(tiers[0])
+	}
+	return renewPriceUnknown
+}
+
+func setKeys(m map[uuid.UUID]struct{}) []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

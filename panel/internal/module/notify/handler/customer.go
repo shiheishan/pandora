@@ -40,6 +40,7 @@ type inboxNotificationDTO struct {
 	Code    string     `json:"code"`
 	Subject string     `json:"subject"`
 	Body    string     `json:"body"`
+	Target  *string    `json:"target"` // 点开后去的用户端 hash 路径（如 /checkout?renew=<订阅>）；null = 按 code 跳
 	SentAt  *time.Time `json:"sent_at"`
 	ReadAt  *time.Time `json:"read_at"`
 }
@@ -94,6 +95,7 @@ func toInboxNotificationDTO(entry service.InboxEntry) inboxNotificationDTO {
 		Code:    entry.Code,
 		Subject: entry.Subject,
 		Body:    entry.Body,
+		Target:  entry.Target,
 		SentAt:  sentAt,
 		ReadAt:  entry.ReadAt,
 	}

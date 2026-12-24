@@ -8,6 +8,7 @@ import (
 	"time"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/google/uuid"
@@ -58,6 +59,7 @@ type scanItem struct {
 	Code   string
 	Vars   map[string]string
 	Key    string
+	Target string       // 站内信点开去的用户端路径，空 = 按模板码跳
 	Plugin *scanPlugin  // 要同时发的插件事件，nil 表示不发
 	Admin  *adminNotice // 同一事务里一起写的管理员群组提醒，nil 表示不写
 }
@@ -152,64 +154,101 @@ func planName(plans map[uuid.UUID]catalogsvc.Plan, planID uuid.UUID) string {
 func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time.Location) ([]scanItem, error) {
 	var items []scanItem
 
+	// 先把到期前、过期后各档的候选读齐，再一次批量算续费信息
+	type expiringCand struct {
+		label int
+		c     subsvc.NotifyCandidate
+	}
+	type expiredCand struct {
+		code  string
+		label int
+		c     subsvc.NotifyCandidate
+	}
+	var expiring []expiringCand
+	var expired []expiredCand
+	var all []subsvc.NotifyCandidate
 	for _, win := range expiryWindows {
-		after := now.AddDate(0, 0, win.lower)
-		until := now.AddDate(0, 0, win.upper)
-		cands, err := s.subs.ExpiringForNotify(ctx, after, until)
+		cands, err := s.subs.ExpiringForNotify(ctx, now.AddDate(0, 0, win.lower), now.AddDate(0, 0, win.upper))
 		if err != nil {
 			return nil, err
 		}
 		for _, c := range cands {
-			endAt := noticeTime(c.PeriodEnd, loc)
-			items = append(items, scanItem{
-				UserID: c.UserID,
-				Code:   TemplateSubscriptionExpiring,
-				Vars: map[string]string{
-					"plan":       c.PlanID.String(),
-					"days":       fmt.Sprint(daysLeft(c.PeriodEnd, now)),
-					"expires_at": endAt,
-				},
-				Key: fmt.Sprintf("expiring:%s:%dd:%d", c.SubscriptionID, win.label, c.PeriodEnd.Unix()),
-				Plugin: &scanPlugin{
-					Event: "subscription.expiring",
-					Payload: map[string]any{
-						"event":           "subscription.expiring",
-						"subscription_id": c.SubscriptionID.String(),
-						"user_id":         c.UserID.String(),
-						"expires_at":      endAt,
-						"days_left":       win.label,
-					},
-				},
-			})
+			expiring = append(expiring, expiringCand{label: win.label, c: c})
 		}
+		all = append(all, cands...)
+	}
+	for _, win := range expiredNotices {
+		cands, err := s.subs.ExpiredForNotify(ctx, now.Add(-win.upper), now.Add(-win.lower), win.label > 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cands {
+			expired = append(expired, expiredCand{code: win.code, label: win.label, c: c})
+		}
+		all = append(all, cands...)
+	}
+	renew, err := s.renewals(ctx, all, loc)
+	if err != nil {
+		return nil, err
 	}
 
-	for _, win := range expiredNotices {
-		endedAfter := now.Add(-win.upper)
-		endedUntil := now.Add(-win.lower)
-		onlyLive := win.label > 0
-		cands, err := s.subs.ExpiredForNotify(ctx, endedAfter, endedUntil, onlyLive)
-		if err != nil {
-			return nil, err
+	for _, e := range expiring {
+		c, r := e.c, renew[e.c.SubscriptionID]
+		endAt := noticeTime(c.PeriodEnd, loc)
+		vars := map[string]string{
+			"plan":       c.PlanID.String(),
+			"days":       fmt.Sprint(daysLeft(c.PeriodEnd, now)),
+			"expires_at": endAt,
 		}
-		for _, c := range cands {
-			expAt := noticeTime(c.PeriodEnd, loc)
-			vars := map[string]string{
-				"plan":       c.PlanID.String(),
-				"expired_at": expAt,
-			}
-			key := fmt.Sprintf("expired:%s:%d", c.SubscriptionID, c.PeriodEnd.Unix())
-			if win.label > 0 {
-				vars["days"] = fmt.Sprint(daysSince(c.PeriodEnd, now))
-				key = fmt.Sprintf("recall:%s:%dd:%d", c.SubscriptionID, win.label, c.PeriodEnd.Unix())
-			}
-			items = append(items, scanItem{
-				UserID: c.UserID,
-				Code:   win.code,
-				Vars:   vars,
-				Key:    key,
-			})
+		code := TemplateSubscriptionExpiring
+		if !r.Renewable {
+			code = TemplateSubscriptionEnding
 		}
+		items = append(items, scanItem{
+			UserID: c.UserID,
+			Code:   code,
+			Vars:   withVars(vars, r.Vars),
+			Key:    fmt.Sprintf("expiring:%s:%dd:%d", c.SubscriptionID, e.label, c.PeriodEnd.Unix()),
+			Target: r.Target,
+			Plugin: &scanPlugin{
+				Event: "subscription.expiring",
+				Payload: map[string]any{
+					"event":           "subscription.expiring",
+					"subscription_id": c.SubscriptionID.String(),
+					"user_id":         c.UserID.String(),
+					"expires_at":      endAt,
+					"days_left":       e.label,
+				},
+			},
+		})
+	}
+
+	for _, e := range expired {
+		c, r := e.c, renew[e.c.SubscriptionID]
+		code := e.code
+		if !r.Renewable {
+			// 不能续的不发召回（召回是叫人续费）；到期当时那条换成指去选购的
+			if e.label > 0 {
+				continue
+			}
+			code = TemplateSubscriptionEnded
+		}
+		vars := map[string]string{
+			"plan":       c.PlanID.String(),
+			"expired_at": noticeTime(c.PeriodEnd, loc),
+		}
+		key := fmt.Sprintf("expired:%s:%d", c.SubscriptionID, c.PeriodEnd.Unix())
+		if e.label > 0 {
+			vars["days"] = fmt.Sprint(daysSince(c.PeriodEnd, now))
+			key = fmt.Sprintf("recall:%s:%dd:%d", c.SubscriptionID, e.label, c.PeriodEnd.Unix())
+		}
+		items = append(items, scanItem{
+			UserID: c.UserID,
+			Code:   code,
+			Vars:   withVars(vars, r.Vars),
+			Key:    key,
+			Target: r.Target,
+		})
 	}
 
 	quotaRows, err := s.subs.QuotaUsageForNotify(ctx, quotaThresholds[0])
@@ -252,6 +291,14 @@ func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time
 		return nil, err
 	}
 	return items, nil
+}
+
+// withVars 把 extra 并进 vars（extra 可为 nil），返回 vars。
+func withVars(vars, extra map[string]string) map[string]string {
+	for k, v := range extra {
+		vars[k] = v
+	}
+	return vars
 }
 
 // resolvePlanNames 把 Vars["plan"] 里的套餐 id 换成套餐名（一次批量读）；解析不了或已下架的显示「套餐」。
@@ -439,7 +486,7 @@ func (s *Service) writeScanItems(ctx context.Context, items []scanItem, adminCha
 				}
 				return s.emitScanPlugin(ctx, it)
 			}
-			ok, err := s.writeNotice(ctx, env, it.UserID, c, it.Code, it.Vars, it.Key)
+			ok, err := s.writeNotice(ctx, env, it.UserID, c, it.Code, it.Vars, it.Key, it.Target)
 			if err != nil {
 				return err
 			}
