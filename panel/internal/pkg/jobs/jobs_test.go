@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 type payload struct {
@@ -102,6 +106,52 @@ func TestMiddlewareReturnsHandlerError(t *testing.T) {
 	task, _ := NewTask(context.Background(), "demo:run", nil)
 	if err := run(t, task, func(context.Context, *asynq.Task) error { return want }); !errors.Is(err, want) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// 任务 ctx 被取消（worker 优雅关停超时后 asynq 先把任务放回队列再取消 ctx，或后台手动取消）不是失败，
+// 记 Warn；任务超时（DeadlineExceeded）与 ctx 还活着时的报错仍是 Error。12-24 发布时 notify:dispatch 被截断记成了 error。
+func TestMiddlewareLogsInterruptionAsWarn(t *testing.T) {
+	cases := []struct {
+		name  string
+		ctx   func() (context.Context, context.CancelFunc)
+		err   func(ctx context.Context) error
+		level zapcore.Level
+		msg   string
+	}{
+		{"关停取消", func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
+			func(ctx context.Context) error { return fmt.Errorf("通知派发: %w", ctx.Err()) }, zapcore.WarnLevel, "task interrupted"},
+		{"任务超时", func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), time.Nanosecond)
+		},
+			func(ctx context.Context) error { <-ctx.Done(); return fmt.Errorf("x: %w", ctx.Err()) }, zapcore.ErrorLevel, "task failed"},
+		{"ctx 未取消却报 canceled", func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
+			func(context.Context) error { return context.Canceled }, zapcore.ErrorLevel, "task failed"},
+		{"普通错误", func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
+			func(context.Context) error { return errors.New("boom") }, zapcore.ErrorLevel, "task failed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			core, logs := observer.New(zapcore.DebugLevel)
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			task, _ := NewTask(context.Background(), "demo:run", nil)
+			var want error
+			err := Middleware(zap.New(core))(asynq.HandlerFunc(func(ctx context.Context, _ *asynq.Task) error {
+				if tc.level == zapcore.WarnLevel {
+					cancel()
+				}
+				want = tc.err(ctx)
+				return want
+			})).ProcessTask(ctx, task)
+			if err != want {
+				t.Fatalf("返回值被改了: %v", err)
+			}
+			got := logs.All()
+			if len(got) != 1 || got[0].Level != tc.level || got[0].Message != tc.msg {
+				t.Fatalf("日志 %+v，要 %s %q", got, tc.level, tc.msg)
+			}
+		})
 	}
 }
 

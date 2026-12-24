@@ -4,6 +4,7 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -74,9 +75,14 @@ func Middleware(base *zap.Logger) asynq.MiddlewareFunc {
 			start := time.Now()
 			err := next.ProcessTask(ctx, t)
 			dur := zap.Int64("dur_ms", time.Since(start).Milliseconds())
-			if err != nil {
+			switch {
+			case err != nil && errors.Is(ctx.Err(), context.Canceled):
+				// 任务被取消不是失败：worker 优雅关停超时时 asynq 先把任务放回队列（「Quitting worker」）再取消 ctx，
+				// 这里返回的错误 asynq 不再看；后台手动取消同理。任务超时是 DeadlineExceeded，仍走下面的 Error。
+				lg.Warn("task interrupted", dur, zap.Error(err))
+			case err != nil:
 				lg.Error("task failed", dur, zap.Error(err))
-			} else {
+			default:
 				lg.Info("task done", dur)
 			}
 			return err
