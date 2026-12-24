@@ -26,6 +26,8 @@ export interface CustomerSignup {
   invite_never_expire: boolean
   /** 设置「邮件链接登录」 */
   mail_link_login: boolean
+  /** 设置「邮箱后缀白名单」生效时的名单；空表示不限 */
+  email_suffixes: string[]
 }
 
 const DEFAULTS: CustomerSignup = {
@@ -35,6 +37,7 @@ const DEFAULTS: CustomerSignup = {
   mail_paused: false,
   invite_never_expire: true,
   mail_link_login: true,
+  email_suffixes: [],
 }
 
 let state: CustomerSignup = { ...DEFAULTS }
@@ -54,6 +57,15 @@ export const personalCodeSingleUse = (): boolean => !state.invite_never_expire
 
 const BOOL_KEYS = ['email_verification', 'registration_paused', 'mail_paused', 'invite_never_expire', 'mail_link_login'] as const
 
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+
+/** 邮箱后缀不在白名单里时的提示：同 Go checkEmailPolicy（取最后一个 @ 之后，整段相等） */
+export function emailSuffixProblem(email: string): string | null {
+  const { email_suffixes: list } = state
+  if (list.length === 0 || list.some((s) => s.toLowerCase() === email.slice(email.lastIndexOf('@') + 1).toLowerCase())) return null
+  return `暂不支持这个邮箱后缀，可以用：${list.slice(0, 10).join('、')}${list.length > 10 ? '等' : ''}`
+}
+
 /**
  * POST /__mock/customer-signup 的请求体：只改给出的键，`reset: true` 先恢复缺省再改。
  * 有不认识的键或类型不对时什么都不改，回字段错误（键名照请求体）。
@@ -65,6 +77,8 @@ export function patchCustomerSignup(body: Json): Record<string, string> | null {
       if (typeof v !== 'boolean') fields[k] = '必须是布尔值'
     } else if (k === 'registration_mode') {
       if (v !== 'open' && v !== 'invite_only' && v !== 'closed') fields[k] = '只能是 open / invite_only / closed'
+    } else if (k === 'email_suffixes') {
+      if (!isStrings(v)) fields[k] = '必须是字符串数组'
     } else if ((BOOL_KEYS as readonly string[]).includes(k)) {
       if (typeof v !== 'boolean') fields[k] = '必须是布尔值'
     } else {
@@ -74,6 +88,7 @@ export function patchCustomerSignup(body: Json): Record<string, string> | null {
   if (Object.keys(fields).length > 0) return fields
   const next: CustomerSignup = body.reset === true ? { ...DEFAULTS } : { ...state }
   if (typeof body.registration_mode === 'string') next.registration_mode = body.registration_mode as RegistrationMode
+  if (isStrings(body.email_suffixes)) next.email_suffixes = body.email_suffixes
   for (const k of BOOL_KEYS) if (typeof body[k] === 'boolean') next[k] = body[k]
   state = next
   return null

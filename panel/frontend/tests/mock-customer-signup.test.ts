@@ -27,6 +27,15 @@ describe('mock api · customer signup & mail-link', () => {
     expect(out).toEqual({ captcha: null, email_suffixes: [], mail_link_login: true })
   })
 
+  it('email suffix whitelist: listed in signup-config, others rejected on the email field', async () => {
+    await setSignup({ email_suffixes: ['Example.test'] })
+    expect(await (await fetch(`${base}/v1/signup-config`)).json()).toMatchObject({ email_suffixes: ['Example.test'] })
+    expect((await post('/v1/auth/register/start', { email: 'suffix1@example.test' })).status).toBe(200)
+    const bad = await post('/v1/auth/register/start', { email: 'suffix1@mail.example.test' })
+    expect(bad.status).toBe(422)
+    expect(await bad.json()).toMatchObject({ error: { fields: { email: '暂不支持这个邮箱后缀，可以用：Example.test' } } })
+  })
+
   it('register/start accepts captcha_token string and rejects non-string', async () => {
     const ok = await post('/v1/auth/register/start', { email: 'newuser@example.test', invite_code: 'PANDORA', captcha_token: 'x' })
     expect(ok.status).toBe(200)

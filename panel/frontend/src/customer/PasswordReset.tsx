@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../core/api-error'
 import { passwordProblem } from '../core/password'
@@ -6,10 +6,10 @@ import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
 import { PasswordInput } from '../ui/PasswordInput'
 import { useCaptcha } from '../ui/Captcha'
-import captchaCss from '../ui/Captcha.module.css'
-import css from './AuthPage.module.css'
+import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
+import { CodeField } from './CodeField'
 import { Btn } from './kit/Btn'
-import { Icon } from './kit/Icon'
+import { PasswordRules } from './PasswordRules'
 import { useSignupConfig } from './queries'
 import { failureText } from '../core/error-ref'
 
@@ -27,12 +27,12 @@ const completeSchema = z.object({ ok: z.literal(true) })
 
 const message = failureText
 
-
-export function PasswordResetForm({ onDone, onCancel }: { onDone: (email: string) => void; onCancel: () => void }) {
+export default function PasswordResetForm({ initialEmail, onDone, onCancel }: { initialEmail: string; onDone: (email: string) => void; onCancel: () => void }) {
   const { api } = useRuntime()
   const signup = useSignupConfig()
   const cap = useCaptcha(signup.data?.captcha ?? null)
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail)
+  const passwordRef = useRef<HTMLInputElement>(null)
   const [started, setStarted] = useState<z.output<typeof startSchema> | null>(null)
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -100,68 +100,64 @@ export function PasswordResetForm({ onDone, onCancel }: { onDone: (email: string
     }
   }
 
+  if (!started) {
+    return (
+      <>
+        <SubpageHead title="找回密码" onBack={onCancel}>
+          验证码会发到你注册用的邮箱。
+        </SubpageHead>
+        <form className={FORM} onSubmit={start} noValidate>
+          <Input label="邮箱" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+          {cap.element}
+          <FormError>{errors.captcha}</FormError>
+          <Btn type="submit" full busy={busy}>
+            发送验证码
+          </Btn>
+        </form>
+      </>
+    )
+  }
+
   return (
-    <>
-      <button type="button" className={css.back} onClick={onCancel}>
-        <Icon name="chev" size={16} />
-        返回登录
-      </button>
-      <h2 className={css.h}>找回密码</h2>
-      {!started ? (
-        <>
-          <p className={css.p}>输入注册时用的邮箱，我们会发一个验证码过去。</p>
-          <form className={css.form} onSubmit={start} noValidate>
-            <Input
-              label="邮箱"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={errors.email}
-            />
-            {cap.element}
-            {errors.captcha && (
-              <p className={captchaCss.error} role="alert">
-                {errors.captcha}
-              </p>
-            )}
-            <Btn type="submit" full busy={busy} className={css.submit}>
-              发送验证码
-            </Btn>
-          </form>
-        </>
-      ) : (
-        <>
-          <p className={css.p}>
-            如果 <b>{email.trim()}</b> 已注册，验证码已发送，10 分钟内有效。重设后这个账号在所有设备上的登录都会退出。
-          </p>
-          <form className={css.form} onSubmit={complete} noValidate>
-            <Input
-              label="验证码"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6 位数字"
-              className={css.otp}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              error={errors.code}
-              hint={started.dev_code ? `开发模式验证码：${started.dev_code}` : undefined}
-            />
-            <PasswordInput
-              label="新密码"
-              autoComplete="new-password"
-              hint="至少 8 位，同时包含字母和数字"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={errors.password}
-            />
-            <Btn type="submit" full busy={busy} className={css.submit}>
-              重设密码
-            </Btn>
-          </form>
-        </>
-      )}
-    </>
+    <div className="animate-enter">
+      <SubpageHead title="设置新密码" onBack={onCancel}>
+        如果 <b>{email.trim()}</b> 已注册，验证码已发送，10 分钟内有效。{' '}
+        <LinkButton
+          onClick={() => {
+            setStarted(null)
+            setCode('')
+            setErrors({})
+          }}
+        >
+          改邮箱
+        </LinkButton>
+      </SubpageHead>
+      <form className={FORM} onSubmit={complete} noValidate>
+        <CodeField
+          label="验证码"
+          value={code}
+          onChange={setCode}
+          onComplete={() => passwordRef.current?.focus()}
+          error={errors.code}
+          hint={started.dev_code ? `开发模式验证码：${started.dev_code}` : undefined}
+        />
+        <PasswordInput
+          ref={passwordRef}
+          label="新密码"
+          autoComplete="new-password"
+          hint={<PasswordRules password={password} />}
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            setErrors((prev) => ({ ...prev, password: undefined }))
+          }}
+          error={errors.password}
+        />
+        <Btn type="submit" full busy={busy}>
+          重设密码
+        </Btn>
+        <p className="text-center text-label text-muted-foreground">重设后，所有设备都要重新登录</p>
+      </form>
+    </div>
   )
 }

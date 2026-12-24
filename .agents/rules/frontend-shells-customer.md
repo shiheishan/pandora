@@ -20,12 +20,15 @@ globs:
 - 外来链接不能用两段式路径（public 网关根下有订阅通配）
   - 邀请链接用 `/?invite=CODE`，渲染前就取走
   - 快捷登录链接用 `#/quick-login/<token>`，加载时即消费并抹掉
-  - 邮件登录链接用 `#/mail-login/<token>`（`entry-links.ts` 的 `mailLoginTokenFromHash`），同样加载即消费并抹掉，失败落到登录页「用邮件里的链接登录」子页并显示原因；带 `?invite=` 打开用户端时上报一次邀请访问（`POST v1/invite/visit`，失败忽略）
-  - 登录页读公开的 `v1/signup-config`：`mail_link_login` 为 true 才在登录按钮下给「用邮件里的链接登录」入口；`captcha` 非空时注册第 1 步、找回第 1 步、邮件登录第 1 步渲染人机验证（`Captcha.tsx` 按需加载第三方脚本，不写内联脚本），`email_suffixes` 非空时邮箱框提示可用后缀
+  - 邮件登录链接用 `#/mail-login/<token>`（`entry-links.ts` 的 `mailLoginTokenFromHash`），同样加载即消费并抹掉，失败落到登录页「用邮件链接登录」子页并显示原因；带 `?invite=` 打开用户端时上报一次邀请访问（`POST v1/invite/visit`，失败忽略）
+  - 登录页读公开的 `v1/signup-config`：`mail_link_login` 为 true 才在登录按钮下给「用邮件链接登录」入口；`captcha` 非空时注册第 1 步、找回第 1 步、邮件登录第 1 步渲染人机验证（`Captcha.tsx` 按需加载第三方脚本，不写内联脚本），`email_suffixes` 非空时注册的邮箱框不列名单，只在输入 @ 后补全（至多五条）、输完说支不支持，名单点「看看支持哪些」才展开（xiaobai 12-24 点名改的，不要改回常驻列出；判断在 `email-suffix.ts`，与后端 `checkEmailPolicy` 同口径）
   - 生成与识别的格式只写在 `entry-links.ts` 一处
-- 登录页（样稿 v5）：站点名与标语、公告、白卡片；页脚只在注册关着（「注册已关闭」）或要邀请码（「注册需要邀请码」）时出现，开放注册时不显示；卡片里登录 / 注册两个页签（`v1/site-config` 的 `registration_mode` 为 closed 时注册页签整个藏掉，带邀请码打开也落到登录）；邀请码只有 invite_only 必填，open 模式下填了无效码的 403 落在邀请码框；邮件链接登录、快捷登录是登录按钮下的次级入口，找回密码从「忘记密码？」进，三者都是带返回的子页；后台关邮箱验证时注册只有一步
+- 登录页（12-24 重做，Tailwind，共用小件在 `auth-ui.tsx`）：站点名与标语、公告、白卡片；页脚只在注册关着时写「注册已关闭」；卡片里登录 / 注册两个页签（`v1/site-config` 的 `registration_mode` 为 closed 时注册页签整个藏掉，带邀请码打开也落到登录）；邀请码只有 invite_only 必填，open 模式下收成「有邀请码？」、点了才出输入框，带着邀请码来的直接显示（12-24 重做时协调线程放行，不是 xiaobai 本人定的），填了无效码的 403 落在邀请码框；「用邮件链接登录」「用其他设备登录」是登录按钮下两个安静的入口，找回密码从「忘记密码？」进，三者都是带返回的子页，登录框里输过的邮箱带过去；后台关邮箱验证时注册只有一步
+  - 首屏只带登录表单与邮件登录；注册、找回、其他设备登录、两步验证都是 `AuthPage.tsx` 里按需加载的分包（注册与找回挂好后就预取）。Base UI 的 Autocomplete、OTPField 只在这些分包里，别静态引进 `AuthPage.tsx`（首屏上限 `panel/web/app_test.go`）
+  - 六位验证码用 `CodeField.tsx`（一格一位，粘贴自动分格）：注册与找回填满后光标到密码框，两步验证填满就提交，错了清空重输。新密码用 `PasswordRules.tsx` 边输边勾，规则只来自 `core/password.ts`
+  - 用邮件链接、快捷登录链接打开时，接口回来前画外框剪影（`BootSkeleton`），不留白
 - 快捷登录只收已登录设备在账号安全页生成的链接或令牌（保留规则 1，与设计稿不同）
-- 两步验证登录：口令登录与邮件链接登录对开了两步验证的账号只回第二步的凭证（`core/second-factor.ts`），登录页卡片里只画第二步（`SecondFactorForm.tsx`，拿到凭证才懒加载）：动态码或恢复码，`POST v1/auth/login/second-factor`；422 落在输入框，401（凭证 5 分钟过期、试满 5 次、两步之间改了密码）退回并带原因。口令登录退回登录表单（邮箱保留）；邮件链接的 token 在第一步已用掉、凭证只在本页内存里，401 时落到「用邮件里的链接登录」子页提示重新获取，刷新页面同样要重新要链接。`App.tsx` 的 `UrlLoginState` 用 `factor` 阶段把邮件链接换到的凭证交给 `AuthPage` 的 `challenge`
+- 两步验证登录：口令登录与邮件链接登录对开了两步验证的账号只回第二步的凭证（`core/second-factor.ts`），登录页卡片里只画第二步（`SecondFactorForm.tsx`，拿到凭证才懒加载）：动态码或恢复码，`POST v1/auth/login/second-factor`；422 落在输入框，401（凭证 5 分钟过期、试满 5 次、两步之间改了密码）退回并带原因。口令登录退回登录表单（邮箱保留）；邮件链接的 token 在第一步已用掉、凭证只在本页内存里，401 时落到「用邮件链接登录」子页提示重新获取，刷新页面同样要重新要链接。`App.tsx` 的 `UrlLoginState` 用 `factor` 阶段把邮件链接换到的凭证交给 `AuthPage` 的 `challenge`
 - 外观：生效主题的颜色经 CSSOM 写到 `<html>`，不注入 `<style>`
 - 站点名取 `GET v1/appearance` 的顶层 `site_name`（系统设置 `site.name`），不读主题 branding；标语才取生效主题（主题没有 Logo；外框的 Logo 是站点名加绿点）。服务端下发入口页时已把站点名写进 `<title>`，`useAppearanceTheme` 接口回来后照样同步 `document.title`
   - 键的白名单是 `styles/design-tokens.ts` 的 `COLOR_TOKENS`

@@ -10,7 +10,7 @@ import { adminWritesEnabled, onSwitchChanged } from './mock/admin/security.ts'
 import { MOCK_SITE } from './mock/customer/fixtures.ts'
 import { dropSeededDevices } from './mock/customer/account.ts'
 import { CUSTOMER_MODULES } from './mock/customer/index.ts'
-import { effectiveRegistrationMode, patchCustomerSignup, customerSignup } from './mock/customer/signup.ts'
+import { effectiveRegistrationMode, emailSuffixProblem, patchCustomerSignup, customerSignup } from './mock/customer/signup.ts'
 import { resellerEnabled } from './mock/customer/reseller.ts'
 import { consumeQuickLogin } from './mock/quick-login.ts'
 import { allowMailLinkSend, consumeMailLink, issueMailLink, lastMailLink } from './mock/mail-link.ts'
@@ -392,7 +392,7 @@ export function mockApi(app: MockApp): Plugin {
     // 演示环境不连第三方人机验证；mail_link_login 同 Go：设置开了且 notify.email 没停用
     if (app === 'customer' && route === 'GET /v1/signup-config') {
       const cfg = customerSignup()
-      return send(res, 200, { captcha: mockCaptcha, email_suffixes: [], mail_link_login: cfg.mail_link_login && !cfg.mail_paused })
+      return send(res, 200, { captcha: mockCaptcha, email_suffixes: cfg.email_suffixes, mail_link_login: cfg.mail_link_login && !cfg.mail_paused })
     }
     // 同 Go settings/handler 的 loginConfig：后台登录页登录前取人机验证设置，不要登录
     if (app === 'admin' && route === 'GET /v1/login-config') {
@@ -414,6 +414,8 @@ export function mockApi(app: MockApp): Plugin {
       if (capErr) return fail(res, 422, 'validation_failed', '请求参数校验未通过', capErr)
       const email = str(body.email).trim().toLowerCase()
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { email: '邮箱格式不正确' })
+      const suffix = emailSuffixProblem(email)
+      if (suffix) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { email: suffix })
       const cfg = customerSignup()
       const mode = effectiveRegistrationMode()
       if (mode === 'closed') return fail(res, 403, 'forbidden', '注册已关闭')

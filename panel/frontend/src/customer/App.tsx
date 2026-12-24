@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { isApiError } from '../core/api-error'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import type { SecondFactorChallenge } from '../core/second-factor'
+import { BootSkeleton } from '../shell/BootSkeleton'
 import { RuntimeProvider, useRuntime, useSession, type AppRuntime } from '../shell/runtime'
 import { SessionPending } from '../shell/SessionGate'
 import { useAppearanceTheme } from './appearance'
@@ -86,7 +87,7 @@ function Root({ invite }: { invite: string | null }) {
         <LazyReasonPage />
       </Suspense>
     )
-  if (quick.phase === 'pending' || mail.phase === 'pending') return null
+  if (quick.phase === 'pending' || mail.phase === 'pending') return <BootSkeleton label="正在登录" />
   if (signedIn) return <ShellLoader />
   if (session === 'unknown' || session === 'unavailable') return <SessionPending state={session} />
   if (mail.phase === 'failed') return <AuthPage initialTab="mail" notice={mail.message} />

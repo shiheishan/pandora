@@ -4,9 +4,9 @@ import { isApiError } from '../core/api-error'
 import { codeProblem, normalizeCode, SECOND_FACTOR_PATH, type SecondFactorChallenge } from '../core/second-factor'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
-import css from './AuthPage.module.css'
+import { FORM, LinkButton, SubpageHead } from './auth-ui'
+import { CodeField } from './CodeField'
 import { Btn } from './kit/Btn'
-import { Icon } from './kit/Icon'
 
 const tokenSchema = z.object({ access_token: z.string().min(1) })
 
@@ -28,12 +28,11 @@ export default function SecondFactorForm({ challenge, onBack }: { challenge: Sec
     setRecovery((r) => !r)
     setCode('')
     setError(null)
-    inputRef.current?.focus()
   }
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const problem = codeProblem(code, recovery)
+  const verify = async (value: string) => {
+    if (busy) return
+    const problem = codeProblem(value, recovery)
     if (problem) {
       setError(problem)
       inputRef.current?.focus()
@@ -42,56 +41,61 @@ export default function SecondFactorForm({ challenge, onBack }: { challenge: Sec
     setBusy(true)
     setError(null)
     try {
-      const body = { challenge: challenge.challenge, code: normalizeCode(code) }
+      const body = { challenge: challenge.challenge, code: normalizeCode(value) }
       const out = await api.post(SECOND_FACTOR_PATH, tokenSchema, { auth: false, withCookies: true, body })
       tokens.set(out.access_token)
     } catch (err) {
       setBusy(false)
       // 凭证过期、试满 5 次、两步之间改了密码：只能从头登录
       if (isApiError(err) && err.status === 401) return onBack(err.message)
-      // 422 的字段错误标在输入框；其余照服务端的话说
+      // 422 的字段错误标在输入框；其余照服务端的话说。动态码清空重输（填满会自动提交），恢复码留着改
       setError(isApiError(err) ? (err.fields.code ?? err.message) : FALLBACK)
-      inputRef.current?.select()
+      if (!recovery) setCode('')
+      inputRef.current?.focus()
     }
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    void verify(code)
+  }
+
+  const change = (value: string) => {
+    setCode(value)
+    // 出错后清空也会走到这里：只有真输入了才收起错误
+    if (value) setError(null)
   }
 
   return (
     <>
-      <button type="button" className={css.back} onClick={() => onBack()}>
-        <Icon name="chev" size={16} />
-        返回
-      </button>
-      <h2 className={css.h}>两步验证</h2>
-      <p className={css.p}>{recovery ? '输入保存下来的一个恢复码，每个只能用一次。' : '打开手机上的验证器，输入显示的 6 位动态码。'}</p>
-      <form className={css.form} onSubmit={submit} noValidate>
-        <Input
-          ref={inputRef}
-          key={recovery ? 'recovery' : 'otp'}
-          label={recovery ? '恢复码' : '动态码'}
-          autoFocus
-          autoComplete="one-time-code"
-          inputMode={recovery ? 'text' : 'numeric'}
-          maxLength={recovery ? 16 : 8}
-          spellCheck={false}
-          mono
-          placeholder={recovery ? 'xxxxx-xxxxx' : '6 位数字'}
-          className={recovery ? undefined : css.otp}
-          value={code}
-          onChange={(e) => {
-            setCode(e.target.value)
-            if (error) setError(null)
-          }}
-          error={error ?? undefined}
-        />
-        <Btn type="submit" full busy={busy} className={css.submit}>
+      <SubpageHead title="两步验证" onBack={() => onBack()}>
+        {recovery ? '输入保存下来的一个恢复码，每个只能用一次。' : '输入验证器 App 上的 6 位动态码。'}
+      </SubpageHead>
+      <form className={FORM} onSubmit={submit} noValidate>
+        {recovery ? (
+          <Input
+            ref={inputRef}
+            label="恢复码"
+            autoFocus
+            autoComplete="off"
+            maxLength={16}
+            spellCheck={false}
+            mono
+            placeholder="xxxxx-xxxxx"
+            value={code}
+            onChange={(e) => change(e.target.value)}
+            error={error ?? undefined}
+          />
+        ) : (
+          <CodeField ref={inputRef} label="动态码" value={code} onChange={change} onComplete={(v) => void verify(v)} error={error} />
+        )}
+        <Btn type="submit" full busy={busy}>
           验证并登录
         </Btn>
       </form>
-      <div className={css.links}>
-        <Btn tone="text" size="sm" onClick={switchMode}>
-          {recovery ? '用验证器上的动态码' : '验证器不在身边？用恢复码'}
-        </Btn>
-      </div>
+      <p className="mt-4 text-center">
+        <LinkButton onClick={switchMode}>{recovery ? '用验证器上的动态码' : '验证器不在身边？用恢复码'}</LinkButton>
+      </p>
     </>
   )
 }

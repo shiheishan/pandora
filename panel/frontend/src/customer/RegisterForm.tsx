@@ -1,18 +1,20 @@
-// 用户端注册：两步注册表单与步骤条（从 AuthPage.tsx 拆出）
-
-import { useState, type FormEvent, type ReactNode } from 'react'
+// 用户端注册（登录页切到「注册」才加载）。后台开着邮箱验证时两步：邮箱与邀请码 → 验证码与密码；关着时一步。
+import { useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../core/api-error'
 import { passwordProblem } from '../core/password'
 import { useRuntime } from '../shell/runtime'
+import { type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import { Input } from '../ui/Input'
 import { PasswordInput } from '../ui/PasswordInput'
 import { useToast } from '../ui/Toast'
-import css from './AuthPage.module.css'
-import { type CaptchaConfig, useCaptcha } from '../ui/Captcha'
-import captchaCss from '../ui/Captcha.module.css'
-import { Btn } from './kit/Btn'
 import { loginWithPassword, message, registerCompleteSchema, registerStartSchema } from './auth-requests'
+import { FORM, FormError, LinkButton, SubpageHead } from './auth-ui'
+import { CodeField } from './CodeField'
+import { emailSupport } from './email-suffix'
+import { EmailField } from './EmailField'
+import { Btn } from './kit/Btn'
+import { PasswordRules } from './PasswordRules'
 
 /** 注册第 2 步带上落地时记下的来源（landing.ts 的 recordLanding，按需加载）；没有或加载不了就不带 */
 const landing = () => import('./landing')
@@ -21,24 +23,18 @@ async function landingBody() {
   return source ? { source } : {}
 }
 
-function RegisterSteps({ step }: { step: 1 | 2 }) {
-  return (
-    <ol className={css.steps}>
-      <li className={step === 1 ? css.stepOn : css.stepDone}>
-        <b>{step === 2 ? '✓' : '1'}</b>
-        邮箱与邀请码
-      </li>
-      <li aria-hidden="true" className={css.stepLine} />
-      <li className={step === 2 ? css.stepOn : undefined}>
-        <b>2</b>
-        验证与密码
-      </li>
-    </ol>
-  )
+interface Errors {
+  email?: string
+  invite?: string
+  code?: string
+  password?: string
+  captcha?: string
+  form?: string
 }
 
-export function RegisterForm({
+export default function RegisterForm({
   mode,
+  initialEmail,
   invite,
   emailVerification,
   captcha,
@@ -46,6 +42,8 @@ export function RegisterForm({
   onRegistered,
 }: {
   mode: 'open' | 'invite_only'
+  /** 登录表单里已经输过的邮箱 */
+  initialEmail: string
   invite: string | null
   emailVerification: boolean
   captcha: CaptchaConfig | null
@@ -57,43 +55,30 @@ export function RegisterForm({
   const toast = useToast()
   const cap = useCaptcha(captcha)
   const inviteRequired = mode === 'invite_only'
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail)
   const [inviteCode, setInviteCode] = useState(invite ?? '')
+  // 选填时收成一行字，点了才出输入框；带着邀请码来的、必填的直接显示
+  const [inviteShown, setInviteShown] = useState(Boolean(invite))
   const [started, setStarted] = useState<z.output<typeof registerStartSchema> | null>(null)
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState<{ email?: string; invite?: string; code?: string; password?: string; captcha?: string }>({})
-  const [formError, setFormError] = useState<string | null>(null)
+  const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const inviteRef = useRef<HTMLInputElement>(null)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
 
-  const needsCode = started ? started.verification_required : emailVerification
-  const showSteps = emailVerification || (started?.verification_required ?? false)
+  /** 改哪一项就清哪一项的错误，别的照旧 */
+  const clear = (key: keyof Errors) => setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e))
 
-  const emailHint =
-    emailSuffixes.length > 0
-      ? `可用邮箱：${emailSuffixes.join('、')}`
-      : undefined
-
-  const inviteLabel: ReactNode = (
-    <>
-      邀请码
-      <small className={css.labelNote}>{inviteRequired ? '必填，可向好友要' : '选填'}</small>
-    </>
-  )
-
-  const mapStartError = (err: unknown, hadInvite: boolean) => {
-    const nextErr: typeof errors = {}
-    let nextForm: string | null = null
-    if (isApiError(err) && err.fields.captcha) nextErr.captcha = err.fields.captcha
-    // 一步注册时 complete 的密码规则错误也走这里
-    if (isApiError(err) && err.fields.password) nextErr.password = err.fields.password
-    if (isApiError(err) && err.fields.email) nextErr.email = err.fields.email
-    else if (isApiError(err) && err.status === 403 && hadInvite) {
-      nextErr.invite = mode === 'open' ? '邀请码无效，清空后也可以直接注册' : message(err, '发送失败，请稍后重试')
-    } else if (!nextErr.captcha && !nextErr.password && !nextErr.email && !nextErr.invite) {
-      nextForm = message(err, '发送失败，请稍后重试')
-    }
-    return { nextErr, nextForm }
+  const startError = (err: unknown, hadInvite: boolean): Errors => {
+    if (!isApiError(err)) return { form: '发送失败，请稍后重试' }
+    // 不要邮箱验证时一步做完，complete 的密码规则错误也走这里
+    const { captcha: cap, password: pw, email: mail } = err.fields
+    if (cap || pw || mail) return { captcha: cap, password: pw, email: mail }
+    if (err.status === 403 && hadInvite) return { invite: mode === 'open' ? '邀请码无效，清空后也可以直接注册' : err.message }
+    return { form: err.message }
   }
 
   /** 注册完成后的自动登录：v3 无感再取一次 login 令牌；v2 / Turnstile 的令牌在第 1 步已用掉，要用户再解一次，交给登录页 */
@@ -113,245 +98,172 @@ export function RegisterForm({
     }
   }
 
-  const start = async (event: FormEvent) => {
-    event.preventDefault()
-    const next: typeof errors = {}
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) next.email = '请输入有效邮箱'
-    if (inviteRequired && !inviteCode.trim()) next.invite = '请输入邀请码'
-    if (next.email || next.invite) return setErrors(next)
-    setBusy(true)
-    setErrors({})
-    setFormError(null)
-    const captchaToken = await cap.getToken('register').catch((e: unknown) => {
-      setBusy(false)
-      setErrors({ captcha: e instanceof Error ? e.message : String(e) })
-      return null
+  const finish = async (registrationToken: string, verifyCode: string) => {
+    const out = await api.post('v1/auth/register/complete', registerCompleteSchema, {
+      auth: false,
+      body: { registration_token: registrationToken, code: verifyCode, password, ...(await landingBody()) },
     })
-    if (captchaToken === null) return
-    try {
-      const body: { email: string; invite_code?: string; captcha_token?: string } = inviteCode.trim()
-        ? { email: email.trim(), invite_code: inviteCode.trim().toUpperCase() }
-        : { email: email.trim() }
-      if (captchaToken) body.captcha_token = captchaToken
-      const out = await api.post('v1/auth/register/start', registerStartSchema, { auth: false, body })
-      setStarted(out)
-      if (out.verification_required) toast('验证码已发送')
-    } catch (err) {
-      cap.reset()
-      const { nextErr, nextForm } = mapStartError(err, Boolean(inviteCode.trim()))
-      setErrors(nextErr)
-      setFormError(nextForm)
-    } finally {
-      setBusy(false)
-    }
+    await signInAfterRegister(out.email)
   }
 
-  const oneStepSubmit = async (event: FormEvent) => {
+  const start = async (event: FormEvent) => {
     event.preventDefault()
-    const next: typeof errors = {}
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) next.email = '请输入有效邮箱'
-    if (inviteRequired && !inviteCode.trim()) next.invite = '请输入邀请码'
-    const problem = passwordProblem(password)
-    if (problem) next.password = problem
-    if (next.email || next.invite || next.password) return setErrors(next)
-    setBusy(true)
-    setErrors({})
-    setFormError(null)
-    const captchaToken = await cap.getToken('register').catch((e: unknown) => {
-      setBusy(false)
-      setErrors({ captcha: e instanceof Error ? e.message : String(e) })
-      return null
-    })
-    if (captchaToken === null) return
-    try {
-      const body: { email: string; invite_code?: string; captcha_token?: string } = inviteCode.trim()
-        ? { email: email.trim(), invite_code: inviteCode.trim().toUpperCase() }
-        : { email: email.trim() }
-      if (captchaToken) body.captcha_token = captchaToken
-      const out = await api.post('v1/auth/register/start', registerStartSchema, { auth: false, body })
-      if (out.verification_required) {
-        setStarted(out)
-        toast('验证码已发送')
+    const address = email.trim()
+    const inviteText = inviteCode.trim()
+    const next: Errors = {}
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) next.email = '请输入有效邮箱'
+    if (inviteRequired && !inviteText) next.invite = '请输入邀请码'
+    if (!emailVerification) next.password = passwordProblem(password) ?? undefined
+    // 不支持的后缀框下已经写着，这里只拦住、把光标带回去
+    if (next.email || emailSupport(address, emailSuffixes, true).state === 'unsupported') emailRef.current?.focus()
+    else if (next.invite) inviteRef.current?.focus()
+    else if (next.password) passwordRef.current?.focus()
+    else {
+      setBusy(true)
+      setErrors({})
+      try {
+        const captchaToken = await cap.getToken('register').catch((e: unknown) => {
+          setErrors({ captcha: e instanceof Error ? e.message : String(e) })
+          return null
+        })
+        if (captchaToken === null) return
+        const body: { email: string; invite_code?: string; captcha_token?: string } = { email: address }
+        if (inviteText) body.invite_code = inviteText.toUpperCase()
+        if (captchaToken) body.captcha_token = captchaToken
+        const out = await api.post('v1/auth/register/start', registerStartSchema, { auth: false, body })
+        if (emailVerification || out.verification_required) setStarted(out)
+        else await finish(out.registration_token, '')
+      } catch (err) {
+        cap.reset()
+        setErrors(startError(err, Boolean(inviteText)))
+      } finally {
         setBusy(false)
-        return
       }
-      const done = await api.post('v1/auth/register/complete', registerCompleteSchema, {
-        auth: false,
-        body: { registration_token: out.registration_token, code: '', password, ...(await landingBody()) },
-      })
-      await signInAfterRegister(done.email)
-    } catch (err) {
-      cap.reset()
-      const { nextErr, nextForm } = mapStartError(err, Boolean(inviteCode.trim()))
-      setErrors(nextErr)
-      setFormError(nextForm)
-      setBusy(false)
+      return
     }
+    setErrors(next)
   }
 
   const complete = async (event: FormEvent) => {
     event.preventDefault()
     if (!started) return
-    const next: typeof errors = {}
-    if (needsCode && !/^\d{6}$/.test(code)) next.code = '验证码为 6 位数字'
-    const problem = passwordProblem(password)
-    if (problem) next.password = problem
-    if (next.code || next.password) return setErrors(next)
+    const next: Errors = {}
+    if (started.verification_required && !/^\d{6}$/.test(code)) next.code = '验证码为 6 位数字'
+    next.password = passwordProblem(password) ?? undefined
+    if (next.code || next.password) {
+      ;(next.code ? codeRef : passwordRef).current?.focus()
+      return setErrors(next)
+    }
     setBusy(true)
     setErrors({})
-    setFormError(null)
     try {
-      const out = await api.post('v1/auth/register/complete', registerCompleteSchema, {
-        auth: false,
-        body: { registration_token: started.registration_token, code: needsCode ? code : '', password, ...(await landingBody()) },
-      })
-      await signInAfterRegister(out.email)
+      await finish(started.registration_token, started.verification_required ? code : '')
     } catch (err) {
       setBusy(false)
       if (isApiError(err) && err.fields.password) return setErrors({ password: err.fields.password })
       // 验证码不对是 422 fields.code；403 是这次注册已过期、要回第 1 步重新获取
-      setErrors({ code: (isApiError(err) && err.fields.code) || message(err, '注册失败，请稍后重试') })
+      const text = (isApiError(err) && err.fields.code) || message(err, '注册失败，请稍后重试')
+      setErrors(started.verification_required ? { code: text } : { form: text })
     }
   }
 
+  const passwordField = (
+    <PasswordInput
+      ref={passwordRef}
+      label="设置密码"
+      autoComplete="new-password"
+      hint={<PasswordRules password={password} />}
+      value={password}
+      onChange={(e) => {
+        setPassword(e.target.value)
+        clear('password')
+      }}
+      error={errors.password}
+    />
+  )
+
   if (started) {
     return (
-      <>
-        {showSteps && <RegisterSteps step={2} />}
-        <form className={css.form} onSubmit={complete} noValidate>
-          {needsCode && (
-            <>
-              <p className={css.sentBox}>
-                <span>
-                  验证码已发送至 <b>{email.trim()}</b>
-                </span>
-                <button type="button" onClick={() => setStarted(null)}>
-                  改邮箱
-                </button>
-              </p>
-              <Input
-                label="验证码"
-                mono
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="6 位数字"
-                maxLength={6}
-                className={css.otp}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                error={errors.code}
-                hint={started.dev_code ? `开发模式验证码：${started.dev_code}` : undefined}
-              />
-            </>
+      <div className="mt-5 animate-enter">
+        {started.verification_required && (
+          <SubpageHead title="输入验证码">
+            已发到 <b>{email.trim()}</b>{' '}
+            <LinkButton
+              onClick={() => {
+                setStarted(null)
+                setCode('')
+                setErrors({})
+              }}
+            >
+              改邮箱
+            </LinkButton>
+          </SubpageHead>
+        )}
+        <form className={FORM} onSubmit={complete} noValidate>
+          {started.verification_required && (
+            <CodeField
+              ref={codeRef}
+              label="验证码"
+              value={code}
+              onChange={(v) => {
+                setCode(v)
+                clear('code')
+              }}
+              onComplete={() => passwordRef.current?.focus()}
+              error={errors.code}
+              hint={started.dev_code ? `开发模式验证码：${started.dev_code}` : undefined}
+            />
           )}
-          <PasswordInput
-            label="设置密码"
-            autoComplete="new-password"
-            hint="至少 8 位，同时包含字母和数字"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            error={errors.password}
-          />
-          {formError && (
-            <p className={css.formError} role="alert">
-              {formError}
-            </p>
-          )}
-          <div className={css.acts}>
-            <Btn tone="soft" onClick={() => setStarted(null)} disabled={busy}>
-              上一步
-            </Btn>
-            <Btn type="submit" grow busy={busy}>
-              完成注册
-            </Btn>
-          </div>
+          {passwordField}
+          <FormError>{errors.form}</FormError>
+          <Btn type="submit" full busy={busy}>
+            完成注册
+          </Btn>
         </form>
-      </>
-    )
-  }
-
-  if (!emailVerification) {
-    return (
-      <form className={css.form} onSubmit={oneStepSubmit} noValidate>
-        <Input
-          label="邮箱"
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={errors.email}
-          hint={emailHint}
-        />
-        <Input
-          label={inviteLabel}
-          mono
-          className={css.upper}
-          value={inviteCode}
-          onChange={(e) => setInviteCode(e.target.value)}
-          error={errors.invite}
-        />
-        <PasswordInput
-          label="设置密码"
-          autoComplete="new-password"
-          hint="至少 8 位，同时包含字母和数字"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={errors.password}
-        />
-        {cap.element}
-        {errors.captcha && (
-          <p className={captchaCss.error} role="alert">
-            {errors.captcha}
-          </p>
-        )}
-        {formError && (
-          <p className={css.formError} role="alert">
-            {formError}
-          </p>
-        )}
-        <Btn type="submit" full busy={busy} className={css.submit}>
-          注册
-        </Btn>
-      </form>
+      </div>
     )
   }
 
   return (
-    <>
-      <RegisterSteps step={1} />
-      <form className={css.form} onSubmit={start} noValidate>
+    <form className={FORM} onSubmit={start} noValidate>
+      <EmailField
+        ref={emailRef}
+        value={email}
+        onChange={(v) => {
+          setEmail(v)
+          clear('email')
+        }}
+        suffixes={emailSuffixes}
+        error={errors.email}
+      />
+      {inviteRequired || inviteShown ? (
         <Input
-          label="邮箱"
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={errors.email}
-          hint={emailHint}
-        />
-        <Input
-          label={inviteLabel}
+          ref={inviteRef}
+          label="邀请码"
           mono
-          className={css.upper}
+          autoFocus={inviteShown && !invite}
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
           value={inviteCode}
-          onChange={(e) => setInviteCode(e.target.value)}
+          onChange={(e) => {
+            setInviteCode(e.target.value.toUpperCase())
+            clear('invite')
+          }}
           error={errors.invite}
+          hint={inviteRequired ? '没有的话，向已经在用的朋友要一个' : undefined}
         />
-        {cap.element}
-        {errors.captcha && (
-          <p className={captchaCss.error} role="alert">
-            {errors.captcha}
-          </p>
-        )}
-        {formError && (
-          <p className={css.formError} role="alert">
-            {formError}
-          </p>
-        )}
-        <Btn type="submit" full busy={busy} className={css.submit}>
-          发送验证码
-        </Btn>
-      </form>
-    </>
+      ) : (
+        <LinkButton onClick={() => setInviteShown(true)} className="self-start">
+          有邀请码？
+        </LinkButton>
+      )}
+      {!emailVerification && passwordField}
+      {cap.element}
+      <FormError>{errors.captcha ?? errors.form}</FormError>
+      <Btn type="submit" full busy={busy}>
+        {emailVerification ? '发送验证码' : '注册'}
+      </Btn>
+    </form>
   )
 }
