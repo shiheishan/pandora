@@ -45,7 +45,7 @@ describe('serverBanner', () => {
 
   it('explains maintenance with the reason', () => {
     const b = serverBanner({ ...base, status: 'draining', status_reason: '换硬盘' }, NOW)
-    expect(b).toMatchObject({ tone: 'warn', title: '维护中' })
+    expect(b).toMatchObject({ tone: 'warn', title: '维护中', action: { kind: 'restore', label: '恢复服务' } })
     expect(b?.body).toContain('换硬盘')
   })
 

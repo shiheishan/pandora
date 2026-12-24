@@ -5,7 +5,7 @@ import { isApiError } from '../../../core/api-error'
 import { formatDateTime, formatRegion } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Empty, Flag, Input, Modal, QueryView, Region, Tag, TextArea, useToast } from '../../../ui'
+import { Button, ConfirmModal, Empty, Flag, Input, Menu, Modal, QueryView, Region, Tag, TextArea, useToast } from '../../../ui'
 import {
   CopyButton,
   DangerRow,
@@ -282,6 +282,8 @@ function ServerDetailBody({
   const remove = useDeleteServer(() => navigate('/servers'))
   const toggle = quickToggle(s.status)
   const banner = serverBanner(s)
+  // 与列表行菜单同一口径：草稿要先接入才能建节点
+  const canCreateNode = s.status === 'ready' || (s.status === 'draft' && s.enrolled)
   const actionBusy = (token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)
 
   const meters = serverMeters(s)
@@ -315,35 +317,26 @@ function ServerDetailBody({
         actions={
           s.status !== 'retired' ? (
             <>
-              {toggle ? (
-                <Button size="sm" variant="secondary" disabled={actionBusy} onClick={() => status.mutate({ server: s, to: toggle.to, done: toggle.done })}>
-                  {toggle.label}
-                </Button>
-              ) : null}
-              <Button
-                size="sm"
-                variant={s.status === 'draft' && !s.enrolled ? 'primary' : 'secondary'}
-                disabled={actionBusy}
-                onClick={() => token.mutate(s)}
-              >
-                安装令牌
-              </Button>
-              {s.status === 'draft' && s.enrolled ? (
-                <Button size="sm" variant="secondary" onClick={() => navigate('/nodes/nodes', { query: { new: s.id } })}>
-                  新建节点
-                </Button>
-              ) : null}
-              {s.node_count > 0 ? (
-                <Button size="sm" variant="secondary" onClick={() => setCutover(true)}>
-                  更换机器
-                </Button>
-              ) : null}
-              <Button size="sm" variant="secondary" onClick={() => setRotating(true)}>
-                换代理身份
-              </Button>
               <Button size="sm" icon={PencilEdit01Icon} onClick={() => setEditing(true)}>
                 编辑
               </Button>
+              <Menu
+                label={`${s.name} 的更多操作`}
+                triggerLabel="更多操作"
+                className={x.headMenu}
+                triggerClassName={x.menuBtn}
+                trigger={<span aria-hidden="true">⋯</span>}
+                align="end"
+                entries={[
+                  // 横幅上已经给了的动作不再列一遍
+                  ...(banner?.action?.kind === 'token' ? [] : [{ key: 'token', label: '安装令牌', disabled: actionBusy, onSelect: () => token.mutate(s) }]),
+                  ...(canCreateNode && banner?.action?.kind !== 'new-node'
+                    ? [{ key: 'node', label: '新建节点', onSelect: () => navigate('/nodes/nodes', { query: { new: s.id } }) }]
+                    : []),
+                  ...(s.node_count > 0 ? [{ key: 'cutover', label: '更换机器', onSelect: () => setCutover(true) }] : []),
+                  { key: 'rotate', label: '换代理身份', onSelect: () => setRotating(true) },
+                ]}
+              />
             </>
           ) : undefined
         }
@@ -397,9 +390,11 @@ function ServerDetailBody({
             action={
               banner.action?.kind === 'token'
                 ? { label: banner.action.label, onClick: () => token.mutate(s), disabled: actionBusy }
-                : banner.action?.kind === 'new-node'
-                  ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
-                  : null
+                : banner.action?.kind === 'restore' && toggle
+                  ? { label: banner.action.label, onClick: () => status.mutate({ server: s, to: toggle.to, done: toggle.done }), disabled: actionBusy }
+                  : banner.action?.kind === 'new-node'
+                    ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
+                    : null
             }
           />
         ) : null}

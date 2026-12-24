@@ -4,13 +4,14 @@ import { serverLink } from './logic'
 
 /**
  * 服务器详情页顶部横幅：把「接入没接入、心跳断没断、在役几个、是不是在维护」合成一句话加下一步。
- * 一次只说最要紧的一件；没事要说（正常在线）回 null，状态页头已经写了。action 只给种类，具体去哪由页面接（签发令牌是按钮，新建节点是跳转）。
+ * 一次只说最要紧的一件；没事要说（正常在线）回 null，状态页头已经写了。action 只给种类，具体去哪由页面接（签发令牌、恢复服务是按钮，新建节点是跳转）；
+ * 横幅给了的动作，页头「⋯」菜单里不再列。
  */
 export interface ServerBanner {
   tone: 'warn' | 'danger' | 'info' | 'neutral'
   title: string
   body: string
-  action: { kind: 'token' | 'new-node'; label: string } | null
+  action: { kind: 'token' | 'new-node' | 'restore'; label: string } | null
 }
 
 type BannerServer = Pick<
@@ -24,7 +25,7 @@ export function serverBanner(s: BannerServer, now: Date = new Date()): ServerBan
   }
   if (s.status === 'draining' || s.status === 'maintenance') {
     const why = s.status_reason?.trim()
-    return { tone: 'warn', title: '维护中', body: `名下节点暂停服务${why ? `（原因：${why}）` : ''}。维护完点「恢复服务」。`, action: null }
+    return { tone: 'warn', title: '维护中', body: `名下节点暂停服务${why ? `（原因：${why}）` : ''}。`, action: { kind: 'restore', label: '恢复服务' } }
   }
   const link = serverLink(s, now)
   if (link === 'unenrolled') {

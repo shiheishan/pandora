@@ -230,6 +230,13 @@
   color: var(--text);
 }
 
+/* 手机上详情页头的操作另起一行、靠左：菜单推到右缘，往左展开才不出屏 */
+@media (max-width: 639px) {
+  .headMenu {
+    margin-left: auto;
+  }
+}
+
 /* ---- 路由组页（NodeRouteGroups）的内置规则 / 出站行 ---- */
 .builtin {
   display: flex;
