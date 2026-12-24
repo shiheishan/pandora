@@ -143,7 +143,8 @@ func (n *testNodes) DefenseInfraAddrs(ctx context.Context) ([]string, error) {
 			out = append(out, r.IPv6)
 		}
 	}
-	return out, nil
+	seen, err := n.r.RecentInstanceAddrs(ctx, time.Now().Add(-7*24*time.Hour))
+	return append(out, seen...), err
 }
 
 // DefenseInfraExactAddrs 同上，但填了 DDNS 域名的服务器不列（测试不解析域名，等于解析失败）。

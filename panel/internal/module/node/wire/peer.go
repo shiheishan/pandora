@@ -6,6 +6,7 @@ package wire
 import (
 	"context"
 	"math/big"
+	"net/netip"
 
 	"github.com/google/uuid"
 )
@@ -14,7 +15,19 @@ type (
 	serverIDKey   struct{}
 	certSerialKey struct{}
 	instanceIDKey struct{}
+	peerAddrKey   struct{}
 )
+
+// WithPeerAddr 把这条流的对端地址放进 ctx。只有节点直连的传输（gRPC）能放：经 CDN 的对端是边缘，不是节点。
+func WithPeerAddr(ctx context.Context, addr netip.Addr) context.Context {
+	return context.WithValue(ctx, peerAddrKey{}, addr)
+}
+
+// PeerAddrFrom 取传输层放进 ctx 的对端地址；没有时是零值。
+func PeerAddrFrom(ctx context.Context) netip.Addr {
+	a, _ := ctx.Value(peerAddrKey{}).(netip.Addr)
+	return a
+}
 
 // WithInstanceID 把证书属于哪台机器（实例）放进 ctx（只由鉴权拦截器调用）。
 func WithInstanceID(ctx context.Context, id uuid.UUID) context.Context {

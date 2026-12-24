@@ -329,37 +329,39 @@ func TestDecideSparesSourcesOnlineWithin7DaysPG(t *testing.T) {
 	}
 }
 
-// 停用的中转入口：最后一次认证滑出 24 小时候选窗口、异常事件还在窗口里时，不能当成陌生来源自动封
-// （节点仍记得它认证成功过，断路器会整包拒收）；认证超过 7 天的照封。
-func TestDecideSparesSourcesAuthenticatedWithin7DaysPG(t *testing.T) {
+// 换掉的节点机地址：近 7 天用过的不自动封、也不提议 L5；停用超过 7 天的照封。
+func TestDecideSparesRecentInstanceAddrsPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
 	srvs := []uuid.UUID{seedTrafficServer(t, ctx, e)}
 	for len(srvs) < 12 {
 		srvs = append(srvs, seedTrafficServer(t, ctx, e))
 	}
 	now := svc.now()
-	ago := map[string]time.Duration{"203.0.113.40": 25 * time.Hour, "2001:db8:2::/64": 6 * 24 * time.Hour, "203.0.113.41": 8 * 24 * time.Hour}
+	e.mustExec(t, ctx, `INSERT INTO server_instances (id, server_id) VALUES (?, ?)`, srvs[0], srvs[0])
+	ago := map[string]time.Duration{"203.0.113.40": 6 * 24 * time.Hour, "2001:db8:2::/64": 24 * time.Hour, "203.0.113.41": 8 * 24 * time.Hour}
 	for src, d := range ago {
-		// 认证记录会让画像减 60 分，要像线上那台一样高频、跨多台服务器、整天不停，才仍判为 severe
 		for _, srv := range srvs {
 			e.mustExec(t, ctx, `
 				INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level)
 				SELECT date_trunc('hour', ?::timestamptz) - (h || ' hours')::interval, ?, ?::inet, sc, 2000, 3
 				  FROM generate_series(0, 22) h, unnest(ARRAY[1, 4, 5, 6, 8, 9]) sc`, now, srv, src)
 		}
-		e.mustExec(t, ctx, `INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level, authenticated)
-			VALUES (date_trunc('hour', ?::timestamptz), ?, ?::inet, 5, 1, 0, true)`, now.Add(-d), srvs[0], src)
+		addr := src
+		if src == "2001:db8:2::/64" {
+			addr = "2001:db8:2::9" // 事件按 /64 归并，节点机记的是单个地址
+		}
+		e.mustExec(t, ctx, `INSERT INTO server_instance_addrs (instance_id, addr, seen_at) VALUES (?, ?::inet, ?)`, srvs[0], addr, time.Now().Add(-d))
 	}
 	res, err := svc.DecideDefense(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got string
-	if err := e.row(ctx, `SELECT string_agg(prefix::text, ',' ORDER BY prefix) FROM node_defense_rules WHERE origin = 'auto'`).Scan(&got); err != nil {
+	if err := e.row(ctx, `SELECT COALESCE(string_agg(prefix::text, ',' ORDER BY prefix), '') FROM node_defense_rules WHERE origin = 'auto'`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got != "203.0.113.41/32" || res.Blocked != 1 || res.Trusted != 2 {
-		t.Fatalf("只该封认证已过 7 天的来源，得 %v（%+v）", got, res)
+	if got != "203.0.113.41/32" || res.Blocked != 1 || res.Exempt != 2 {
+		t.Fatalf("只该封停用已过 7 天的地址，得 %v（%+v）", got, res)
 	}
 }
 

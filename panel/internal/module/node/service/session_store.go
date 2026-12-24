@@ -20,6 +20,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
+	"github.com/aegispanel/aegis/internal/pkg/safehttp"
 )
 
 // 与 00018 的列约束一致的上限。
@@ -213,6 +214,12 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 	if hasInst {
 		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
 			return err
+		}
+		// 要在写心跳之前：换地址时上一个地址记到它最后一次心跳
+		if h.PeerAddr.IsValid() && safehttp.IsPublicAddr(h.PeerAddr) {
+			if err := s.repo.RecordInstanceAddr(ctx, inst, h.PeerAddr.Unmap().WithZone("").String(), at, at.Add(-instanceAddrKeep)); err != nil {
+				return err
+			}
 		}
 		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err

@@ -5,6 +5,7 @@ package grpc
 
 import (
 	"context"
+	"net/netip"
 
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 	"google.golang.org/grpc/codes"
@@ -30,6 +31,9 @@ func NewControlServer(svc *service.Service) nodev1.ControlServiceServer {
 // Session 处理一条控制流：鉴权结果已由拦截器放进 ctx，这里只补 req_id、跑驱动、翻译结束原因。
 func (c *controlServer) Session(stream nodev1.ControlService_SessionServer) error {
 	ctx := wire.WithStreamLogger(stream.Context(), incomingRequestID(stream.Context()))
+	if addr, err := netip.ParseAddr(peerIP(ctx)); err == nil {
+		ctx = wire.WithPeerAddr(ctx, addr)
+	}
 	err := c.drv.Run(ctx, stream, nodev1.Transport_TRANSPORT_GRPC)
 	st := statusOf(err)
 	if status.Code(st) == codes.PermissionDenied {

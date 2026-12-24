@@ -3,6 +3,7 @@ package service
 // 会话层与传输层之间的消息类型（与 proto 同义，传输层负责互转）。
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,6 +36,8 @@ type Hello struct {
 	LastUpgrade *fleetsvc.UpgradeReport
 	// Transport 是这条流走的通道（TransportGRPC / TransportWebSocket / TransportHTTPS），由传输层填
 	Transport string
+	// PeerAddr 是这条流的对端地址，只有 gRPC 直连才由传输层填；WebSocket / HTTPS 的对端可能是 CDN 边缘，留空
+	PeerAddr netip.Addr
 	// ConfiguredTransports 是节点本机已配置地址的通道种类，含 gRPC；不含地址。
 	// 旧节点为空，展示按只有 gRPC，不把它误当成多通道已配置。
 	ConfiguredTransports []string

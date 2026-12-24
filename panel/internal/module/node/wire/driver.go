@@ -101,6 +101,7 @@ func (d *Driver) Run(ctx context.Context, stream Stream, transport nodev1.Transp
 	}
 	h := HelloFromProto(hello)
 	h.Transport = transportName(transport)
+	h.PeerAddr = PeerAddrFrom(ctx)
 	sess, err := m.OpenInstanceVerified(ctx, serverID, instanceID, h, verify)
 	if err != nil {
 		switch {

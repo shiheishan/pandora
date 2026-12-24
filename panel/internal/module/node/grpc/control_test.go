@@ -49,6 +49,7 @@ type fakeBackend struct {
 	has            []bool
 	renewSerials   []*big.Int
 	upgradeReports []fleetsvc.UpgradeReport
+	hellos         []service.Hello
 }
 
 func newFakeBackend() *fakeBackend {
@@ -121,7 +122,10 @@ func (f *fakeBackend) RenewCertificate(_ context.Context, _ uuid.UUID, certSeria
 	return []byte("CHAIN"), []byte("CA"), nil
 }
 
-func (f *fakeBackend) RecordHello(context.Context, uuid.UUID, service.Hello, time.Time) error {
+func (f *fakeBackend) RecordHello(_ context.Context, _ uuid.UUID, h service.Hello, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hellos = append(f.hellos, h)
 	return nil
 }
 

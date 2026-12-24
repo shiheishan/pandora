@@ -61,9 +61,38 @@ func (s *Service) resolveDDNS(ctx context.Context, host string) []netip.Addr {
 	return addrs
 }
 
-// infraAddrs 列出自家服务器当前的公网地址：填了 DDNS 域名的按域名解析，解析不出来才用库里记的；其余用库里记的。
-// fallback 为假时，DDNS 解析不出来的服务器整台不列：库里记的是接入时的旧 IP，可能已经换给了别人。
+const (
+	// ownAddrWindow 是节点机停用一个地址后还算自家多久：与节点端防御断路器的认证记录（sourceGoodTTL）同长，
+	// 这段时间里封它，节点会整包拒收规则。
+	ownAddrWindow = 7 * 24 * time.Hour
+	// currentAddrWindow 内有心跳的机器，它现在的来源地址确定还是自家的
+	currentAddrWindow = time.Hour
+	// instanceAddrKeep 是停用的地址在库里留多久
+	instanceAddrKeep = 30 * 24 * time.Hour
+)
+
+// infraAddrs 列出自家的公网地址：服务器登记的，加上节点机用证书连面板时的来源地址（fallback 为真时近 7 天用过的都算，
+// 为假时只算现在在用的）。同一台服务器可以有多台机器、机器会换 IP，登记的地址认不全。
 func (s *Service) infraAddrs(ctx context.Context, fallback bool) ([]string, error) {
+	out, err := s.registeredAddrs(ctx, fallback)
+	if err != nil {
+		return nil, err
+	}
+	var seen []string
+	if now := time.Now(); fallback {
+		seen, err = s.repo.RecentInstanceAddrs(ctx, now.Add(-ownAddrWindow))
+	} else {
+		seen, err = s.repo.CurrentInstanceAddrs(ctx, now.Add(-currentAddrWindow))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return append(out, seen...), nil
+}
+
+// registeredAddrs 列出服务器登记的公网地址：填了 DDNS 域名的按域名解析，解析不出来才用库里记的；其余用库里记的。
+// fallback 为假时，DDNS 解析不出来的服务器整台不列：库里记的是接入时的旧 IP，可能已经换给了别人。
+func (s *Service) registeredAddrs(ctx context.Context, fallback bool) ([]string, error) {
 	rows, err := s.repo.ServerPublicAddrs(ctx)
 	if err != nil {
 		return nil, err
