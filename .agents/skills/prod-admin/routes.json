@@ -1,5 +1,5 @@
 {
-  "_": "admin-op.sh 的分类表：路由模板照后台引擎的写法（gin，:参数、*通配），不带 /v1。没列在 free 里的写操作都是 confirm。when 是 jq 表达式，为真才算 free，可用 $body（请求体）、$path（具体路径）、$read（读现状的请求 {method, path, body}）、$current（读现状的原始响应）、$self（登录的管理员自己的邮箱，小写）。守卫：panel/internal/app/admin_op_routes_test.go 核对每条模板在后台引擎上真有、带参数的 free 模板没有被更具体的路由盖住。",
+  "_": "admin-op.sh 的分类表：路由模板照后台引擎的写法（gin，:参数、*通配），不带 /v1。没列在 free 里的写操作都是 confirm。when 是 jq 表达式，为真才算 free，可用 $body（请求体）、$path（具体路径）、$read（读现状的请求 {method, path, body}）、$current（读现状的原始响应）、$self（登录的管理员自己的邮箱，小写）。replay_safe 是挂了幂等中间件的写路由：发出后断线、现状又看不出生效没有时，只有它们用同一个幂等键再发，别的停下交人。守卫：panel/internal/app/admin_op_routes_test.go 核对每条模板在后台引擎上真有、带参数的 free 模板没有被更具体的路由盖住；admin_op_replay_pg_test.go 核对 replay_safe 的每条不带 Idempotency-Key 就被拒。",
   "secret_field": "(^|_)(password|passwd|secret|token|key|apikey|private_key|credentials?|cookie)$",
   "free": [
     {
@@ -40,17 +40,114 @@
     }
   ],
   "read_post": [
-    { "method": "POST", "route": "/users/bulk/preview", "why": "只数命中人数、取几个样例，不写" },
-    { "method": "POST", "route": "/mail/templates/preview", "why": "只渲染草稿，不存不发" }
+    {
+      "method": "POST",
+      "route": "/users/bulk/preview",
+      "why": "只数命中人数、取几个样例，不写"
+    },
+    {
+      "method": "POST",
+      "route": "/mail/templates/preview",
+      "why": "只渲染草稿，不存不发"
+    }
   ],
   "refuse": [
-    { "method": "*", "route": "/auth/*rest", "why": "登录、两步验证、会话：脚本自己管登录" },
-    { "method": "*", "route": "/me/*rest", "why": "管理员自己的口令、两步验证、绑定" },
-    { "method": "POST", "route": "/users/:id/reset-password", "why": "改账号口令（管理员账号也走这条）" },
-    { "method": "POST", "route": "/users/:id/two-factor/reset", "why": "关账号的两步验证（管理员账号也走这条）" },
-    { "method": "POST", "route": "/users/:id/email", "why": "改登录邮箱（管理员账号也走这条，脚本分不清是谁）" },
-    { "method": "POST", "route": "/servers/:id/bootstrap-token", "why": "签节点接入令牌，响应里就是密钥" },
-    { "method": "POST", "route": "/nodes/reality-keypair", "why": "生成私钥，响应里就是密钥" },
-    { "method": "POST", "route": "/doh-keys", "why": "签发 DoH 密钥，响应里就是密钥" }
+    {
+      "method": "*",
+      "route": "/auth/*rest",
+      "why": "登录、两步验证、会话：脚本自己管登录"
+    },
+    {
+      "method": "*",
+      "route": "/me/*rest",
+      "why": "管理员自己的口令、两步验证、绑定"
+    },
+    {
+      "method": "POST",
+      "route": "/users/:id/reset-password",
+      "why": "改账号口令（管理员账号也走这条）"
+    },
+    {
+      "method": "POST",
+      "route": "/users/:id/two-factor/reset",
+      "why": "关账号的两步验证（管理员账号也走这条）"
+    },
+    {
+      "method": "POST",
+      "route": "/users/:id/email",
+      "why": "改登录邮箱（管理员账号也走这条，脚本分不清是谁）"
+    },
+    {
+      "method": "POST",
+      "route": "/servers/:id/bootstrap-token",
+      "why": "签节点接入令牌，响应里就是密钥"
+    },
+    {
+      "method": "POST",
+      "route": "/nodes/reality-keypair",
+      "why": "生成私钥，响应里就是密钥"
+    },
+    {
+      "method": "POST",
+      "route": "/doh-keys",
+      "why": "签发 DoH 密钥，响应里就是密钥"
+    },
+    {
+      "method": "POST",
+      "route": "/gift-cards/:id/codes",
+      "why": "生成礼品卡码，响应里有能兑换的明文卡密"
+    },
+    {
+      "method": "POST",
+      "route": "/gift-cards/batches/:id/export",
+      "why": "礼品卡批次只能导出一次明文卡密，脚本接不住 CSV，导出机会会白白用掉"
+    },
+    {
+      "method": "GET",
+      "route": "/users/bulk/generate/jobs/:id/result",
+      "why": "批量生成账号的结果里有明文初始密码"
+    }
+  ],
+  "replay_safe": [
+    {
+      "method": "PUT",
+      "route": "/plans/order",
+      "why": "catalog_plan_order"
+    },
+    {
+      "method": "PUT",
+      "route": "/plans/:id/sales",
+      "why": "catalog_plan_sales"
+    },
+    {
+      "method": "PUT",
+      "route": "/plans/:id",
+      "why": "catalog_plan_save"
+    },
+    {
+      "method": "POST",
+      "route": "/plans",
+      "why": "catalog_plan_create"
+    },
+    {
+      "method": "DELETE",
+      "route": "/plans/:id",
+      "why": "catalog_plan_delete"
+    },
+    {
+      "method": "PUT",
+      "route": "/payment-providers/:code",
+      "why": "payment_provider_update"
+    },
+    {
+      "method": "POST",
+      "route": "/users/bulk/mail",
+      "why": "user_bulk_mail"
+    },
+    {
+      "method": "POST",
+      "route": "/users/:id/mail",
+      "why": "user_mail"
+    }
   ]
 }

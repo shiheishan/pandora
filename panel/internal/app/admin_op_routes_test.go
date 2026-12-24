@@ -23,15 +23,16 @@ func TestAdminOpRoutesExistOnAdminEngine(t *testing.T) {
 	}
 	type entry struct{ Method, Route string }
 	var table struct {
-		Free     []entry `json:"free"`
-		ReadPost []entry `json:"read_post"`
-		Refuse   []entry `json:"refuse"`
+		Free       []entry `json:"free"`
+		ReadPost   []entry `json:"read_post"`
+		Refuse     []entry `json:"refuse"`
+		ReplaySafe []entry `json:"replay_safe"`
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
-	if len(table.Free) == 0 || len(table.ReadPost) == 0 || len(table.Refuse) == 0 {
-		t.Fatal("routes.json 缺 free、read_post 或 refuse")
+	if len(table.Free) == 0 || len(table.ReadPost) == 0 || len(table.Refuse) == 0 || len(table.ReplaySafe) == 0 {
+		t.Fatal("routes.json 缺 free、read_post、refuse 或 replay_safe")
 	}
 
 	cfg := testConfig(t)
@@ -65,7 +66,7 @@ func TestAdminOpRoutesExistOnAdminEngine(t *testing.T) {
 		}
 		return false
 	}
-	for _, e := range append(append(append([]entry{}, table.Free...), table.ReadPost...), table.Refuse...) {
+	for _, e := range append(append(append(append([]entry{}, table.Free...), table.ReadPost...), table.Refuse...), table.ReplaySafe...) {
 		if !exists(e) {
 			t.Errorf("routes.json 里的 %s %s 在后台引擎上没有：路由改名了就同步改 routes.json（和 prod-admin 的配方）", e.Method, e.Route)
 		}

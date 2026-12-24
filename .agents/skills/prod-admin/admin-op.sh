@@ -16,7 +16,11 @@
 # 分三类（表在同目录 routes.json）：free 直接做；confirm 等本人点（白名单外的写操作，含钱的规则、发信、动用户、任何 DELETE）；
 # refuse 一律拒绝（请求体里有非空的密钥类字段、改管理员账号口令两步验证与签发密钥的路由），出不了计划。
 #
-# 退出码：0 正常；1 出错（连不上、接口报错、某步执行或回读没过：已停，做过的步骤与撤法已打印）；4 登不进后台（两步验证、
+# 每个写请求带幂等键 admin-op-<计划号>-<步号>，进度记在计划旁的 <计划号>.progress.json：重跑时做完的跳过；发出去没等到
+# 结果的，现状已满足结果条件就记做完，现状没变时只有面板对这条路由做幂等重放（routes.json 的 replay_safe）才用同一个键再发，
+# 别的停下交人核对，不发第二遍。同一个计划同时只许一个 apply（flock）。
+#
+# 退出码：0 正常；1 出错（连不上、接口报错、某步执行或回读没过、结果不确定：已停，做过的步骤与撤法已打印）；4 登不进后台（两步验证、
 # 人机验证、口令不对、被拦：停下问 xiaobai，不绕过）；5 有一律拒绝的步骤（没出计划号）；6 有要本人点的步骤但没带 --confirmed
 # （什么都没做）；8 现状和出计划时不一样、计划文件被改过或分类变了（什么都没做，重新出计划）；9 现状不满足步骤的旧值条件
 # （没出计划号；guard-probe 真跑起来也是 9：守卫不在岗）；64 用法或步骤文件不合格。
@@ -52,24 +56,38 @@ die() {
 
 # shellcheck source=../prod-ops/admin-api.sh
 . "$here/../prod-ops/admin-api.sh"
-trap logout EXIT
+# 请求体与响应经这个 0700 目录里的文件交给 jq，不进命令行参数
+TMPD="$(mktemp -d)"
+trap 'logout; rm -rf -- "$TMPD"' EXIT
+put() { printf '%s\n' "$2" >"$TMPD/$1"; printf '%s' "$TMPD/$1"; }
 
+jq -e '[.free, .read_post, .refuse, .replay_safe] | all(type == "array" and length > 0)' "$routes" >/dev/null 2>&1 && jq -e '.secret_field | type == "string"' "$routes" >/dev/null 2>&1 \
+  || { printf 'admin-op: 分类表 %s 不完整，不跑\n' "$routes" >&2; exit 1; }
 SECRET_RE="$(jq -r .secret_field "$routes")"
 
-# 脱敏：密钥类字段的非空值换成 ***，邮箱留前后两位（同 prod-ops 的 ticket.sh）
+# 脱敏：密钥类字段的非空值换成 ***，邮箱留前后两位（同 prod-ops 的 ticket.sh）。不是 JSON 的响应（CSV 之类）不打印
 JQ_MASK='def mask_str: gsub("(?<l>[A-Za-z0-9._%+-]{1,64})@(?<d>[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,})";
     "\(.l[0:2])***\(if (.l | length) > 4 then .l[-2:] else "" end)@\(.d)");
   def mask: walk(if type == "object" then with_entries(if (.key | test($sec; "i")) and ((.value | type) as $t | $t == "string" or $t == "object" or $t == "array") and .value != "" and .value != null then .value = "***" else . end)
     elif type == "string" then mask_str else . end);'
-mask_json() { jq -c --arg sec "$SECRET_RE" "$JQ_MASK mask" 2>/dev/null <<<"$1" || mask_text "$1"; }
+mask_json() { jq -c --arg sec "$SECRET_RE" "$JQ_MASK mask" 2>/dev/null <<<"$1" || printf '（不是 JSON，%s 字节，不打印）' "${#1}"; }
 mask_text() { jq -Rr --arg sec "$SECRET_RE" "$JQ_MASK mask_str" <<<"$1" 2>/dev/null || printf '（无法脱敏，不打印）'; }
 short() { local s=$1 n=${2:-300}; [ "${#s}" -le "$n" ] && printf '%s' "$s" || printf '%s…' "${s:0:$n}"; }
 
-# 用线程写的 jq 表达式算值：环境清空（拿不到口令等环境变量），结果放进 JQV
+# 用线程写的 jq 表达式算值：环境清空（拿不到口令等环境变量），输入从标准输入进，结果放进 JQV
 JQV=''
 userjq() { # <表达式> <输入 json> [jq 参数…]
   local prog=$1 in=$2; shift 2
   JQV="$(env -i PATH="$PATH" LC_ALL=C.UTF-8 jq -c "$@" "$prog" 2>&1 <<<"$in")"
+}
+
+# 路由表：hit 按方法与 gin 模板匹配具体路径
+JQ_ROUTE='def tre: "^" + (split("/") | map(if startswith(":") then "[^/]+" elif startswith("*") then ".*"
+    else gsub("(?<c>[.+?^$()\\[\\]{}|\\\\])"; "\\\(.c)") end) | join("/")) + "$";
+  def hit($m; $p): (.route | tre) as $re | (.method == "*" or .method == $m) and ($p | test($re));'
+# route_in <表名> <方法> <路径>：命中就打印那条的说明并返回 0
+route_in() {
+  jq -er --arg m "$2" --arg p "${3%%\?*}" "$JQ_ROUTE"' [.["'"$1"'"][] | select(hit($m; $p))] | first | select(.) | "\(.method) \(.route)：\(.why)"' "$routes"
 }
 
 ME=''
@@ -82,9 +100,10 @@ whoami_admin() {
 # read_state <步 json>：发读现状的请求，按 pick 取值；原始响应放进 RAW，取出的值放进 PICK
 RAW='' PICK=''
 read_state() {
-  local s=$1 m p b pick
+  local s=$1 m p b pick why
   m="$(jq -r .read.method <<<"$s")" p="$(jq -r .read.path <<<"$s")"
   b="$(jq -c '.read.body // empty' <<<"$s")" pick="$(jq -r '.read.pick // "."' <<<"$s")"
+  if why="$(route_in refuse "$m" "$p")"; then die "读现状用的 $m $p 一律拒绝（$why）" 5; fi
   api "$m" "$p" "$b"
   case "$HTTP_CODE" in 2??) ;; *) die "读现状失败（$m $p）：HTTP $HTTP_CODE $(errmsg "$HTTP_BODY")" ;; esac
   RAW=$HTTP_BODY
@@ -95,85 +114,88 @@ sha() { jq -cS . <<<"$1" | sha256sum | cut -c1-64; }
 
 # classify <步 json>（读现状之后调，用 RAW 与 ME）：free / confirm / refuse 放进 CLS，理由放进 WHY
 CLS='' WHY=''
-classify() {
+# refused <步 json>：不看现状就能判的一律拒绝（拒绝的路由、请求体里非空的密钥类字段），理由放进 WHY
+refused() {
   local s=$1 out
-  out="$(jq -r --arg sec "$SECRET_RE" --slurpfile t "$routes" '
-    def tre: "^" + (split("/") | map(if startswith(":") then "[^/]+" elif startswith("*") then ".*"
-      else gsub("(?<c>[.+?^$()\\[\\]{}|\\\\])"; "\\\(.c)") end) | join("/")) + "$";
-    def hit($m; $p): (.route | tre) as $re | (.method == "*" or .method == $m) and ($p | test($re));
-    def secret_paths: [paths(scalars) as $q | select(($q | map(select(type == "string")) | last // "") | test($sec; "i"))
-      | select(getpath($q) | . != null and . != "" and . != false) | $q | map(tostring) | join(".")];
-    .method as $m | .path as $p
-    | ([$t[0].refuse[] | select(hit($m; $p))] | first) as $r
-    | if $r then "refuse\t\($r.method) \($r.route)：\($r.why)"
-      elif (.body | secret_paths | length) > 0 then "refuse\t请求体里有非空的密钥类字段（\(.body | secret_paths | join("、"))），只能 xiaobai 自己在后台填"
-      elif $m == "DELETE" then "confirm\tDELETE 都要本人点"
-      else ([$t[0].free[] | select(hit($m; $p))] | first) as $f
-        | if $f then "free?\t\($f.when)\t\($f.method) \($f.route)：\($f.why)" else "confirm\t不在直接做的白名单里" end
-      end' <<<"$s")"
-  case "$out" in
-    free\?*)
-      local when rest
-      when="$(cut -f2 <<<"$out")" rest="$(cut -f3- <<<"$out")"
-      userjq "$when" 'null' -n --argjson body "$(jq -c '.body // null' <<<"$s")" --arg path "$(jq -r .path <<<"$s")" \
-        --argjson read "$(jq -c .read <<<"$s")" --argjson current "$RAW" --arg self "$ME" || JQV=false
-      if [ "$JQV" = true ]; then CLS=free WHY="$rest"
-      else CLS=confirm WHY="不满足白名单的条件（$rest）"; fi ;;
-    *) CLS="${out%%$'\t'*}" WHY="${out#*$'\t'}" ;;
-  esac
+  if WHY="$(route_in refuse "$(jq -r .method <<<"$s")" "$(jq -r .path <<<"$s")")"; then return 0; fi
+  out="$(jq -r --arg sec "$SECRET_RE" '[paths(scalars) as $q | select(($q | map(select(type == "string")) | last // "") | test($sec; "i"))
+      | select(getpath($q) | . != null and . != "" and . != false) | $q | map(tostring) | join(".")] | join("、")' <<<"$(jq -c '.body // null' <<<"$s")")"
+  [ -n "$out" ] || return 1
+  WHY="请求体里有非空的密钥类字段（$out），只能 xiaobai 自己在后台填"
+}
+classify() {
+  local s=$1 m p
+  m="$(jq -r .method <<<"$s")" p="$(jq -r .path <<<"$s")"
+  if refused "$s"; then CLS=refuse; return; fi
+  if [ "$m" = DELETE ]; then CLS=confirm WHY="DELETE 都要本人点"; return; fi
+  if ! WHY="$(route_in free "$m" "$p")"; then CLS=confirm WHY="不在直接做的白名单里"; return; fi
+  local when
+  when="$(jq -r --arg m "$m" --arg p "$p" "$JQ_ROUTE"' [.free[] | select(hit($m; $p))] | first | .when' "$routes")"
+  put body "$(jq -c '.body // null' <<<"$s")" >/dev/null
+  put read "$(jq -c .read <<<"$s")" >/dev/null
+  jq -c . >"$TMPD/current" 2>/dev/null <<<"$RAW" || echo null >"$TMPD/current"
+  userjq '$b[0] as $body | $r[0] as $read | $c[0] as $current | ('"$when"')' 'null' -n \
+    --slurpfile b "$TMPD/body" --slurpfile r "$TMPD/read" --slurpfile c "$TMPD/current" --arg path "$p" --arg self "$ME" || JQV=false
+  if [ "$JQV" = true ]; then CLS=free; else CLS=confirm WHY="不满足白名单的条件（$WHY）"; fi
 }
 
 usage() { awk 'NR > 1 && !/^#/ {exit} NR > 1' "$self" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
 cmd_get() {
   [ $# = 1 ] || die "get <路径>，如 get /plans" 64
-  [[ "$1" =~ $read_path_re ]] && [[ "$1" != *"/../"* && "$1" != *"/./"* && "$1" != *"/.." && "$1" != *"/." ]] \
+  local why
+  [[ "$1" =~ $read_path_re ]] && ! jq -en --arg p "${1%%\?*}" '$p | test("/\\.\\.?(/|$)")' >/dev/null \
     || die "路径不合格：$1（以 / 开头、不带 /v1，只许字母数字与 ._~:@-，查询串另许 /=&,%+）" 64
+  if why="$(route_in refuse GET "$1")"; then die "GET $1 一律拒绝（$why）" 5; fi
   login
   api GET "$1"
   printf '%s\n' "$(mask_json "$HTTP_BODY")"
   case "$HTTP_CODE" in 2??) ;; *) die "GET $1：HTTP $HTTP_CODE" ;; esac
 }
 
-# 步骤文件的校验：不合格就 64
-validate() { # <步骤文件>
-  local f=$1 bad
-  jq -e . "$f" >/dev/null 2>&1 || die "步骤文件不是 JSON：$f" 64
+# 步骤文件（或锁定的计划）的校验：不合格就 64。plan 与 apply 都过一遍，计划文件里的东西不因为摘要对得上就可信
+validate() { # <json>
+  local bad
   bad="$(jq -r --arg wr "$write_path_re" --arg rr "$read_path_re" --slurpfile t "$routes" '
     def dots: test("/\\.\\.?(/|$)");
     def readok($m; $p): $m == "GET" or ([$t[0].read_post[] | select(.method == $m and .route == $p)] | length > 0);
     [ (if (.reason | type) != "string" or (.reason | length) < 10 then "reason：写一句来由（谁、什么时候、在哪条消息里要的）" else empty end),
       (if (.steps | type) != "array" or (.steps | length) == 0 or (.steps | length) > 20 then "steps：1 到 20 步" else empty end),
-      ((.steps // []) | to_entries[] | (.key + 1) as $n | .value
-        | (if (.title | type) != "string" or .title == "" then "第 \($n) 步：缺 title" else empty end),
+      ((if (.steps | type) == "array" then .steps else [] end) | to_entries[] | (.key + 1) as $n | .value
+        | if type != "object" then "第 \($n) 步：不是对象" else
+          (if (.title | type) != "string" or .title == "" then "第 \($n) 步：缺 title" else empty end),
           (if (.summary | type) != "string" or .summary == "" or (.summary | length) > 120 then "第 \($n) 步：summary 要有，不超过 120 字（确认框里给 xiaobai 看的一行：改什么、从什么改成什么、影响多少人）" else empty end),
-          (if (.summary // "" | test("@[A-Za-z0-9-]+\\.")) then "第 \($n) 步：summary 里不写邮箱" else empty end),
+          (if (.summary // "" | tostring | test("@[A-Za-z0-9-]+\\.")) then "第 \($n) 步：summary 里不写邮箱" else empty end),
           (if ([.method] | inside(["POST", "PUT", "PATCH", "DELETE"]) | not) then "第 \($n) 步：method 只能是 POST、PUT、PATCH、DELETE（只读用 get 子命令）" else empty end),
           (if (.path | type) != "string" or (.path | test($wr) | not) or (.path | dots) or (.path | startswith("/v1/")) then "第 \($n) 步：path 不合格（以 / 开头、不带 /v1、不带查询串）" else empty end),
           (if has("body") | not then "第 \($n) 步：缺 body（没有就写 null）" else empty end),
-          (if (.read | type) != "object" or (.read.path | type) != "string" or (.read.path | test($rr) | not) or (.read.path | dots)
+          (if (.read | type) != "object" or (.read.method | type) != "string" or (.read.path | type) != "string" or (.read.path | test($rr) | not) or (.read.path | dots)
               or (readok(.read.method; (.read.path | sub("\\?.*$"; ""))) | not)
             then "第 \($n) 步：read 要是 GET，或只读的 POST（\([$t[0].read_post[] | .route] | join("、"))）" else empty end),
+          (if (.read.pick // "." | type) != "string" then "第 \($n) 步：read.pick 要是 jq 表达式" else empty end),
           (if (.before | type) != "string" or .before == "" then "第 \($n) 步：缺 before（对现状的条件，jq）" else empty end),
           (if (.after | type) != "string" or .after == "" then "第 \($n) 步：缺 after（对结果的条件，jq）" else empty end),
           (if (.undo | type) != "string" or .undo == "" then "第 \($n) 步：缺 undo（一句怎么撤回）" else empty end),
-          (if ([.read.pick, .before, .after] | map(strings) | any(test("\\b(import|include)\\b"))) then "第 \($n) 步：pick、before、after 里不用 import、include" else empty end))
-    ] | .[]' "$f")"
+          (if ([.read.pick, .before, .after] | map(strings) | any(test("\\b(import|include)\\b"))) then "第 \($n) 步：pick、before、after 里不用 import、include" else empty end)
+          end)
+    ] | .[]' <<<"$1" 2>&1)" || die "步骤文件不是合格的 JSON" 64
   [ -z "$bad" ] || die "步骤文件不合格：
 $bad" 64
 }
 
 cmd_plan() {
   [ $# = 1 ] || die "plan <步骤文件>" 64
-  local f=$1 n i s snap view refused=0 unmet=0 steps='[]' confirms=0 id plan before_ok
+  local f=$1 src n i s snap view refused=0 unmet=0 confirms=0 id plan before_ok
   [ -f "$f" ] || die "没有这个文件：$f" 64
-  validate "$f"
-  n="$(jq '.steps | length' "$f")"
+  src="$(jq -c . "$f" 2>/dev/null)" || die "步骤文件不是 JSON：$f" 64
+  validate "$src"
+  n="$(jq '.steps | length' <<<"$src")"
   login
   whoami_admin
-  say "来由：$(mask_text "$(jq -r .reason "$f")")"
+  say "来由：$(mask_text "$(jq -r .reason <<<"$src")")"
+  : >"$TMPD/steps"
   for ((i = 0; i < n; i++)); do
-    s="$(jq -c ".steps[$i]" "$f")"
+    s="$(jq -c ".steps[$i]" <<<"$src")"
     read_state "$s"
     classify "$s"
     userjq "$(jq -r .before <<<"$s")" "$PICK" || die "第 $((i + 1)) 步的 before 表达式出错：$JQV" 64
@@ -186,19 +208,18 @@ cmd_plan() {
     [ "$CLS" != refuse ] || refused=1
     [ "$CLS" != confirm ] || confirms=$((confirms + 1))
     [ "$before_ok" = true ] || unmet=1
-    steps="$(jq -c --argjson s "$s" --arg c "$CLS" --arg snap "$snap" --arg view "$view" --argjson n $((i + 1)) \
-      '. + [$s + {n: $n, class: $c, snapshot_sha256: $snap, snapshot: $view}]' <<<"$steps")"
+    jq -c --arg c "$CLS" --arg snap "$snap" --arg view "$view" --argjson n $((i + 1)) \
+      '. + {n: $n, class: $c, snapshot_sha256: $snap, snapshot: $view}' <<<"$s" >>"$TMPD/steps"
   done
   echo
   [ "$refused" = 0 ] || die "有一律拒绝的步骤（见上）：没出计划号。密钥、管理员账号这类只能 xiaobai 自己在后台做" 5
   [ "$unmet" = 0 ] || die "有步骤的旧值条件不满足（见上）：现状和你以为的不一样，先 get 看清再改步骤文件；没出计划号" 9
   [ "$confirms" -le 10 ] || die "要本人点的步骤有 $confirms 步：确认框最多列 10 步，拆成几份计划" 64
   install -d -m 0700 "$dir"
-  plan="$(jq -cS --argjson steps "$steps" --arg at "$(date -u +%FT%TZ)" --arg src "$(basename "$f")" \
-    '{version: 1, created_at: $at, source: $src, reason: .reason, steps: $steps}' "$f")"
-  id="$(printf '%s' "$plan" | jq -cS . | sha256sum | cut -c1-16)"
-  printf '%s\n' "$plan" | jq -S . >"$dir/$id.json"
-  chmod 0600 "$dir/$id.json"
+  plan="$(jq -cS --slurpfile steps "$TMPD/steps" --arg at "$(date -u +%FT%TZ)" --arg src "$(basename "$f")" \
+    '{version: 1, created_at: $at, source: $src, reason: .reason, steps: $steps}' <<<"$src")"
+  id="$(printf '%s\n' "$plan" | sha256sum | cut -c1-16)"
+  (umask 077 && printf '%s\n' "$plan" | jq -S . >"$dir/$id.json")
   say "计划号 $id（$dir/$id.json）"
   if [ "$confirms" -gt 0 ]; then
     say "有 $confirms 步要 xiaobai 本人点：bash .agents/skills/prod-admin/admin-op.sh apply $id --confirmed"
@@ -214,10 +235,11 @@ load_plan() { # <计划号>
   [[ "$ID" =~ $id_re ]] || die "计划号不合格：$ID" 64
   local f="$dir/$ID.json"
   [ -f "$f" ] || die "没有计划 $ID（$f）：先 plan" 8
-  PLAN="$(jq -cS . "$f")" || die "计划文件不是 JSON：$f" 8
-  [ "$(jq -cS . "$f" | sha256sum | cut -c1-16)" = "$ID" ] || die "计划 $ID 的文件被改过（内容和计划号对不上）：什么都没做，重新出计划" 8
+  PLAN="$(jq -cS . "$f" 2>/dev/null)" || die "计划文件不是 JSON：$f" 8
+  # 摘要按读进来的这一份算，之后只用 PLAN，不再读文件
+  [ "$(printf '%s\n' "$PLAN" | sha256sum | cut -c1-16)" = "$ID" ] || die "计划 $ID 的文件被改过（内容和计划号对不上）：什么都没做，重新出计划" 8
   PROG='{}'
-  [ ! -f "$dir/$ID.progress.json" ] || PROG="$(cat "$dir/$ID.progress.json")"
+  if [ -f "$dir/$ID.progress.json" ]; then PROG="$(jq -c 'if type == "object" then . else {} end' "$dir/$ID.progress.json" 2>/dev/null || echo '{}')"; fi
 }
 save_prog() { # <步号> <并进去的 json>
   PROG="$(jq -c --arg n "$1" --argjson x "$2" '.[$n] = ((.[$n] // {}) + $x)' <<<"$PROG")"
@@ -226,9 +248,10 @@ save_prog() { # <步号> <并进去的 json>
 }
 state_of() { jq -r --arg n "$1" '.[$n].state // "todo"' <<<"$PROG"; }
 
-# 记录：运维线程把它贴进运维记录。值都已脱敏
+# 记录：运维线程把它贴进运维记录。改前改后的值在写进进度时已脱敏，整份再过一遍邮箱掩码
 write_record() {
-  jq -rn --argjson p "$PLAN" --argjson g "$PROG" --arg id "$ID" '
+  put plan "$PLAN" >/dev/null; put prog "$PROG" >/dev/null
+  jq -rn --slurpfile p "$TMPD/plan" --slurpfile g "$TMPD/prog" --arg id "$ID" '$p[0] as $p | $g[0] as $g |
     "# 后台操作记录 \($id)\n\n- 来由：\($p.reason)\n- 出计划：\($p.created_at)（步骤文件 \($p.source)）\n",
     ($p.steps[] | (.n | tostring) as $n | ($g[$n] // {}) as $x |
       "## \(.n). \(.title)\n\n- 类：\(.class)；请求：\(.method) \(.path)\n- 状态：\({"todo": "没做", "sending": "已发出、结果不确定", "done": "做完"}[$x.state // "todo"])\($x.at // "" | if . != "" then "（\(.)）" else "" end)\n- 改前：`\($x.before // .snapshot)`\n- 改后：`\($x.after // "—")`\n- 怎么撤：\(.undo)\n")' \
@@ -238,10 +261,11 @@ write_record() {
 apply_summary() {
   [ -n "$PLAN" ] || return 0
   printf '\n执行到这里为止：\n'
-  jq -rn --argjson p "$PLAN" --argjson g "$PROG" '
-    $p.steps[] | (.n | tostring) as $n | ($g[$n].state // "todo") as $st
-    | "  \(.n). \(.title)：\({"todo": "没做", "sending": "已发出、结果不确定（重跑同一条 apply 会先核对，做过的不再发）", "done": "做完"}[$st])"
-      + (if $st != "todo" then "；撤回：\(.undo)" else "" end)'
+  put plan "$PLAN" >/dev/null; put prog "$PROG" >/dev/null
+  jq -rn --slurpfile p "$TMPD/plan" --slurpfile g "$TMPD/prog" '$g[0] as $g |
+    $p[0].steps[] | (.n | tostring) as $n | ($g[$n].state // "todo") as $st
+    | "  \(.n). \(.title)：\({"todo": "没做", "sending": "已发出、结果不确定（先核对它生效没有；重跑同一条 apply 会先核对，做过的不再发）", "done": "做完"}[$st])"
+      + (if $st != "todo" then "；撤回：\(.undo)" else "" end)' | jq -Rr --arg sec "$SECRET_RE" "$JQ_MASK mask_str"
   printf '记录：%s\n' "$dir/$ID.record.md"
 }
 
@@ -252,15 +276,25 @@ cmd_apply() {
     2) [ "$2" = --confirmed ] || die "apply <计划号> [--confirmed]" 64; confirmed=1 ;;
     *) die "apply <计划号> [--confirmed]" 64 ;;
   esac
+  [[ "$1" =~ $id_re ]] || die "计划号不合格：$1" 64
+  install -d -m 0700 "$dir"
+  exec 9>"$dir/$1.lock"
+  flock -n 9 || die "计划 $1 正有另一个 apply 在跑：等它结束，不并发" 1
   load_plan "$1"
-  local n i s st key m p b resp before_view
+  validate "$PLAN"
+  local n i s st key m p b
   n="$(jq '.steps | length' <<<"$PLAN")"
   if [ "$(jq '[.[] | select(.state == "done")] | length' <<<"$PROG")" = "$n" ]; then
     say "计划 $ID 已经全部做完，没再发请求。记录：$dir/$ID.record.md"; exit 0
   fi
+  # 计划里写的类只用来决定要不要 --confirmed；下面按当前的分类表重算，不信计划文件
   if [ "$confirmed" = 0 ] && jq -e '[.steps[] | select(.class != "free")] | length > 0' >/dev/null <<<"$PLAN"; then
     die "计划 $ID 有要 xiaobai 本人点的步骤（$(jq -r '[.steps[] | select(.class != "free") | .n] | map(tostring) | join("、")' <<<"$PLAN")）：什么都没做。照原样带上 --confirmed 再跑（计划号写字面值），由确认框等他点" 6
   fi
+  for ((i = 0; i < n; i++)); do
+    s="$(jq -c ".steps[$i]" <<<"$PLAN")"
+    if refused "$s"; then die "第 $((i + 1)) 步一律拒绝（$WHY）：什么都没做" 5; fi
+  done
   login
   whoami_admin
   # 先把没做完的每一步的现状都读一遍，核对没变、分类没变，再开始写
@@ -269,20 +303,28 @@ cmd_apply() {
     st="$(state_of $((i + 1)))"
     [ "$st" != done ] || continue
     read_state "$s"
-    if [ "$st" = sending ] && [ "$(sha "$PICK")" != "$(jq -r .snapshot_sha256 <<<"$s")" ]; then
-      # 上次发出后没等到结果：现状已变、且结果条件成立，就是做成了，不再发
-      userjq "$(jq -r .after <<<"$s")" "$PICK" --argjson response null
-      if [ "$JQV" = true ]; then
-        save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --arg at "$(date -u +%FT%TZ)" '{state: "done", after: $a, at: $at, note: "上次已发出，这次核对结果条件成立"}')"
-        say "第 $((i + 1)) 步上次已经做成（结果条件成立），不再发"
-        continue
+    if [ "$st" = sending ]; then
+      if [ "$(sha "$PICK")" != "$(jq -r .snapshot_sha256 <<<"$s")" ]; then
+        # 上次发出后没等到结果：现状已变、且结果条件成立，就是做成了，不再发
+        put resp null >/dev/null
+        userjq '$r[0] as $response | ('"$(jq -r .after <<<"$s")"')' "$PICK" --slurpfile r "$TMPD/resp"
+        if [ "$JQV" = true ]; then
+          save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --arg at "$(date -u +%FT%TZ)" '{state: "done", after: $a, at: $at, note: "上次已发出，这次核对结果条件成立"}')"
+          say "第 $((i + 1)) 步上次已经做成（结果条件成立），不再发"
+          continue
+        fi
+        die "第 $((i + 1)) 步上次已发出，现在的现状既不是出计划时的、也不满足结果条件：什么都没再做，先 get 看清" 8
       fi
-      die "第 $((i + 1)) 步上次已发出，现在的现状既不是出计划时的、也不满足结果条件：什么都没再做，先 get 看清" 8
+      if ! route_in replay_safe "$(jq -r .method <<<"$s")" "$(jq -r .path <<<"$s")" >/dev/null; then
+        die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」上次发出后没等到结果，读到的现状看不出它生效没有，这条接口面板又不做幂等重放：脚本不再发。先核对它生效没有（get、后台审计、收件箱）：生效了就不用再做，没生效就把还没做的步骤重新出一份计划" 1
+      fi
     fi
     [ "$(sha "$PICK")" = "$(jq -r .snapshot_sha256 <<<"$s")" ] \
       || die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」的现状和出计划时不一样（现在：$(short "$(mask_json "$PICK")" 200)）：什么都没做，重新出计划" 8
     classify "$s"
+    [ "$CLS" != refuse ] || die "第 $((i + 1)) 步一律拒绝（$WHY）：什么都没做" 5
     [ "$CLS" = "$(jq -r .class <<<"$s")" ] || die "第 $((i + 1)) 步的分类变了（计划里是 $(jq -r .class <<<"$s")，现在是 $CLS）：什么都没做，重新出计划" 8
+    [ "$CLS" = free ] || [ "$confirmed" = 1 ] || die "第 $((i + 1)) 步要本人点：带上 --confirmed" 6
   done
   APPLYING=1
   for ((i = 0; i < n; i++)); do
@@ -292,18 +334,21 @@ cmd_apply() {
     key="admin-op-$ID-$((i + 1))"
     save_prog $((i + 1)) "$(jq -nc --arg b "$(jq -r .snapshot <<<"$s")" '{state: "sending", before: $b}')"
     api "$m" "$p" "$b" "$key"
-    case "$HTTP_CODE" in 2??) ;; *) save_prog $((i + 1)) '{"state": "todo"}'
-      die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」失败：$m $p 回 HTTP $HTTP_CODE $(errmsg "$HTTP_BODY")。已停，后面的步骤没做" ;; esac
-    resp="$(jq -c . 2>/dev/null <<<"$HTTP_BODY" || echo null)"
-    before_view="$(jq -r .snapshot <<<"$s")"
+    case "$HTTP_CODE" in
+      2??) ;;
+      4??) save_prog $((i + 1)) '{"state": "todo"}'
+        die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」被拒：$m $p 回 HTTP $HTTP_CODE $(errmsg "$HTTP_BODY")。已停，后面的步骤没做" ;;
+      *) die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」：$m $p 回 HTTP $HTTP_CODE $(errmsg "$HTTP_BODY")，做没做成不确定。已停，后面的步骤没做" ;;
+    esac
+    jq -c . >"$TMPD/resp" 2>/dev/null <<<"$HTTP_BODY" || echo null >"$TMPD/resp"
     read_state "$s"
-    userjq "$(jq -r .after <<<"$s")" "$PICK" --argjson response "$resp"
+    userjq '$r[0] as $response | ('"$(jq -r .after <<<"$s")"')' "$PICK" --slurpfile r "$TMPD/resp"
     if [ "$JQV" != true ]; then
       save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" '{after: $a}')"
       die "第 $((i + 1)) 步「$(jq -r .title <<<"$s")」发出去了（HTTP $HTTP_CODE），但回读不满足结果条件（现在：$(short "$(mask_json "$PICK")" 200)）。已停；这一步按「已发出、结果不确定」处理，先 get 看清"
     fi
-    save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --arg r "$(short "$(mask_json "$resp")" 300)" --arg at "$(date -u +%FT%TZ)" '{state: "done", after: $a, response: $r, at: $at}')"
-    say "$((i + 1)). $(jq -r .title <<<"$s")：做完（改前 $(short "$before_view" 160)；改后 $(short "$(mask_json "$PICK")" 160)）"
+    save_prog $((i + 1)) "$(jq -nc --arg a "$(mask_json "$PICK")" --arg at "$(date -u +%FT%TZ)" '{state: "done", after: $a, at: $at}')"
+    say "$((i + 1)). $(jq -r .title <<<"$s")：做完（改前 $(short "$(jq -r .snapshot <<<"$s")" 160)；改后 $(short "$(mask_json "$PICK")" 160)）"
   done
   APPLYING=''
   say "计划 $ID 全部做完。记录：$dir/$ID.record.md（贴进运维记录）"
@@ -318,13 +363,15 @@ cmd_show() {
 
 cmd_list() {
   [ -d "$dir" ] || { say "还没有计划（$dir）"; return 0; }
-  local f id
+  local f id g
   for f in "$dir"/*.json; do
     case "$f" in *.progress.json) continue ;; esac
     [ -f "$f" ] || continue
-    id="$(basename "$f" .json)"
-    jq -r --arg id "$id" --argjson g "$(cat "$dir/$id.progress.json" 2>/dev/null || echo '{}')" \
-      '"\($id)  \(.created_at)  \(.steps | length) 步（\([.steps[] | select(.class != "free")] | length) 步要本人点）  已做 \([$g[] | select(.state == "done")] | length)  \(.reason | .[0:60])"' "$f"
+    id="$(basename "$f" .json)" g="$dir/$id.progress.json"
+    [ -f "$g" ] || g="$(put empty '{}')"
+    jq -r --arg id "$id" --slurpfile g "$g" \
+      '"\($id)  \(.created_at)  \(.steps | length) 步（\([.steps[] | select(.class != "free")] | length) 步要本人点）  已做 \([$g[0][] | select(.state == "done")] | length)  \(.reason | .[0:60])"' "$f" \
+      | jq -Rr --arg sec "$SECRET_RE" "$JQ_MASK mask_str"
   done
 }
 

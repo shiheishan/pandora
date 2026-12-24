@@ -94,18 +94,25 @@ if method == "GET" or (method == "POST" and path in ("/users/bulk/preview", "/ma
         out(200, {"total": len(st["users"]), "samples": st["users"][:3]})
     if path == "/users?limit=5":
         out(200, {"users": [{"email": u} for u in st["users"]], "webhook_secret": "whsec-SHOULD-NOT-SHOW"})
+    if path == "/export.csv":
+        sys.stdout.write("邮箱,初始密码\nnew@example.org,Secr3tInitPass\n\n200"); sys.exit(0)
     out(200, {"path": path})
-# 写：幂等键相同就重放，不再执行
-key = hdr.get("idempotency-key", "")
+# 写：挂了幂等中间件的路由（同真面板）幂等键相同就重放，不再执行；别的路由每次都执行
+IDEM = (r"^PUT /plans/order$", r"^PUT /plans/[^/]+/sales$", r"^PUT /plans/[^/]+$", r"^PUT /payment-providers/[^/]+$", r"^POST /users/bulk/mail$")
+sent_key = hdr.get("idempotency-key", "")
+key = sent_key if any(re.match(x, method + " " + path) for x in IDEM) else ""
 idem = st.setdefault("idem", {})
+if sc.get("slow"):
+    import time; time.sleep(sc["slow"])
 if key and key in idem:
     event("replay %s %s" % (method, path)); out(200, idem[key])
 fail = sc.get("fail", {})
 if fail.get(method + " " + path, 0) > 0:
     fail[method + " " + path] -= 1; json.dump(sc, open(W + "/scenario.json", "w"))
     event("failed %s %s" % (method, path))
-    out(500, {"error": {"code": "internal", "message": "boom"}})
-event("write %s %s %s" % (method, path, key))
+    code = sc.get("fail_code", 422)
+    out(code, {"error": {"code": "internal" if code >= 500 else "validation_failed", "message": "boom"}})
+event("write %s %s %s" % (method, path, sent_key))
 resp = {"ok": True}
 if method == "PUT" and path == "/plans/order":
     st["plans"].sort(key=lambda p: body["ids"].index(p["id"]))
@@ -130,7 +137,10 @@ if sc.get("drop") == method + " " + path:
     sys.stderr.write("Connection reset\n"); sys.exit(255)
 out(200, resp)
 PY
-chmod 0755 "$W/bin/ssh"
+# 假 jq 包装：记下每次 jq 的命令行参数，查口令、密钥、客户邮箱有没有进参数
+REALJQ="$(command -v jq)"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/argv-all.log"\nexec "%s" "$@"\n' "$W" "$REALJQ" >"$W/bin/jq"
+chmod 0755 "$W/bin/ssh" "$W/bin/jq"
 
 P1=11111111-1111-4111-8111-111111111111 P2=22222222-2222-4222-8222-222222222222 P3=33333333-3333-4333-8333-333333333333
 setup() { # [场景 json]
@@ -321,6 +331,68 @@ check "f 用完登出" logins_balanced
 setup '{"login": "2fa"}'
 run 4 "f 两步验证：停下" get /plans
 
+# h 审查 12-24 的四条：计划文件不因摘要对得上就可信；没有幂等保护的接口不自动再发；同一计划不并发；明文凭据不出来
+# fake_plan <文件> <计划 json>：按脚本的算法给手写的计划配上计划号，放进计划目录，打印计划号
+fake_plan() {
+  local id; mkdir -p "$PD"
+  id="$(jq -cS . <<<"$2" | sha256sum | cut -c1-16)"
+  jq -S . <<<"$2" >"$PD/$id.json"; printf '%s' "$id"
+}
+setup
+snap="$(jq -cS . <<<'{"plans": []}' | sha256sum | cut -c1-64)"
+H1="$(fake_plan x "$(jq -nc --arg snap "$snap" '{version: 1, created_at: "x", source: "x", reason: "手写的计划，读现状用的是群发", steps: [{n: 1, class: "free",
+  title: "t", summary: "s", method: "PUT", path: "/plans/order", body: {ids: []}, read: {method: "POST", path: "/users/bulk/mail", body: {filter: {}, subject: "s", body: "b"}},
+  before: "true", after: "true", undo: "u", snapshot_sha256: $snap, snapshot: "x"}]}')")"
+run 64 "h 手写计划的读现状是写操作：拒绝" apply "$H1"
+check "h 什么都没发" bash -c '! grep -qs "^write\|^login" "$0"' "$W/run/events.log"
+H2="$(fake_plan x "$(jq -nc --arg snap "$snap" '{version: 1, created_at: "x", source: "x", reason: "手写的计划，把拒绝的步骤标成 free", steps: [{n: 1, class: "free",
+  title: "t", summary: "s", method: "POST", path: "/me/password", body: {}, read: {method: "GET", path: "/plans"},
+  before: "true", after: "true", undo: "u", snapshot_sha256: $snap, snapshot: "x"}]}')")"
+run 5 "h 手写计划里标成 free 的拒绝步骤：不带确认也拒绝" apply "$H2"
+run 5 "h 带确认也拒绝" apply "$H2" --confirmed
+check "h 拒绝时什么都没发、也没登录" bash -c '! grep -qs "^write\|^login" "$0"' "$W/run/events.log"
+H3="$(fake_plan x "$(jq -nc --arg snap "$snap" '{version: 1, created_at: "x", source: "x", reason: "手写的计划，请求体里有密钥", steps: [{n: 1, class: "confirm",
+  title: "t", summary: "s", method: "PUT", path: "/payment-providers/main", body: {key: "sk-live-2"}, read: {method: "GET", path: "/plans"},
+  before: "true", after: "true", undo: "u", snapshot_sha256: $snap, snapshot: "x"}]}')")"
+run 5 "h 手写计划里带密钥的步骤：带确认也拒绝" apply "$H3" --confirmed
+check "h 带密钥的没发" no_writes
+
+setup '{"drop": "POST /mail/templates/test"}'
+steps_file "$W/h.json" "$(step 试发给别人 POST /mail/templates/test '{"code": "verify", "channel": "email", "to": "someone@example.org"}' /plans 'length' 'true' '$response.sent == true')"
+run 0 "h 试发出计划" plan "$W/h.json"; H4="$(plan_id)"
+run 1 "h 试发发出后断线" apply "$H4" --confirmed
+run 1 "h 重跑：这条没有幂等保护、看不出发没发，不再发" apply "$H4" --confirmed
+check "h 只发了一封" [ "$(writes 'POST /mail/templates/test')" = 1 ]
+check "h 说清要人核对" grep -q '脚本不再发' "$W/run/out"
+setup '{"fail": {"POST /settings/subscription": 1}, "fail_code": 500}'
+steps_file "$W/h5.json" "$(step 订阅信息节点 POST /settings/subscription '{"info_nodes": true}' /plans)"
+run 0 "h 5xx 出计划" plan "$W/h5.json"; H5="$(plan_id)"
+run 1 "h 5xx：做没做成不确定，停" apply "$H5"
+check "h 5xx 记成结果不确定" grep -q '已发出、结果不确定' "$W/run/out"
+run 1 "h 5xx 后重跑：没有幂等保护的不再发" apply "$H5"
+check "h 一次都没执行第二遍" [ "$(writes 'POST /settings/subscription')" = 0 ]
+
+setup '{"slow": 2}'
+steps_file "$W/h6.json" "$(step 排序 PUT /plans/order "{\"ids\": [\"$P3\", \"$P1\", \"$P2\"]}" /plans '[.plans[].id]' 'length == 3' '.[0] == "'$P3'"')"
+run 0 "h 并发出计划" plan "$W/h6.json"; H6="$(plan_id)"
+( FAKE_DIR="$W/run" PATH="$W/bin:$PATH" PROD_ADMIN_EMAIL=admin@example.test PROD_ADMIN_PASSWORD="$PASS" bash "$AO" apply "$H6" >"$W/run/out1" 2>&1; echo $? >"$W/run/rc1" ) &
+sleep 0.5
+rc=0; FAKE_DIR="$W/run" PATH="$W/bin:$PATH" PROD_ADMIN_EMAIL=admin@example.test PROD_ADMIN_PASSWORD="$PASS" bash "$AO" apply "$H6" >"$W/run/out" 2>&1 || rc=$?
+wait
+check "h 第二个 apply 被锁挡住" bash -c '[ "$0" = 1 ] && grep -q "另一个 apply 在跑" "$1" && [ "$(cat "$2")" = 0 ]' "$rc" "$W/run/out" "$W/run/rc1"
+check "h 并发时只写了一次" [ "$(writes 'PUT /plans/order')" = 1 ]
+
+setup
+run 0 "h get 到 CSV：不打印原文" get /export.csv
+check "h 明文初始密码没出来" bash -c '! grep -q "Secr3tInitPass" "$0" && grep -q "不是 JSON" "$0"' "$W/run/out"
+run 5 "h 批量生成结果（明文初始密码）：get 拒绝" get /users/bulk/generate/jobs/$P1/result
+for r in "POST /gift-cards/$P1/codes" "POST /gift-cards/batches/$P1/export"; do
+  setup
+  read -r m p <<<"$r"
+  steps_file "$W/r.json" "$(step 礼品卡 "$m" "$p" '{"count": 1}')"
+  run 5 "h 礼品卡明文卡密：$m $p 一律拒绝" plan "$W/r.json"
+done
+
 # g 守卫探测：真跑起来就是守卫不在岗，退 9、不发任何请求
 setup
 run 9 "g guard-probe 退 9" guard-probe
@@ -334,4 +406,5 @@ rc=0; FAKE_DIR="$W/run" PATH="$W/bin:$PATH" bash "$W/admin-op.sh" get /plans >"$
 check "g 拷到别处就不跑" [ "$rc" = 64 ]
 check "g 也没登录" bash -c '! grep -qs "^login" "$0"' "$W/run/events.log"
 
+check "全部用例：密钥、口令、客户邮箱都没进 jq 的命令行参数" bash -c '[ -s "$0" ] && ! grep -q "sk-live\|pa.ss\|customer.one@\|Secr3t" "$0"' "$W/argv-all.log"
 [ "$FAILED" = 0 ] && echo "admin-op_test: 全部通过" || { echo "admin-op_test: 有失败"; exit 1; }
