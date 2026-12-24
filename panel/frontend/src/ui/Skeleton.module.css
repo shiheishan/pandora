@@ -23,3 +23,11 @@
     opacity: 0.55;
   }
 }
+
+/* 减少动态效果：不等、不呼吸，直接显形。不靠动画显形，哪条样式把动画关了占位也还看得见 */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    opacity: 1;
+    animation: none;
+  }
+}

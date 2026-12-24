@@ -414,6 +414,52 @@ for (const app of APPS) {
   })
 }
 
+// 系统开了「减少动态效果」的人也要看得见加载占位。灰条起始是透明的、靠一段动画显形（晚 0.3 秒出现，加载快就不闪），
+// 所以谁用一条全局的 animation: none 关动画，占位就一直透明，加载期间整页空白（12-24：后台登录页样式里有这样一条，对整个后台生效）。
+// 先进外框，再把之后的接口都压着不回、换到另一页：那一页停在加载中，量它的占位叠出来的不透明度。
+for (const [app, first, next] of [
+  ['admin', '/', '/users'],
+  ['customer', '/subs', '/orders'],
+] as const) {
+  test(`${app}：减少动态效果下加载占位看得见`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: baseURL(app), viewport: { width: 1280, height: 812 }, colorScheme: 'light', reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    await page.goto('/#/login')
+    const status = await page.evaluate(
+      async ({ app, email, password }) => {
+        const r = await fetch('v1/auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+        if (r.ok) localStorage.setItem(`pandora-${app}-session`, '1')
+        return r.status
+      },
+      { app, ...MOCK_ACCOUNTS[app] },
+    )
+    expect(status, '假后端登录失败').toBe(200)
+    await page.goto(`/#${first}`)
+    await page.reload()
+    await page.locator('h1').first().waitFor()
+    await page.route('**/v1/**', () => {})
+    await page.evaluate((path) => (window.location.hash = path), next)
+    const placeholder = page.locator('[role="status"]:not(.boot-skel)').first()
+    await placeholder.waitFor()
+    await page.waitForTimeout(700)
+    const seen = await placeholder.evaluate((root) => {
+      let bars = 0
+      let opacity = 0
+      for (const el of root.querySelectorAll('*')) {
+        if (getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)' || el.getClientRects().length === 0) continue
+        let o = 1
+        for (let a: Element | null = el; a && a !== root.parentElement; a = a.parentElement) o *= Number(getComputedStyle(a).opacity)
+        bars += 1
+        opacity = Math.max(opacity, o)
+      }
+      return { bars, opacity }
+    })
+    expect(seen.bars, '加载占位里没有画出来的块').toBeGreaterThan(0)
+    expect(seen.opacity, '加载占位是透明的：减少动态效果下动画被关掉，灰条没显形').toBeGreaterThan(0.5)
+    await context.close()
+  })
+}
+
 // 浏览器整页翻译（Chrome 自带翻译、翻译插件）把每个文本节点从原处拿掉、换成 <font> 包着的译文，React 记着的还是原节点。
 // 这之后 React 往这类文本前面插新节点（按钮进行中的转圈插在「登录」前面）就抛 NotFoundError: insertBefore，整页崩掉。
 // 12-10 生产上 Windows Chrome 的用户每次登录失败都报这一条（err-ae573a7d2edf）

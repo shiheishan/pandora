@@ -476,10 +476,3 @@
     padding: var(--space-32) var(--gutter);
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
