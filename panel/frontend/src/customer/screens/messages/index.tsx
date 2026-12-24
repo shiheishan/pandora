@@ -33,8 +33,6 @@ export default function Messages() {
       <div className="flex items-center gap-3">
         <Segmented<MessageTab>
           label="消息类型"
-          // 浅色底槽调深：缺省的 6% 上选中块只有 1.24:1，界面守卫要 ≥ 1.35（共用组件调好后删掉这一行）
-          className="bg-foreground/[0.11] dark:bg-foreground/[0.06]"
           value={tab}
           onChange={(v) => go(v, kind)}
           options={[

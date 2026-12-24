@@ -20,6 +20,7 @@ export interface SegmentedProps<T extends string> {
  * 选中块是一个单独的元素，量出选中项的位置后用 CSS 过渡滑过去。位移是 transform，由合成线程播：
  * 点下去的那一刻页面往往正在换内容、主线程忙，JS 算的滑动（之前用 motion 的 layoutId）会在这时掉帧。
  * 窄屏上各项占满整行，字多的那项宽一些。
+ * 浅色底槽取正文色的 15%：放在页面底和白卡片上，选中块对底槽都 ≥ 1.35:1（界面守卫的下限；6% 时只有 1.24 与 1.13）。
  */
 export function Segmented<T extends string>({ options, value, onChange, label, className }: SegmentedProps<T>) {
   const group = useRef<HTMLDivElement>(null)
@@ -60,7 +61,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
       role="radiogroup"
       aria-label={label}
       data-slot="segmented"
-      className={cn('relative inline-flex max-w-full items-center gap-0.5 rounded-xl bg-foreground/[0.06] p-1', className)}
+      className={cn('relative inline-flex max-w-full items-center gap-0.5 rounded-xl bg-foreground/[0.15] p-1 dark:bg-foreground/[0.06]', className)}
       onKeyDown={onKeyDown}
     >
       {thumb && (
@@ -88,7 +89,8 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
             tabIndex={on ? 0 : -1}
             className={cn(
               'relative h-9 min-w-0 flex-auto cursor-pointer rounded-lg px-2.5 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none sm:px-4',
-              on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+              // 浅色底槽加深到 15% 后，次要文字色在上面不到 4.5:1，未选中项改用正文色的 70%
+              on ? 'text-foreground' : 'text-foreground/70 hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground',
             )}
             // 点已选中的那一项不触发：同单选框
             onClick={() => {
