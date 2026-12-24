@@ -127,9 +127,8 @@ type Subscriptions interface {
 	FetchWindows(ctx context.Context, end time.Time, window time.Duration, days int) ([]int64, error)
 	// ExpiringLive 给销售看板的到期前瞻：周期在 (now, until] 内结束的生效订阅。
 	ExpiringLive(ctx context.Context, now, until time.Time) ([]subsvc.ExpiringSubscription, error)
-	// RenewalPeriods 与 FirstSubscriptionAt 给续费批次：到期的订阅期、本面板开始用的时刻。
+	// RenewalPeriods 给续费批次：到期的订阅期。
 	RenewalPeriods(ctx context.Context, from, to time.Time) ([]subsvc.RenewalPeriod, error)
-	FirstSubscriptionAt(ctx context.Context) (*time.Time, error)
 }
 
 // Nodes 是 node 的聚合读；*nodesvc.Service 直接满足。

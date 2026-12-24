@@ -187,10 +187,11 @@ type RenewalCohorts struct {
 }
 
 // RenewalCohorts 按到期日所在的周分批算续费率。一期 = 零售、有到期日的订阅到期一次（不含后台终止的）；
-// 只算主人到过本面板的：这份订阅是在本面板买的，或主人在本面板开始用的那天（站点时区零点）之后登录过；
+// 只算主人到过本面板的：这份订阅是在本面板买的，或主人最近一次登录不早于这份订阅建立的时刻（迁入的订阅建于导入那一刻，
+// 导入前旧面板的登录不算；与营收日报同口径）；
 // 续了 = 同一份订阅在到期后 14 天内续费（含提前续），或同一个人在到期前 7 天到到期后 14 天内新买了一份。
 func (s *Service) RenewalCohorts(ctx context.Context) (RenewalCohorts, error) {
-	return cached(ctx, s, "report:v1:renewal_cohorts", s.loadRenewalCohorts)
+	return cached(ctx, s, "report:v2:renewal_cohorts", s.loadRenewalCohorts)
 }
 
 func (s *Service) loadRenewalCohorts(ctx context.Context) (RenewalCohorts, error) {
@@ -203,10 +204,6 @@ func (s *Service) loadRenewalCohorts(ctx context.Context) (RenewalCohorts, error
 	thisWeek := addDays(today, -((int(today.Weekday()) + 6) % 7))
 	from := addDays(thisWeek, -7*(renewalWeeks-1))
 	periods, err := s.deps.Subscriptions.RenewalPeriods(ctx, from, now)
-	if err != nil {
-		return RenewalCohorts{}, err
-	}
-	firstSub, err := s.deps.Subscriptions.FirstSubscriptionAt(ctx)
 	if err != nil {
 		return RenewalCohorts{}, err
 	}
@@ -241,7 +238,7 @@ func (s *Service) loadRenewalCohorts(ctx context.Context) (RenewalCohorts, error
 	for _, p := range periods {
 		if !p.HasOrder {
 			login, ok := logins[p.UserID]
-			if !ok || firstSub == nil || login.Before(midnight(*firstSub, loc)) {
+			if !ok || login.Before(p.CreatedAt) {
 				continue
 			}
 		}

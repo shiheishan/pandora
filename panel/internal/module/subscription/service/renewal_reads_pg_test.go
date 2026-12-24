@@ -49,7 +49,7 @@ func TestRenewalPeriodsPG(t *testing.T) {
 		t.Fatalf("应只有续上的与没续的各一期: %+v", mine)
 	}
 	r := mine[renewed.ID][0]
-	if !r.PeriodEnd.Equal(at(4, 20)) || r.RenewedAt == nil || !r.RenewedAt.Equal(at(4, 18)) || r.HasOrder || r.UserID != renewed.UserID {
+	if !r.PeriodEnd.Equal(at(4, 20)) || r.RenewedAt == nil || !r.RenewedAt.Equal(at(4, 18)) || r.HasOrder || r.UserID != renewed.UserID || !r.CreatedAt.Equal(renewed.CreatedAt) {
 		t.Fatalf("续上的那期 = %+v", r)
 	}
 	l := mine[lapsed.ID][0]

@@ -19,7 +19,6 @@ type growthFakes struct {
 	visits   map[string]int64
 	paid     map[uuid.UUID]decimal.Decimal
 	periods  []subsvc.RenewalPeriod
-	firstSub *time.Time
 	logins   map[uuid.UUID]time.Time
 	newBuys  map[uuid.UUID][]time.Time
 }
@@ -66,25 +65,21 @@ func (f *fakePorts) RenewalPeriods(context.Context, time.Time, time.Time) ([]sub
 	return f.growth.periods, f.err("RenewalPeriods")
 }
 
-func (f *fakePorts) FirstSubscriptionAt(context.Context) (*time.Time, error) {
-	return f.growth.firstSub, f.err("FirstSubscriptionAt")
-}
-
 var cst = time.FixedZone("CST", 8*3600)
 
 // 续费批次：testNow 是 2026-03-10（周二）10:30 +08，12 周从 2025-12-22 那周起。
-// 第 8 批（02-16 那周）四期：A 在本面板买的、到期后正好 14 天续上（算续了）；B 迁入、主人在开始用那天的 09:00 登录过（早于第一份订阅建立的时刻、
-// 晚于那天零点，算到过）、续晚了 1 分钟但到期前正好 7 天新买了一份（算续了）；E 新买的两单各差 1 秒落在窗外（没续）；F 提前 3 天续（算续了）。
-// C 迁入、主人只在开始用前一天登录过，D 迁入、从没登录过，都不算。F 第二期周一 00:30 到期落在下一批。A 另有一期早于第一批，不算。
+// 迁入的订阅都建于 11-04 22:25（导入那一刻）。第 8 批（02-16 那周）四期：A 在本面板买的、到期后正好 14 天续上（算续了）；
+// B 迁入、主人最近一次登录正好在导入那一刻（不早于订阅建立，算到过）、续晚了 1 分钟但到期前正好 7 天新买了一份（算续了）；
+// E 新买的两单各差 1 秒落在窗外（没续）；F 提前 3 天续（算续了）。C 迁入、最近登录是导入当天 09:00 的旧面板登录（早于订阅建立，
+// 按「第一份订阅那天零点」的旧写法会算进去），D 迁入、从没登录过，都不算。F 第二期周一 00:30 到期落在下一批。A 另有一期早于第一批，不算。
 func TestRenewalCohorts(t *testing.T) {
 	e := newTestEnv()
 	g := &e.ports.growth
-	first := time.Date(2025, 11, 4, 22, 25, 0, 0, cst)
-	g.firstSub = &first
+	imported := time.Date(2025, 11, 4, 22, 25, 0, 0, cst)
 	a, b, c, d, ee, f := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	g.logins = map[uuid.UUID]time.Time{
-		b: time.Date(2025, 11, 4, 9, 0, 0, 0, cst),
-		c: time.Date(2025, 11, 3, 23, 59, 0, 0, cst),
+		b: imported,
+		c: time.Date(2025, 11, 4, 9, 0, 0, 0, cst),
 	}
 	at := func(m time.Month, day, h, min int) time.Time { return time.Date(2026, m, day, h, min, 0, 0, cst) }
 	ptr := func(t time.Time) *time.Time { return &t }
@@ -92,9 +87,9 @@ func TestRenewalCohorts(t *testing.T) {
 	g.periods = []subsvc.RenewalPeriod{
 		{UserID: a, HasOrder: true, PeriodEnd: time.Date(2025, 12, 21, 23, 0, 0, 0, cst), RenewedAt: ptr(time.Date(2025, 12, 20, 0, 0, 0, 0, cst))},
 		{UserID: a, HasOrder: true, PeriodEnd: endA, RenewedAt: ptr(endA.Add(14 * 24 * time.Hour))},
-		{UserID: b, PeriodEnd: endB, RenewedAt: ptr(endB.Add(14*24*time.Hour + time.Minute))},
-		{UserID: c, PeriodEnd: endC, RenewedAt: ptr(endC)},
-		{UserID: d, PeriodEnd: endD, RenewedAt: ptr(endD)},
+		{UserID: b, CreatedAt: imported, PeriodEnd: endB, RenewedAt: ptr(endB.Add(14*24*time.Hour + time.Minute))},
+		{UserID: c, CreatedAt: imported, PeriodEnd: endC, RenewedAt: ptr(endC)},
+		{UserID: d, CreatedAt: imported, PeriodEnd: endD, RenewedAt: ptr(endD)},
 		{UserID: ee, HasOrder: true, PeriodEnd: endE},
 		{UserID: f, HasOrder: true, PeriodEnd: endF, RenewedAt: ptr(endF.Add(-3 * 24 * time.Hour))},
 		{UserID: f, HasOrder: true, PeriodEnd: at(2, 23, 0, 30)},
