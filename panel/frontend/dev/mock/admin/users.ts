@@ -315,6 +315,11 @@ if (trialSub) {
 /** 还在用 = 订阅状态 active，库里只有 active / expired */
 const isLiveSub = (s: Pick<Sub, 'status'>) => s.status === 'active'
 
+/** 还能用多少（后端 remaining = 上限 + 本期送的 − 已用）；不限量为 null */
+function trafficRemaining(s: Sub): number | null {
+  return s.traffic_limit === null ? null : s.traffic_limit + (s.bonus_bytes ?? 0) - s.traffic_used
+}
+
 /** 与后端 currentSubscriptionSQL 同一挑法：还在用的优先，其次到期最晚、最近创建 */
 function current(u: User): Sub | undefined {
   return [...u.subs].sort(
@@ -350,7 +355,7 @@ function row(u: User) {
           status: cs.status,
           current_period_end: cs.current_period_end,
           permanent: cs.permanent,
-          traffic: { limit: cs.traffic_limit, consumed: cs.traffic_used },
+          traffic: { limit: cs.traffic_limit, consumed: cs.traffic_used, remaining: trafficRemaining(cs) },
           device_limit: effectiveLimit(cs),
           online_devices: cs.online_devices,
           is_trial: cs.trial ?? false,
@@ -445,7 +450,7 @@ function detail(u: User) {
             period: s.kind === 'one_time' ? 'total' : 'cycle',
             limit: s.traffic_limit,
             consumed: s.traffic_used,
-            remaining: s.traffic_limit === null ? null : s.traffic_limit + (s.bonus_bytes ?? 0) - s.traffic_used,
+            remaining: trafficRemaining(s),
           },
         ],
         device_limit_override: s.device_limit_override,

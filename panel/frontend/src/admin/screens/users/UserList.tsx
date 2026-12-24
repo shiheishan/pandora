@@ -22,6 +22,7 @@ import type { DetailTab } from './detail'
 import { dotTone, listStatusView } from './detail'
 import {
   deviceView,
+  quotaTraffic,
   isStatusFilter,
   lastSeenText,
   listParams,
@@ -31,7 +32,6 @@ import {
   sortOption,
   STATUS_FILTERS,
   subExpiryView,
-  trafficView,
   userLabel,
   USERS_PAGE_SIZES,
   type StatusFilter,
@@ -317,7 +317,7 @@ export function userColumns(now: Date, run: (u: UserRow, key: RowActionKey) => v
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>—</span>
-        const t = trafficView(s.traffic.limit, s.traffic.consumed)
+        const t = quotaTraffic(s.traffic)
         const toneClass = t.tone === 'danger' ? listCss.toneDanger : t.tone === 'warn' ? listCss.toneWarn : undefined
         return <span className={`${listCss.trafficText} ${toneClass ?? ''}`} title={`已用 ${t.percent}%`}>{t.text}</span>
       },

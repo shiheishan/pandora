@@ -227,7 +227,7 @@ export function trafficView(limit: number | null, consumed: number): { text: str
 }
 
 /** 一行流量配额：能用的总量是上限加本期送的（后端 remaining = limit + 送的 − consumed），送的单独给出来好写「含送」 */
-export function quotaTraffic(q: Quota): ReturnType<typeof trafficView> & { bonus: number } {
+export function quotaTraffic(q: Pick<Quota, 'limit' | 'consumed' | 'remaining'>): ReturnType<typeof trafficView> & { bonus: number } {
   const total = q.remaining === null ? null : q.consumed + q.remaining
   return { ...trafficView(total, q.consumed), bonus: total === null || q.limit === null ? 0 : Math.max(0, total - q.limit) }
 }

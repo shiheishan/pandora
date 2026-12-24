@@ -385,13 +385,14 @@ func TestUserDetailStats(t *testing.T) {
 
 func TestAdminUserJSONKeys(t *testing.T) {
 	lim := int64(100)
+	remaining := int64(140) // 上限 100、已用 10、又送 50
 	devLim := 2
 	periodEnd := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
 	withCurrent := uuid.MustParse("d1111111-1111-4111-8111-111111111111")
 	noCurrent := uuid.MustParse("d2222222-2222-4222-8222-222222222222")
 	curSub := &service.AdminSub{
 		ID: withCurrent, PlanName: "Pro", Status: "active", PeriodEnd: periodEnd,
-		Quotas:              []service.AdminQuota{{Metric: "traffic.bytes", Limit: &lim, Consumed: 10}},
+		Quotas:              []service.AdminQuota{{Metric: "traffic.bytes", Limit: &lim, Consumed: 10, Remaining: &remaining}},
 		DeviceLimitOverride: &devLim, OnlineDevices: 2,
 	}
 	f := &fakeSvc{rows: []service.UserListItem{
@@ -433,7 +434,10 @@ func TestAdminUserJSONKeys(t *testing.T) {
 			}
 			assertKeys(t, cs, "id", "plan_name", "status", "current_period_end", "permanent", "traffic", "device_limit", "online_devices", "is_trial")
 			tr, _ := cs["traffic"].(map[string]any)
-			assertKeys(t, tr, "limit", "consumed")
+			assertKeys(t, tr, "limit", "consumed", "remaining")
+			if tr["limit"] != float64(lim) || tr["remaining"] != float64(remaining) {
+				t.Fatalf("送过流量的订阅：limit 仍是上限、remaining 含送的量，got %v", tr)
+			}
 			if m["balance"] != float64(999) {
 				t.Fatalf("balance %v", m["balance"])
 			}

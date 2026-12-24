@@ -22,9 +22,12 @@ func (c *admCents) of(d decimal.Decimal) int64 {
 
 const admMetricTraffic = "traffic.bytes"
 
+// admTrafficResponse 是列表上的本期流量。Limit 只是上限；Remaining 含本期送的量（上限 + 送的 − 已用，与详情的配额同一个值），
+// 能用的总量由 Consumed + Remaining 得出。不限量时两个都是 null。
 type admTrafficResponse struct {
-	Limit    *int64 `json:"limit"`
-	Consumed int64  `json:"consumed"`
+	Limit     *int64 `json:"limit"`
+	Consumed  int64  `json:"consumed"`
+	Remaining *int64 `json:"remaining"`
 }
 
 type admCurrentSubResponse struct {
@@ -112,7 +115,7 @@ type admPoolRefResponse struct {
 func admTrafficFromQuotas(quotas []service.AdminQuota) admTrafficResponse {
 	for _, q := range quotas {
 		if q.Metric == admMetricTraffic {
-			return admTrafficResponse{Limit: q.Limit, Consumed: q.Consumed}
+			return admTrafficResponse{Limit: q.Limit, Consumed: q.Consumed, Remaining: q.Remaining}
 		}
 	}
 	return admTrafficResponse{Limit: nil, Consumed: 0}

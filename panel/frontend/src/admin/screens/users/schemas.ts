@@ -26,7 +26,7 @@ const currentSubSchema = z.object({
   current_period_end: time.nullable(),
   // 永久（订阅上的 permanent 列）：期末是远期哨兵，界面写「永久有效」、不算天数
   permanent: z.boolean(),
-  traffic: z.object({ limit: int.nullable(), consumed: count }),
+  traffic: z.object({ limit: int.nullable(), consumed: count, remaining: int.nullable() }),
   // 生效值：COALESCE(订阅覆盖, 套餐 max_devices, 0)，0 表示不限
   device_limit: count,
   online_devices: count,
