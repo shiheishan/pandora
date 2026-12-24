@@ -1,7 +1,7 @@
 import { href } from '../../../core/router'
 import { headlinePrice, periodMonths, periodOf, periodUnit, priceFor, type PeriodKey, type Plan, type Price } from '../common/catalog'
 import { nextUsageText } from '../common/card-text'
-import { day, daysLeft, endAfter, type Naming } from '../common/purchase'
+import { day, daysLeft, endAfter, moneyShort, type Naming } from '../common/purchase'
 import { isLive, type Subscription } from '../common/subscriptions'
 
 // ---------------------------------------------------------------------------
@@ -135,7 +135,10 @@ export function planCardView(
 
 // ---------------------------------------------------------------------------
 // 按时间页签的付款时长分段（12-04 展示稿，12-05 改成真正的筛选）：选项取在列按时间套餐价格时长的并集，
-// 缺省月付、没有就最短的那档；只列有所选时长的套餐，卡上只写这一档的价（别的档切分段就看得到，不在卡上重复）。
+// 缺省月付、没有就最短的那档；只列有所选时长的套餐，卡上只写这一档的价（别的档切分段就看得到，不在卡上重复），
+// 长于一个月的档在价格下写折合每月多少。
+// 12-24 营收方案「长有效期摆上首屏」：手上一份都没有的人缺省年付（有年付时），第一屏就看到年付价；
+// 有份的人照旧缺省月付，免得「续费」按钮带着年付那档进确认页。
 // 界面里不说「周期」（叫法守卫）。
 // ---------------------------------------------------------------------------
 
@@ -146,8 +149,17 @@ export function periodChoices(plans: readonly Pick<Plan, 'kind' | 'prices'>[]): 
   return [...keys].sort((a, b) => (periodMonths(a) ?? 999) - (periodMonths(b) ?? 999))
 }
 
-/** 缺省选月付；没有月付选最短的那档；一档都没有为 null */
-export const defaultPeriod = (choices: readonly PeriodKey[]): PeriodKey | null => (choices.includes('1m') ? '1m' : (choices[0] ?? null))
+/** 缺省选月付（第一次买的人 firstBuy 选年付）；没有那档选最短的；一档都没有为 null */
+export function defaultPeriod(choices: readonly PeriodKey[], firstBuy = false): PeriodKey | null {
+  if (firstBuy && choices.includes('12m')) return '12m'
+  return choices.includes('1m') ? '1m' : (choices[0] ?? null)
+}
+
+/** 一次性页签上的起价：在列一次性套餐里最便宜的那个价；没有为 null */
+export function onceFrom(plans: readonly Pick<Plan, 'kind' | 'prices'>[]): number | null {
+  const all = plans.filter((p) => p.kind === 'one_time').flatMap((p) => p.prices.map((pr) => pr.unit_amount))
+  return all.length ? Math.min(...all) : null
+}
 
 /** 按所选时长筛选：没有这一档价的套餐不列；period 为 null（没有可选时长）时不筛 */
 export const withPeriod = (plans: readonly Plan[], period: PeriodKey | null): Plan[] => (period === null ? [...plans] : plans.filter((p) => priceFor(p, period) !== undefined))
@@ -157,14 +169,18 @@ export interface CardPrice {
   price: Price | null
   /** 价格后的单位：「/ 月」「/ 季」；一次性是「/ 一次」 */
   unit: string
+  /** 价格下的小字：长于一个月的档「折合 ¥49.17 / 月」；别的为 null */
+  perMonth: string | null
 }
 
 /** 按所选时长取卡上的价；period 为 null（没有可选时长）或套餐没有这一档时用主价格 */
 export function cardPrice(plan: Plan, period: PeriodKey | null): CardPrice {
-  if (plan.kind === 'one_time') return { price: headlinePrice(plan), unit: '/ 一次' }
+  if (plan.kind === 'one_time') return { price: headlinePrice(plan), unit: '/ 一次', perMonth: null }
   const price = (period ? priceFor(plan, period) : undefined) ?? headlinePrice(plan)
-  if (!price) return { price: null, unit: '' }
-  return { price, unit: periodUnit(periodOf(price)) }
+  if (!price) return { price: null, unit: '', perMonth: null }
+  const months = periodMonths(periodOf(price))
+  const perMonth = months !== null && months > 1 ? `折合 ${moneyShort(Math.round(price.unit_amount / months))} / 月` : null
+  return { price, unit: periodUnit(periodOf(price)), perMonth }
 }
 
 /** 卡片标题旁的角标：在用（绿字浅底）、推荐（深绿底） */

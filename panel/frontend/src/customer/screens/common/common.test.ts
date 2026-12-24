@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { changeHint, copyTabText, eyebrowText, expiryText, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow, boostRow } from './card-text'
+import { changeHint, copyTabText, eyebrowText, expiryText, goneHelp, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow, boostRow } from './card-text'
 import { APP_UPDATE, guideApps, parseGuideDevice } from './app-update'
 import { appLink, CLIENTS, DEVICES, detectDevice, guessDeviceFromName, protocolLabel, rateLabel, shareMessage } from './clients'
 import { throttleNote } from './catalog'
@@ -261,9 +261,37 @@ describe('subscriptions', () => {
     const next = { next_reset_at: '2026-10-05T12:00:00Z' }
     expect(lowTip(card({ traffic_used: 79 * GIB, ...next }), NOW)).toBeNull()
     expect(lowTip(card({ traffic_used: 85 * GIB, ...next }), NOW)).toEqual({ title: '流量快用完了', text: '用完后节点会暂停，到下一期恢复' })
-    expect(lowTip(card({ traffic_used: 85 * GIB, next_reset_at: '2026-11-05T12:00:00Z' }), NOW)?.text).toBe('用完后节点会暂停，续上后恢复')
     expect(lowTip(card({ traffic_used: 100 * GIB, ...next }), NOW)).toEqual({ title: '本期流量已用完', text: '节点已经停了，到下一期恢复' })
     expect(lowTip(card({ traffic_used: 90 * GIB, plan_kind: 'one_time', ...next }), NOW)?.text).toBe('用完后节点会暂停')
+  })
+
+  it('最后一期流量用完：续费的新一期从到期日才开始，先说马上能恢复的办法（走查第 2 条）', () => {
+    const last = { traffic_used: 100 * GIB, next_reset_at: '2026-11-05T12:00:00Z' }
+    const tiers = [{ traffic_bytes: 20 * GIB, price: 800 }]
+    // 重置优先于加油包、加油包优先于换套餐
+    expect(lowTip(card({ ...last, reset_price: 1500, boosts: tiers }), NOW)?.text).toBe('节点已经停了，重置本期流量马上就能用；续费的新一期 11月5日 才开始')
+    expect(lowTip(card({ ...last, boosts: tiers }), NOW)?.text).toBe('节点已经停了，加个加油包马上就能用；续费的新一期 11月5日 才开始')
+    expect(lowTip(card(last), NOW)?.text).toBe('节点已经停了，换更大的套餐马上就能用；续费的新一期 11月5日 才开始')
+    // 重置次数用完的不算办法
+    expect(lowTip(card({ ...last, reset_price: 1500, reset_limit: 1, resets_used: 1, changeable: false }), NOW)?.text).toBe('节点已经停了，续费后 11月5日 起恢复')
+    expect(lowTip(card({ ...last, changeable: false, renewable: false }), NOW)?.text).toBe('节点已经停了')
+    expect(lowTip(card({ ...last, traffic_used: 85 * GIB, changeable: false }), NOW)?.text).toBe('用完后节点会暂停，续费后 11月5日 起恢复')
+    expect(lowTip(card({ ...last, traffic_used: 85 * GIB }), NOW)?.text).toBe('用完后节点会暂停，换更大的套餐马上就能用')
+  })
+
+  it('已到期主卡的说明对得上卡上的按钮：续费、叠加、换套餐都不换链接，只剩另买一份时是新链接（走查第 3 条）', () => {
+    const gone = (over: Partial<Subscription>) => goneHelp(card({ status: 'expired', ...over }))
+    expect(gone({ renewable: true })).toEqual({ note: '节点已经停了。续费后链接不变，App 里更新一次就能接着用。', link: '续费后照旧能用，不用重新添加' })
+    expect(gone({ renewable: false, changeable: true })).toEqual({
+      note: '节点已经停了。这个套餐不再续费，换个套餐后链接不变，App 里更新一次就能接着用。',
+      link: '换套餐后照旧能用，不用重新添加',
+    })
+    expect(gone({ renewable: false, plan_kind: 'one_time', stackable: true, changeable: true }).note).toBe('节点已经停了。再买同款叠加上去，链接不变，App 里更新一次就能接着用。')
+    expect(gone({ renewable: false, plan_kind: 'one_time', changeable: true }).note).toBe('节点已经停了。换个套餐后链接不变，App 里更新一次就能接着用。')
+    expect(gone({ renewable: false, changeable: false })).toEqual({
+      note: '节点已经停了。这个套餐不再续费，另买一份会是新链接，要在 App 里重新添加。',
+      link: '这条链接不会再恢复，另买一份要重新添加',
+    })
   })
 
   it('主卡文字：眉标、灰字行、续费按钮带价只在那档还在卖时', () => {

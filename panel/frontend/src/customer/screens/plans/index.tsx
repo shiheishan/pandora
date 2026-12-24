@@ -8,9 +8,10 @@ import { boostRow } from '../common/card-text'
 import { listable, usePlans, type PeriodKey, type PlanKind } from '../common/catalog'
 import { useHoldings, type Holdings } from '../common/holdings'
 import { useNodeShop } from '../common/node-shop'
+import { moneyShort } from '../common/purchase'
 import { periodName } from '../common/PlanCard'
 import { useSubscriptionUsage } from '../common/subscriptions'
-import { defaultPeriod, periodChoices, withPeriod } from './labels'
+import { defaultPeriod, onceFrom, periodChoices, withPeriod } from './labels'
 import { NodeList } from './NodeList'
 import { OnceList } from './OnceList'
 import css from './Plans.module.css'
@@ -19,6 +20,7 @@ import { TimeList } from './TimeList'
 // ---------------------------------------------------------------------------
 // 选购：按时间 / 一次性两类套餐，另加「独立节点」（有可买的节点商品时才有）；?kind= 指定，缺省按时间（只持有一次性时缺省一次性）。
 // 内容区顶上一行工具栏（12-04 展示稿）：左边页签分段、下面一行说明；右边是按时间页签的付款时长分段。
+// 12-24 营收方案：「一次性」页签上带起价，停在按时间页签时也看得到一次性多少钱（时长缺省见 labels.ts 的 defaultPeriod）。
 // ---------------------------------------------------------------------------
 
 /** 页签：两类套餐，加独立节点（不是套餐的一类，单独买一个节点放进自己的一份订阅） */
@@ -82,7 +84,8 @@ export default function Plans() {
   // 商品列表读失败不挡套餐：当作没有独立节点
   const catalogKinds = useMemo(() => new Set<ListKind>([...shown.map((p) => p.kind), ...(nodes.length > 0 ? (['node'] as const) : [])]), [shown, nodes.length])
   const periods = useMemo(() => periodChoices(shown), [shown])
-  const period = picked !== null && periods.includes(picked) ? picked : defaultPeriod(periods)
+  const period = picked !== null && periods.includes(picked) ? picked : defaultPeriod(periods, h.held.length === 0)
+  const onceMin = onceFrom(shown)
   const asked = query.get('kind')
   const showTabs = catalogKinds.size > 1
   // 只有一类时忽略地址里的 kind，直接列那一类
@@ -101,7 +104,16 @@ export default function Plans() {
       <div className={css.toolbar}>
         <div className={css.tbL}>
           {showTabs && (
-            <Segmented label="套餐类型" size="md" className={css.seg} value={kind} onChange={setKind} options={KIND_OPTIONS.filter((o) => catalogKinds.has(o.value))} />
+            <Segmented
+              label="套餐类型"
+              size="md"
+              className={css.seg}
+              value={kind}
+              onChange={setKind}
+              options={KIND_OPTIONS.filter((o) => catalogKinds.has(o.value)).map((o) =>
+                o.value === 'one_time' && onceMin !== null ? { ...o, label: `${o.label} ${moneyShort(onceMin)} 起` } : o,
+              )}
+            />
           )}
           <p className={css.segCap}>{SEG_CAPS[kind]}</p>
         </div>

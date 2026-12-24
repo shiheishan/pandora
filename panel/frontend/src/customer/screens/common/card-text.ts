@@ -159,19 +159,38 @@ export function goneText(sub: Pick<Subscription, 'current_period_end'>, now: Dat
   return sub.current_period_end ? `${day(sub.current_period_end, now)}到期了` : '已经到期了'
 }
 
+/** 订阅套餐本期流量不够时马上能恢复的办法，按先后取第一个有的：重置本期流量、加油包、换更大的；都没有为 null */
+export type QuickFix = 'reset' | 'boost' | 'change'
+
+export function quickFix(sub: Subscription, now: Date = new Date()): QuickFix | null {
+  if (sub.plan_kind !== 'subscription') return null
+  if (resetRow(sub, now)?.open) return 'reset'
+  if (boostRow(sub, now)) return 'boost'
+  return sub.changeable ? 'change' : null
+}
+
+const FIX_WORD: Readonly<Record<QuickFix, string>> = { reset: '重置本期流量', boost: '加个加油包', change: '换更大的套餐' }
+
 /**
  * 流量快用完的就地提示（样稿 .low-tip）：已用过 80%（isLow）才有，过期、不限流量的没有。
- * 「到下一期恢复」只在下一次清零（next_reset_at）早于到期日时成立；最后一期写「续上后恢复」，不能续的不写怎么恢复。
+ * 「到下一期恢复」只在下一次清零（next_reset_at）早于到期日时成立。最后一期续费不能马上恢复：
+ * 续上的新一期从原到期日才开始（12-23 走查第 2 条，付了钱照样断网到期末），所以先说马上能恢复的办法（quickFix），
+ * 续费只说新流量哪天有；不能续的不提续费。
  */
 export function lowTip(sub: Subscription, now: Date = new Date()): { title: string; text: string } | null {
   if (isExpiredNow(sub, now) || !isLow(sub)) return null
+  const out = leftOf(sub).left === 0
   let recover = ''
   if (sub.plan_kind === 'subscription') {
     const nextInPeriod = sub.next_reset_at !== null && sub.current_period_end !== null && new Date(sub.next_reset_at) < new Date(sub.current_period_end)
-    recover = nextInPeriod ? '到下一期恢复' : sub.renewable ? '续上后恢复' : ''
+    const fix = quickFix(sub, now)
+    const renewDay = sub.renewable && sub.current_period_end ? day(sub.current_period_end, now) : null
+    if (nextInPeriod) recover = '到下一期恢复'
+    else if (fix) recover = `${FIX_WORD[fix]}马上就能用${out && renewDay ? `；续费的新一期 ${renewDay} 才开始` : ''}`
+    else if (renewDay) recover = `续费后 ${renewDay} 起恢复`
   }
   const scope = sub.plan_kind === 'one_time' ? '' : '本期'
-  if (leftOf(sub).left === 0) return { title: `${scope}流量已用完`, text: `节点已经停了${recover ? `，${recover}` : ''}` }
+  if (out) return { title: `${scope}流量已用完`, text: `节点已经停了${recover ? `，${recover}` : ''}` }
   return { title: '流量快用完了', text: `用完后节点会暂停${recover ? `，${recover}` : ''}` }
 }
 
@@ -191,6 +210,20 @@ export function renewText(sub: Subscription, now: Date = new Date()): string | n
 /** 订阅套餐生效中但不再续费（归档、关了续费）：到期后结束，给「换个套餐」的出路 */
 export function noRenewNote(sub: Subscription, now: Date = new Date()): string | null {
   return sub.plan_kind === 'subscription' && !isExpiredNow(sub, now) && !sub.renewable ? '这个套餐不再续费，到期后结束，可以换个套餐。' : null
+}
+
+/**
+ * 已到期主卡的说明（note）与「链接」行的小字（link）：按卡上真有的那个恢复按钮说，先后同按钮——
+ * 续费 → 再买同款叠加 → 换个套餐（三种都不换链接）；都没有时只剩「另买一份」，那是新链接（12-23 走查第 3 条）。
+ */
+export function goneHelp(sub: Pick<Subscription, 'renewable' | 'plan_kind' | 'stackable' | 'changeable'>): { note: string; link: string } {
+  // 一次性本来就不能续，只有订阅套餐才说「不再续费」
+  const why = sub.plan_kind === 'subscription' ? '这个套餐不再续费，' : ''
+  const keep = (how: string, short: string) => ({ note: `节点已经停了。${how}链接不变，App 里更新一次就能接着用。`, link: `${short}后照旧能用，不用重新添加` })
+  if (sub.renewable) return keep('续费后', '续费')
+  if (sub.plan_kind === 'one_time' && sub.stackable) return keep('再买同款叠加上去，', '叠加')
+  if (sub.changeable) return keep(`${why}换个套餐后`, '换套餐')
+  return { note: `节点已经停了。${why}另买一份会是新链接，要在 App 里重新添加。`, link: '这条链接不会再恢复，另买一份要重新添加' }
 }
 
 // ---------------------------------------------------------------------------

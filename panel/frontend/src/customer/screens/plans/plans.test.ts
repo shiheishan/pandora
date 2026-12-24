@@ -3,7 +3,7 @@ import { href } from '../../../core/router'
 import { makeNaming } from '../common/purchase'
 import { BASIC, GIB, ONCE, PRO, STD, sub } from '../common/testing'
 import { listable } from '../common/catalog'
-import { cardPrice, defaultPeriod, nodeSections, periodChoices, planCardView, renewOrder, withPeriod } from './labels'
+import { cardPrice, defaultPeriod, nodeSections, onceFrom, periodChoices, planCardView, renewOrder, withPeriod } from './labels'
 
 const NOW = new Date('2026-10-07T12:00:00Z')
 const one = sub({ current_period_end: '2026-10-19T12:00:00Z', renew_until: '2026-11-19T12:00:00Z' })
@@ -124,14 +124,22 @@ describe('付款时长分段', () => {
     expect(defaultPeriod(['1m', '3m', '12m'])).toBe('1m')
   })
 
+  it('一份都没有的人缺省年付，没有年付照旧月付；一次性页签带最便宜的价', () => {
+    expect(defaultPeriod(['1m', '3m', '12m'], true)).toBe('12m')
+    expect(defaultPeriod(['1m', '3m'], true)).toBe('1m')
+    expect(onceFrom([BASIC, ONCE, { ...ONCE, prices: [{ ...ONCE.prices[0]!, unit_amount: 1200 }] }])).toBe(1200)
+    expect(onceFrom([BASIC])).toBeNull()
+  })
+
   it('没有月付时缺省最短的那档；一档都没有为 null', () => {
     expect(defaultPeriod(periodChoices([quarterOnly]))).toBe('3m')
     expect(defaultPeriod([])).toBeNull()
   })
 
   it('选中年付：大价格换年付、单位 / 年', () => {
-    expect(cardPrice(STD, '12m')).toEqual({ price: STD.prices[2], unit: '/ 年' })
-    expect(cardPrice(STD, '1m')).toEqual({ price: STD.prices[0], unit: '/ 月' })
+    expect(cardPrice(STD, '12m')).toEqual({ price: STD.prices[2], unit: '/ 年', perMonth: '折合 ¥25 / 月' })
+    expect(cardPrice(STD, '3m').perMonth).toBe('折合 ¥28 / 月')
+    expect(cardPrice(STD, '1m')).toEqual({ price: STD.prices[0], unit: '/ 月', perMonth: null })
   })
 
   it('按所选时长筛：没有这一档的套餐不列（选年付时只有季付的那款要去掉）', () => {
@@ -141,7 +149,7 @@ describe('付款时长分段', () => {
   })
 
   it('一档价都没有：不报错，价格为空', () => {
-    expect(cardPrice({ ...STD, prices: [] }, '1m')).toEqual({ price: null, unit: '' })
+    expect(cardPrice({ ...STD, prices: [] }, '1m')).toEqual({ price: null, unit: '', perMonth: null })
   })
 })
 

@@ -16,6 +16,7 @@ import {
 import {
   changeHint,
   eyebrowText,
+  goneHelp,
   goneText,
   heroTraffic,
   isExpiredNow,
@@ -25,6 +26,7 @@ import {
   nextUsageText,
   noRenewNote,
   pillText,
+  quickFix,
   expiryText,
   renewText,
   resetRow,
@@ -32,7 +34,7 @@ import {
   titleOf,
 } from '../common/card-text'
 import { copyText } from '../../../core/clipboard'
-import { isLow, type Naming } from '../common/purchase'
+import { isLow, leftOf, type Naming } from '../common/purchase'
 import { importGuardNote, type Subscription, type SubscriptionLink } from '../common/subscriptions'
 import css from './Copy.module.css'
 import { PausedNote } from './Paused'
@@ -70,6 +72,11 @@ export function Copy(props: {
   const reset = resetRow(sub, now)
   const boost = boostRow(sub, now)
   const renewBtnText = renewText(sub, now)
+  // 本期流量用完：主按钮换成马上能恢复的那个办法（12-23 走查第 2 条），「添加到 App」退成次要
+  const fix = !expired && leftOf(sub).left === 0 ? quickFix(sub, now) : null
+  const gone = goneHelp(sub)
+  // 已到期、不能续也不能叠加时，「换个套餐」就是恢复使用的主按钮
+  const changeMain = !renewBtnText && !(sub.plan_kind === 'one_time' && sub.stackable)
   const tail = naming.tail(sub)
   const showNameNudge = naming.multi && !sub.label
 
@@ -156,17 +163,17 @@ export function Copy(props: {
                   <b>{tip.title}</b>
                   {tip.text}
                 </span>
-                {reset?.open && (
+                {reset?.open && fix !== 'reset' && (
                   <Btn tone="soft" size="sm" href={href('/checkout', { reset: sub.id })}>
                     重置 · {reset.price}
                   </Btn>
                 )}
-                {boost && (
+                {boost && fix !== 'boost' && (
                   <Btn tone="soft" size="sm" href={href('/checkout', { boost: sub.id })}>
                     加油包 · {boost.price}
                   </Btn>
                 )}
-                {sub.changeable && (
+                {sub.changeable && fix !== 'change' && (
                   <a className={css.tipGo} href={href(`/subs/${sub.id}/change`)}>
                     换更大的 ›
                   </a>
@@ -188,7 +195,22 @@ export function Copy(props: {
             </div>
           )}
           <div className={css.heroFoot}>
-            <Btn tone="hot" grow disabled={!link?.url} onClick={() => actions.onImport(sub)}>
+            {fix === 'reset' && reset && (
+              <Btn tone="hot" grow href={href('/checkout', { reset: sub.id })}>
+                重置本期流量，马上恢复 · {reset.price}
+              </Btn>
+            )}
+            {fix === 'boost' && boost && (
+              <Btn tone="hot" grow href={href('/checkout', { boost: sub.id })}>
+                加流量，马上恢复 · {boost.price}
+              </Btn>
+            )}
+            {fix === 'change' && (
+              <Btn tone="hot" grow href={href(`/subs/${sub.id}/change`)}>
+                换更大的，马上恢复
+              </Btn>
+            )}
+            <Btn tone={fix ? 'soft' : 'hot'} grow={!fix} disabled={!link?.url} onClick={() => actions.onImport(sub)}>
               添加到 App
             </Btn>
             {renewBtnText && (
@@ -225,9 +247,7 @@ export function Copy(props: {
             {sub.is_trial && <Chip className={css.trial}>试用</Chip>}
           </div>
           <div className={css.gone}>{goneText(sub, now)}</div>
-          <Meta className={css.scope}>
-            节点已经停了。续费后链接不变，App 里更新一次就能接着用。
-          </Meta>
+          <Meta className={css.scope}>{gone.note}</Meta>
           {showNameNudge && (
             <div className={css.nudge}>
               <span>起个名字，好分清是谁的</span>
@@ -253,9 +273,10 @@ export function Copy(props: {
             )}
             {sub.changeable && (
               <Btn
-                tone="soft"
+                tone={changeMain ? 'hot' : 'soft'}
+                grow={changeMain}
                 href={href(`/subs/${sub.id}/change`)}
-                className={css.twoLine}
+                className={cx(css.twoLine, changeMain && css.twoLineMain)}
               >
                 <span>换个套餐</span>
                 <small>换成别的，马上恢复</small>
@@ -310,7 +331,7 @@ export function Copy(props: {
             link?.url ? (
               <>
                 <code className={css.tail}>····{tail}</code>
-                {expired ? ' · 续费后照旧能用，不用重新添加' : ` · App 里显示为 ${sub.client_name}`}
+                {expired ? ` · ${gone.link}` : ` · App 里显示为 ${sub.client_name}`}
               </>
             ) : (
               '还没有链接'
@@ -339,7 +360,7 @@ export function Copy(props: {
         )}
       </Rows>
       {!expired && guardNote && <p className={css.aside}>{guardNote}</p>}
-      {expired && sub.reset_price !== null && (
+      {expired && sub.renewable && sub.reset_price !== null && (
         <p className={css.aside}>重置流量要在用着的套餐上办，先续费就能接着用。</p>
       )}
     </article>

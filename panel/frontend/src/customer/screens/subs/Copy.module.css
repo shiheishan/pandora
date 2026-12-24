@@ -166,6 +166,11 @@
   color: var(--text-2);
 }
 
+/* 当主按钮（实心）时，小字跟按钮字同色，灰字在绿底上看不清 */
+.twoLineMain small {
+  color: inherit;
+}
+
 /* 「链接」行行尾的「复制链接」：弱动作，按规范是绿色文字按钮，不加底（12-05） */
 .copyBtn {
   all: unset;
