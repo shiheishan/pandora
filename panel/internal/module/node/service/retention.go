@@ -17,9 +17,10 @@ const BootstrapTokenRetentionDays = 30
 // UseRetention 接上数据保留设置（启动装配时调用，不并发安全）。
 func (s *Service) UseRetention(src settingssvc.RetentionSource) { s.retention = src }
 
-// RetentionTables 是保留期清理的表名，定时任务按这个顺序逐表清（含 usage 的六张、security 的四张，任务名 retention:node 不变）。
+// RetentionTables 是保留期清理的表名，定时任务按这个顺序逐表清（含 usage 的六张、security 的五张，任务名 retention:node 不变）。
 var RetentionTables = []string{"node_traffic_reports", "node_traffic_report_keys", "node_metrics", "node_alive_ips", "node_traffic_hourly", "node_user_traffic_hourly", "bootstrap_tokens",
-	"node_defense_watermarks", "node_defense_hourly", "node_defense_auth_sources", "node_usage_daily", "chain_member_usage_hourly", "node_defense_daily"}
+	"node_defense_watermarks", "node_defense_hourly", "node_defense_auth_sources", "node_usage_daily", "chain_member_usage_hourly", "node_defense_daily",
+	"node_defense_chain_sources"}
 
 // PurgeRetention 删 table 里过了保留期的一批（最多 batch 行），返回删除行数；table 不在 RetentionTables 里返回错误。
 // usage 的表（流量留档、在线来源、流量小时汇总、在线设备每日历史）交给 usage、防御上报的表交给 security，按它们的保留期删。
@@ -27,7 +28,7 @@ func (s *Service) PurgeRetention(ctx context.Context, table string, now time.Tim
 	switch table {
 	case "node_traffic_reports", "node_traffic_report_keys", "node_alive_ips", "node_traffic_hourly", "node_user_traffic_hourly", "node_usage_daily":
 		return s.usage.PurgeRetention(ctx, table, now, batch)
-	case "node_defense_watermarks", "node_defense_hourly", "node_defense_auth_sources", "node_defense_daily":
+	case "node_defense_watermarks", "node_defense_hourly", "node_defense_auth_sources", "node_defense_daily", "node_defense_chain_sources":
 		return s.defense.PurgeDefenseRetention(ctx, table, now, batch)
 	case "node_metrics", "chain_member_usage_hourly":
 		r, err := settingssvc.ReadRetention(ctx, s.retention)

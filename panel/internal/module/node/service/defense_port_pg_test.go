@@ -37,6 +37,37 @@ func TestIngestOnlinePassesAuthSourcesPG(t *testing.T) {
 	if len(e.defense.auth) != 1 || !slices.Equal(e.defense.auth[0], kept) {
 		t.Fatalf("应只交本服务器名单内的地址：%v", e.defense.auth)
 	}
+	if len(e.defense.chain) != 0 {
+		t.Fatalf("普通账号的来源不该记成链式入口：%v", e.defense.chain)
+	}
+}
+
+// 链路节点上的服务账号（uid -1）条目：本服务器、名单里有它的，地址交给 security 记成链式入口来源，不进认证来源回放与在线历史；
+// 名单里没有 uid -1 的节点（普通节点）、别的服务器上的、别的非正 uid 都不交。
+func TestIngestOnlinePassesChainSourcesPG(t *testing.T) {
+	e, ctx := newTrafficEnv(t)
+	f := newTrafficFixture(t, ctx, e)
+	ip := netip.MustParseAddr
+	link := seedTrafficNode(t, ctx, e, &f.server, "1.00")
+	f.members[memberKey{NodeID: link, UID: chainLinkUID}] = true
+	f.members[memberKey{NodeID: f.nx, UID: chainLinkUID}] = true // 别的服务器上的链路节点，冒充本服务器报
+	f.members[memberKey{NodeID: link, UID: -2}] = true
+	entry := []netip.Addr{ip("198.51.100.7"), ip("2001:db8:5::")}
+	entries := []OnlineEntry{
+		{NodeID: link, UID: chainLinkUID, IPs: entry},
+		{NodeID: f.n1, UID: chainLinkUID, IPs: []netip.Addr{ip("198.51.100.8")}}, // 普通节点的名单里没有服务账号
+		{NodeID: f.nx, UID: chainLinkUID, IPs: []netip.Addr{ip("198.51.100.9")}},
+		{NodeID: link, UID: -2, IPs: []netip.Addr{ip("198.51.100.10")}},
+	}
+	if err := e.svc.IngestOnline(ctx, f.server, entries, f.members); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.defense.chain) != 1 || !slices.Equal(e.defense.chain[0], entry) {
+		t.Fatalf("应只交本服务器链路节点上服务账号的地址：%v", e.defense.chain)
+	}
+	if len(e.defense.auth) != 0 {
+		t.Fatalf("服务账号不是订阅，不进认证来源回放：%v", e.defense.auth)
+	}
 }
 
 // 三张防御表的保留期清理委托给 security，结果原样返回；node 自己的表不经过它。

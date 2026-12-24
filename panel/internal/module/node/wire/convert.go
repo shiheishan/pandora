@@ -182,13 +182,26 @@ func OnlineFromProto(o *nodev1.OnlineIPs) []service.OnlineEntry {
 		}
 		ent := service.OnlineEntry{NodeID: id, UID: e.GetUid()}
 		for _, s := range e.GetIps() {
-			if ip, err := netip.ParseAddr(strings.TrimSpace(s)); err == nil {
+			if ip, ok := onlineAddr(strings.TrimSpace(s)); ok {
 				ent.IPs = append(ent.IPs, ip)
 			}
 		}
 		out = append(out, ent)
 	}
 	return out
+}
+
+// onlineAddr 解析一个在线设备键：节点报的是 pdnd core.DeviceKey，IPv4 是地址，IPv6 是规范的 /64 网段（如 2001:db8::/64），
+// 取网段地址（面板按同一口径再归一，见 usage 的 DeviceKey）；旧节点报的裸地址照收。别的掩码、主机位不为零的网段不认。
+func onlineAddr(s string) (netip.Addr, bool) {
+	if ip, err := netip.ParseAddr(s); err == nil {
+		return ip, true
+	}
+	p, err := netip.ParsePrefix(s)
+	if err != nil || !p.Addr().Is6() || p.Addr().Is4In6() || p.Bits() != 64 || p != p.Masked() {
+		return netip.Addr{}, false
+	}
+	return p.Addr(), true
 }
 
 // DefenseFromProto 转防御上报；来源地址解析不了的桶丢掉（其余校验在 service.IngestDefense）。

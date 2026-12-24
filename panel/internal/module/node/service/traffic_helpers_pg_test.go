@@ -206,7 +206,14 @@ func (testDeviceKeys) HMAC(info string, data []byte) []byte {
 type fakeDefense struct {
 	mu     sync.Mutex
 	auth   [][]netip.Addr
+	chain  [][]netip.Addr
 	purged []string
+}
+
+func (f *fakeDefense) RecordChainSources(_ context.Context, ips []netip.Addr) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.chain = append(f.chain, append([]netip.Addr(nil), ips...))
 }
 
 func (f *fakeDefense) IngestDefense(context.Context, uuid.UUID, securitysvc.DefenseReport) error {

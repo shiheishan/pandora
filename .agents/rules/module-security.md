@@ -7,7 +7,7 @@ globs:
 # 安全模块（security）：站点风控、节点防御、行为判定
 
 ## 属主与边界
-- 属主表：站点风控与行为判定的 `guard_*`（settings、rules、events、hourly、probe_daily、login_sources、pull_daily、rule_hits、verdicts、sub_rule_hits、sub_verdicts、cases、case_snapshots、insiders、insider_account_events、watch_groups、watch_group_baits、watch_member_events、gateway_history），节点防御的 `node_defense_*`（settings、group_settings、policies、rules、bundle、signing_key、status、watermarks、hourly、daily、exemptions、own_sources、auth_sources、observation）。节点防御的任务类型名沿用 `node:defense_*`，表只归 security。
+- 属主表：站点风控与行为判定的 `guard_*`（settings、rules、events、hourly、probe_daily、login_sources、pull_daily、rule_hits、verdicts、sub_rule_hits、sub_verdicts、cases、case_snapshots、insiders、insider_account_events、watch_groups、watch_group_baits、watch_member_events、gateway_history），节点防御的 `node_defense_*`（settings、group_settings、policies、rules、bundle、signing_key、status、watermarks、hourly、daily、exemptions、own_sources、auth_sources、chain_sources、observation）。节点防御的任务类型名沿用 `node:defense_*`，表只归 security。
 - 别的模块的数据都经端口拿，repo 不连别人的表：服务器、节点、权限组、ASN 表与前缀名单、自家地址、配置纪元经 `DefenseNodes`（`service/defense_ports.go`，node 实现，在 MissingPorts 里）；拉取日志与行为事实经 `UseFetchSource` / `UseBehavior`（subscription、identity）；节点侧在线与设备经可选端口 `NodeSide`（`service/node_side.go`，app 的 `guardNode` 适配 node、usage、subscription；只有「明文 IP → 用过它的账号」这一个方向）；人机验证经 `Challenger`（identity，必需端口）。依赖方向 node → security → usage：node 经自己的 `Defense` 端口（`node/service/defense_port.go`）交上报、取开关与规则包、委托保留期清理，security 不 import node；security 直接 import usage 只为 `DeviceKey`（防御上报的来源按它归并：IPv4 按地址、IPv6 按 /64，与在线历史同口径）和 `ScannerSource` / `ScannerLinkDays`（`service/defense_scanner_sources.go`）。
 - 反向给别人的：`IsInsiderAccount`（subscription 的 `InsiderGroup`）、`WatchBait`（subscription 的 `WatchGroups`）、`OwnAddrs`（access 的自家中转合并）、订阅水印（subscription 的 `UseWatermark`）、登录与注册来源观察（auth、identity）。
 
@@ -40,6 +40,7 @@ globs:
 - 永久规则（xiaobai 12-19 定，PR #254，迁移 00238）：只有管理员手工建的 L5 能选永久，库里 `permanent` 为真、`expires_at` 记 9999-12-31（`DefensePermanentExpiry`），节点包里仍按最长 30 天下发（`defrules.MaxTTL`），每 6 小时重签续满。签发指纹里永久规则只记「永久」，不记「现在 + 30 天」，否则每次编译都重签整包；规则列表的在途规则不截断（历史另限 500 条），永久规则总能在后台找到并撤销。守卫 `service/defense_rules_permanent_pg_test.go`。
 - 决策引擎（`DecideDefense`，每 5 分钟）：总开关或 L4 开关 off 时不跑；共享出口类网络不自动处置；一轮最多新建 50 条（L4 与 L5 提议合计），在途规则不超过 `DefenseRuleMax`（2000），同时建 L4 与 L5 的来源按两条算、放不下整个跳过。
 - 近 7 个自然日（北京时间，usage 在线历史的口径）在任一节点上有用户在线过的来源不自动封 L4（xiaobai 12-19 定，PR #250：中转出口背后是真用户）。「在线过」看 usage 的在线历史（经 `SharedExitChecker`，按设备键归并），不看防御小时表的 `authenticated`：那是节点端 7 天认证保护期的标记，不是认证时刻，成功连接也不产生防御事件。重犯够数的 L5 提议照出、等人确认；在线记录查询失败整轮报错不封。守卫 `service/defense_decide_pg_test.go`。
+- 链式组入口同样近 7 天（从最近一次在线上报里出现它的时刻往回 7×24 小时，与节点端认证记录 `sourceGoodTTL` 同长；在线上报是连接快照，短于上报间隔的连接可能没记上）不自动封 L4（PR #309 重做，迁移 00245）：入口用链路服务账号（uid −1）连落地，不进在线历史，落地的断路器却记得它认证过、封了会整包拒收规则。IPv6 入口靠 wire 的 `OnlineFromProto` 认节点报的 /64 设备键（之前整条丢掉，IPv6 用户的在线历史同样没记上）。node 的 `IngestOnline` 只把「本服务器的节点、名单里有 uid −1」（只有链路节点的名单带它）的条目地址经 `RecordChainSources` 交来，记进 `node_defense_chain_sources`（来源键同防御上报，`last_seen` 只往后走，只由在线上报写，防御事件不碰它，所以保护期内的异常事件不能续期）；普通账号的地址不进这张表。只影响自动 L4，不是豁免：L5 提议、人工规则、签发照旧。表归核心备份（落地节点的认证记忆不随面板恢复清空），保留 7 天。守卫 `TestDecideSparesChainEntriesWithin7DaysPG`、node 的 `TestIngestOnlinePassesChainSourcesPG`。
 - 上报入账（`IngestDefense`，`service/defense.go`）：按（服务器, boot_id）批次号水位去重，水位行 `ON CONFLICT` 更新串行同一进程的并发入账；桶按键排序后写（锁序稳定）；窗口结束超过 72 小时的报告拒收（水位只留 3 天，更旧的无法再去重）。没有原始行表。入账与认证来源（`RecordAuthSources`，一批一条语句）都走 `tx.Manager.DoAsyncCommit`（监控数据，不等落盘）：断电时最后一点数据连同水位一起丢，节点不会重发，可以接受。只有监控类写入能用异步提交，钱、流量记账、配额、订单一律同步。
 
 ## 两端一起改（panel ↔ pdnd）
@@ -49,7 +50,7 @@ globs:
 ## 保留期与清理
 - 保留天数每次现读后台「数据保留」设置（settings 的 `retention` 组）。worker 的 asynq 任务 `retention:security`（`task/task.go`，`@every 1h`）调 `PurgeRetention`（`service/service.go`）清：`guard_events`、`guard_probe_daily` 按 `guard_events_days`（缺省 30），`guard_hourly`、`guard_pull_daily`、`guard_gateway_history` 按 `guard_rollup_days`（400），`guard_login_sources` 90 天，到期的 `guard_rules` 行；网关历史经 SECURITY DEFINER 函数 `purge_guard_gateway_history`（事件时间与导入时间都早于截止才删，00200）。读设置失败这一轮不清；某一步失败接着清别的，最后一起返回错误。前三张分批删（`jobs.PurgeInBatches`），每轮删到批数上限由 jobs 的积压中间件记当天一笔，连续 3 天进告警中心（所以这个任务在 worker 跑，不放回 serve 的 `Run` 循环）。
 - 行为命中与判定 7 天没再命中就删（每轮 `RunBehavior` 末尾）。`ReplaceRuleHits` 只写有变化的行（新命中插入、不再命中删除、分数或证据变了或 `last_seen` 旧过 `ruleHitRefresh` 才更新），不整批删了重插：整批重写让这张小表涨到几十 MB。
-- 节点防御的表由 node 的 `retention:node` 任务委托 `PurgeDefenseRetention`（`service/defense_retention.go`）：小时汇总按 `defense_hourly_days`（缺省 30，下限 30：来源画像与回放按 30 天窗口读；总览窗口上限跟着它），`node_defense_daily` 按 `guard_rollup_days`，批次号水位 3 天、认证来源 30 天；`node_defense_rules` 永久保留（IP 情报页靠它）。
+- 节点防御的表由 node 的 `retention:node` 任务委托 `PurgeDefenseRetention`（`service/defense_retention.go`）：小时汇总按 `defense_hourly_days`（缺省 30，下限 30：来源画像与回放按 30 天窗口读；总览窗口上限跟着它），`node_defense_daily` 按 `guard_rollup_days`，批次号水位 3 天、认证来源 30 天、链式入口来源 7 天；`node_defense_rules` 永久保留（IP 情报页靠它）。
 - `guard_cases` 与快照没有定时清理，彻底清除用户时由 `purge_user_data` 删。
 - 网关历史（`guard_gateway_history`，00155）只经 `pandora admin gateway-history` 离线导入：只追加，证据用 Sealer 封存（AAD `guard.gateway_history.v1:<source_id>`），导入与撤回共用咨询锁，撤回只按批次经 SECURITY DEFINER 函数 `rollback_guard_gateway_history`。
 

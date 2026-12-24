@@ -23,6 +23,7 @@ type Defense interface {
 	DefenseSettingsFor(ctx context.Context, serverID uuid.UUID) (securitysvc.DefenseSettings, error)
 	CurrentDefenseBundle(ctx context.Context) (securitysvc.DefenseBundleInfo, bool, error)
 	RecordAuthSources(ctx context.Context, ips []netip.Addr)
+	RecordChainSources(ctx context.Context, ips []netip.Addr)
 	PurgeDefenseRetention(ctx context.Context, table string, now time.Time, batch int) (int64, error)
 }
 

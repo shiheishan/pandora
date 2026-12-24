@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/security/repo"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 const (
@@ -63,6 +65,36 @@ func (s *Service) RecordAuthSources(ctx context.Context, ips []netip.Addr) {
 	_ = s.tx.DoAsyncCommit(ctx, func(ctx context.Context) error {
 		return s.repo.UpsertAuthSources(ctx, rows, now)
 	})
+}
+
+// RecordChainSources 记一批链式组入口的认证来源（node 的在线入账只交本服务器链路节点上、名单里的服务账号条目的地址）。
+// 记的是这次在线上报的时刻，决策引擎据此在 decideTrustDays 内不自动封 L4（defense_decide.go）；防御事件不会改它，所以保护期内的
+// 异常事件不能续期。不归类、不过滤住宅地址：入口在家宽上也一样要保护。失败只记日志，下一分钟的在线上报再补。
+func (s *Service) RecordChainSources(ctx context.Context, ips []netip.Addr) {
+	seen := map[string]bool{}
+	var keys []string
+	for _, ip := range ips {
+		if !ip.IsValid() {
+			continue
+		}
+		k := sourcePrefix(ip).String()
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if keys = append(keys, k); len(keys) >= recordAuthMax {
+			break
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	now := s.clock().UTC().Truncate(time.Microsecond)
+	if err := s.tx.DoAsyncCommit(ctx, func(ctx context.Context) error {
+		return s.repo.UpsertChainSources(ctx, keys, now)
+	}); err != nil {
+		plog.From(ctx).Warn("记链式入口认证来源失败", zap.Error(err))
+	}
 }
 
 // ReplaySource 是回放里的一个来源。

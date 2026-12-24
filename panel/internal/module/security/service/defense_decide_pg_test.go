@@ -329,6 +329,68 @@ func TestDecideSparesSourcesOnlineWithin7DaysPG(t *testing.T) {
 	}
 }
 
+// seedSevereAuthed 给一个来源造近 23 小时、跨 12 台服务器的高频异常（认证记录会让画像减分，要这么多才仍是 severe），
+// 再在 markedAgo 之前（24 小时候选窗口外、7 天内）留一个带 authenticated 标记的小时：节点端保护期内报上来的事件就带着它，
+// 普通账号认证过一次也是这样。
+func seedSevereAuthed(t *testing.T, e *trafficEnv, ctx context.Context, now time.Time, srvs []uuid.UUID, src string, markedAgo time.Duration) {
+	t.Helper()
+	for _, srv := range srvs {
+		e.mustExec(t, ctx, `
+			INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level)
+			SELECT date_trunc('hour', ?::timestamptz) - (h || ' hours')::interval, ?, ?::inet, sc, 2000, 3
+			  FROM generate_series(0, 22) h, unnest(ARRAY[1, 4, 5, 6, 8, 9]) sc`, now, srv, src)
+	}
+	e.mustExec(t, ctx, `INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level, authenticated)
+		VALUES (date_trunc('hour', ?::timestamptz), ?, ?::inet, 5, 1, 0, true)`, now.Add(-markedAgo), srvs[0], src)
+}
+
+// 链式组入口（PR #309 重做）：入口用服务账号连落地，不进在线历史；在线上报记下的认证时刻在近 7 天内的不自动封 L4，
+// 没有防御事件的认证也算（成功连接本来就不产生防御事件）。认证已过 7 天的，保护期里带 authenticated 标记的异常事件
+// 不能续期，照封；普通账号认证过（只有防御小时表里的标记、没有在线或入口记录）后持续扫描也照封。
+func TestDecideSparesChainEntriesWithin7DaysPG(t *testing.T) {
+	svc, e, ctx, _ := newRulesEnv(t)
+	srvs := []uuid.UUID{seedTrafficServer(t, ctx, e)}
+	for len(srvs) < 12 {
+		srvs = append(srvs, seedTrafficServer(t, ctx, e))
+	}
+	now := svc.now()
+	ip := netip.MustParseAddr
+	// 入口记录走真实的入账口：乱序到达（先 3 天前、再 8 天前）时最近时间不倒退；IPv6 按 /64 归并
+	clockAt(svc, now.Add(-3*24*time.Hour))
+	svc.RecordChainSources(ctx, []netip.Addr{ip("203.0.113.50"), ip("2001:db8:7::1234")})
+	clockAt(svc, now.Add(-8*24*time.Hour))
+	svc.RecordChainSources(ctx, []netip.Addr{ip("203.0.113.50"), ip("203.0.113.51")})
+	clockAt(svc, now)
+
+	for _, src := range []string{"203.0.113.50", "2001:db8:7::/64"} {
+		seedScan(t, e, ctx, now, srvs[0], src, 100) // 没有任何认证标记
+	}
+	// .51：入口 8 天前最后一次认证，保护期里（2 天前）的异常事件带着标记；.52：普通账号 3 天前认证过一次
+	seedSevereAuthed(t, e, ctx, now, srvs, "203.0.113.51", 2*24*time.Hour)
+	seedSevereAuthed(t, e, ctx, now, srvs, "203.0.113.52", 3*24*time.Hour)
+	res, err := svc.DecideDefense(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := e.row(ctx, `SELECT string_agg(prefix::text, ',' ORDER BY prefix) FROM node_defense_rules WHERE origin = 'auto' AND level = 4`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "203.0.113.51/32,203.0.113.52/32" || res.Trusted != 2 {
+		t.Fatalf("只该放过 7 天内认证过的入口，得 %v（%+v）", got, res)
+	}
+
+	// 保留期：入口记录超过 7 天的清掉，7 天内的留着
+	n, err := svc.PurgeDefenseRetention(ctx, "node_defense_chain_sources", now, 100)
+	if err != nil || n != 1 {
+		t.Fatalf("应清掉 8 天前那 1 行：%d %v", n, err)
+	}
+	left, err := svc.repo.ChainSourcesSince(ctx, []string{"203.0.113.50", "203.0.113.51", "2001:db8:7::/64"}, now.AddDate(0, 0, -30))
+	if err != nil || len(left) != 2 {
+		t.Fatalf("剩下的不对：%v %v", left, err)
+	}
+}
+
 // 近 7 天在线过的来源不自动封 L4，但已经被封过 3 次以上又判为 severe 的，L5 提议照出，等人看了再定。
 func TestDecideTrustedRepeatOffenderStillProposedPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)

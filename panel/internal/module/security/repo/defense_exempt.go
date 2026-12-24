@@ -79,6 +79,42 @@ func (r *Repo) PurgeAuthSources(ctx context.Context, before time.Time, batch int
 	return res.RowsAffected, res.Error
 }
 
+// UpsertChainSources 记一批链式组入口的认证来源（迁移 00245；prefixes 是 IPv4 /32 或 IPv6 /64 网段，调用方去重）：
+// 新来源插入，已有的最近时间只往后走。按 source 排序写，同时到的两批锁序一致。
+func (r *Repo) UpsertChainSources(ctx context.Context, prefixes []string, at time.Time) error {
+	if len(prefixes) == 0 {
+		return nil
+	}
+	return r.d.Conn(ctx).Exec(`
+		INSERT INTO node_defense_chain_sources (source, last_seen)
+		SELECT s, ? FROM unnest(?::inet[]) AS s ORDER BY s
+		ON CONFLICT (source) DO UPDATE
+		   SET last_seen = GREATEST(node_defense_chain_sources.last_seen, EXCLUDED.last_seen)`,
+		at, inetArray(prefixes)).Error
+}
+
+// ChainSourcesSince 从给定来源键里挑出自 since 起作为链式组入口认证过的，返回 host(source)（IPv6 不带掩码）。
+func (r *Repo) ChainSourcesSince(ctx context.Context, sources []string, since time.Time) ([]string, error) {
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	var out []string
+	err := r.d.Conn(ctx).Raw(`
+		SELECT host(source) FROM node_defense_chain_sources WHERE source = ANY(?::inet[]) AND last_seen >= ?`,
+		inetArray(sources), since).Scan(&out).Error
+	return out, err
+}
+
+// PurgeChainSources 删一批 last_seen 早于 before 的链式入口来源（最多 batch 行）。外层再判一次过期：
+// 删除等到并发的在线上报续期提交后，PG 按新行重判 WHERE，刚续期的不删（只在子查询里判会把它删掉）。
+func (r *Repo) PurgeChainSources(ctx context.Context, before time.Time, batch int) (int64, error) {
+	res := r.d.Conn(ctx).Exec(`
+		DELETE FROM node_defense_chain_sources s
+		 USING (SELECT source FROM node_defense_chain_sources WHERE last_seen < ? ORDER BY last_seen LIMIT ?) d
+		 WHERE s.source = d.source AND s.last_seen < ?`, before, batch, before)
+	return res.RowsAffected, res.Error
+}
+
 // StartDefenseObservation 记下「开始记录认证来源」的时间；已有记录则不动。
 func (r *Repo) StartDefenseObservation(ctx context.Context, at time.Time) error {
 	return r.d.Conn(ctx).Exec(`

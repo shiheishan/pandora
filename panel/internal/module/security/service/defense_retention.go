@@ -51,6 +51,9 @@ func (s *Service) PurgeDefenseRetention(ctx context.Context, table string, now t
 		return s.repo.PurgeDefenseDaily(ctx, now.AddDate(0, 0, -r.Get(settingssvc.RetentionGuardRollup)), batch)
 	case "node_defense_auth_sources":
 		return s.repo.PurgeAuthSources(ctx, now.AddDate(0, 0, -DefenseAuthSourceRetentionDays), batch)
+	case "node_defense_chain_sources":
+		// 只有决策引擎读，看近 decideTrustDays 天；超过的不再保护任何来源
+		return s.repo.PurgeChainSources(ctx, now.AddDate(0, 0, -decideTrustDays), batch)
 	default:
 		return 0, fmt.Errorf("未知的防御保留期清理表: %s", table)
 	}

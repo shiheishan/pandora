@@ -17,6 +17,8 @@ const trafficListWindow = 24 * time.Hour
 
 // IngestOnline 记一批在线来源：只收这台服务器上的节点、名单内（m）的正 uid；其余丢弃。留下的交给 usage（换订阅、
 // 只存设备键的 HMAC 摘要、写在线来源与每日历史），再把通过认证的来源记进防御层的认证来源回放。
+// 链路节点上的服务账号（uid = chainLinkUID，名单里只有链路节点带它）不是订阅、不进在线历史，地址单独交给防御层记成
+// 链式入口的认证来源：决策引擎据此不自动封入口的旧地址（落地节点的断路器还记得它认证过，会整包拒收规则）。
 // 不开事务：在线是遥测，每条语句各自提交，下一分钟就补上。
 func (s *Service) IngestOnline(ctx context.Context, serverID uuid.UUID, entries []OnlineEntry, m RosterMembership) error {
 	if len(entries) == 0 {
@@ -38,11 +40,21 @@ func (s *Service) IngestOnline(ctx context.Context, serverID uuid.UUID, entries 
 		return err
 	}
 	kept := make([]OnlineEntry, 0, len(entries))
+	var chainIPs []netip.Addr
 	for _, e := range entries {
-		if !onServer[e.NodeID] || e.UID <= 0 || !m.Has(e.NodeID, e.UID) {
+		if !onServer[e.NodeID] || !m.Has(e.NodeID, e.UID) {
 			continue
 		}
-		kept = append(kept, e)
+		if e.UID == chainLinkUID {
+			chainIPs = append(chainIPs, e.IPs...)
+			continue
+		}
+		if e.UID > 0 {
+			kept = append(kept, e)
+		}
+	}
+	if len(chainIPs) > 0 {
+		s.defense.RecordChainSources(ctx, chainIPs)
 	}
 	if len(kept) == 0 {
 		return nil

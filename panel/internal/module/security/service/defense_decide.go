@@ -7,7 +7,8 @@ package service
 //   - 总开关或 L4 开关是 off 时整个引擎不跑（off 就是真的 off）；
 //   - 与豁免重叠的来源不建规则；共享出口类网络（运营商、移动、教育网）不自动处置；
 //   - 近 decideTrustDays 天在任一节点上有用户在线（usage 的在线历史，经共用出口端口查）的来源不自动建 L4：中转出口背后是真用户，
-//     成功连接不产生防御事件，只看防御小时表会把它当成陌生来源（xiaobai 12-19 定）。重犯够数的 L5 提议照出，等人确认；
+//     成功连接不产生防御事件，只看防御小时表会把它当成陌生来源（xiaobai 12-19 定）。链式组入口用服务账号连落地，不进在线历史，
+//     改看 node_defense_chain_sources 记的真实认证时间（PR #309 重做），同样近 decideTrustDays 天内不自动建 L4。重犯够数的 L5 提议照出，等人确认；
 //   - 一轮最多新建 decideMaxNew 条，在途规则总数不超过 DefenseRuleMax，两道上限都是防止评分误差被放大成大面积封禁；
 //   - 自动规则不带操作者，来源标「auto」，证据是画像里分数最高的几项。
 
@@ -38,7 +39,7 @@ const (
 	decideMaxNew    = 50
 	decideStrikeAge = 30 * 24 * time.Hour
 	decideEvidence  = 6 // 规则里留几条证据
-	decideTrustDays = 7 // 近几天有用户在线过的来源不自动封
+	decideTrustDays = 7 // 近几天有用户在线过、或作为链式入口认证过的来源不自动封
 )
 
 // DecideResult 是一轮决策的统计。
@@ -49,7 +50,7 @@ type DecideResult struct {
 	Proposed   int // 新提议的 L5
 	Exempt     int // 因为豁免而跳过
 	Existing   int // 已经有在途规则
-	Trusted    int // 本该自动封、但近 decideTrustDays 天有用户在线过而没封 L4 的来源（L5 提议照出）
+	Trusted    int // 本该自动封、但近 decideTrustDays 天有用户在线过或作为链式入口认证过而没封 L4 的来源（L5 提议照出）
 	Shared     int // 共享出口类网络，只留给人看
 	Capped     int // 超过本轮或总量上限而没处理
 }
@@ -109,7 +110,7 @@ func (s *Service) DecideDefense(ctx context.Context) (DecideResult, error) {
 	}
 	profiles := s.ProfileSources(ctx, srcs)
 	sort.SliceStable(srcs, func(i, j int) bool { return profiles[srcs[i]].Score > profiles[srcs[j]].Score })
-	trusted, err := s.recentlyOnline(ctx, srcs, profiles)
+	trusted, err := s.recentlyTrusted(ctx, srcs, profiles, now)
 	if err != nil {
 		return res, err
 	}
@@ -188,16 +189,14 @@ func (s *Service) DecideDefense(ctx context.Context) (DecideResult, error) {
 	return res, nil
 }
 
-// recentlyOnline 查画像到了自动处置档的候选里，哪些近 decideTrustDays 天在任一节点上有用户在线过（在线历史按设备键归并：
-// IPv4 按地址、IPv6 按 /64，与防御上报同口径）。查询失败整轮放弃：不知道是不是真用户时宁可这一轮不封。
-// 没接端口（只有测试）时视为都没在线过。
-func (s *Service) recentlyOnline(ctx context.Context, srcs []string, profiles map[string]defprofile.Result) (map[string]bool, error) {
+// recentlyTrusted 查画像到了自动处置档的候选里，哪些近 decideTrustDays 天在任一节点上有用户在线过（在线历史按设备键归并：
+// IPv4 按地址、IPv6 按 /64，与防御上报同口径），或作为链式组入口认证过（node_defense_chain_sources，在线上报的真实时刻）。
+// 不看防御小时表的 authenticated：那是节点端保护期的标记，保护期内的异常事件也带着，拿它当信任会自己续期。
+// 查询失败整轮放弃：不知道是不是真用户时宁可这一轮不封。没接在线历史端口（只有测试）时只看链式入口记录。
+func (s *Service) recentlyTrusted(ctx context.Context, srcs []string, profiles map[string]defprofile.Result, now time.Time) (map[string]bool, error) {
 	out := map[string]bool{}
-	if s.sharedExit == nil {
-		return out, nil
-	}
 	byAddr := map[string]string{}
-	var ips []string
+	var ips, keys []string
 	for _, raw := range srcs {
 		if profiles[raw].Band != defprofile.AutoBand {
 			continue
@@ -205,8 +204,23 @@ func (s *Service) recentlyOnline(ctx context.Context, srcs []string, profiles ma
 		ip := trimSlash64(raw)
 		byAddr[ip] = raw
 		ips = append(ips, ip)
+		if addr, err := netip.ParseAddr(ip); err == nil {
+			keys = append(keys, sourceQuery(addr)) // 候选给的是 host(source)，IPv6 要补回 /64 才和库里的键相等
+		}
 	}
 	if len(ips) == 0 {
+		return out, nil
+	}
+	chain, err := s.repo.ChainSourcesSince(ctx, keys, now.Add(-decideTrustDays*24*time.Hour))
+	if err != nil {
+		return nil, fmt.Errorf("查候选来源近 %d 天的链式入口认证: %w", decideTrustDays, err)
+	}
+	for _, ip := range chain {
+		if raw, ok := byAddr[ip]; ok {
+			out[raw] = true
+		}
+	}
+	if s.sharedExit == nil {
 		return out, nil
 	}
 	holders, err := s.sharedExit.SharedSourceHolders(ctx, ips, decideTrustDays)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -307,6 +308,21 @@ func TestTrafficFromProtoKeepsChainMember(t *testing.T) {
 	if !ok || len(r.Entries) != 3 || r.Entries[0].ChainCode != 3 || r.Entries[0].ChainGroup != g || r.Entries[0].Download != 2 ||
 		r.Entries[1].ChainCode != 0 || r.Entries[1].ChainGroup != uuid.Nil || r.Entries[2].ChainCode != 4 || r.Entries[2].ChainGroup != uuid.Nil {
 		t.Fatalf("转换结果 %+v %v", r, ok)
+	}
+}
+
+// 在线设备键：节点报的 IPv6 是 /64 网段（pdnd core.DeviceKey），取网段地址；旧节点的裸地址照收；
+// 别的掩码、主机位不为零、IPv4 写成网段的不认。链式入口的服务账号（uid -1）在 IPv6 上靠这个才认得出来。
+func TestOnlineFromProtoAcceptsDeviceKeys(t *testing.T) {
+	id := uuid.New()
+	got := OnlineFromProto(&nodev1.OnlineIPs{Entries: []*nodev1.OnlineEntry{{NodeId: id.String(), Uid: -1, Ips: []string{
+		"203.0.113.9", "2001:db8:1:2::/64", "2001:db8:9::1", " 2001:db8:3::/64 ",
+		"2001:db8:4::/48", "2001:db8:5::1/64", "203.0.113.0/24", "::ffff:203.0.113.9/64", "坏",
+	}}}})
+	want := []netip.Addr{netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("2001:db8:1:2::"),
+		netip.MustParseAddr("2001:db8:9::1"), netip.MustParseAddr("2001:db8:3::")}
+	if len(got) != 1 || got[0].UID != -1 || !slices.Equal(got[0].IPs, want) {
+		t.Fatalf("转换结果 %+v", got)
 	}
 }
 
