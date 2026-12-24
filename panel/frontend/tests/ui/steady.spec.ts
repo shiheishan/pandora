@@ -191,3 +191,17 @@ test('admin：工单消息的菜单右键、回车、长按都打得开，打开
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(items).toHaveCount(3)
 })
+
+// 弹窗打开时居中，之后顶边钉住：里面长出报错时只往下长，正在填的输入框不能跟着上移。
+// 12-24 之前弹窗一直居中，优惠码表单空着提交变高 27px，整个弹窗上移 14px
+test('admin：弹窗里长出报错时顶边不动（新建优惠码，1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/marketing/coupons', width: 1280 })
+  await page.getByRole('button', { name: '新建', exact: true }).click()
+  const panel = page.locator('dialog[open] [data-dialog-panel]')
+  await expect(page.locator('dialog[open][data-pinned]')).toBeVisible()
+  const before = (await panel.boundingBox())!
+  await page.getByRole('dialog').getByRole('button', { name: '创建', exact: true }).click()
+  await expect.poll(async () => (await panel.boundingBox())!.height, '空着提交后弹窗变高（否则这条量不出东西）').toBeGreaterThan(before.height + 10)
+  const after = (await panel.boundingBox())!
+  expect(Math.abs(after.y - before.y), '弹窗顶边的位移').toBeLessThan(1)
+})

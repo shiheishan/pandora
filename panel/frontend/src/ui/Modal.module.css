@@ -11,6 +11,8 @@
   background: transparent;
   color: var(--text);
   overflow: auto;
+  /* 打开后由 Modal 写成量到的顶边，见下面 data-pinned */
+  --modal-top: var(--space-16);
 }
 
 .overlay[open] {
@@ -23,6 +25,25 @@
 .overlay::backdrop {
   background: var(--scrim);
   backdrop-filter: var(--dialog-backdrop-filter);
+}
+
+/* 钉住顶边（宽屏；手机是贴底的抽屉，不钉）：Modal 打开后量下居中时的顶边写进 --modal-top，
+ * 这以后改成「上面一格可压缩的空白 + 弹窗」：内容变多只往下长；长到碰底时空白让出来，弹窗才上移，不会伸出屏幕 */
+@media (min-width: 640px) {
+  .overlay[open][data-pinned] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .overlay[open][data-pinned]::before {
+    content: '';
+    flex: 0 1 calc(var(--modal-top) - var(--space-16));
+  }
+
+  .overlay[data-pinned] > .panel {
+    flex: none;
+  }
 }
 
 /* 弹窗开着时页面本身不滚动 */
@@ -74,11 +95,14 @@
   flex: 1;
   min-width: 0;
   margin: 0;
+  /* 标题里的长邮箱、长名称在弹窗里折行，不把弹窗撑出屏幕 */
+  overflow-wrap: anywhere;
   font-size: var(--dialog-title-size);
   font-weight: var(--fw-semibold);
 }
 
 .subtitle {
+  overflow-wrap: anywhere;
   color: var(--text-2);
   font-size: var(--fs-body-sm);
 }

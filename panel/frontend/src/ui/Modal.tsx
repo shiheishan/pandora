@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { cx } from './cx'
 import css from './Modal.module.css'
 import { useModalDialog } from './useModalDialog'
@@ -70,6 +70,15 @@ function ModalDialog({
   // 挂着就是开着：关闭由 AnimatePresence 卸载它，useModalDialog 卸载时关掉 <dialog>
   const { ref, onCancel, onClick } = useModalDialog(true, onClose, dismissible)
   useExitAnimation(ref)
+  // 打开时照旧居中，量下这时的顶边钉住：之后里面多一行报错、换一步，弹窗只往下长，正在点的控件不跟着上移。
+  // 排在 useModalDialog 之后，它的 effect 先把 <dialog> 打开，这里才量得到位置；offsetTop 不含进场动画的位移
+  useEffect(() => {
+    const overlay = ref.current
+    const panel = overlay?.querySelector<HTMLElement>('[data-dialog-panel]')
+    if (!overlay || !panel) return
+    overlay.style.setProperty('--modal-top', `${panel.offsetTop}px`)
+    overlay.dataset.pinned = ''
+  }, [ref])
   const titleId = useId()
   const px = `${resolveWidth(size)}px`
 
