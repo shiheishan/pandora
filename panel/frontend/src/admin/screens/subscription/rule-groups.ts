@@ -85,9 +85,19 @@ export function checkDrafts(drafts: readonly RuleGroupDraft[]): Record<string, s
   return errors
 }
 
-/** 编辑稿按要提交的样子（拆行、去空行、国家大写）与已保存的值比，有没有改动 */
-export function draftsChanged(drafts: readonly RuleGroupDraft[], saved: readonly RuleGroup[]): boolean {
-  return JSON.stringify(drafts.map(groupFrom)) !== JSON.stringify(saved)
+/** 编辑稿按要提交的样子（拆行、去空行、国家大写）与已保存的值比，差几组 */
+export function draftChanges(drafts: readonly RuleGroupDraft[], saved: readonly RuleGroup[]): number {
+  const now = drafts.map((d) => JSON.stringify(groupFrom(d)))
+  const was = saved.map((g) => JSON.stringify(g))
+  const added = now.filter((g) => !was.includes(g)).length
+  const gone = was.filter((g) => !now.includes(g)).length
+  return Math.max(added, gone)
+}
+
+/** 收起时一行说清这组：几条规则、不走哪些国家 */
+export function groupSummary(d: RuleGroupDraft): string {
+  const countries = splitCountries(d.countries)
+  return [`${splitRules(d.rules).length} 条规则`, countries.length > 0 && `不走 ${countries.join('、')} 的节点`].filter(Boolean).join(' · ')
 }
 
 /** 预置组的说明：它们另带改不了的特殊规则 */

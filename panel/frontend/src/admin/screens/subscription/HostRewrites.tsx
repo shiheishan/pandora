@@ -1,7 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover'
+import { RowMenu } from '../../../components/ui/row-menu'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Checkbox, Input, Menu, Switch, Table, useToast } from '../../../ui'
+import { Button, Card, Checkbox, Input, Switch, Table, useToast } from '../../../ui'
+import { IconChevronDown } from '../../../ui/icons'
 import {
   NO_DOH_FORMATS,
   REWRITE_CLIENTS,
@@ -12,7 +15,6 @@ import {
 } from './subscription'
 import { useFailure, useInvalidateSubscription } from './subscription-queries'
 import css from './HostRewrites.module.css'
-import subCss from './subscription.module.css'
 
 /** 节点地址替换映射：像查找替换，在选中的客户端的订阅里把某个节点地址换成另一个地址 */
 export function HostRewrites({ list }: { list: HostRewrite[] }) {
@@ -31,8 +33,6 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
     onSuccess: () => invalidate(),
   })
   const busy = save.isPending
-
-  const toggleFormat = (v: string, on: boolean) => setFormats((cur) => (on ? [...cur, v] : cur.filter((x) => x !== v)))
 
   const submit = () => {
     const out = checkRewriteForm(find, replace, formats)
@@ -110,24 +110,9 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
             onChange={(e) => setReplace(e.target.value)}
             onKeyDown={onKey}
           />
+          <ClientPicker value={formats} disabled={busy} onChange={setFormats} />
           <Button size="sm" disabled={busy} busy={busy} onClick={submit}>
             添加
-          </Button>
-        </div>
-        <div className={css.clients}>
-          <span className={css.clientsLabel}>适用客户端：</span>
-          {REWRITE_CLIENTS.map((c) => (
-            <Checkbox
-              key={c.value}
-              small
-              label={c.label}
-              checked={formats.includes(c.value)}
-              disabled={busy}
-              onChange={(e) => toggleFormat(c.value, e.target.checked)}
-            />
-          ))}
-          <Button size="sm" variant="text" disabled={busy} onClick={() => setFormats([...NO_DOH_FORMATS])}>
-            选中不支持 DoH 的
           </Button>
         </div>
       </div>
@@ -163,17 +148,46 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
             header: '',
             align: 'right',
             render: (r) => (
-              <Menu
-                label={`${r.find} 的操作`}
-                triggerLabel={`${r.find} 的操作`}
-                triggerClassName={subCss.rowMenu}
-                trigger={<span aria-hidden="true">⋯</span>}
-                entries={[{ key: 'remove', label: '移除', danger: true, disabled: busy, onSelect: () => void removeNow(list.indexOf(r)) }]}
-              />
+              <RowMenu name={r.find} entries={[{ key: 'remove', label: '移除', danger: true, disabled: busy, onSelect: () => void removeNow(list.indexOf(r)) }]} />
             ),
           },
         ]}
       />
     </Card>
+  )
+}
+
+/** 适用客户端：十一种收进一个下拉多选，按钮上写选了几种 */
+function ClientPicker({ value, disabled, onChange }: { value: readonly string[]; disabled: boolean; onChange: (next: string[]) => void }) {
+  const text = value.length === 0 ? '选客户端' : value.length === REWRITE_CLIENTS.length ? '全部客户端' : value.length === 1 ? rewriteClientLabel(value[0]!) : `${value.length} 种客户端`
+  return (
+    <Popover>
+      <PopoverTrigger disabled={disabled} className={css.picker} aria-label={`适用客户端：${text}`}>
+        <span className={css.pickerText}>{text}</span>
+        <IconChevronDown />
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="适用客户端">
+        <div className={css.pickerQuick}>
+          <Button size="xs" variant="text" onClick={() => onChange([...NO_DOH_FORMATS])}>
+            不支持 DoH 的
+          </Button>
+          <Button size="xs" variant="text" onClick={() => onChange(REWRITE_CLIENTS.map((c) => c.value))}>
+            全选
+          </Button>
+          <Button size="xs" variant="text" disabled={value.length === 0} onClick={() => onChange([])}>
+            清空
+          </Button>
+        </div>
+        {REWRITE_CLIENTS.map((c) => (
+          <Checkbox
+            key={c.value}
+            small
+            label={c.label}
+            checked={value.includes(c.value)}
+            onChange={(e) => onChange(e.target.checked ? [...value, c.value] : value.filter((x) => x !== c.value))}
+          />
+        ))}
+      </PopoverContent>
+    </Popover>
   )
 }

@@ -188,12 +188,15 @@ export const CLIENT_FORMATS: readonly ClientFormat[] = [
   },
 ]
 
-/** 改完即存用：校验失败给错误，没有真正的改动给 null；校验口径同 `fetchLimitError` */
-export function extrasAutoBuild(form: ExtrasForm, saved: SubscriptionExtras): { body: Partial<SubscriptionExtras> } | { errors: Record<string, string> } | null {
-  const msg = form.fetchLimit.trim() !== String(saved.fetch_limit_per_hour) ? fetchLimitError(form.fetchLimit) : null
-  if (msg) return { errors: { fetch_limit_per_hour: msg } }
-  const minMsg = form.importMinutes.trim() !== String(saved.import_guard_minutes) ? importMinutesError(form.importMinutes) : null
-  if (minMsg) return { errors: { import_guard_minutes: minMsg } }
+/** 保存条要发的请求体：校验失败给错误，没有真正的改动给 null；校验口径同 `fetchLimitError` */
+export function extrasSaveBody(form: ExtrasForm, saved: SubscriptionExtras): { body: Partial<SubscriptionExtras> } | { errors: Record<string, string> } | null {
+  const errors: Record<string, string> = {}
+  const limit = fetchLimitError(form.fetchLimit)
+  if (limit) errors.fetch_limit_per_hour = limit
+  // 选了「不限」时窗口那一行不显示，填了一半的分钟数不拦保存
+  const minutes = form.importGuard === 'off' ? null : importMinutesError(form.importMinutes)
+  if (minutes) errors.import_guard_minutes = minutes
+  if (Object.keys(errors).length > 0) return { errors }
   const { body } = extrasBody(form, saved)
   return Object.keys(body).length > 0 ? { body } : null
 }

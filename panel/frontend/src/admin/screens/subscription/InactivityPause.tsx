@@ -1,14 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
+import { useSaveSection } from '../../../components/ui/save-scope'
+import { SettingLine, SettingLines } from '../../../components/ui/setting-line'
 import { formatDateTime } from '../../../core/format'
-import { isApiError } from '../../../core/api-error'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, FilterTabs, Input, Pager, QueryView, Table, Tag, useToast } from '../../../ui'
-import { SettingRow } from '../../kit'
+import { Card, ConfirmModal, FilterTabs, Input, Pager, QueryView, Switch, Table, Tag, useToast } from '../../../ui'
+import { AccountLink, BulkAction, BulkBar } from '../../kit'
 import {
   checkInactivityForm,
   enableConfirmText,
-  inactivityDirty,
+  inactivityChanges,
+  inactivityFormFrom,
   inactivitySchema,
   pausedByText,
   pausedListSchema,
@@ -23,7 +26,7 @@ import css from './subscription.module.css'
 const PAGE = 50
 const KEY = [...SUB_KEY, 'inactivity'] as const
 
-/** 订阅下发页的「不活跃暂停」卡：开关、判定天数与流量门槛、开启前预览影响多少份；下面是已暂停列表与批量恢复 */
+/** 订阅下发页的「不活跃暂停」：开关、判定天数与流量门槛（开启前先说影响多少份），下面是已暂停列表与批量恢复 */
 export function InactivityPause() {
   const api = useApi()
   const policy = useQuery({
@@ -40,123 +43,89 @@ export function InactivityPause() {
   )
 }
 
-type FieldErrors = Partial<Record<'days' | 'threshold_mb', string>>
-
 function PolicyForm({ saved }: { saved: Inactivity }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateSubscription()
-  const [form, setForm] = useState<InactivityForm>({ enabled: saved.enabled, days: String(saved.days), mb: String(saved.threshold_mb) })
-  const [errors, setErrors] = useState<FieldErrors>({})
-  const [confirm, setConfirm] = useState<Inactivity | null>(null)
+  const [form, setForm] = useState<InactivityForm>(() => inactivityFormFrom(saved))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  // 从关到开要先确认影响多少份：保存条的「保存」等在这里，确认框关掉时回它一声
+  const [confirm, setConfirm] = useState<{ preview: Inactivity; answer: (ok: boolean) => void } | null>(null)
 
-  const save = useMutation({
-    mutationFn: (body: { enabled: boolean; days: number; threshold_mb: number }) =>
-      api.request('v1/subscription-inactivity', inactivitySchema, { method: 'PUT', body }),
-    onSuccess: () => void invalidate(),
-  })
-  const preview = useMutation({
-    mutationFn: (body: { enabled: boolean; days: number; threshold_mb: number }) =>
-      api.post('v1/subscription-inactivity/preview', inactivitySchema, { body }),
-  })
-
-  const onError = (e: unknown) => {
-    if (isApiError(e) && e.status === 422) {
-      setErrors({ days: e.fields.days, threshold_mb: e.fields.threshold_mb })
-      return
-    }
-    fail(e)
-  }
-
-  const submit = () => {
+  const save = async (): Promise<SaveResult> => {
     const out = checkInactivityForm(form)
-    if (!out.ok) {
-      setErrors(out.fields)
-      return
-    }
-    setErrors({})
-    // 从关到开：先预览影响多少份，确认后再存
-    if (out.body.enabled && !saved.enabled) {
-      preview.mutate(out.body, { onSuccess: (v) => setConfirm(v), onError })
-      return
-    }
-    save.mutate(out.body, { onSuccess: () => toast('已保存'), onError })
-  }
-
-  const doSave = async () => {
-    const out = checkInactivityForm(form)
-    if (!out.ok) return
+    setErrors(out.ok ? {} : out.fields)
+    if (!out.ok) return false
+    const enabling = out.body.enabled && !saved.enabled
+    setBusy(true)
     try {
-      await save.mutateAsync(out.body)
-      toast('已开启不活跃暂停')
+      if (enabling) {
+        const preview = await api.post('v1/subscription-inactivity/preview', inactivitySchema, { body: out.body })
+        if (!(await new Promise<boolean>((answer) => setConfirm({ preview, answer })))) return false
+      }
+      await api.request('v1/subscription-inactivity', inactivitySchema, { method: 'PUT', body: out.body })
+      await invalidate()
+      return enabling ? '已开启不活跃暂停' : true
     } catch (e) {
-      onError(e)
+      fail(e, setErrors)
+      return false
     } finally {
-      setConfirm(null)
+      setBusy(false)
     }
   }
-
-  const dirty = inactivityDirty(form, saved)
-  const busy = save.isPending || preview.isPending
+  useSaveSection({
+    count: inactivityChanges(form, saved),
+    save,
+    reset: () => {
+      setForm(inactivityFormFrom(saved))
+      setErrors({})
+    },
+  })
+  const settle = (ok: boolean) => {
+    confirm?.answer(ok)
+    setConfirm(null)
+  }
+  const number = (key: 'days' | 'mb', field: string) => ({
+    value: form[key],
+    error: errors[field],
+    disabled: busy,
+    onChange: (e: { target: { value: string } }) => {
+      setForm((f) => ({ ...f, [key]: e.target.value }))
+      if (errors[field]) setErrors((p) => ({ ...p, [field]: '' }))
+    },
+  })
 
   return (
-    <Card
-      title="不活跃暂停"
-      subtitle="长期几乎不用的订阅，链接暂停更新；到期日不变，用户可自己恢复"
-      flush
-      aria-label="不活跃暂停"
-    >
-      <SettingRow
-        title="开启"
-        description="管理员和豁免的订阅不会暂停；拉订阅不算使用"
-        checked={form.enabled}
-        disabled={busy}
-        onChange={(v) => setForm((f) => ({ ...f, enabled: v }))}
-      />
-      <div className={`${css.extrasField} ${css.inactInputs}`}>
-        <Input
-          label="连续"
-          suffix="天"
-          inputMode="numeric"
-          value={form.days}
-          error={errors.days}
-          disabled={busy}
-          onChange={(e) => {
-            setForm((f) => ({ ...f, days: e.target.value }))
-            if (errors.days) setErrors((p) => ({ ...p, days: undefined }))
-          }}
-        />
-        <Input
-          label="节点流量少于"
-          suffix="MB"
-          inputMode="numeric"
-          value={form.mb}
-          error={errors.threshold_mb}
-          disabled={busy}
-          onChange={(e) => {
-            setForm((f) => ({ ...f, mb: e.target.value }))
-            if (errors.threshold_mb) setErrors((p) => ({ ...p, threshold_mb: undefined }))
-          }}
-        />
-      </div>
-      <div className={`${css.extrasField} ${css.inactFoot}`}>
-        <span className={css.faint}>
-          {saved.enabled
-            ? `按当前设置，还有 ${saved.would_pause} 份订阅用量不足，会先收到预告，3 天后暂停。`
-            : `开启后会先发预告，3 天内仍不用才暂停。按当前设置有 ${saved.would_pause} 份订阅满足条件。`}
-        </span>
-        <Button variant="primary" size="sm" disabled={!dirty || busy} busy={busy} onClick={submit}>
-          保存
-        </Button>
-      </div>
+    <Card title="不活跃暂停" subtitle="到期日不变，用户可自己恢复" flush aria-label="不活跃暂停">
+      <SettingLines>
+        <SettingLine
+          toggle
+          label="暂停长期不用的订阅"
+          hint={
+            saved.enabled
+              ? `还有 ${saved.would_pause} 份用量不足，先预告再暂停`
+              : `现在有 ${saved.would_pause} 份满足条件`
+          }
+        >
+          <Switch aria-label="暂停长期不用的订阅" checked={form.enabled} disabled={busy} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />
+        </SettingLine>
+        {form.enabled && (
+          <SettingLine label="怎样算不活跃" hint="拉订阅不算使用；豁免的不暂停">
+            <div className={css.inactInputs}>
+              <Input label="连续" suffix="天" inputMode="numeric" {...number('days', 'days')} />
+              <Input label="节点流量少于" suffix="MB" inputMode="numeric" {...number('mb', 'threshold_mb')} />
+            </div>
+          </SettingLine>
+        )}
+      </SettingLines>
       <ConfirmModal
         open={confirm !== null}
         title="开启不活跃暂停？"
-        body={confirm ? enableConfirmText(confirm.would_pause, confirm.days) : ''}
+        body={confirm ? enableConfirmText(confirm.preview.would_pause, confirm.preview.days) : ''}
         confirmLabel="开启"
-        onConfirm={doSave}
-        onCancel={() => setConfirm(null)}
+        onConfirm={() => settle(true)}
+        onCancel={() => settle(false)}
       />
     </Card>
   )
@@ -203,27 +172,36 @@ function PausedTable() {
     }
   }
 
+  // 一份都没有时只说一句，不摆筛选和空表
+  const none = by === '' && list.data?.total === 0
+  if (none) {
+    return (
+      <Card title="已暂停的订阅" flush>
+        <p className={css.none}>没有暂停中的订阅。</p>
+      </Card>
+    )
+  }
+
   return (
-    <Card
-      title="已暂停的订阅"
-      flush
-      extra={
-        <Button size="sm" disabled={picked.size === 0} busy={resume.isPending} onClick={() => setConfirming(true)}>
-          恢复选中{picked.size > 0 ? `（${picked.size}）` : ''}
-        </Button>
-      }
-    >
-      <div className={css.extrasField}>
-        <FilterTabs
-          label="暂停来源"
-          items={FILTERS.map(([value, label]) => ({ value, label }))}
-          value={by}
-          onChange={(v) => {
-            setBy(v as Filter)
-            setOffset(0)
-            setPicked(new Set())
-          }}
-        />
+    <Card title="已暂停的订阅" flush>
+      <div className={css.pausedBar}>
+        {picked.size > 0 ? (
+          <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
+            <BulkAction primary busy={resume.isPending} onClick={() => setConfirming(true)}>
+              恢复更新
+            </BulkAction>
+          </BulkBar>
+        ) : (
+          <FilterTabs
+            label="暂停来源"
+            items={FILTERS.map(([value, label]) => ({ value, label }))}
+            value={by}
+            onChange={(v) => {
+              setBy(v as Filter)
+              setOffset(0)
+            }}
+          />
+        )}
       </div>
       <QueryView query={list} rows={3} empty={null}>
         {(d) => (
@@ -237,10 +215,9 @@ function PausedTable() {
               {
                 key: 'user',
                 header: '用户',
-                mono: true,
                 render: (r) => (
                   <>
-                    {r.user_email}
+                    <AccountLink id={r.user_id} email={r.user_email} />
                     <span className={`${css.faint} m-only`}> · {pausedByText(r.paused_by)}</span>
                   </>
                 ),

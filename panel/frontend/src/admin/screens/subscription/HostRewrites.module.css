@@ -1,4 +1,4 @@
-/* 替换映射卡片（Card flush）内部：添加区、客户端勾选与说明 */
+/* 替换映射卡片（Card flush）内部：添加区与客户端多选 */
 .addBox {
   display: flex;
   flex-direction: column;
@@ -19,18 +19,36 @@
   min-width: 0;
 }
 
-.clients {
-  display: flex;
-  flex-wrap: wrap;
+/* 适用客户端的下拉按钮，和旁边的小号输入框一样高 */
+.picker {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-8) var(--space-16);
-}
-
-.clientsLabel {
-  color: var(--text-2);
+  justify-content: space-between;
+  gap: var(--space-8);
+  height: var(--h-control-sm);
+  min-width: 132px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
   font-size: var(--fs-body-sm);
+  cursor: pointer;
 }
 
+.pickerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerQuick {
+  display: flex;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
 
 .wrap {
   overflow-wrap: anywhere;
@@ -45,5 +63,10 @@
   .addRow {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* 竖排时 220px 的基准会变成高度 */
+  .input {
+    flex: none;
   }
 }

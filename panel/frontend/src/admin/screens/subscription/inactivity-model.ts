@@ -54,11 +54,11 @@ export interface InactivityForm {
 
 export type InactivityCheck =
   | { ok: true; body: { enabled: boolean; days: number; threshold_mb: number } }
-  | { ok: false; fields: Partial<Record<'days' | 'threshold_mb', string>> }
+  | { ok: false; fields: Record<string, string> }
 
 /** 校验表单：天数 7–90、门槛 1–102400 MB，都是整数 */
 export function checkInactivityForm(f: InactivityForm): InactivityCheck {
-  const fields: Partial<Record<'days' | 'threshold_mb', string>> = {}
+  const fields: Record<string, string> = {}
   const days = toInt(f.days)
   const mb = toInt(f.mb)
   if (days === null || days < INACTIVITY_DAYS.min || days > INACTIVITY_DAYS.max) fields.days = '天数需在 7 到 90 之间'
@@ -73,9 +73,13 @@ function toInt(s: string): number | null {
   return Number(t)
 }
 
-/** 表单是否和已存的不同 */
-export function inactivityDirty(f: InactivityForm, saved: Inactivity): boolean {
-  return f.enabled !== saved.enabled || f.days.trim() !== String(saved.days) || f.mb.trim() !== String(saved.threshold_mb)
+export function inactivityFormFrom(s: Inactivity): InactivityForm {
+  return { enabled: s.enabled, days: String(s.days), mb: String(s.threshold_mb) }
+}
+
+/** 表单和已存的差几处 */
+export function inactivityChanges(f: InactivityForm, saved: Inactivity): number {
+  return [f.enabled !== saved.enabled, f.days.trim() !== String(saved.days), f.mb.trim() !== String(saved.threshold_mb)].filter(Boolean).length
 }
 
 /** 开启时的确认文案：说清会发生什么 */

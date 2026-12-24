@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkInactivityForm, enableConfirmText, inactivityDirty, inactivitySchema, pausedByText, pausedListSchema } from './inactivity-model'
+import { checkInactivityForm, enableConfirmText, inactivityChanges, inactivitySchema, pausedByText, pausedListSchema } from './inactivity-model'
 
 describe('inactivity-model', () => {
   it('校验天数与门槛', () => {
@@ -19,9 +19,9 @@ describe('inactivity-model', () => {
 
   it('改动判定', () => {
     const saved = inactivitySchema.parse({ enabled: false, days: 15, threshold_mb: 100, would_pause: 3 })
-    expect(inactivityDirty({ enabled: false, days: '15', mb: '100' }, saved)).toBe(false)
-    expect(inactivityDirty({ enabled: true, days: '15', mb: '100' }, saved)).toBe(true)
-    expect(inactivityDirty({ enabled: false, days: ' 15 ', mb: '200' }, saved)).toBe(true)
+    expect(inactivityChanges({ enabled: false, days: '15', mb: '100' }, saved)).toBe(0)
+    expect(inactivityChanges({ enabled: true, days: '15', mb: '100' }, saved)).toBe(1)
+    expect(inactivityChanges({ enabled: true, days: ' 15 ', mb: '200' }, saved)).toBe(2)
   })
 
   it('来源文案与确认文案', () => {

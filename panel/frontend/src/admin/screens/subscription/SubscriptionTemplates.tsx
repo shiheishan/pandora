@@ -1,13 +1,16 @@
-import { Card, Table, Tag } from '../../../ui'
+import { useState } from 'react'
+import { Table, Tag } from '../../../ui'
+import { Fold } from '../../kit'
 import { CLIENT_FORMATS } from './subscription'
 import css from './subscription.module.css'
 
-/** 订阅模板：只读表格，与后端 render.DetectFormat 同口径（数据在 subscription.ts） */
+/** 哪个客户端拿到什么格式：只读对照表，查的时候才展开；与后端 render.DetectFormat 同口径（数据在 subscription.ts） */
 export function SubscriptionTemplates() {
+  const [open, setOpen] = useState(false)
   return (
-    <Card title="订阅模板" subtitle="按客户端的 UA 认格式；认不出的给通用格式" flush>
+    <Fold title="客户端与订阅格式对照" hint="按客户端自动识别，不用设置" open={open} onToggle={setOpen}>
       <Table
-        label="订阅模板"
+        label="客户端与订阅格式对照"
         rows={CLIENT_FORMATS}
         rowKey={(r) => r.clients}
         columns={[
@@ -39,6 +42,6 @@ export function SubscriptionTemplates() {
           },
         ]}
       />
-    </Card>
+    </Fold>
   )
 }

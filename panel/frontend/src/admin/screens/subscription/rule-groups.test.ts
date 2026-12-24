@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDrafts, draftFrom, draftsChanged, groupFrom, newDraft, type RuleGroup } from './rule-groups'
+import { checkDrafts, draftFrom, draftChanges, groupFrom, newDraft, type RuleGroup } from './rule-groups'
 
 const claude: RuleGroup = { preset: 'claude', name: 'Claude', enabled: false, rules: ['DOMAIN-SUFFIX,claude.ai', 'IP-ASN,399358'], exclude_countries: ['HK'] }
 
@@ -9,8 +9,10 @@ describe('分流组编辑稿', () => {
     expect(d.rules).toBe('DOMAIN-SUFFIX,claude.ai\nIP-ASN,399358')
     expect(d.countries).toBe('HK')
     expect(groupFrom(d)).toEqual(claude)
-    expect(draftsChanged([d], [claude])).toBe(false)
-    expect(draftsChanged([{ ...d, enabled: true }], [claude])).toBe(true)
+    expect(draftChanges([d], [claude])).toBe(0)
+    expect(draftChanges([{ ...d, enabled: true }], [claude])).toBe(1)
+    expect(draftChanges([], [claude])).toBe(1)
+    expect(draftChanges([d, newDraft()], [claude])).toBe(1)
   })
 
   it('规则按行拆、去空行，国家按逗号空格拆并大写', () => {

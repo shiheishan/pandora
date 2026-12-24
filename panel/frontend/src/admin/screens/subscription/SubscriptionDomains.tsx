@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
+import { RowMenu } from '../../../components/ui/row-menu'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Input, Menu, QueryView, Select, Table, useToast } from '../../../ui'
+import { Button, Card, ConfirmModal, Input, QueryView, Select, Table, useToast } from '../../../ui'
 import { Callout } from '../../kit'
 import {
   NEW_RESELLER_SCOPE,
@@ -23,7 +24,6 @@ import {
 import { SUB_KEY, useFailure, useInvalidateSubscription } from './subscription-queries'
 import nodesCss from '../nodes/nodes.module.css'
 import css from './SubscriptionDomains.module.css'
-import subCss from './subscription.module.css'
 
 export function SubscriptionDomains() {
   const api = useApi()
@@ -228,13 +228,7 @@ function DomainsFlatView({ saved, userGroups }: { saved: DomainConfig; userGroup
             header: '',
             align: 'right',
             render: (row) => (
-              <Menu
-                label={`${row.host} 的操作`}
-                triggerLabel={`${row.host} 的操作`}
-                triggerClassName={subCss.rowMenu}
-                trigger={<span aria-hidden="true">⋯</span>}
-                entries={[{ key: 'remove', label: '移除', danger: true, disabled, onSelect: () => remove(row.groupId, row.baseUrl) }]}
-              />
+              <RowMenu name={row.host} entries={[{ key: 'remove', label: '移除', danger: true, disabled, onSelect: () => remove(row.groupId, row.baseUrl) }]} />
             ),
           },
         ]}

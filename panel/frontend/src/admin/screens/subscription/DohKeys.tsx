@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { isApiError } from '../../../core/api-error'
+import { RowMenu } from '../../../components/ui/row-menu'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Input, Menu, Modal, QueryView, Table, Tag, useToast } from '../../../ui'
+import { Button, Card, ConfirmModal, Input, Modal, QueryView, Table, Tag, useToast } from '../../../ui'
 import { CopyButton } from '../../kit'
 import {
   checkDohKeyForm,
@@ -20,7 +21,6 @@ import {
 import { SUB_KEY, useFailure, useInvalidateSubscription } from './subscription-queries'
 import nodesCss from '../nodes/nodes.module.css'
 import css from './DohKeys.module.css'
-import subCss from './subscription.module.css'
 
 /** 订阅下发页的「DoH 密钥」卡：站点级密钥，借给别的机场或自用，各自限额、可随时吊销 */
 export function DohKeys() {
@@ -203,7 +203,7 @@ function DohKeysView({ list }: { list: DohKeyList }) {
           {
             key: 'status',
             header: '状态',
-            render: (row) => <Tag tone="neutral">{row.active ? '使用中' : '已吊销'}</Tag>,
+            render: (row) => <Tag tone={row.active ? 'ok' : 'neutral'}>{row.active ? '使用中' : '已吊销'}</Tag>,
           },
           {
             key: 'actions',
@@ -211,11 +211,8 @@ function DohKeysView({ list }: { list: DohKeyList }) {
             align: 'right',
             render: (row) =>
               row.active ? (
-                <Menu
-                  label={`${row.label}的操作`}
-                  triggerLabel={`${row.label}的操作`}
-                  triggerClassName={subCss.rowMenu}
-                  trigger={<span aria-hidden="true">⋯</span>}
+                <RowMenu
+                  name={row.label}
                   entries={[
                     { key: 'edit', label: '编辑', onSelect: () => setEditing(row) },
                     { key: 'revoke', label: '吊销', danger: true, onSelect: () => setRevoking(row) },

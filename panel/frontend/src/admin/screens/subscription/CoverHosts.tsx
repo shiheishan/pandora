@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { RowMenu } from '../../../components/ui/row-menu'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Input, Menu, QueryView, Table, useToast } from '../../../ui'
+import { Button, Card, ConfirmModal, Input, QueryView, Table, useToast } from '../../../ui'
 import { checkCoverForm, coverHostDeletedSchema, coverHostListSchema, coverHostSchema, existingCover, type CoverHost } from './cover-form'
 import { SUB_KEY, useFailure, useInvalidateSubscription } from './subscription-queries'
 import css from './CoverHosts.module.css'
-import subCss from './subscription.module.css'
 
 /** 订阅里用伪装域名代替入口 IP：真实地址只由订阅链接下的私有 DoH 解析（后端 node_cover_hosts） */
 export function CoverHosts() {
@@ -154,13 +154,7 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
             header: '',
             align: 'right',
             render: (r) => (
-              <Menu
-                label={`${r.address} 的操作`}
-                triggerLabel={`${r.address} 的操作`}
-                triggerClassName={subCss.rowMenu}
-                trigger={<span aria-hidden="true">⋯</span>}
-                entries={[{ key: 'remove', label: '移除', danger: true, disabled: busy, onSelect: () => setRemoving(r) }]}
-              />
+              <RowMenu name={r.address} entries={[{ key: 'remove', label: '移除', danger: true, disabled: busy, onSelect: () => setRemoving(r) }]} />
             ),
           },
         ]}

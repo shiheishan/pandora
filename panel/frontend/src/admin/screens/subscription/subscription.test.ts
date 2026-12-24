@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLASH_META_DNS_MAX_BYTES, CLIENT_FORMATS, clashMetaDNSError, NO_DOH_FORMATS, REWRITE_CLIENTS, checkRewriteForm, extrasAutoBuild, extrasBody, extrasFormFrom, fetchLimitError, importMinutesError, subscriptionExtrasSchema, type SubscriptionExtras } from './subscription'
+import { CLASH_META_DNS_MAX_BYTES, CLIENT_FORMATS, clashMetaDNSError, NO_DOH_FORMATS, REWRITE_CLIENTS, checkRewriteForm, extrasSaveBody, extrasBody, extrasFormFrom, fetchLimitError, importMinutesError, subscriptionExtrasSchema, type SubscriptionExtras } from './subscription'
 
 const saved: SubscriptionExtras = {
   info_nodes: false,
@@ -32,7 +32,9 @@ describe('import guard (订阅导入限时)', () => {
     expect(importMinutesError('0')).toBe('导入时限要在 1 到 60 分钟之间')
     expect(importMinutesError('61')).toBe('导入时限要在 1 到 60 分钟之间')
     expect(importMinutesError('60')).toBeNull()
-    expect(extrasAutoBuild({ ...form, importMinutes: '90' }, saved)).toEqual({ errors: { import_guard_minutes: '导入时限要在 1 到 60 分钟之间' } })
+    expect(extrasSaveBody({ ...form, importGuard: 'first', importMinutes: '90' }, saved)).toEqual({ errors: { import_guard_minutes: '导入时限要在 1 到 60 分钟之间' } })
+    // 选「不限」时那一行不显示，不能让看不见的错误拦住保存
+    expect(extrasSaveBody({ ...form, protocolPrefix: !form.protocolPrefix, importMinutes: '90' }, saved)).toEqual({ body: { protocol_prefix: !form.protocolPrefix } })
   })
 
   it('treats an old backend without the fields as off / 5', () => {
@@ -99,28 +101,28 @@ describe('CLIENT_FORMATS', () => {
   })
 })
 
-describe('extrasAutoBuild', () => {
+describe('extrasSaveBody', () => {
   const s: SubscriptionExtras = { info_nodes: false, protocol_prefix: false, clash_fake_ip: false, clash_meta_dns: '', fetch_limit_per_hour: 60, host_rewrites: [], import_shortlink_url: '', import_telegram_url: '', import_guard: 'off', import_guard_minutes: 5 }
   const f = extrasFormFrom(s)
   it('没改动给 null，只带改了的键', () => {
-    expect(extrasAutoBuild(f, s)).toBeNull()
-    expect(extrasAutoBuild({ ...f, protocolPrefix: true }, s)).toEqual({ body: { protocol_prefix: true } })
-    expect(extrasAutoBuild({ ...f, clashFakeIP: true }, s)).toEqual({ body: { clash_fake_ip: true } })
+    expect(extrasSaveBody(f, s)).toBeNull()
+    expect(extrasSaveBody({ ...f, protocolPrefix: true }, s)).toEqual({ body: { protocol_prefix: true } })
+    expect(extrasSaveBody({ ...f, clashFakeIP: true }, s)).toEqual({ body: { clash_fake_ip: true } })
   })
   it('短链转换网站去首尾空白，没变不发', () => {
-    expect(extrasAutoBuild({ ...f, shortlink: ' https://short.example.test/ ' }, s)).toEqual({ body: { import_shortlink_url: 'https://short.example.test/' } })
+    expect(extrasSaveBody({ ...f, shortlink: ' https://short.example.test/ ' }, s)).toEqual({ body: { import_shortlink_url: 'https://short.example.test/' } })
     const withURL = { ...s, import_shortlink_url: 'https://short.example.test/' }
-    expect(extrasAutoBuild(extrasFormFrom(withURL), withURL)).toBeNull()
-    expect(extrasAutoBuild({ ...extrasFormFrom(withURL), shortlink: '' }, withURL)).toEqual({ body: { import_shortlink_url: '' } })
+    expect(extrasSaveBody(extrasFormFrom(withURL), withURL)).toBeNull()
+    expect(extrasSaveBody({ ...extrasFormFrom(withURL), shortlink: '' }, withURL)).toEqual({ body: { import_shortlink_url: '' } })
   })
   it('TG 群链接去首尾空白，没变不发，清空发空串', () => {
-    expect(extrasAutoBuild({ ...f, telegram: ' https://t.me/example_group ' }, s)).toEqual({ body: { import_telegram_url: 'https://t.me/example_group' } })
+    expect(extrasSaveBody({ ...f, telegram: ' https://t.me/example_group ' }, s)).toEqual({ body: { import_telegram_url: 'https://t.me/example_group' } })
     const withTG = { ...s, import_telegram_url: 'https://t.me/example_group' }
-    expect(extrasAutoBuild(extrasFormFrom(withTG), withTG)).toBeNull()
-    expect(extrasAutoBuild({ ...extrasFormFrom(withTG), telegram: '' }, withTG)).toEqual({ body: { import_telegram_url: '' } })
+    expect(extrasSaveBody(extrasFormFrom(withTG), withTG)).toBeNull()
+    expect(extrasSaveBody({ ...extrasFormFrom(withTG), telegram: '' }, withTG)).toEqual({ body: { import_telegram_url: '' } })
   })
   it('拉取上限不合法时给错误、不发请求', () => {
-    expect(extrasAutoBuild({ ...f, fetchLimit: '0' }, s)).toEqual({ errors: { fetch_limit_per_hour: '每小时拉取上限要在 1 到 10000 之间' } })
+    expect(extrasSaveBody({ ...f, fetchLimit: '0' }, s)).toEqual({ errors: { fetch_limit_per_hour: '每小时拉取上限要在 1 到 10000 之间' } })
   })
 })
 

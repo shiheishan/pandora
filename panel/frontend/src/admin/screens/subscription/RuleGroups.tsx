@@ -1,14 +1,19 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { RowMenu } from '../../../components/ui/row-menu'
+import type { SaveResult } from '../../../components/ui/save-scope-logic'
+import { useSaveSection } from '../../../components/ui/save-scope'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Input, QueryView, Switch, Tag, TextArea, useToast } from '../../../ui'
+import { Button, Card, Input, QueryView, Switch, Tag, TextArea } from '../../../ui'
+import { IconChevronDown } from '../../../ui/icons'
 import {
   MAX_RULE_GROUPS,
   RULE_TYPES,
   checkDrafts,
   draftFrom,
-  draftsChanged,
+  draftChanges,
   groupFrom,
+  groupSummary,
   newDraft,
   presetNote,
   ruleGroupsResponseSchema,
@@ -20,7 +25,7 @@ import css from './RuleGroups.module.css'
 
 const PATH = 'v1/settings/subscription/rule-groups'
 
-/** 订阅下发页的「分流规则」卡：各组的开关、组名、规则、可用节点，删组、加组，整份保存 */
+/** 订阅下发页的「分流规则」：每组收成一行（开关、几条规则），点开改组名、国家与规则；整份从保存条提交 */
 export function RuleGroups() {
   const api = useApi()
   const query = useQuery({
@@ -36,31 +41,58 @@ export function RuleGroups() {
 
 function RuleGroupsForm({ saved }: { saved: RuleGroup[] }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateSubscription()
   const [drafts, setDrafts] = useState<RuleGroupDraft[]>(() => saved.map(draftFrom))
   const [errors, setErrors] = useState<Record<string, string>>({})
-
-  const save = useMutation({
-    mutationFn: (groups: RuleGroup[]) => api.post(PATH, ruleGroupsResponseSchema, { body: { rule_groups: groups } }),
-    onSuccess: () => invalidate(),
-  })
-  const busy = save.isPending
-  const dirty = draftsChanged(drafts, saved)
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [busy, setBusy] = useState(false)
 
   const update = (key: string, patch: Partial<RuleGroupDraft>) => setDrafts((cur) => cur.map((d) => (d.key === key ? { ...d, ...patch } : d)))
-  const remove = (key: string) => setDrafts((cur) => cur.filter((d) => d.key !== key))
-
-  const submit = () => {
-    const local = checkDrafts(drafts)
-    setErrors(local)
-    if (Object.keys(local).length > 0) return
-    save.mutate(drafts.map(groupFrom), {
-      onSuccess: () => toast('分流规则已保存，客户端下次更新订阅后生效'),
-      onError: (e) => fail(e, (fields) => setErrors(fields)),
+  const toggle = (key: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur)
+      if (!next.delete(key)) next.add(key)
+      return next
     })
+  const add = () => {
+    const draft = newDraft()
+    setDrafts((cur) => [...cur, draft])
+    toggle(draft.key)
   }
+  /** 标错并展开出错的组：收着的组看不到错在哪 */
+  const reject = (fields: Record<string, string>) => {
+    setErrors(fields)
+    setOpen((cur) => new Set([...cur, ...drafts.filter((_, i) => Object.keys(fields).some((k) => k.startsWith(`rule_groups.${i}.`))).map((d) => d.key)]))
+  }
+
+  const save = async (): Promise<SaveResult> => {
+    const local = checkDrafts(drafts)
+    if (Object.keys(local).length > 0) {
+      reject(local)
+      return false
+    }
+    setErrors({})
+    setBusy(true)
+    try {
+      await api.post(PATH, ruleGroupsResponseSchema, { body: { rule_groups: drafts.map(groupFrom) } })
+      await invalidate()
+      return '分流规则已保存，客户端下次更新订阅后生效'
+    } catch (e) {
+      fail(e, reject)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  useSaveSection({
+    count: draftChanges(drafts, saved),
+    save,
+    reset: () => {
+      setDrafts(saved.map(draftFrom))
+      setErrors({})
+    },
+  })
 
   const field = (i: number, name: string) => errors[`rule_groups.${i}.${name}`]
 
@@ -70,74 +102,71 @@ function RuleGroupsForm({ saved }: { saved: RuleGroup[] }) {
       subtitle="只对 Clash 系、sing-box、Surge、Surfboard 生效"
       flush
       aria-label="分流规则"
-      footer={
-        <div className={css.foot}>
-          <Button size="sm" disabled={busy || drafts.length >= MAX_RULE_GROUPS} onClick={() => setDrafts((cur) => [...cur, newDraft()])}>
-            新加一组
-          </Button>
-          {errors.rule_groups && <span className={css.error}>{errors.rule_groups}</span>}
-          <span className={css.spacer} />
-          <Button size="sm" variant="text" disabled={!dirty || busy} onClick={() => { setDrafts(saved.map(draftFrom)); setErrors({}) }}>
-            还原
-          </Button>
-          <Button size="sm" variant="primary" disabled={!dirty} busy={busy} onClick={submit}>
-            保存
-          </Button>
-        </div>
+      extra={
+        <Button size="sm" disabled={busy || drafts.length >= MAX_RULE_GROUPS} onClick={add}>
+          新加一组
+        </Button>
       }
     >
+      {errors.rule_groups && (
+        <p className={css.error} role="alert">
+          {errors.rule_groups}
+        </p>
+      )}
       {drafts.length === 0 && <p className={css.empty}>没有分流组，订阅里不带分流规则。</p>}
       {drafts.map((d, i) => {
         const note = presetNote(d.preset)
+        const expanded = open.has(d.key)
+        const name = d.name.trim() || '未命名的组'
         return (
-          <section key={d.key} className={css.group} aria-label={`分流组 ${d.name || i + 1}`}>
+          <section key={d.key} className={css.group} aria-label={`分流组 ${name}`}>
             <div className={css.head}>
-              <Input
-                label="组名"
-                size="sm"
-                value={d.name}
-                maxLength={64}
-                disabled={busy}
-                fieldClassName={css.name}
-                error={field(i, 'name') ?? field(i, 'preset')}
-                onChange={(e) => update(d.key, { name: e.target.value })}
-              />
-              <Input
-                label="排除的落地国家"
-                placeholder="JP,US"
-                size="sm"
-                mono
-                value={d.countries}
-                disabled={busy}
-                fieldClassName={css.countries}
-                error={field(i, 'exclude_countries')}
-                onChange={(e) => update(d.key, { countries: e.target.value })}
-              />
-              <div className={css.headActions}>
+              <button type="button" className={css.toggle} aria-expanded={expanded} onClick={() => toggle(d.key)}>
+                <IconChevronDown className={css.chevron} />
+                <span className={css.name}>{name}</span>
                 {d.preset !== '' && <Tag tone="neutral">预置</Tag>}
-                <Switch
-                  label={d.enabled ? '开着' : '关着'}
-                  aria-label={`启用 ${d.name || '这一组'}`}
-                  checked={d.enabled}
-                  disabled={busy}
-                  onChange={(e) => update(d.key, { enabled: e.target.checked })}
-                />
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => remove(d.key)}>
-                  删除
-                </Button>
-              </div>
+                <span className={css.summary}>{groupSummary(d)}</span>
+              </button>
+              <Switch aria-label={`启用 ${name}`} checked={d.enabled} disabled={busy} onChange={(e) => update(d.key, { enabled: e.target.checked })} />
+              <RowMenu
+                name={name}
+                entries={[{ key: 'remove', label: '删除', danger: true, disabled: busy, onSelect: () => setDrafts((cur) => cur.filter((x) => x.key !== d.key)) }]}
+              />
             </div>
-            <TextArea
-              label="规则（一行一条）"
-              mono
-              rows={6}
-              value={d.rules}
-              disabled={busy}
-              placeholder={`DOMAIN-SUFFIX,example.com\nIP-CIDR,198.51.100.0/24\n可用类型：${RULE_TYPES.join(' ')}`}
-              error={field(i, 'rules')}
-              onChange={(e) => update(d.key, { rules: e.target.value })}
-            />
-            {note && <p className={css.note}>{note}</p>}
+            {expanded && (
+              <div className={css.body}>
+                <div className={css.fields}>
+                  <Input
+                    label="组名"
+                    value={d.name}
+                    maxLength={64}
+                    disabled={busy}
+                    error={field(i, 'name') ?? field(i, 'preset')}
+                    onChange={(e) => update(d.key, { name: e.target.value })}
+                  />
+                  <Input
+                    label="排除的落地国家"
+                    placeholder="JP,US"
+                    mono
+                    value={d.countries}
+                    disabled={busy}
+                    error={field(i, 'exclude_countries')}
+                    onChange={(e) => update(d.key, { countries: e.target.value })}
+                  />
+                </div>
+                <TextArea
+                  label="规则（一行一条）"
+                  mono
+                  rows={10}
+                  value={d.rules}
+                  disabled={busy}
+                  placeholder={`DOMAIN-SUFFIX,example.com\nIP-CIDR,198.51.100.0/24\n可用类型：${RULE_TYPES.join(' ')}`}
+                  error={field(i, 'rules')}
+                  onChange={(e) => update(d.key, { rules: e.target.value })}
+                />
+                {note && <p className={css.note}>{note}</p>}
+              </div>
+            )}
           </section>
         )
       })}

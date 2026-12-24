@@ -1,41 +1,15 @@
-/* 订阅下发页共用样式。附加设置卡（SubscriptionTab.tsx）用 stack / extrasField / faint；
-   订阅模板表（SubscriptionTemplates.tsx）用 clients / cell2。 */
+/* 订阅下发页共用样式。格式对照表（SubscriptionTemplates.tsx）用 clients / cell2。 */
 
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  gap: var(--space-32);
 }
 
 .faint {
   color: var(--text-2);
   font-size: var(--fs-body-sm);
   line-height: var(--lh-body);
-}
-
-/* 附加设置卡里开关行下面的数字输入（每小时拉取上限）：与 SettingRow 同样的留白与分隔线 */
-.extrasField {
-  padding: var(--space-16) var(--row-pad-inline);
-  border-top: 1px solid var(--border);
-}
-
-
-/* 行尾「⋯」菜单的触发按钮（伪装域名、替换映射、订阅域名、DoH 密钥、分流组） */
-.rowMenu {
-  width: var(--h-control-xs);
-  height: var(--h-control-xs);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-2);
-  font-size: var(--fs-h3);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.rowMenu:hover {
-  background: var(--surface-2);
-  color: var(--text);
 }
 
 /* 模板表客户端列：名称 + （fallback 行的）「默认」标签 */
@@ -82,34 +56,38 @@
   display: contents;
 }
 
-/* 不活跃暂停卡（InactivityPause.tsx）：两个数字输入并排、底行说明 + 保存 */
+/* 不活跃暂停（InactivityPause.tsx）：天数与流量门槛并排 */
 .inactInputs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 220px));
-  gap: var(--space-16);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
 }
 
-.inactFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
+/* 已暂停列表的筛选条；选中后同一位置换成批量条，表格不跳 */
+.pausedBar {
+  padding: var(--space-12) var(--row-pad-inline);
 }
 
-/* 自定义 DNS 卡（ClashMetaDNS.tsx）底部的「恢复内置 / 保存」按钮组 */
-.dnsActions {
+.none {
+  margin: 0;
+  padding: var(--space-8) var(--row-pad-inline);
+  color: var(--text-2);
+}
+
+/* 自定义 DNS（ClashMetaDNS.tsx） */
+.dns {
   display: flex;
-  flex-shrink: 0;
-  gap: var(--space-8);
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+
+.dns > :first-child {
+  width: 100%;
 }
 
 @media (max-width: 639px) {
   .inactInputs {
     grid-template-columns: 1fr;
-  }
-  .inactFoot {
-    flex-direction: column;
-    align-items: stretch;
   }
 }

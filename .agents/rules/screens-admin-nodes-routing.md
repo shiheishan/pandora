@@ -24,9 +24,12 @@ globs:
 - 权限组的 `region` 在界面上叫「备注」（卡片显示「标识 · 备注」）；编辑时保留状态下拉（启用 / 排空中 / 已停用）。线路按套餐绑定、在套餐页管，权限组页只读列出绑定的套餐名，不管套餐版本。
 
 ## 订阅下发
-- 三段：附加设置（两个开关 + 每小时拉取上限输入 + 段内保存；部分更新只发改了的键，上限前端校验 `fetchLimitError` 与后端同文案，422 标在输入框上；保存后下一次拉取就生效）→ 订阅模板 → 订阅域名；
-- 分流规则卡（`RuleGroups.tsx`，紧跟附加设置，没有样稿，做最朴素的一页）：`GET/POST v1/settings/subscription/rule-groups` 整份替换（`{rule_groups: [...]}`，没有重认证与幂等键），每组一块：组名、不进这组的落地国家（逗号分隔，缺省 HK）、开关、删除、规则文本框（一行一条），底栏「新加一组 / 还原 / 保存」；预置组标「预置」并说明改不了的特殊规则。纯函数与本地检查在 `rule-groups.ts`（`checkDrafts` 的键 `rule_groups.<序号>.<字段>` 与文案同后端 `settings/service/subscription_rule_groups.go`），422 的 fields 落回对应组的输入框；假后端 `dev/mock/admin/subscription.ts` 同规则（两条 IP 段换成文档保留地址）。保存后下一次拉取生效。
-- Clash Meta 自定义 DNS 卡（`ClashMetaDNS.tsx`，模板与域名页、订阅模板与订阅域名之间）：一个文本框加「恢复内置 / 保存」，只发 `clash_meta_dns`；本地检查 `clashMetaDNSError` 只挡 Tab、`dns:` 行与 16 KB，其余 YAML 与键的校验在后端，422 的 `fields.clash_meta_dns` 标在框下；后端回的是整理过的写法，保存后框里换成它。填了时附加设置卡的 fake-ip 开关说明改成「不看这个开关」。
-- 订阅模板与订阅域名都是 Card 里带表头的 Table（模板：客户端 / UA 关键词 / 格式；域名：域名 / 作用范围 / 移除）。
+- **保存方式**：「下发设置」与「模板与域名」两个页签各包一个 `SaveScopeProvider`（规矩在 screens-admin-system 第一条），开关、输入、分流规则、不活跃暂停、自定义 DNS 都从底部保存条提交；域名、伪装域名、替换映射、DoH 密钥是逐条增删的列表，点了就生效。
+- 「下发设置」依次是订阅内容（三个开关）、拉取与导入、分流规则、不活跃暂停、已暂停的订阅（一份都没有时只写一句）；前两块是同一个表单（`SubscriptionTab.tsx`），部分更新只发改了的键，上限前端校验 `fetchLimitError` 与后端同文案，422 标在输入框上，保存后下一次拉取就生效；防泄露选「不限」时导入窗口那一行不显示，也不校验它。
+- 不活跃暂停（`InactivityPause.tsx`）：从关到开时，保存先调 preview、弹框说影响多少份，点「开启」才真存；取消就留在没保存的状态。
+- 「模板与域名」先放订阅域名，自定义 DNS 与客户端格式对照表收在 `Fold` 里（用着自定义 DNS 时缺省展开）。
+- 分流规则（`RuleGroups.tsx`）：`GET/POST v1/settings/subscription/rule-groups` 整份替换（`{rule_groups: [...]}`，没有重认证与幂等键），每组收成一行（名字、`groupSummary` 的几条规则与不走哪些国家、开关、「⋯」里的删除），点开改组名、不进这组的落地国家（逗号分隔，缺省 HK）与规则（一行一条）；保存出错时自动展开出错的组。预置组标「预置」并说明改不了的特殊规则。纯函数与本地检查在 `rule-groups.ts`（`checkDrafts` 的键 `rule_groups.<序号>.<字段>` 与文案同后端 `settings/service/subscription_rule_groups.go`），422 的 fields 落回对应组的输入框；假后端 `dev/mock/admin/subscription.ts` 同规则（两条 IP 段换成文档保留地址）。保存后下一次拉取生效。
+- Clash Meta 自定义 DNS（`ClashMetaDNS.tsx`）：一个文本框加「清空，改用内置模板」，只发 `clash_meta_dns`；本地检查 `clashMetaDNSError` 只挡 Tab、`dns:` 行与 16 KB，其余 YAML 与键的校验在后端，422 的 `fields.clash_meta_dns` 标在框下；后端回的是整理过的写法，保存后框里换成它。填了时「下发设置」的 fake-ip 开关说明改成「这个开关不起作用」。
+- 对照表与订阅域名都是带表头的 Table（对照表：客户端 / UA 关键词 / 格式；域名：域名 / 作用范围 / 「⋯」里的移除）。替换映射的适用客户端是下拉多选（`HostRewrites.tsx` 的 `ClientPicker`）。
 - 订阅模板只读：`subscription.ts` 的 `CLIENT_FORMATS` 列「客户端 → 格式」，与后端 `render.DetectFormat` 同口径（后端改判断顺序或关键词要同步）；不调模板接口，没有编辑、预览、恢复内置、设为默认，不出现 Surge。
 - 订阅域名平铺：接口仍是分组整份替换（`PUT v1/subscription-domains`），`domain-groups.ts` 的 `flattenDomains` 按组展开、作用范围取所在组的用户组；添加框旁有「作用范围」下拉（`domainScopeOptions`：每个现有组一项；没有缺省组时最前面是「缺省（新建）」；初值 `defaultScopeValue`），选了组就加进那个组（`addDomainBody` 的 `groupId`），否则加进缺省组（没有就新建「缺省」组），权重 1；移除组里最后一个域名时整组删除，先确认。其余组的名称、缺省、权重、用户组原样带回。不显示权重、分数、健康状态。

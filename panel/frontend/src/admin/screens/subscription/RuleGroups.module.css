@@ -1,42 +1,72 @@
-/* 分流规则卡（RuleGroups.tsx）：一组一块，块之间分隔线 */
+/* 分流规则（RuleGroups.tsx）：一组一行，点开在行下面编辑 */
 
 .group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--row-pad-inline);
   border-bottom: 1px solid var(--border);
 }
 
 .head {
   display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-4) var(--row-pad-inline);
+}
+
+/* 整段名字都能点开，不只是箭头 */
+.toggle {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-8) var(--space-16);
+  align-items: center;
+  gap: var(--space-2) var(--space-8);
+  min-width: 0;
+  padding: var(--space-8) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-2);
+  transform: rotate(-90deg);
+  transition: transform var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.toggle[aria-expanded='true'] .chevron {
+  transform: none;
 }
 
 .name {
-  flex: 1 1 220px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.countries {
-  flex: 1 1 220px;
-  min-width: 0;
+.summary,
+.note {
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body);
 }
 
-.headActions {
+.body {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-12);
-  padding-top: var(--space-4);
+  padding: var(--space-4) var(--row-pad-inline) var(--space-16);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  align-items: start;
 }
 
 .note {
   margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-body);
 }
 
 .empty {
@@ -45,26 +75,15 @@
   color: var(--text-2);
 }
 
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  width: 100%;
-}
-
-.spacer {
-  flex: 1;
-}
-
 .error {
+  margin: 0;
+  padding: var(--space-8) var(--row-pad-inline);
   color: var(--danger);
   font-size: var(--fs-body-sm);
 }
 
 @media (max-width: 639px) {
-  .head {
-    flex-direction: column;
-    align-items: stretch;
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
