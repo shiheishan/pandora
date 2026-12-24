@@ -8,7 +8,7 @@ globs:
 
 ## 样式规则
 
-字号、字重、颜色、间距、框、左缘对齐、按钮与切换类怎么用、确认方式（高风险长按）、设置说明的字数：只看 `design-spec.md`（两端共用一份，后台独有的在 `design-spec-admin.md` 第 10 节）。本文件只讲后台页面的结构、数据与 kit 组件。
+设计系统、确认方式（高风险长按）、设置说明的字数：只看 `design-spec.md`（两端共用一份，后台独有的在 `design-spec-admin.md` 第 10 节）。本文件只讲后台页面的结构、数据与 kit 组件；其中讲外观的句子（照样稿 admin-v4、几栏、多宽）是现状记录，不是约束。
 
 - 深链定位：带 `?focus=<锚>` 进页时外框（`focus-param.ts`）找 `data-focus="<锚>"` 的那一块，滚到中间、描边约 1.6 秒、聚焦里面第一个控件。`modules.ts` 的 `PALETTE_SETTINGS` 每个锚都要在该模块页面里有 `data-focus`（`admin.test.ts` 核对）。
 
@@ -64,5 +64,5 @@ globs:
   - `Table`：列可设 `sortable`，配 `sort` / `onSortChange`；另有 `footer`、`stickyHeader`、`boxed`（装进带框盒子，样稿 `.box` 里的表）、`rowClassName(row)`；列可设 `hideOnMobile`（≤639 整列隐藏，对应样稿 `.h-m`；有列收起的表在手机上撤掉 560 最小宽），手机上一律只留两三列、不靠横向滚动；收起列里要紧的信息补在留下的格里，用全局类 `m-only`（另起一行）/ `m-only-inline`（接在同一行），定义在 `styles/base.css`，对应样稿 `.m-only`，只在 ≤639 出现，不在模块 CSS 里各写一份；分页放进表尾用 `<Pager inline>`
   - `Card({ title?, subtitle?, extra?, footer?, tint?, flush? })`：头 48 高带底线、`footer` 是带顶线的底栏（说明 + 保存按钮）；表格、行列表放进去用 `flush`
   - 图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
-  - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
+  - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观要改就改组件本身，页面不单独覆盖它们的颜色与尺寸（同类同样，`design-spec.md` 第 5 节）
 - 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。

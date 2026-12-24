@@ -20,7 +20,7 @@ globs:
 - 流量接口的字节一律是十进制字符串（numeric 聚合，可能超过 2^53），不是 JSON number；占比用 BigInt 算（`rank.ts`）。
 - 分层：数据到卡片、行、文案的映射全部放纯函数（`logic.ts` 问候 / 要处理 / 今天，`chart.ts` 趋势图，`rank.ts` 流量排行，`system.ts` 系统状态与备份摘要，都有单测），组件只负责摆放；共用小件（分节、箭头链接、卡内空 / 错 / 骨架）在 `parts.tsx`。
 - 图表手写 SVG（`preserveAspectRatio="none"` + `non-scaling-stroke`），柱、圆点、刻度、气泡用 HTML 绝对定位；不引图表库；悬停与方向键逐点查看数值；动态 style 只用于条宽、坐标百分比。
-- 颜色：按 `design-spec.md` 第 3 节，图表与柱用中性色（`--text` / `--text-2`），只有要处理的用 `--warn` / `--danger`；虚线与次要文字 `--text-2`。
+- 颜色（现状）：图表与柱用中性色（`--text` / `--text-2`），要处理的用 `--warn` / `--danger`；虚线与次要文字 `--text-2`。图表可以上色（`chart-1…5`），但要处理的要比正常的显眼（`design-spec-admin.md`）。
 - 格式化（字节、计数、金额、时间）一律取 `core/format.ts`。
 - 用户流量排行只显示脱敏邮箱（`email_masked`）。
 - 环比基数太小不给百分比（防「较前 30 天 +24988.1%」）：口径不变（近 N 天展示净额对紧邻前 N 天），前一区间 ≤ 0 或不到这一区间的 1/10 时不写百分比，写「前 N 天 ¥X」（`chart.ts` 的 `baseTooSmall`）。「趋势」的指标与区间两个切换并排放在区块标题行右侧。

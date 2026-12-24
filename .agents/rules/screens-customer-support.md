@@ -8,7 +8,7 @@ globs:
 
 # 用户端 · 工单、帮助、消息与邀请返利
 
-外观按样稿 `dev/prototype/customer-v5.html` 的 `#p-ref` `#p-tickets` `#p-msgs` `#p-help` 用 `customer/kit` 拼；功能与口径照下面各条。
+这几页现在用 `customer/kit` 拼（当初照样稿 `dev/prototype/customer-v5.html` 的 `#p-ref` `#p-tickets` `#p-msgs` `#p-help`），外观可以按 `design-spec.md` 重做；功能与口径照下面各条。
 
 工单：
 - 宽屏左列表（300 宽，「＋ 提交新工单」、列表卡）右会话，整块正好占满视口剩下的高度、页面本身不滚（`index.tsx` 的 `useViewportVars` 量出起点 `--tk-top`，放得下时 `html:has(.tk)` 锁滚动；列表与对话各在框里滚，滚到底只用 `scrollTop`，不用会连页面一起滚的 `scrollIntoView`）；手机列表与会话分两屏（`data-view`）；手机打开某张工单或新建时铺满整屏（微信式）：按 `visualViewport` 定位（`--vv-top` / `--vv-h`，键盘弹起时输入框贴着键盘），底下页面锁住不滚；顶栏「‹」加单行标题、下一行状态 · 分类（· 关联订单），右侧撤回 / 问题已解决，中间对话自己滚、停在底部的随对话区变矮仍停在底部，输入框贴底，底部导航藏起（会话与新建的 `article` 带 `data-immersive`，外壳 `.app:has([data-immersive])` 藏 tabbar；列表页顺带渲染的第一张、宽屏空列表顺带的新建表单不带）。列表行：状态、`last_reply_at`（今天时分 / 今年月-日，`listTime`）、标题。以下都不画、不要加回：帮助中心入口（侧栏已有）、列表行的分类与单号行、会话页头的单号、客服头像、自己消息上的「我」、气泡上的日期（日期分隔线已有，只写时分）、新建页的说明句、订单提示、「最多 10 张」与字数计数（超了有报错）。

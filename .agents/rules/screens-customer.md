@@ -5,7 +5,7 @@ globs:
 
 # 用户端页面通用约定
 
-- 页面只改自己目录，不动 `customer/screens/index.ts` 的 `SCREENS` 登记表；内容列、页标题、Logo 由 Shell 按 `customer/pages.ts` 画，页面只管内容区。外观一律按样稿 `dev/prototype/customer-v5.html`，用 `customer/kit` 的套件（`customer-kit.md`）。
+- 页面只改自己目录，不动 `customer/screens/index.ts` 的 `SCREENS` 登记表；内容列、页标题、Logo 由 Shell 按 `customer/pages.ts` 画，页面只管内容区。外观按 `design-spec.md`：重做的页面用新的一套组件，没重做的继续用 `customer/kit`（`customer-kit.md`）。
 - 页面列表（`pages.ts` 的 `PAGES`）：我的套餐 `#/subs`、选购 `#/plans`、确认 `#/checkout`、订单 `#/orders`、钱包 `#/wallet`、邀请返利 `#/referral`、分销中心 `#/reseller`（后台开了分销 `reseller.enabled` 才在侧栏与「我的」页给入口，外框按 `queries.ts` 的 `useResellerEntry` 过滤；还不是分销商时是申请，是分销商时是总览、批量开、按链接续费、列表与先预估再长按销毁，另有「礼品卡」标签：开卡、按张取卡密与复制下载、长按退款、开卡记录，规则见 `module-reseller-gift.md`）、工单支持 `#/tickets`、消息 `#/messages`、帮助中心 `#/help`、账号安全 `#/account`、我的 `#/me`（只在手机有：资料卡、订单 / 消息 / 工单三格、邀请横幅、帮助中心、账号安全、外观、退出登录；桌面落回我的套餐）。没有「概览」页（10-16 设计稿删），公告横条与待支付提醒在我的套餐页。
 - 走不下去的提示页（「这一份现在不能这样操作」「这单没有付成」「暂时没有可买的时长」这类：用户想办的事在这里断了，又不是接口报错）旁边放 `shell/ReportNotice` 的 `<ReportNotice kind="页面.情形[.细分]" />`：显示时报一次「用户碰壁」，每小时报错分组按天看哪个代号新冒出或变多（prod-ops「用户碰壁」；12-10 续费页把能续的订阅判成不能续，服务端全是 200，只有这条看得见）。代号小写、点分 2～4 段、别处已用的不重名；同一个提示分得出是哪种操作就带上（`checkout.sub_gone.renew`）。接口回 4xx 后显示的提示不用放：访问日志已经按路由与错误码记了。
 - 页面之间的约定地址（改任何一个都要同步两端）：

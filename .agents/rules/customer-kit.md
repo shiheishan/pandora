@@ -5,11 +5,11 @@ globs:
 
 # 用户端视觉套件（src/customer/kit）
 
-样稿 `panel/frontend/dev/prototype/customer-v5.html`（森林绿）只当结构参考：它的字号（12.5、13.5、14.5…）与圆角不在令牌刻度上，数值一律以令牌为准，规则以 `design-spec.md` 为准。能用套件的一律用套件，页面自己的 `*.module.css` 只写本页独有的布局与间距。页面只从 `src/customer/kit/index.ts` import（`'../../kit'`）。
+kit 是用户端旧的一套组件（CSS Modules，照样稿 `panel/frontend/dev/prototype/customer-v5.html` 做的）。还没重做的页面继续用它，页面只从 `src/customer/kit/index.ts` import（`'../../kit'`）；重做的页面换成新的一套（`src/components/ui/`，Tailwind + shadcn），见 `design-spec.md` 第 2、4 节。本文件里讲外观的句子（对应样稿哪个类、用哪个令牌、多宽多高）是现状记录，不是约束。
 
 ## 样式规则
 
-字号、字重、颜色、间距、框、按钮与切换类怎么用、确认方式：只看 `design-spec.md`（用户端独有的在 `design-spec-customer.md` 第 9 节）。本文件只讲 kit 组件怎么用。守卫：`tests/tokens.test.ts` 的 "<文件> follows the design spec" 与 `tests/ui/` 的运行时检查。
+设计系统只看 `design-spec.md`（用户端独有的在 `design-spec-customer.md` 第 9 节）。本文件只讲 kit 组件怎么用。
 
 订阅导入页（`src/customer/import/`）也用 kit（`Btn`、`Hero` 的 `Bar` / `Meta`、`List`），因为单页构建不能带上 `ui/index.ts` 连出的 worker，它直接引组件文件，不经 `kit/index.ts`。改 kit 组件时导入页跟着变，看界面守卫里 `customer-import-*` 的截图对比。
 
@@ -23,7 +23,7 @@ globs:
 - 分段控件（样稿 `.seg`）：`ui/Segmented`（radiogroup，方向键可用）。`size="md"` = `.seg`，`size="sm"` = `.me-theme`；角色令牌已把它变成样稿的样子。选项里要带计数（样稿订单页 `.seg em`）就把 label 写成 ReactNode。
 - 输入框、下拉、开关、复选：`ui/Input` / `TextArea` / `Select` / `Switch` / `Checkbox`，表单字段 `ui` 的 `Field` 写法照旧。外观由角色令牌定（高 `--h-control`、圆角 `--radius-control`）。
 - 底部提示：`ui/useToast`（959 以下自动抬到标签栏上方）。加载、出错、空：`ui/QueryView`、`ui/Skeleton`、`ui/Empty`。
-- 状态小标签（样稿 `.st`）：`ui/Tag`，用户端只用 warn / danger / neutral（见上面的规范）。档位名胶囊（样稿 `.chip`）：kit 的 `Chip`。
+- 状态小标签（样稿 `.st`）：`ui/Tag`。档位名胶囊（样稿 `.chip`）：kit 的 `Chip`。
 
 ## 组件一览（样稿类 → 组件）
 
@@ -78,10 +78,9 @@ subs Layers01 · plans ShoppingBag01 · wallet Wallet01 · orders Invoice01 · g
 | `--hot`、`--bar` | 不用渐变：hot 同实心，进度条纯 `--brand` |
 | `body` 点阵底纹 | 不要；角色令牌 `--page-bg` = `--bg`（外框 `.app` 已用） |
 
-- 不写死色值：样稿里写死的 `#fff` 一律 `--surface`，深色模式才成立。样稿的语义绿 `#e4f1e8 / #23603c`（已支付、成功）不上色，只写文字。
-- 断点只有 `max-width: 959px`（手机细节都写在这里）与 `639px`。
+- 不写死色值：样稿里写死的 `#fff` 一律 `--surface`，深色模式才成立。
 - 动效（rise 进场、进度条）都要在 `prefers-reduced-motion: reduce` 下关掉。
 
 ## 角色令牌（ui/ 组件在用户端里的样子）
 
-`ui/` 组件在用户端的样子全由 `styles/roles.css` 的 `[data-density='comfortable']` 块决定（与 `design-tokens.ts` 的 `DENSITY_ROLE_TOKENS` 同源），值看令牌，不在这里抄。改这些键要两个密度块、`ROLE_TOKENS` 一起改，并按 `design-spec.md` 的维护顺序看两端。
+`ui/` 组件在用户端的样子全由 `styles/roles.css` 的 `[data-density='comfortable']` 块决定（与 `design-tokens.ts` 的 `DENSITY_ROLE_TOKENS` 同源），值看令牌，不在这里抄。改这些键要两个密度块、`ROLE_TOKENS` 一起改，并看两端的截图对比（`design-spec.md` 第 11 节）。

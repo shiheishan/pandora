@@ -46,9 +46,9 @@
 - 只写函数组件。props 类型和组件写在同一个文件里，名字是 `<组件>Props`，需要时和组件一起从 `index.ts` 导出（例：`ui/Button.tsx` 的 `ButtonProps`，`ui/index.ts`）。
 - 页面只从 `ui/index.ts` 引基础组件，后台页面另从 `admin/kit/index.ts`、用户端页面另从 `customer/kit/index.ts` 引套件。硬约束和「哪些不导出」见 `.agents/rules/frontend-ui-styles.md`、`screens-admin.md`「kit 组件」、`customer-kit.md`。
 - 组件里的纯逻辑（键盘导航、定位、拆分规整）拆到同目录的 `<名字>-logic.ts` 或同名小写文件里，配单测，组件只管摆放和事件。例：`ui/select-logic.ts`（`Select` 的方向键、首字母、定位）、`ui/pager-logic.ts`、`admin/kit/autosave.ts`（`useAutoSave` 的控制器）。
-- 能用浏览器原生元素就用：弹窗、抽屉基于 `<dialog>.showModal()`，按钮是 `<button>`，提示条容器是 popover。出处：`.agents/rules/frontend-ui-styles.md`「弹层用浏览器原生能力」。
+- `ui/` 里能用浏览器原生元素就用：弹窗、抽屉基于 `<dialog>.showModal()`，按钮是 `<button>`，提示条容器是 popover（`.agents/rules/frontend-ui-styles.md`）。新的一套用 Base UI 的 Dialog、Popover、Menu。
 - 渲染里不读时钟。相对时间、到期天数用 `core/useNow.ts` 的 `useNow`（后台页面经 kit 转出）（eslint 的 react-hooks/purity 会拦 `Date.now()`）。
-- 不引入任何 UI 组件库（`.agents/rules/frontend-build.md`「依赖清单」）。唯一例外是 SEO 首页用 Tailwind，只准在首页里（`.agents/rules/design-spec-home.md`「SEO 首页例外」）。
+- 组件有新旧两套：重做的页面用 Tailwind 加 shadcn（`src/components/ui/`，原语是 Base UI），没重做的继续用 `ui/` 与各端 `kit/`（CSS Modules）。怎么装现成组件、两套怎么并存见 `.agents/rules/design-spec.md` 第 2、4 节；加依赖的条件见 `panel/frontend/AGENTS.md`「CSP」。
 
 **为什么。** 原生 `<dialog>` 自带焦点圈定、Esc 关闭、顶层渲染，自己用 `position: fixed` 的 div 模拟，这些都要重写一遍，而且总会漏掉一样。纯逻辑拆出来以后，键盘行为能用 vitest 测，不用起浏览器。
 
@@ -56,7 +56,7 @@
 
 **常见写错。**
 
-- 自己造弹层，或者在弹窗上再开弹窗（第 6 节）。
+- 用 `position: fixed` 的 div 自己拼弹层（焦点圈定、Esc、顶层渲染总会漏一样），或者在弹窗上再开弹窗。
 - 图标按钮不给名字。`IconButton` 的 `label` 必填，同时是 `aria-label` 和 `title`（`ui/Button.tsx`）。
 - 组件里写入口分支（`if (app === 'admin')`）。差别走角色令牌（第 4 节）。
 
@@ -67,7 +67,7 @@
 | 组件文件 | 大驼峰，和组件同名 | `ui/Button.tsx`、`admin/kit/DetailPage.tsx` |
 | 样式文件 | 和组件同名加 `.module.css` | `ui/Button.module.css` |
 | CSS Modules 类名 | 小驼峰 | `ui/Table.tsx` 里的 `css.sortButtonRight`、`css.hideMobile` |
-| 全局类 | 只在 `styles/base.css`：`mono`、`num`、`m-only`、`m-only-inline`；用户端首页片段用 Tailwind 工具类，自写的类统一 `ph-` 前缀，两者都只准在首页里 | `styles/base.css`；`.agents/rules/frontend-build.md`「用户端首页片段」 |
+| 全局类 | 只在 `styles/base.css`：`mono`、`num`、`m-only`、`m-only-inline`；Tailwind 工具类全站可用；用户端首页片段自写的类统一 `ph-` 前缀 | `styles/base.css`；`.agents/rules/frontend-build.md`「用户端首页片段」 |
 | hook | `use` 开头，文件名同 hook 名 | `ui/usePasswordReveal.ts`、`core/useNow.ts` |
 | 其余 `.ts` 文件 | 小写短横线 | `core/error-ref.ts`、`admin/screens/security/access-presets.ts`；整理第 3 批（12-07）已把小驼峰统一改成短横线（如 `guard/behavior-logic.ts`），`tests/layout.test.ts` 守着 |
 | 页面模块的纯函数层 | 两端统一：数据层（zod 之外的查询 hook、查询键）叫 `queries.ts`，纯函数层叫 `logic.ts`（整理第 3 批 12-07 落地，旧的 `api.ts`、`model.ts` 已全部改名） | `admin/screens/nodes/logic.ts`、`admin/screens/users/logic.ts` |
@@ -81,15 +81,15 @@
 
 ## 4. 样式
 
-**硬约束在规则文件里，这里不复述：** 只用 CSS Modules 和令牌、不写色值、`style` 属性只给真正动态的尺寸、断点只有 960 和 640（写作 `max-width: 959px` / `639px`）、颜色令牌四处同源、字体只用随包自带的文件，见 `.agents/rules/frontend-ui-styles.md`；用户端样稿令牌对照、减少动效见 `customer-kit.md`；不许内联样式和运行时注入 `<style>`（CSP）见 `panel/frontend/AGENTS.md`。
+**设计系统只有一份，这里不复述：** `.agents/rules/design-spec.md`（两端共用；各自独有的在 `design-spec-customer.md`、`design-spec-admin.md`，即第 9、10 节）。xiaobai 12-24 定：字号、字重、间距、框、断点的规定连同守卫都删了，还管着的样式维度只有颜色。令牌四处同源、字体只用随包自带的文件见 `.agents/rules/frontend-ui-styles.md`；不许内联样式和运行时注入 `<style>`（CSP）见 `panel/frontend/AGENTS.md`。
 
-**为什么只用令牌。** 用户端主题只覆盖颜色令牌（`COLOR_TOKENS` 同时是主题的白名单），深色模式也是换一组令牌。页面里写死一个 `#fff`，深色模式和换主题就在那一处失效。字号、间距、圆角不进主题，免得换主题让排版走样。
+**为什么颜色只用令牌。** 用户端主题只覆盖颜色令牌（`COLOR_TOKENS` 同时是主题的白名单），深色模式也是换一组令牌。页面里写死一个 `#fff`，深色模式和换主题就在那一处失效。Tailwind 的语义色（`bg-card`、`text-muted-foreground`…）桥到同一组令牌。字号、间距、圆角不进主题，免得换主题让排版走样。
 
-**为什么断点只有两个。** 外框在 960 以下换成手机布局（后台侧栏变抽屉、用户端换底部标签栏），640 以下再收列（`Table` 的 `hideOnMobile`）。页面再加自己的断点，就会出现外框已经是手机布局、页面还是桌面布局的中间态。登记过的例外只有两种：后台页面可以用 `max-width: 1279px`（侧栏加右侧属性栏放不下时收栏，如工单、风控、IP 情报）；宽表的列隐藏档 `1699` / `1339`（`ui/Table` 的 `hideNarrow` / `hideTight`、优惠码表）要在 `@media` 那一行注明「列隐藏档」。守卫是 `tests/tokens.test.ts` 的 breakpoint 规则。
+**断点。** 外框在 960 以下换成手机布局（后台侧栏变抽屉、用户端换底部标签栏），640 以下再收列（`Table` 的 `hideOnMobile`）。页面可以按内容另加断点，加了要在 375、768、1280 都看过，别出现外框已是手机布局、页面还是桌面布局的中间态。
 
-**样式规则只有一份。** 字号、字重、颜色、间距、框、公共组件怎么用、确认方式写在 `.agents/rules/design-spec.md`（两端共用；各自独有的在 `design-spec-customer.md`、`design-spec-admin.md`，即第 9、10 节，每条带理由），数值只在令牌（`styles/design-tokens.ts`、`tokens.css`、`roles.css`）。这篇不复述。两端的差别只在密度（`<html data-density>`，用户端 `comfortable`、后台 `compact`）。
+**两端的差别。** 旧的一套组件只差在密度（`<html data-density>`，用户端 `comfortable`、后台 `compact`），数值在令牌（`styles/design-tokens.ts`、`tokens.css`、`roles.css`）。
 
-**字体。** 已定（规划第 1 节）：两个入口统一成 Geist 加系统中文字体。用户端的展示字体已随面板核心删掉（`styles/` 里只剩 Geist 与 Geist Mono）；两端正文的 `--font-ui` 都是 `--font-sans`（D1）。
+**字体。** 两个入口的正文都是 Geist 加系统中文字体（`--font-ui` = `--font-sans`），`styles/` 里现在只有 Geist 与 Geist Mono。要加字体（含展示字体）照 `frontend-ui-styles.md`「字体」放随包文件。
 
 **图标。** 用 Hugeicons Pro（已定，规划第 1 节第 8 条），只经 npm 包在构建时引入，不把 SVG 路径抄进仓库（`.agents/rules/customer-kit.md`「图标语义名」）。用户端在 `customer/kit/icons.ts` 先登记语义名再用，后台模块图标在 `admin/nav-icons.ts`，ui 自己的几枚在 `ui/icons.tsx`。
 
@@ -98,7 +98,7 @@
 **常见写错。**
 
 - 把样稿里的 `#fff` 照抄进来。用 `--surface`，白字用 `--on-brand`（`customer-kit.md`「令牌对照」）。
-- 为了让一个页面好看去覆盖 `Tag`、`Switch` 这类共用组件的颜色和尺寸（`screens-admin.md`「共用组件」）。
+- 为了让一个页面好看，只在这一页覆盖 `Tag`、`Switch` 这类共用组件的颜色和尺寸：要改就改组件本身，各页跟着一起变（`design-spec.md` 第 5 节）。
 - 动效不处理 `prefers-reduced-motion: reduce`。
 
 ## 5. 数据

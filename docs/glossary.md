@@ -47,7 +47,7 @@
 | 颜色令牌 | `styles/tokens.css`、`design-tokens.ts` 的 `COLOR_TOKENS`（48 个） | 用户端主题只能覆盖这一组；字号、间距、圆角不进主题 |
 | 角色令牌 | `styles/roles.css`、`design-tokens.ts` 的 `ROLE_TOKENS` | 共用的键两端相同；随密度变的键（控件高度、内边距、表格行高、按钮外观）按 `<html data-density>`（用户端 `comfortable` / 后台 `compact`）取值（D1）。和颜色令牌不是一回事 |
 | 密度：舒适、紧凑 | 待落地（D1）：`<html data-density="comfortable">` / `"compact"` | 用户端舒适、后台紧凑。密度只管尺寸和疏密，不管颜色、字体、圆角、图标 |
-| 样稿 | `panel/frontend/dev/prototype/`（后台 `admin-v4.html`、用户端 `customer-v5.html`） | 页面外观的依据，只在开发期存在，不进产物 |
+| 样稿 | `panel/frontend/dev/prototype/`（后台 `admin-v4.html`、用户端 `customer-v5.html`） | 旧的一套组件当初照它做，只在开发期存在，不进产物；现在的外观依据是 `.agents/rules/design-spec.md` |
 | 假后端 | `panel/frontend/dev/mock/`，`vite serve` 时挂上 | 照 Go 的 handler 写的内存版接口，不要数据库；不是测试替身，页面在它上面走通即按契约走通 |
 | 套件（kit） | `admin/kit/`、`customer/kit/` | 只给一个入口用的组件；两个入口共用的在 `ui/`。D3 把重复的并进 `ui/` |
 | 操作三档 | — | 普通（直接执行）、可撤销（执行后给「撤销」）、高风险（长按确认）；口径见 `.agents/rules/design-spec.md` 第 7 节 |

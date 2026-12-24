@@ -157,7 +157,7 @@
 
 **怎么写。**
 
-- 现有组件：后台 `admin/kit` 的 `StatusDot`（`tone` 是 `ok` / `warn` / `off` / `bad`，没有蓝色的「进行中」），`ui/Tag`（`ok` / `warn` / `danger` / `info` / `neutral` / `brand` / `brandSolid` / `outline`）。颜色怎么用见 `.agents/rules/design-spec.md` 第 3 节：状态色两端都只有 `--warn*`、`--danger*`，正常与进行中只写文字。
+- 现有组件：后台 `admin/kit` 的 `StatusDot`（`tone` 是 `ok` / `warn` / `off` / `bad`，没有蓝色的「进行中」），`ui/Tag`（`ok` / `warn` / `danger` / `info` / `neutral` / `brand` / `brandSolid` / `outline`）。颜色怎么用见 `.agents/rules/design-spec.md` 第 3 节：成功、进行中可以上色，颜色走令牌，状态不只靠颜色（要有文字或图标）。
 - **待落地（D2）**：`Status` 组件，补上「进行中」；每种对象（节点、服务器、订单……）的状态到颜色和文字的对照集中在一个文件里，页面只传状态值。
 
 ## 列表行高

@@ -387,7 +387,7 @@ function RouteExits({ exits }: { exits: RouteExit[] }) {
   return (
     <div className={x.cs}>
       解锁出口：
-      {/* 正常的只写名字；有状况的带状态点与状态字（design-spec 第 3 节：只有出问题的地方上色），不用跟在名字后面的标签 */}
+      {/* 正常的只写名字；有状况的带状态点与状态字（design-spec-admin 第 10 节：要处理的比正常的显眼），不用跟在名字后面的标签 */}
       {exits.map((e, i) => (
         <span key={e.tag} title={e.error || undefined}>
           {i > 0 && '、'}

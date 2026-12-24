@@ -13,7 +13,7 @@
 }
 
 /* 状态标签前的小圆点（样稿 v5 .pill）：直径 --tag-dot，用户端为 0 不画；
-   右边距减掉 gap，0 时正好抵消、不留空。只有要处理的 warn / danger 带点（design-spec 第 3 节：正常不上色） */
+   右边距减掉 gap，0 时正好抵消、不留空。现在只有要处理的 warn / danger 带点 */
 .warn::before,
 .danger::before {
   content: '';

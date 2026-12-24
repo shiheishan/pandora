@@ -50,7 +50,7 @@
   cursor: default;
 }
 
-/* 正常、进行中不上色（design-spec §3），与 neutral 同一外观 */
+/* 正常、进行中现在与 neutral 同一外观：要处理的要比正常的显眼（design-spec-admin 第 10 节） */
 .ok {
   background: var(--surface);
 }

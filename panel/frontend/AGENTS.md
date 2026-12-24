@@ -10,7 +10,7 @@
 - 不用 CSS-in-JS、不在运行时注入 `<style>`；样式只写 `.css` 或 CSS Modules。运行时改样式走 CSSOM（`element.style`、React 的 `style` 属性），先例 `src/customer/appearance.ts`。
 - 不引入要 `eval` / `new Function` 的库；zod 保持 `z.config({ jitless: true })`（`src/core/api.ts`）。
 - 资源不内联成 `data:`（`assetsInlineLimit: 0`），字体随包自带，样式不引外部来源。
-- 不引入 UI 组件库，加运行时依赖要用户同意（清单在 `frontend-build.md`）。
+- 加依赖不用问（xiaobai 12-24 定：UI 原语、动效、图表、shadcn 区块都可以装），版本精确锁定；过不了上面几条的不装。Base UI 的组件要在 `CSPProvider disableStyleElements` 里（两端的根上已包）；新装的库第一次用时，对真实产物跑 `panel/web/app_test.go` 并在浏览器控制台确认没有 CSP 报错。
 
 ## 地址一律相对
 
@@ -27,6 +27,9 @@
 
 命令在 run-pandora skill「假后端」一节。
 
-- **小改**（间距、文案、样式、单个组件）：直接改，开假后端（`amp orb services ensure`）把预览地址发给用户，用户可以用页面上的浮动批注提意见。改完用 `ui-shots.sh` 截受影响的状态；改共享组件、令牌、全局样式的，再用冻结时钟（`PANDORA_MOCK_NOW`）跑改前改后的 `ui-diff.sh` 查波及哪些页面。
-- **大改**（布局、交互流程、重做页面）：先截现状，按现有令牌与组件做 2–3 个可交互 HTML 原型放在 `dev/prototype/`，经 `.amp/services.yaml` 的 `prototype` 服务发预览地址（不发 artifact 的 visual，它不随文件更新），附截图让用户比方向。拍板后用真实组件落地，最后走 flow-walk、ux-review 与前端检查（verify skill）。
+设计系统（技术栈、怎么装现成设计、颜色、新旧两套写法、动效）在 `.agents/rules/design-spec.md`，改页面前读它。
+
+- 先截现状，再照 finding-design-resources skill 找参考、装进来改；直接用真实组件做，不必先做 HTML 原型。开假后端（`amp orb services ensure`）把预览地址和改前改后截图发给用户，用户可以用页面上的浮动批注提意见。方向拿不准时做两个版本让用户挑。
+- 改完用 `ui-shots.sh` 截受影响的状态（浅色、深色、375 与 1280）自己看过；改共享组件、令牌、全局样式的，再用冻结时钟（`PANDORA_MOCK_NOW`）跑改前改后的 `ui-diff.sh` 查波及哪些页面。
+- 重做页面或流程的，最后走 flow-walk、ux-review 与前端检查（verify skill）。
 - 验证：`make frontend-check` 跑 lint、typecheck、vitest 和两次构建；`make frontend-embed` 把产物同步进 `panel/web/{admin,customer}`，由 `panel/web/app_test.go` 对真实产物裁决。

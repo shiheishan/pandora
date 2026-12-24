@@ -28,7 +28,7 @@ globs:
 
 ## 用户端首页片段
 
-服务端在入口页 `#root` 前输出的 HTML（`panel/internal/pkg/webapp/home.go`），同样不许内联脚本、样式和事件属性（守卫 `home_test.go`）。样式只写在 `src/customer/home.css`（服务端拿不到 CSS Modules 的类名；Tailwind 只在首页里用，自写类 `ph-` 前缀，见 `design-spec-home.md`）。显隐只经 `<html data-home="off">`：`theme-boot.js` 首帧前按登录标志（`pandora-customer-session`）、hash 与邀请码先打，`customer/App.tsx` 挂载后按 `customer/home.ts` 再定。调样式用 `PANDORA_DEV_HOME=1` 的假后端，不起真面板。
+服务端在入口页 `#root` 前输出的 HTML（`panel/internal/pkg/webapp/home.go`），同样不许内联脚本、样式和事件属性（守卫 `home_test.go`）。样式只写在 `src/customer/home.css`（服务端拿不到 CSS Modules 的类名，片段里用 Tailwind 工具类和自写的 `ph-` 前缀类）。显隐只经 `<html data-home="off">`：`theme-boot.js` 首帧前按登录标志（`pandora-customer-session`）、hash 与邀请码先打，`customer/App.tsx` 挂载后按 `customer/home.ts` 再定。调样式用 `PANDORA_DEV_HOME=1` 的假后端，不起真面板。
 
 ## CSP 的两个例外
 
@@ -43,7 +43,7 @@ globs:
 
 ## 依赖清单
 
-运行时依赖只有：react、react-dom、@tanstack/react-query、zod；Hugeicons Pro（`@hugeicons/react`、`@hugeicons-pro/core-stroke-rounded`，构建时打进产物）；`@jsquash/webp`（工单图片压缩，只在 worker 里用，12-05 用户同意，含它带进的 `wasm-feature-detect`）；`motion`（只用 `AnimatePresence` / `usePresence` 做退出动画，经 `ui/presence.ts`，12-07 xiaobai 引入，含 `framer-motion`、`motion-dom`、`motion-utils`）。构建期的 `tailwindcss`、`@tailwindcss/vite` 只给 SEO 首页（守卫 `tests/home-scope.test.ts`）。加别的运行时依赖要用户同意。
+加依赖不用问（xiaobai 12-24 定），条件在 `panel/frontend/AGENTS.md`「CSP」。现有的几类：数据（react、react-dom、@tanstack/react-query、zod）；设计系统（`tailwindcss` 与 `@tailwindcss/vite` 全站启用，`@base-ui/react`、`class-variance-authority`、`clsx`、`tailwind-merge`、`tw-animate-css`，见 `design-spec.md` 第 2 节）；动效 `motion`（整套可用）；图标 Hugeicons Pro（`@hugeicons/react`、`@hugeicons-pro/core-stroke-rounded`，构建时打进产物）；`@jsquash/webp`（工单图片压缩，只在 worker 里用）。
 
 - Pro 包走私有源 `npm.collectui.pro`，令牌 `HUGEICONS_NPM_TOKEN`：CI 只在装依赖那一步经 `NODE_AUTH_TOKEN` 传；orb 里是同名项目 secret，`~/.npmrc` 只写变量引用。
 - 版本全部精确锁定，不写 `^` 或 `~`；装依赖只走 `npm ci`。
