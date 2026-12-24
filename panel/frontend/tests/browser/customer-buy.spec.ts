@@ -39,7 +39,7 @@ test('A：新购、另买一份、续费', async ({ browser, world }) => {
     await expect(page.getByRole('heading', { name: '新的一份买好了' })).toBeVisible({ timeout: 20_000 })
     const doneTail = await tailOf(page.getByRole('main'))
     await page.getByRole('main').getByRole('button', { name: '复制', exact: true }).click()
-    await expect(page.getByText(/^已复制「/).first()).toBeVisible()
+    await expect(page.getByText(/^已复制链接/).first()).toBeVisible()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     const lines = await happened(page)
     await narrowShot(page, 'A1-done')
@@ -111,7 +111,7 @@ test('A：新购、另买一份、续费', async ({ browser, world }) => {
     // 余额读数在下单后才重新拉取：等页面写出扣过之后的余额再读；全用余额付，没有「在线付了」
     await expect(page.getByText(/^余额付了 ¥30\.00；余额还剩 ¥20\.00$/)).toBeVisible()
     // 到期日会自动重试：页面先渲染、数据随后到齐时不读早
-    await expect(page.getByRole('heading', { name: '发生了什么' }).locator('xpath=following-sibling::ul[1]').getByRole('listitem').first()).toContainText(`用到 ${to}（原来 ${from}）`)
+    await expect(page.getByRole('list', { name: '这次的结果' }).getByRole('listitem').first()).toContainText(`用到 ${to}（原来 ${from}）`)
     const lines = await happened(page)
     return `确认页到期日「${dates}」「余额够付，¥30.00 全部用余额」；完成页「${lines[0]}」「${lines[1]}」`
   })

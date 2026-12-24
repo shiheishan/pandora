@@ -122,7 +122,7 @@ export function doneLines(c: DoneContext, order: OrderDetail, sub: Subscription 
           c.refund > 0 ? `${money(c.refund)} 已退到余额${balance !== null ? `，现在余额 ${money(balance)}` : ''}（在「钱包」里，可用于续费、买套餐）` : paid,
         ],
         kept: ['链接没变', ...othersFine],
-        updateHint: `在 App 里点一次「更新」（找到「${sub?.client_name ?? '这个配置'}」，点刷新或更新），就能看到${np}的节点。不用重新添加。`,
+        updateHint: `在 App 里找到「${sub?.client_name ?? '这个配置'}」点一次「更新」，就能看到${np}的节点。`,
         changeable: '想换回来随时可以，在卡片上点「换个套餐」。',
         showNewLink: false,
       }
@@ -133,7 +133,7 @@ export function doneLines(c: DoneContext, order: OrderDetail, sub: Subscription 
         title: '新的一份买好了',
         happened: [`${sub ? naming.dn(sub) : order.plan_name ?? ''}，${endLabel}`, paid],
         kept: others.length ? [`${others.length === 1 ? `你的${others[0]!.plan_name}` : `原来的 ${others.length} 份`}照常用，链接没变`] : [],
-        changeable: sub?.label ? '名字随时能改。' : '可以在「我的套餐」里给它起个名字，好分清。',
+        changeable: others.length && !sub?.label ? '可以在「我的套餐」里给它起个名字，好分清。' : undefined,
         showNewLink: true,
       }
     }

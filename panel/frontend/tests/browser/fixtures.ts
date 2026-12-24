@@ -193,9 +193,9 @@ export async function tailOf(scope: Locator | Page): Promise<string> {
   return t.replace('····', '')
 }
 
-/** 完成页「发生了什么」下面的几行 */
+/** 完成页的几行结果，第一行是最重要的那句 */
 export async function happened(page: Page): Promise<string[]> {
-  const list = page.getByRole('heading', { name: '发生了什么' }).locator('xpath=following-sibling::ul[1]')
+  const list = page.getByRole('list', { name: '这次的结果' })
   await expect(list).toBeVisible({ timeout: 20_000 })
   return (await list.getByRole('listitem').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim())
 }

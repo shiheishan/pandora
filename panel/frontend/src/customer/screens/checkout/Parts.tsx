@@ -11,6 +11,8 @@ import type { ConfirmItem, Note } from './copy'
 /** 桌面左内容右账单，959 以下一列（与外框同一个断点） */
 export const LAYOUT = 'grid items-start gap-6 min-[960px]:grid-cols-[minmax(0,1fr)_380px]'
 export const CARD = 'rounded-2xl border border-border bg-card p-5'
+/** 付款页、完成页的那张居中的卡 */
+export const PAGE_CARD = cn(CARD, 'mx-auto max-w-[560px] sm:p-8')
 export const SECTION_TITLE = 'mb-3 text-body font-semibold'
 
 export function ItemCard({ item }: { item: ConfirmItem }) {

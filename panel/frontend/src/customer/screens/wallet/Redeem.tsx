@@ -6,11 +6,10 @@ import { usePageHead } from '../../head'
 import { useBalance } from '../../queries'
 import { Btn, Eyebrow, Num, Row, Rows, SectionTitle, Sheet } from '../../kit'
 import { priceFor, usePlans } from '../common/catalog'
-import { Callout, ChoiceList, flowCss } from '../common/Flow'
+import { Callout, ChoiceList } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
-import { ImportSheet, type ImportTarget } from '../common/ImportSheet'
+import { AddToApp } from '../common/ImportSheet'
 import { endsIntent, useIntentKey } from '../common/intent'
-import { LinkBox } from '../common/LinkBox'
 import { day, gb, heldSubs, makeNaming, money, type Naming } from '../common/purchase'
 import { ResultView, type ResultInfo } from '../common/Result'
 import { UpdateHelpLink } from '../common/UpdateHelp'
@@ -280,31 +279,9 @@ function RedeemBody({
 export function RedeemResult({ info }: { info: RedeemDone }) {
   const h = useHoldings()
   usePageHead('完成', '/wallet')
-  const [importing, setImporting] = useState<ImportTarget | null>(null)
   const sub = info.newSub ? (h.held.find((s) => s.id === info.newSub!.id) ?? info.newSub) : undefined
-  const next = sub ? (
-    <>
-      <p className={flowCss.lead}>在要用它的设备上把新链接添加到 App：</p>
-      <LinkBox
-        sub={sub}
-        url={h.urlOf(sub.id)}
-        naming={h.naming}
-        label="新链接"
-        onImport={() => {
-          const url = h.urlOf(sub.id)
-          if (url) setImporting({ sub, url })
-        }}
-      />
-    </>
-  ) : (
-    info.next
-  )
-  return (
-    <>
-      <ResultView info={{ ...info, next }} />
-      <ImportSheet target={importing} naming={h.naming} onClose={() => setImporting(null)} />
-    </>
-  )
+  const next = sub ? <AddToApp sub={sub} url={h.urlOf(sub.id)} naming={h.naming} title="添加到 App 就能用了" /> : info.next
+  return <ResultView info={{ ...info, next }} />
 }
 
 export function GiftHistory() {
@@ -365,7 +342,7 @@ function redeemResult(
       title: o.expired ? '已恢复使用' : `已换成${np}`,
       next: (
         <>
-          <p className={flowCss.lead}>在 App 里点一次「更新」，就能看到{np}的节点。不用重新添加。</p>
+          <p className="text-body">在 App 里点一次「更新」，就能看到{np}的节点。</p>
           <UpdateHelpLink />
         </>
       ),

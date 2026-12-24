@@ -1,82 +1,95 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Segmented } from '@/components/ui/segmented'
+import { cn } from '@/lib/utils'
 import { useToast } from '../../../ui'
-import { Btn, Sheet } from '../../kit'
+import { Btn, LinkChip, Sheet } from '../../kit'
 import { copyText } from '../../../core/clipboard'
 import { appLink, CLIENTS, DEVICE_SAY, DEVICES, detectDevice, guessDeviceFromName, shareMessage, type ClientApp, type Device } from './clients'
 import { downloadFor, extraDownloads, useClientDownloads } from './downloads'
-import { Chips, ChoiceList, flowCss } from './Flow'
-import css from './ImportSheet.module.css'
+import { Chips } from './Flow'
+import { LinkBox } from './LinkBox'
 import type { Naming } from './purchase'
 import { QrCode } from './qr'
-import { useEffect } from 'react'
 import { importGuardNote, useOpenImport, useReportLinkCopied, useSubscriptionLinks, type Subscription } from './subscriptions'
 
 // ---------------------------------------------------------------------------
-// 弹层「把这份添加到 App」（原型 sheetImport，我的套餐与结果页共用）：
-// 先问添加到哪台设备——就是现在这台（按 UA 猜系统，推荐 App）/ 别的设备（按备注名猜系统，主按钮是
-// 「复制链接和说明，发给对方」，扫码收进「对方就在你旁边？」）。顶部始终写添加的是哪一份、App 里显示成什么。
+// 「添加到 App」：直接列出这台设备（按 UA 猜系统）能用的 App，点一下就添加；要给别的设备时切过去，
+// 按备注名猜系统，主按钮是「复制链接和说明，发给对方」，扫码收进「对方就在你旁边？」。
+// 我的套餐里是弹层（ImportSheet）；买好、兑换好、换好新链接的完成页直接摆在页面上（AddToApp）。
 // ---------------------------------------------------------------------------
-type Step = 'ask' | 'here' | 'other'
+type Where = 'here' | 'other'
+
+const WHERE: readonly { value: Where; label: string }[] = [
+  { value: 'here', label: '这台设备' },
+  { value: 'other', label: '别的设备' },
+]
+
+const MUTED = 'my-0 text-label text-muted-foreground'
+const LINK = 'cursor-pointer rounded-sm text-label font-medium text-brand outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+const SUMMARY = cn(LINK, 'w-fit list-none py-2 [&::-webkit-details-marker]:hidden')
 
 export interface ImportTarget {
   sub: Subscription
   url: string
 }
 
+const useGuardNote = (subId: string) => importGuardNote(useSubscriptionLinks().data?.find((l) => l.subscription_id === subId)?.import)
+
 export function ImportSheet({ target, naming, onClose }: { target: ImportTarget | null; naming: Naming; onClose: () => void }) {
   return (
     <Sheet open={target !== null} onClose={onClose} title={target ? `把${naming.multi ? `「${naming.sn(target.sub)}」` : '这份'}添加到 App` : ''}>
-      {target && <ImportBody key={target.sub.id} target={target} naming={naming} onClose={onClose} />}
+      {target && <SheetBody key={target.sub.id} target={target} naming={naming} onClose={onClose} />}
     </Sheet>
   )
 }
 
-function ImportBody({ target, naming, onClose }: { target: ImportTarget; naming: Naming; onClose: () => void }) {
-  const [step, setStep] = useState<Step>('ask')
+function SheetBody({ target, naming, onClose }: { target: ImportTarget; naming: Naming; onClose: () => void }) {
   const { sub, url } = target
-  const tail = naming.tail(sub)
   // 订阅导入限时：打开弹层就开这一份的导入窗口（弹层里的一键导入、复制、扫码都在窗口内）
   const openImport = useOpenImport()
   useEffect(() => openImport(sub.id), [sub.id]) // eslint-disable-line react-hooks/exhaustive-deps -- 每次打开只开一次
-  const guardNote = importGuardNote(useSubscriptionLinks().data?.find((l) => l.subscription_id === sub.id)?.import)
+  const guardNote = useGuardNote(sub.id)
   return (
-    <div className={css.body} data-step={step}>
-      <div className={css.what}>
-        添加的是：<b>{naming.multi ? naming.dn(sub) : sub.plan_name}</b>
-        {tail && `（链接 ····${tail}）`}
-        <br />
-        App 里会显示为：<b>{sub.client_name}</b>
-      </div>
+    <>
       {guardNote && (
-        <p className={css.guard} role="note">
+        <p className={cn(MUTED, 'pb-4')} role="note">
           {guardNote}
         </p>
       )}
-      {step === 'ask' && <Ask sub={sub} onPick={setStep} />}
-      {step === 'here' && <Here sub={sub} url={url} onOther={() => setStep('other')} onDone={onClose} />}
-      {step === 'other' && <Other sub={sub} url={url} onHere={() => setStep('here')} />}
-    </div>
-  )
-}
-
-function Ask({ sub, onPick }: { sub: Subscription; onPick: (s: Step) => void }) {
-  return (
-    <>
-      <p className={flowCss.q}>要添加到哪台设备？</p>
-      <ChoiceList
-        label="添加到哪台设备"
-        selected={null}
-        onSelect={(k) => onPick(k as Step)}
-        items={[
-          { key: 'here', label: '就是现在这台', desc: '在这台手机或电脑上打开 App 添加' },
-          { key: 'other', label: '别的设备', desc: sub.label ? `例如${sub.label}：把链接发给对方，或当面扫码` : '把链接发给对方，或当面扫码' },
-        ]}
-      />
+      <ImportPanel sub={sub} url={url} naming={naming} onAdded={onClose} />
     </>
   )
 }
 
-function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; onOther: () => void; onDone: () => void }) {
+/**
+ * 完成页上的「添加到 App」。订阅导入限时开着时不直接列 App：窗口要用户点了才开，一打开页面就开会白白耗掉时限，
+ * 点「添加」时才开又赶不上 App 马上来取；这时照旧给链接框，点「添加到 App」开弹层。
+ */
+export function AddToApp({ sub, url, naming, title }: { sub: Subscription; url: string | undefined; naming: Naming; title: string }) {
+  const [sheet, setSheet] = useState(false)
+  const guarded = useGuardNote(sub.id) !== null
+  return (
+    <>
+      <h3 className="text-heading">{title}</h3>
+      {url && !guarded ? <ImportPanel sub={sub} url={url} naming={naming} /> : <LinkBox sub={sub} url={url} naming={naming} label="新链接" onImport={() => setSheet(true)} />}
+      <ImportSheet target={sheet && url ? { sub, url } : null} naming={naming} onClose={() => setSheet(false)} />
+    </>
+  )
+}
+
+function ImportPanel({ sub, url, naming, onAdded }: { sub: Subscription; url: string; naming: Naming; onAdded?: () => void }) {
+  const [where, setWhere] = useState<Where>('here')
+  return (
+    <div data-slot="add-to-app" className="space-y-4 text-foreground">
+      <Segmented label="添加到哪台设备" options={WHERE} value={where} onChange={setWhere} className="flex w-full [&>button]:flex-1" />
+      <div key={where} className="animate-enter space-y-4">
+        {where === 'here' ? <Here sub={sub} url={url} tail={naming.tail(sub)} onAdded={onAdded} /> : <Other sub={sub} url={url} />}
+      </div>
+    </div>
+  )
+}
+
+function Here({ sub, url, tail, onAdded }: { sub: Subscription; url: string; tail: string; onAdded?: () => void }) {
   const toast = useToast()
   const reportCopied = useReportLinkCopied()
   const [guess] = useState<Device>(() => detectDevice(navigator.userAgent, navigator.maxTouchPoints))
@@ -93,18 +106,18 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
     toast(ok ? (app ? `已复制链接，打开 ${app.name}，在添加配置的地方粘贴` : '已复制链接，打开 App 粘贴就能添加') : '复制失败，请长按链接手动复制', ok ? 'ok' : 'danger')
   }
 
-  const row = (app: ClientApp, download: string | null = downloadFor(downloads, dev, app.name)) => {
+  const row = (app: ClientApp, main = false, download: string | null = downloadFor(downloads, dev, app.name)) => {
     const link = appLink(app.name, url, sub.client_name, dev)
     return (
-      <div key={app.name} className={css.app}>
-        <span className={css.appIcon} aria-hidden="true">
+      <li key={app.name} className="flex items-center gap-3 py-3">
+        <span className="grid size-9 flex-none place-items-center rounded-lg bg-sunken text-label font-semibold text-muted-foreground" aria-hidden="true">
           {app.name[0]}
         </span>
-        <span className={css.appText}>
-          <b>{app.name}</b>
-          {app.note && <small>{app.note}</small>}
+        <span className="min-w-0 flex-1">
+          <span className="block text-body">{app.name}</span>
+          {app.note && <span className={cn('block', MUTED)}>{app.note}</span>}
           {download && (
-            <a className={css.download} href={download} target="_blank" rel="noopener noreferrer" aria-label={`去下载 ${app.name}`}>
+            <a className={cn(LINK, 'max-[959px]:inline-flex max-[959px]:min-h-11 max-[959px]:items-center')} href={download} target="_blank" rel="noopener noreferrer" aria-label={`去下载 ${app.name}`}>
               还没装？去下载
             </a>
           )}
@@ -112,10 +125,11 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
         {link ? (
           <Btn
             size="sm"
+            tone={main ? 'primary' : 'soft'}
             href={link}
             onClick={() => {
               toast(`正在打开 ${app.name}，会添加「${sub.client_name}」`)
-              onDone()
+              onAdded?.()
             }}
           >
             添加
@@ -125,15 +139,14 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
             复制链接
           </Btn>
         )}
-      </div>
+      </li>
     )
   }
 
   return (
     <>
-      {picking ? (
-        <div className={css.devLine}>
-          <span className={flowCss.faint}>这台是</span>
+      <div>
+        {picking ? (
           <Chips
             label="这台是"
             selected={dev}
@@ -143,32 +156,41 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
             }}
             items={DEVICES.map((d) => ({ key: d, label: DEVICE_SAY[d] }))}
           />
-        </div>
-      ) : (
-        <p className={css.devLine}>
-          {device ? `这台是${DEVICE_SAY[dev]}` : `看起来这台是${DEVICE_SAY[dev]}`}。不对？
-          <button type="button" className={flowCss.textButton} onClick={() => setPicking(true)}>
-            换一个
-          </button>
-        </p>
-      )}
-      <div>{apps.top.map((a) => row(a))}</div>
-      <details className={css.more}>
-        <summary>其他 App（{apps.rest.length + extras.length} 个）</summary>
-        {apps.rest.map((a) => row(a))}
-        {extras.map((x) => row({ name: x.name, note: '装好后复制链接，手动粘贴' }, x.url))}
-      </details>
-      <Btn full tone="soft" onClick={() => void copy()}>
-        没有这些 App？复制链接，手动粘贴
-      </Btn>
-      <button type="button" className={flowCss.altButton} onClick={onOther}>
-        ← 其实是要添加到别的设备
-      </button>
+        ) : (
+          <p className={MUTED}>
+            这台是{dev === 'android' ? '' : ' '}
+            {DEVICE_SAY[dev]}。不对？
+            <button type="button" className={LINK} onClick={() => setPicking(true)}>
+              换一个
+            </button>
+          </p>
+        )}
+        <ul className="mt-1 divide-y divide-border">{apps.top.map((a, i) => row(a, i === 0))}</ul>
+        <details className="border-t border-border pt-1">
+          <summary className={SUMMARY}>其他 App（{apps.rest.length + extras.length} 个）</summary>
+          <ul className="divide-y divide-border">
+            {apps.rest.map((a) => row(a))}
+            {extras.map((x) => row({ name: x.name, note: '装好后复制链接，手动粘贴' }, false, x.url))}
+          </ul>
+        </details>
+      </div>
+      <div className="space-y-2">
+        <LinkChip
+          label="手动添加"
+          code={`····${tail}`}
+          action={
+            <button type="button" onClick={() => void copy()}>
+              复制
+            </button>
+          }
+        />
+        <p className={cn(MUTED, 'wrap-anywhere')}>App 里显示为「{sub.client_name}」</p>
+      </div>
     </>
   )
 }
 
-function Other({ sub, url, onHere }: { sub: Subscription; url: string; onHere: () => void }) {
+function Other({ sub, url }: { sub: Subscription; url: string }) {
   const toast = useToast()
   const reportCopied = useReportLinkCopied()
   const [device, setDevice] = useState<Device>(() => guessDeviceFromName(sub.label))
@@ -188,7 +210,6 @@ function Other({ sub, url, onHere }: { sub: Subscription; url: string; onHere: (
 
   return (
     <>
-      <p className={flowCss.q}>对方用的是</p>
       <Chips
         label="对方的设备"
         selected={device}
@@ -198,32 +219,23 @@ function Other({ sub, url, onHere }: { sub: Subscription; url: string; onHere: (
         }}
         items={DEVICES.map((d) => ({ key: d, label: DEVICE_SAY[d] }))}
       />
-      {copied ? (
-        <>
-          <div className={css.message} id="share-msg">
-            <div className={flowCss.faint}>已复制，直接转发给对方这段话：</div>
-            <p>{message}</p>
-          </div>
-          <Btn full tone="soft" onClick={() => void copy(true)}>
-            再复制一次这段话
-          </Btn>
-        </>
-      ) : (
-        <Btn full onClick={() => void copy(false)}>
-          复制链接和说明，发给对方
-        </Btn>
+      {copied && (
+        <div className="animate-enter rounded-xl bg-sunken px-4 py-3 text-label" id="share-msg">
+          <p className="my-0 text-muted-foreground">已复制，直接转发给对方这段话：</p>
+          <p className="my-0 pt-1 wrap-anywhere whitespace-pre-line">{message}</p>
+        </div>
       )}
-      <p className={flowCss.warnBox}>这条链接谁拿到谁能用，只发给本人。发错了可以在我的套餐里「换新链接」。</p>
-      <details className={css.more}>
-        <summary>对方就在你旁边？让他扫码</summary>
-        <div className={css.qrSide}>
-          <QrCode value={url} label={`「${sub.client_name}」的链接二维码`} className={css.qr} />
-          <p className={flowCss.faint}>在对方的设备上用相机或 {app} 扫这个码，添加的就是这一份。</p>
+      <Btn full tone={copied ? 'soft' : 'primary'} onClick={() => void copy(copied)}>
+        {copied ? '再复制一次这段话' : '复制链接和说明，发给对方'}
+      </Btn>
+      <p className="rounded-xl bg-warn-soft px-4 py-3 text-label text-warn">这条链接谁拿到谁能用，只发给本人。发错了可以在我的套餐里「换新链接」。</p>
+      <details>
+        <summary className={SUMMARY}>对方就在你旁边？让他扫码</summary>
+        <div className="flex flex-col items-center gap-3 pt-2 text-center">
+          <QrCode value={url} label={`「${sub.client_name}」的链接二维码`} className="size-48 rounded-xl border border-border" />
+          <p className={MUTED}>用对方设备的相机或 {app} 扫</p>
         </div>
       </details>
-      <button type="button" className={flowCss.altButton} onClick={onHere}>
-        ← 改成在这台设备上添加
-      </button>
     </>
   )
 }

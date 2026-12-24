@@ -1,28 +1,30 @@
 import { useEffect, useState } from 'react'
 import { href, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
 import { Btn } from '../../kit'
 import { useBalance } from '../../queries'
 import { LoadError } from '../common/Blocks'
 import { usePlans } from '../common/catalog'
-import { flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
-import { ImportSheet, type ImportTarget } from '../common/ImportSheet'
-import { LinkBox } from '../common/LinkBox'
+import { AddToApp } from '../common/ImportSheet'
 import { archivedRefundText, isPlanArchivedRefund, PAID_STATUSES, useOrder } from '../common/orders'
-import { ResultView } from '../common/Result'
+import { ResultView, type ResultInfo } from '../common/Result'
 import { UpdateHelpLink } from '../common/UpdateHelp'
 import { doneLines, doneSub, readDone } from './result-copy'
-import css from './Pay.module.css'
+import { PAGE_CARD } from './Parts'
 import { ReportNotice } from '../../../shell/ReportNotice'
 
 const POLL_MS = 3000
 const POLL_LIMIT_MS = 120_000
 
+/** 加载占位用的样例，只取它的轮廓 */
+const SAMPLE: ResultInfo = { title: '续费好了', happened: ['你的套餐用到 1月31日（原来 1月1日）', '支付宝付了 ¥00.00'], kept: ['链接没变，不用重新添加'] }
+
 /**
  * 完成（原型 result）：#/checkout/done/<订单>?k=…。收银台回跳时订单可能还没入账，3 秒查一次、最多 2 分钟。
- * 「发生了什么 / 你要做的 / 没变的」；新买一份把新链接与「添加到 App」放在最上面。
+ * 新买一份直接在这一页添加到 App；换套餐、买节点写「点一次更新」；其余只有结果和「回到我的套餐」。
  */
 export function Done({ orderId }: { orderId: string }) {
   usePageHead('完成', '/subs')
@@ -32,7 +34,6 @@ export function Done({ orderId }: { orderId: string }) {
   const h = useHoldings()
   const plans = usePlans()
   const balance = useBalance()
-  const [importing, setImporting] = useState<ImportTarget | null>(null)
   const ctx = readDone(query)
   const paid = order.data !== undefined && PAID_STATUSES.has(order.data.status)
 
@@ -56,9 +57,9 @@ export function Done({ orderId }: { orderId: string }) {
 
   if (order.isPending || h.subs.isPending || subsStale || linksStale) {
     return (
-      <div className={css.card}>
-        <Skeleton height={260} />
-      </div>
+      <SkeletonOf label="付款结果加载中">
+        <ResultView info={SAMPLE} />
+      </SkeletonOf>
     )
   }
   if (order.isError) return <LoadError error={order.error} onRetry={() => void order.refetch()} what="订单" />
@@ -66,7 +67,7 @@ export function Done({ orderId }: { orderId: string }) {
   if (!paid && isPlanArchivedRefund(o)) {
     // 套餐归档后才付款（10-16）：不开通，钱已转进钱包余额
     return (
-      <div className={css.card}>
+      <div className={PAGE_CARD}>
         <ReportNotice kind="done.plan_retired" />
         <Empty
           bare
@@ -84,7 +85,7 @@ export function Done({ orderId }: { orderId: string }) {
   if (!paid) {
     const closed = o.status === 'cancelled' || o.status === 'expired'
     return (
-      <div className={css.card}>
+      <div className={PAGE_CARD}>
         {(closed || timedOut) && <ReportNotice kind={closed ? 'done.not_paid' : 'done.no_result'} />}
         <Empty
           bare
@@ -104,29 +105,12 @@ export function Done({ orderId }: { orderId: string }) {
   const lines = doneLines(ctx, o, sub, plan, h.held, h.naming, balance.data?.balance ?? null)
   const next =
     lines.showNewLink && sub ? (
-      <>
-        <p className={flowCss.lead}>在要用它的设备上把新链接添加到 App：</p>
-        <LinkBox
-          sub={sub}
-          url={h.urlOf(sub.id)}
-          naming={h.naming}
-          label="新链接"
-          onImport={() => {
-            const url = h.urlOf(sub.id)
-            if (url) setImporting({ sub, url })
-          }}
-        />
-      </>
+      <AddToApp sub={sub} url={h.urlOf(sub.id)} naming={h.naming} title="添加到 App 就能用了" />
     ) : lines.updateHint ? (
       <>
-        <p className={flowCss.lead}>{lines.updateHint}</p>
+        <p className="text-body">{lines.updateHint}</p>
         <UpdateHelpLink />
       </>
     ) : undefined
-  return (
-    <>
-      <ResultView info={{ title: lines.title, next, happened: lines.happened, kept: lines.kept, changeable: lines.changeable }} />
-      <ImportSheet target={importing} naming={h.naming} onClose={() => setImporting(null)} />
-    </>
-  )
+  return <ResultView info={{ title: lines.title, next, happened: lines.happened, kept: lines.kept, changeable: lines.changeable }} />
 }

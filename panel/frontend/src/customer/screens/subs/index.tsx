@@ -4,9 +4,8 @@ import { Btn, Eyebrow, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
 import { usePageHead } from '../../head'
 import type { CustomerScreenProps } from '../index'
 import { LoadError, Slot } from '../common/Blocks'
-import { flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
-import { LinkBox } from '../common/LinkBox'
+import { AddToApp } from '../common/ImportSheet'
 import { ResultView } from '../common/Result'
 import { UpdateHelpLink } from '../common/UpdateHelp'
 import { ChangePick } from './ChangePick'
@@ -173,7 +172,6 @@ function Rotated({ id }: { id: string }) {
   usePageHead('完成', '/subs')
   const h = useHoldings()
   const { query } = useHashLocation()
-  const { actions, sheets } = useSheets(h)
   const sub = h.held.find((s) => s.id === id)
   if (h.subs.isPending || h.links.isPending) return <Skeleton height={200} />
   if (!sub) {
@@ -195,23 +193,19 @@ function Rotated({ id }: { id: string }) {
   const others = h.held.filter((s) => s !== sub)
   const old = query.get('old')
   return (
-    <>
-      <ResultView
-        info={{
-          title: '已换新链接',
-          next: (
-            <>
-              <p className={flowCss.lead}>在{h.naming.multi ? `用「${h.naming.sn(sub)}」的` : '你的每台'}设备上把新链接添加到 App。设备不在身边？点「添加到 App」→「别的设备」，复制链接和说明发给对方。</p>
-              <LinkBox sub={sub} url={h.urlOf(sub.id)} naming={h.naming} label="新链接" onImport={() => actions.onImport(sub)} />
-              <p className={flowCss.faint}>添加好以后在 App 里点一次更新，看到节点就说明新链接能用了；原来那条连着旧链接，可以删掉。</p>
-              <UpdateHelpLink />
-            </>
-          ),
-          happened: [`${h.naming.who(sub)}的旧链接${old ? ` ····${old}` : ''} 已失效`],
-          kept: ['到期日、流量都没变', ...(others.length ? [`${others.map((x) => `「${h.naming.sn(x)}」`).join('、')}不受影响，不用动`] : [])],
-        }}
-      />
-      {sheets}
-    </>
+    <ResultView
+      info={{
+        title: '已换新链接',
+        next: (
+          <>
+            <AddToApp sub={sub} url={h.urlOf(sub.id)} naming={h.naming} title={`${h.naming.multi ? `用「${h.naming.sn(sub)}」的` : '你的每台'}设备都要重新添加一次`} />
+            <p className="text-label text-muted-foreground">添加好以后在 App 里点一次更新，看到节点就能用了；原来那条可以删掉。</p>
+            <UpdateHelpLink />
+          </>
+        ),
+        happened: [`${h.naming.who(sub)}的旧链接${old ? ` ····${old}` : ''} 已失效`],
+        kept: ['到期日、流量都没变', ...(others.length ? [`${others.map((x) => `「${h.naming.sn(x)}」`).join('、')}不受影响，不用动`] : [])],
+      }}
+    />
   )
 }

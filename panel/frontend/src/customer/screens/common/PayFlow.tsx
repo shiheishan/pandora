@@ -4,9 +4,8 @@ import { isApiError } from '../../../core/api-error'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Skeleton } from '../../../ui'
-import { Btn, Sheet } from '../../kit'
+import { Btn, Icon, Sheet } from '../../kit'
 import type { PaymentMethod } from './catalog'
-import css from './PayFlow.module.css'
 import { isPlanArchivedRefund, PAID_STATUSES, useOrder, type OrderDetail } from './orders'
 import { formatDate } from './traffic'
 import { Choose, type PickerView } from './PayMethodPicker'
@@ -116,6 +115,7 @@ export function PaymentModal({
 }
 
 const stateOrder = (s: PayState) => s.orderId
+const BODY = 'flex flex-col items-center gap-4 pt-1 text-center text-foreground'
 
 // ---------------------------------------------------------------------------
 // 成功态
@@ -130,11 +130,11 @@ function Done({ orderId, onClose }: { orderId: string; onClose: () => void }) {
 
 function SuccessBody({ order, loading, onClose }: { order: OrderDetail | undefined; loading: boolean; onClose: () => void }) {
   return (
-    <div className={css.body}>
-      <div className={css.check} aria-hidden="true">
-        ✓
-      </div>
-      <div className={css.note}>{loading ? <Skeleton width={160} height={16} /> : order ? paySuccessText(order) : '订单已完成'}</div>
+    <div className={BODY}>
+      <span className="grid size-14 place-items-center rounded-full bg-success-soft text-success">
+        <Icon name="check" size={28} />
+      </span>
+      <div className="text-heading">{loading ? <Skeleton width={160} height={16} /> : order ? paySuccessText(order) : '订单已完成'}</div>
       <Btn
         tone="primary"
         full
@@ -199,10 +199,10 @@ function Confirming({ confirm, onClose }: { confirm: ReturnType<typeof useConfir
         : null
 
   return (
-    <div className={css.body}>
-      {message ? <div className={css.note}>{message}</div> : <div className={css.hint}>收银台已返回，正在确认支付结果…</div>}
+    <div className={BODY}>
+      <div role="status" className="text-body">{message ?? '正在确认支付结果，一般几秒就好…'}</div>
       {order.data && (
-        <div className={css.note}>
+        <div className="text-label text-muted-foreground">
           订单 {order.data.order_no} · {formatMoney(order.data.payable_amount)}
         </div>
       )}

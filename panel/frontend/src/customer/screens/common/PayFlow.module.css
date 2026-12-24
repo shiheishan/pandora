@@ -1,41 +1,12 @@
-.body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-12);
-  text-align: center;
-  padding-top: var(--space-4);
-}
-
 .sheetBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
 }
 
-.amount {
-  font-family: var(--font-ui);
-  font-size: 56px; /* 展示尺寸：大数字 */
-  line-height: 1;
-  color: var(--text);
-}
-
-.note {
-  font-size: var(--fs-body-sm);
-  color: var(--text-2);
-}
-
 .hint {
   font-size: var(--fs-body-sm);
   color: var(--text-2);
-  line-height: var(--lh-body);
-}
-
-/* 要照做的一句（链上 USDT 的到账数量）：同小字号，用正文色，和灰色说明分开 */
-.caution {
-  margin: 0;
-  font-size: var(--fs-body-sm);
-  color: var(--text);
   line-height: var(--lh-body);
 }
 
@@ -73,74 +44,6 @@
 .later:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
-}
-
-.check {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: var(--fs-h1);
-}
-
-.qr {
-  width: 188px;
-  height: 188px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.others {
-  width: 100%;
-}
-
-.others summary {
-  color: var(--link);
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-
-.others .qr {
-  display: block;
-  margin: var(--space-12) auto 0;
-}
-
-.openHere {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  box-sizing: border-box;
-  padding: var(--space-12) var(--space-16);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
-  color: var(--text);
-  font-weight: var(--fw-semibold);
-  text-decoration: none;
-}
-
-.openHere small {
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-regular);
-  color: var(--text-2);
-}
-
-.openHere:hover {
-  background: var(--surface-2);
-}
-
-.openHere:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.body p {
-  margin: 0;
 }
 
 .ps {
@@ -216,11 +119,4 @@
 
 .swb b {
   color: var(--text);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .later,
-  .openHere {
-    transition: none;
-  }
 }

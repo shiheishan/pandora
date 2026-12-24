@@ -1,15 +1,15 @@
 import { useEffect } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { Empty, Skeleton } from '../../../ui'
+import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
 import { Btn } from '../../kit'
 import { LoadError } from '../common/Blocks'
 import { confirmedMethod, paymentQuery, usePaymentMethods } from '../common/catalog'
 import { isPayable, PAID_STATUSES, useCancelOrder, useOrder } from '../common/orders'
-import { PayPanel } from '../common/PayPanel'
+import { PayPanel, PayPanelSkeleton } from '../common/PayPanel'
 import { SwitchToBalance } from '../common/PayMethodPicker'
 import { placedOrders } from './logic'
-import css from './Pay.module.css'
+import { PAGE_CARD } from './Parts'
 import { ReportNotice } from '../../../shell/ReportNotice'
 
 /** 收银台付完回跳到完成页（相对入口页解析，用户端在子路径下也成立） */
@@ -38,8 +38,8 @@ export function Pay({ orderId }: { orderId: string }) {
   }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
   if (order.isPending || methods.isPending || paid) {
     return (
-      <div className={css.card}>
-        <Skeleton height={260} />
+      <div className={PAGE_CARD}>
+        <PayPanelSkeleton />
       </div>
     )
   }
@@ -48,7 +48,7 @@ export function Pay({ orderId }: { orderId: string }) {
   const o = order.data!
   const method = confirmedMethod(methods.data ?? [], query, o.payable_amount)
   if (!method && isPayable(o)) return (
-    <div className={css.card}>
+    <div className={PAGE_CARD}>
       <Empty title="付款方式或实付金额已变" description="请回到订单刷新后重新选择付款方式。" action={<Btn href={href(`/orders/${orderId}`)}>回订单重选</Btn>} />
     </div>
   )
@@ -56,7 +56,7 @@ export function Pay({ orderId }: { orderId: string }) {
     // 还挂着待支付、但过了付款期限：给「取消这张单」，取消后回选购页（A 路：发起支付会回 409）
     const lapsed = method !== undefined && o.status === 'pending_payment'
     return (
-      <div className={css.card}>
+      <div className={PAGE_CARD}>
         <ReportNotice kind={!method ? 'pay.no_method' : lapsed ? 'pay.lapsed' : 'pay.unpayable'} />
         <Empty
           title={!method ? '暂时没有能用的付款方式' : lapsed ? '这张单已超过付款期限' : '这单已经不能付了'}
@@ -77,7 +77,7 @@ export function Pay({ orderId }: { orderId: string }) {
     )
   }
   return (
-    <div className={css.card}>
+    <div className={PAGE_CARD}>
       <PayPanel
         key={orderId}
         orderId={orderId}
@@ -89,8 +89,8 @@ export function Pay({ orderId }: { orderId: string }) {
         onUnpayable={() => placedOrders.forget()}
         onOtherMethod={() => window.history.back()}
         afterCancel={() => navigate('/plans', { replace: true })}
+        extra={<SwitchToBalance order={o} />}
       />
-      <SwitchToBalance order={o} />
     </div>
   )
 }

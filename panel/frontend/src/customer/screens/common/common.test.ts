@@ -4,7 +4,7 @@ import { APP_UPDATE, guideApps, parseGuideDevice } from './app-update'
 import { appLink, CLIENTS, DEVICES, detectDevice, guessDeviceFromName, protocolLabel, rateLabel, shareMessage } from './clients'
 import { throttleNote } from './catalog'
 import { createPlacedOrder, recallPayable } from './intent'
-import { archivedPaidText, isOnChainMethod, isPaymentLapsed, lapsedCancelLabel, payHereNote } from './PayPanel'
+import { archivedPaidText, isOnChainMethod, isPaymentLapsed, lapsedCancelLabel } from './PayPanel'
 import { purchaseRefusal, refusalOf } from './quote'
 import { ApiError } from '../../../core/api-error'
 import { orderQuerySchema, queryFailure, queryOutcome } from './order-query'
@@ -552,10 +552,7 @@ describe('在 App 里点一次更新（按 App 的帮助）', () => {
 })
 
 describe('付款与建单被拒', () => {
-  it('电脑上的次按钮写清是干什么的', () => {
-    expect(payHereNote({ method: 'alipay', label: '支付宝' })).toBe('没带手机？在这台电脑上用支付宝网页付')
-    expect(payHereNote({ method: 'wxpay', label: '微信支付' })).toBe('没带手机？在这台电脑上打开微信支付付款页，按页面提示付')
-    // 链上 USDT 走网关收银台、不给我们的二维码；BTCPay 的方式代号是空串，不算
+  it('链上 USDT 走网关收银台、不给我们的二维码；BTCPay 的方式代号是空串，不算', () => {
     expect(['usdt.tron', 'usdt.binance'].every((m) => isOnChainMethod({ method: m }))).toBe(true)
     expect(['alipay', 'wxpay', 'qqpay', ''].some((m) => isOnChainMethod({ method: m }))).toBe(false)
   })
