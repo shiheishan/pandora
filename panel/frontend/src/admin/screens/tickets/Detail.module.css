@@ -97,7 +97,13 @@
   opacity: 0.35;
 }
 
+/* 标题多半是正文第一行（提工单不填标题），最长 120 字：最多两行，超出省略，悬停看全文 */
 .head h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;

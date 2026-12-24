@@ -100,7 +100,7 @@ function Loaded({ t, backHref, prevHref, nextHref, drawer, drawerHref, onDrawer 
             返回工单列表
           </a>
           <div className={css.titleRow}>
-            <h2>{t.subject}</h2>
+            <h2 title={t.subject}>{t.subject}</h2>
             {/* 契约：徽标以 escalated_at 为准，升级后被回复离开 escalated 状态仍然显示 */}
             {t.escalated_at && <Tag tone="warn">已升级</Tag>}
             <nav className={css.step} aria-label="切换工单">
