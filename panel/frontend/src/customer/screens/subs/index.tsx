@@ -60,7 +60,7 @@ function MySubs() {
       <div className={css.page}>
         <Slot name="customer.home.banner" />
         <Slot name="customer.subscribe.notice" />
-        <SkeletonReveal pending fallback={fallback} />
+        <SkeletonReveal pending fallback={fallback} mode="together" />
         <Slot name="customer.home.aside" />
       </div>
     )
@@ -96,7 +96,8 @@ function MySubs() {
     <div className={css.page}>
       <Slot name="customer.home.banner" />
       <Slot name="customer.subscribe.notice" />
-      <SkeletonReveal pending={false} fallback={fallback}>
+      {/* 页签和提醒会改变卡片高度。整块一起交接，避免扫到一半露出两套卡边，或窄屏先露底色再逐行出字。 */}
+      <SkeletonReveal pending={false} fallback={fallback} mode="together">
         <div className={css.page}>
           {linked && <LinkedCard sub={linked} />}
           {h.held.length === 0 && linked ? null : h.held.length === 0 ? (
