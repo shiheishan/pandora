@@ -33,7 +33,7 @@ type Service interface {
 	MyReseller(ctx context.Context) (service.Me, error)
 	Apply(ctx context.Context, in service.ApplyInput) (service.ApplicationView, error)
 	SetBrand(ctx context.Context, brand string) error
-	SetTelegram(ctx context.Context, raw string) error
+	SetTelegram(ctx context.Context, raw, label string) error
 	SetCustomLines(ctx context.Context, lines []string) error
 	UsageDigest(context.Context, uuid.UUID) (subsvc.UsageDigest, error)
 	PlanChoices(context.Context) ([]subsvc.ResellerChoice, error)
@@ -212,13 +212,15 @@ type meResponse struct {
 	Status      string          `json:"status"`
 	BrandName   string          `json:"brand_name"`
 	TelegramURL string          `json:"telegram_url"`
-	CustomLines []string        `json:"custom_lines"`
-	Tagline     string          `json:"tagline"`
-	Intro       string          `json:"intro"`
-	DiscountBP  int             `json:"discount_bp"`
-	DailyLimit  int             `json:"daily_limit"`
-	Balance     int64           `json:"balance"`
-	Counts      countsDTO       `json:"counts"`
+	// TelegramLabel 是加群按钮文字，空串 = 用缺省的「加入 Telegram 群」
+	TelegramLabel string    `json:"telegram_label"`
+	CustomLines   []string  `json:"custom_lines"`
+	Tagline       string    `json:"tagline"`
+	Intro         string    `json:"intro"`
+	DiscountBP    int       `json:"discount_bp"`
+	DailyLimit    int       `json:"daily_limit"`
+	Balance       int64     `json:"balance"`
+	Counts        countsDTO `json:"counts"`
 	// GiftReleased：礼品卡的发布开关开着（能开新卡）；GiftAny：名下有过礼品卡（开关关了也照常取卡密、退款）
 	GiftReleased bool `json:"gift_released"`
 	GiftAny      bool `json:"gift_any"`
@@ -232,7 +234,7 @@ func (h *Handler) me(c *gin.Context) {
 	}
 	var cc cents
 	out := meResponse{
-		Enabled: m.Enabled, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, CustomLines: linesOrEmpty(m.CustomLines),
+		Enabled: m.Enabled, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, CustomLines: linesOrEmpty(m.CustomLines),
 		Tagline: m.Tagline, Intro: m.Intro, DiscountBP: m.DiscountBP, DailyLimit: m.DailyLimit,
 		Balance:      cc.of(m.Balance),
 		Counts:       countsDTO{Pending: m.Counts.Pending, Live: m.Counts.Live, Expired: m.Counts.Expired, Ended: m.Counts.Ended, Unlinked: m.Counts.Unlinked},
@@ -287,7 +289,8 @@ func (h *Handler) setBrand(c *gin.Context) {
 }
 
 type telegramRequest struct {
-	TelegramURL string `json:"telegram_url"`
+	TelegramURL   string `json:"telegram_url"`
+	TelegramLabel string `json:"telegram_label"`
 }
 
 func (h *Handler) setTelegram(c *gin.Context) {
@@ -296,7 +299,7 @@ func (h *Handler) setTelegram(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	if err := h.svc.SetTelegram(c.Request.Context(), req.TelegramURL); err != nil {
+	if err := h.svc.SetTelegram(c.Request.Context(), req.TelegramURL, req.TelegramLabel); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
@@ -623,6 +626,8 @@ type resellerDTO struct {
 	BrandName string `json:"brand_name"`
 	// TelegramURL 是分销商填的 TG 群链接，空串 = 没填
 	TelegramURL string `json:"telegram_url"`
+	// TelegramLabel 是分销商填的加群按钮文字，空串 = 用缺省文字
+	TelegramLabel string `json:"telegram_label"`
 	// CustomLines 是分销商填的自定义线路，[] = 没填
 	CustomLines []string `json:"custom_lines"`
 	Tagline     string   `json:"tagline"`
@@ -654,7 +659,7 @@ func (h *Handler) adminResellers(c *gin.Context) {
 	out := resellersResponse{Items: make([]resellerDTO, 0, len(page.Items)), Total: page.Total}
 	for _, m := range page.Items {
 		out.Items = append(out.Items, resellerDTO{
-			UserID: m.UserID.String(), Email: m.Email, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, CustomLines: linesOrEmpty(m.CustomLines),
+			UserID: m.UserID.String(), Email: m.Email, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, CustomLines: linesOrEmpty(m.CustomLines),
 			Tagline: m.Tagline, Intro: m.Intro, Note: m.Note, DiscountBP: m.DiscountBP, DailyLimit: m.DailyLimit, ApprovedAt: m.ApprovedAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -667,7 +672,7 @@ type updateResellerRequest struct {
 	Note       *string         `json:"note"`
 	DiscountBP json.RawMessage `json:"discount_bp"`
 	DailyLimit json.RawMessage `json:"daily_limit"`
-	// ClearTelegram 为 true 是清掉分销商的 TG 群链接（后台只能清，不能代填）
+	// ClearTelegram 为 true 是清掉分销商的 TG 群链接与按钮文字（后台只能清，不能代填）
 	ClearTelegram bool `json:"clear_telegram_url"`
 	// ClearIntro 为 true 是清掉品牌简介与介绍（同样只能清）
 	ClearIntro bool `json:"clear_intro"`

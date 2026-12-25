@@ -5,7 +5,7 @@ import { Input, TextArea, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
 import { useSetBrand, useSetCustomLines, useSetIntro, useSetTelegram } from './queries'
 import { INTRO_MAX, TAGLINE_MAX } from './gift-logic'
-import { BRAND_MAX, CUSTOM_LINE_MAX, CUSTOM_LINES_MAX, TG_MAX, customLinesBody } from './logic'
+import { BRAND_MAX, CUSTOM_LINE_MAX, CUSTOM_LINES_MAX, TG_LABEL_DEFAULT, TG_LABEL_MAX, TG_MAX, customLinesBody } from './logic'
 import css from './Reseller.module.css'
 
 export function BrandSheet({ open, onClose, current }: { open: boolean; onClose: () => void; current: string }) {
@@ -64,29 +64,40 @@ export function BrandSheet({ open, onClose, current }: { open: boolean; onClose:
   )
 }
 
-export function TelegramSheet({ open, onClose, current }: { open: boolean; onClose: () => void; current: string }) {
+export function TelegramSheet({ open, onClose, current, currentLabel }: { open: boolean; onClose: () => void; current: string; currentLabel: string }) {
   const toast = useToast()
   const setTelegram = useSetTelegram()
   const [value, setValue] = useState(current)
+  const [label, setLabel] = useState(currentLabel)
   const [error, setError] = useState<string | null>(null)
+  const [labelError, setLabelError] = useState<string | null>(null)
   // 每次打开从当前值开始
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
       setValue(current)
+      setLabel(currentLabel)
       setError(null)
+      setLabelError(null)
     }
   }
 
   function submit() {
-    setTelegram.mutate(value.trim(), {
-      onSuccess: () => {
-        toast(value.trim() ? 'TG 群链接已保存' : '已清空，客户不再看到加群')
-        onClose()
+    setTelegram.mutate(
+      { url: value.trim(), label: label.trim() },
+      {
+        onSuccess: () => {
+          toast(value.trim() ? 'TG 群已保存' : '已清空，客户不再看到加群')
+          onClose()
+        },
+        onError: (e) => {
+          const fields = (e as { fields?: Record<string, string> }).fields
+          setLabelError(fields?.telegram_label ?? null)
+          setError(fields?.telegram_url ?? (fields?.telegram_label ? null : e.message || '没保存成，请稍后再试'))
+        },
       },
-      onError: (e) => setError((e as { fields?: Record<string, string> }).fields?.telegram_url ?? (e.message || '没保存成，请稍后再试')),
-    })
+    )
   }
 
   return (
@@ -116,6 +127,15 @@ export function TelegramSheet({ open, onClose, current }: { open: boolean; onClo
           maxLength={TG_MAX}
           onChange={(e) => setValue(e.target.value)}
           error={error ?? undefined}
+        />
+        <Input
+          label="按钮文字"
+          placeholder={TG_LABEL_DEFAULT}
+          hint={`最多 ${TG_LABEL_MAX} 字，留空显示「${TG_LABEL_DEFAULT}」`}
+          value={label}
+          maxLength={TG_LABEL_MAX}
+          onChange={(e) => setLabel(e.target.value)}
+          error={labelError ?? undefined}
         />
       </div>
     </Sheet>

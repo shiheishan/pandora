@@ -47,6 +47,8 @@ type ImportView struct {
 	ShortlinkURL string
 	// TelegramURL 是「一键加入 TG 群」的群链接，空就不显示：零售订阅用后台订阅附加设置里的，分销订阅用分销商自己填的（不回落站点的）
 	TelegramURL string
+	// TelegramLabel 是加群按钮文字（只有分销导入页可能有），空串 = 前端用缺省的「加入 Telegram 群」
+	TelegramLabel string
 	// Tagline、Intro 是分销商的品牌简介与介绍（只有分销导入页有，零售恒为空）
 	Tagline string
 	Intro   string
@@ -159,20 +161,21 @@ func (s *Service) resellerImportPage(ctx context.Context, d *Delivery, req Impor
 	}
 	info := userinfoOf(row)
 	v := ImportView{
-		TelegramURL: brand.TelegramURL,
-		Downloads:   downloads.Apps,
-		Tagline:     brand.Tagline,
-		Intro:       brand.Intro,
-		SiteName:    name,
-		ProfileName: name,
-		PlanName:    plans[row.PlanID].Name,
-		Link:        link,
-		Used:        info.Download,
-		Total:       info.Total,
-		Expire:      shownEnd(row.PeriodEnd, row.Permanent),
-		ExpireText:  expireText(row.PeriodEnd, row.Permanent, siteLocation(site.Timezone)),
-		Expired:     auth.verdict == pullExpired,
-		Paused:      auth.verdict == pullPaused,
+		TelegramURL:   brand.TelegramURL,
+		TelegramLabel: brand.TelegramLabel,
+		Downloads:     downloads.Apps,
+		Tagline:       brand.Tagline,
+		Intro:         brand.Intro,
+		SiteName:      name,
+		ProfileName:   name,
+		PlanName:      plans[row.PlanID].Name,
+		Link:          link,
+		Used:          info.Download,
+		Total:         info.Total,
+		Expire:        shownEnd(row.PeriodEnd, row.Permanent),
+		ExpireText:    expireText(row.PeriodEnd, row.Permanent, siteLocation(site.Timezone)),
+		Expired:       auth.verdict == pullExpired,
+		Paused:        auth.verdict == pullPaused,
 	}
 	if row.ActivationPending {
 		v.Expire, v.ExpireText, v.Pending = time.Time{}, resellerPendingExpireText, true

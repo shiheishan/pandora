@@ -223,15 +223,15 @@ func TestApproveBodyOptional(t *testing.T) {
 	}
 }
 
-// telegramOnly 只实现改群链接：记下收到的原文，回给定的错误。
+// telegramOnly 只实现改群链接：记下收到的链接与按钮文字原文，回给定的错误。
 type telegramOnly struct {
 	Service
 	got *string
 	err error
 }
 
-func (t telegramOnly) SetTelegram(_ context.Context, raw string) error {
-	*t.got = raw
+func (t telegramOnly) SetTelegram(_ context.Context, raw, label string) error {
+	*t.got = raw + "|" + label
 	return t.err
 }
 
@@ -260,10 +260,11 @@ func TestSetTelegramRoute(t *testing.T) {
 		wantRaw    string
 		wantField  string
 	}{
-		{name: "保存", body: `{"telegram_url":" https://t.me/+AbCd "}`, want: http.StatusNoContent, wantRaw: " https://t.me/+AbCd "},
+		{name: "保存", body: `{"telegram_url":" https://t.me/+AbCd ","telegram_label":" 进群领教程 "}`, want: http.StatusNoContent, wantRaw: " https://t.me/+AbCd | 进群领教程 "},
+		{name: "老前端不带按钮文字", body: `{"telegram_url":"https://t.me/x"}`, want: http.StatusNoContent, wantRaw: "https://t.me/x|"},
 		{name: "没登录", body: `{"telegram_url":"https://t.me/x"}`, anon: true, want: http.StatusUnauthorized},
-		{name: "不是分销商或已暂停", body: `{"telegram_url":"https://t.me/x"}`, svcErr: errs.Newf(errs.Forbidden, "你的分销资格已暂停，请联系客服"), want: http.StatusForbidden, wantRaw: "https://t.me/x"},
-		{name: "链接不合法", body: `{"telegram_url":"https://evil.example/g"}`, svcErr: errs.Invalid(map[string]string{"telegram_url": "x"}), want: http.StatusUnprocessableEntity, wantRaw: "https://evil.example/g", wantField: "telegram_url"},
+		{name: "不是分销商或已暂停", body: `{"telegram_url":"https://t.me/x"}`, svcErr: errs.Newf(errs.Forbidden, "你的分销资格已暂停，请联系客服"), want: http.StatusForbidden, wantRaw: "https://t.me/x|"},
+		{name: "链接不合法", body: `{"telegram_url":"https://evil.example/g"}`, svcErr: errs.Invalid(map[string]string{"telegram_url": "x"}), want: http.StatusUnprocessableEntity, wantRaw: "https://evil.example/g|", wantField: "telegram_url"},
 		{name: "多余字段", body: `{"telegram_url":"","url":"x"}`, want: http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

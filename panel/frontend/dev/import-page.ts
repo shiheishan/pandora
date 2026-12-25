@@ -13,6 +13,7 @@ const base = {
   renew_url: '',
   shortlink_url: 'https://short.example.test/',
   telegram_url: 'https://t.me/example_group',
+  telegram_label: '',
   tagline: '稳定好用，售后 24 小时在线',
   intro: '使用遇到问题请联系店铺客服。\n换手机：在新手机的 App 里添加订阅链接即可。',
   /** 后台「客户端下载」：默认没填（页面用官方地址） */
@@ -29,6 +30,7 @@ const SCENES: Record<string, Partial<typeof base>> = {
     pending: true,
     expire_text: '第一次在 App 里更新后开始计时',
     shortlink_url: '',
+    telegram_label: '进群领教程，售后找群主',
     // 店家在后台给 Shadowrocket 填了自己的下载地址，页面上「下载」指到这里
     downloads: [{ platform: 'ios', name: 'Shadowrocket', url: 'https://mirror.example.test/shadowrocket' }],
   },

@@ -32,6 +32,8 @@ type Reseller struct {
 	BrandName string    `gorm:"column:brand_name"`
 	// TelegramURL 是分销商的 TG 群链接（00216），空串 = 导入页不显示「一键加入 TG 群」
 	TelegramURL string `gorm:"column:telegram_url"`
+	// TelegramLabel 是加群按钮上的文字（00252），空串 = 用缺省的「加入 Telegram 群」
+	TelegramLabel string `gorm:"column:telegram_label"`
 	// CustomLines 是分销商的自定义线路（00228）：他卖出的订阅里多出的同名占位节点，空 = 不加
 	CustomLines []string `gorm:"column:custom_lines;type:jsonb;serializer:json"`
 	// Tagline、Intro 是品牌简介与介绍（00231）：他卖出的订阅的导入页显示，空 = 不显示

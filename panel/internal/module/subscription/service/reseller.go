@@ -31,8 +31,10 @@ type ResellerBrands interface {
 // ResellerImportBrand 是分销导入页上分销商自己填的内容；分销商暂停时全空（公开页不再露他的内容）。
 type ResellerImportBrand struct {
 	TelegramURL string
-	Tagline     string
-	Intro       string
+	// TelegramLabel 是加群按钮文字，空串 = 用缺省文字
+	TelegramLabel string
+	Tagline       string
+	Intro         string
 }
 
 // ResellerBrand 是分销商的品牌设置：Name 是 App 里的配置名（空 = 用套餐名），CustomLines 是订阅里多出的占位节点名

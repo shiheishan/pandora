@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -281,24 +282,39 @@ func TestApplyApproveFlow(t *testing.T) {
 		t.Fatalf("品牌 %+v", b)
 	}
 	testCustomLines(t, e, uctx, actx, user)
-	// TG 群链接：规整后进 TelegramURL（分销导入页的「一键加入 TG 群」）；不是 t.me 的拒；空串清掉
-	if err := e.svc.SetTelegram(uctx, " https://T.me/+AbCd_12 "); err != nil {
+	// TG 群链接：规整后进 TelegramURL（分销导入页的「一键加入 TG 群」）；不是 t.me 的拒；空串清掉。
+	// 按钮文字去首尾空白后进 TelegramLabel，20 个字正好收、21 个字拒（字段 telegram_label），拒的时候链接也不改
+	if err := e.svc.SetTelegram(uctx, " https://T.me/+AbCd_12 ", " 进群领教程 "); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "https://t.me/+AbCd_12" {
-		t.Fatalf("群链接 %q", u)
+	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "https://t.me/+AbCd_12" || u.TelegramLabel != "进群领教程" {
+		t.Fatalf("群链接 %+v", u)
 	}
-	if me, _ := e.svc.MyReseller(uctx); me.TelegramURL != "https://t.me/+AbCd_12" {
-		t.Fatalf("总览里的群链接 %q", me.TelegramURL)
+	if me, _ := e.svc.MyReseller(uctx); me.TelegramURL != "https://t.me/+AbCd_12" || me.TelegramLabel != "进群领教程" {
+		t.Fatalf("总览里的群链接 %q %q", me.TelegramURL, me.TelegramLabel)
 	}
-	if err := e.svc.SetTelegram(uctx, "https://evil.example/group"); err == nil {
+	if err := e.svc.SetTelegram(uctx, "https://evil.example/group", ""); err == nil {
 		t.Fatal("非 t.me 链接应拒绝")
 	}
-	if err := e.svc.SetTelegram(uctx, ""); err != nil {
+	twenty := strings.Repeat("群", 20)
+	if err := e.svc.SetTelegram(uctx, "https://t.me/+AbCd_12", twenty); err != nil {
+		t.Fatalf("20 个字应收：%v", err)
+	}
+	var fe *errs.Error
+	if err := e.svc.SetTelegram(uctx, "https://t.me/other_group", twenty+"群"); !errors.As(err, &fe) || fe.Fields["telegram_label"] == "" {
+		t.Fatalf("21 个字应 422 带 telegram_label，got %v", err)
+	}
+	if err := e.svc.SetTelegram(uctx, "https://t.me/other_group", "进群\n领教程"); !errors.As(err, &fe) || fe.Fields["telegram_label"] == "" {
+		t.Fatalf("带换行应拒，got %v", err)
+	}
+	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "https://t.me/+AbCd_12" || u.TelegramLabel != twenty {
+		t.Fatalf("拒掉的那次不该改库 %+v", u)
+	}
+	if err := e.svc.SetTelegram(uctx, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "" {
-		t.Fatalf("清空后 %q", u)
+	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "" || u.TelegramLabel != "" {
+		t.Fatalf("清空后 %+v", u)
 	}
 
 	// 开通：用后台设置里的折扣与每日上限、站点时区的今天零点
@@ -321,7 +337,7 @@ func TestApplyApproveFlow(t *testing.T) {
 	e.subs.ready = nil
 
 	// 暂停：只能看，不能开、续、换、销毁
-	if err := e.svc.SetTelegram(uctx, "https://t.me/+AbCd_12"); err != nil {
+	if err := e.svc.SetTelegram(uctx, "https://t.me/+AbCd_12", "进群领教程"); err != nil {
 		t.Fatal(err)
 	}
 	suspended := StatusSuspended
@@ -329,14 +345,14 @@ func TestApplyApproveFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 暂停后：公开导入页不再露群链接，分销商也改不了（后台可能刚清掉一条不合适的）
-	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "" {
-		t.Fatalf("暂停后导入页不该再有群链接，got %q", u)
+	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "" || u.TelegramLabel != "" {
+		t.Fatalf("暂停后导入页不该再有群链接，got %+v", u)
 	}
-	if err := e.svc.SetTelegram(uctx, "https://t.me/other_group"); !errors.Is(err, errSuspended) {
+	if err := e.svc.SetTelegram(uctx, "https://t.me/other_group", ""); !errors.Is(err, errSuspended) {
 		t.Fatalf("暂停后改群链接应 403，got %v", err)
 	}
 	// 后台看得到暂停中的分销商填的群链接
-	if page, err := e.svc.AdminResellers(actx, "", 20, 0); err != nil || len(page.Items) != 1 || page.Items[0].TelegramURL != "https://t.me/+AbCd_12" {
+	if page, err := e.svc.AdminResellers(actx, "", 20, 0); err != nil || len(page.Items) != 1 || page.Items[0].TelegramURL != "https://t.me/+AbCd_12" || page.Items[0].TelegramLabel != "进群领教程" {
 		t.Fatalf("后台列表应带群链接: %+v %v", page, err)
 	}
 	// 后台清掉：记一条审计，前后值都在；已经空了再清不写
@@ -344,8 +360,8 @@ func TestApplyApproveFlow(t *testing.T) {
 	if err := e.svc.AdminUpdateReseller(actx, user, ResellerUpdate{ClearTelegram: true}); err != nil {
 		t.Fatal(err)
 	}
-	if me, _ := e.svc.MyReseller(uctx); me.TelegramURL != "" {
-		t.Fatalf("后台清掉后应为空，got %q", me.TelegramURL)
+	if me, _ := e.svc.MyReseller(uctx); me.TelegramURL != "" || me.TelegramLabel != "" {
+		t.Fatalf("后台清掉后链接与按钮文字都应为空，got %q %q", me.TelegramURL, me.TelegramLabel)
 	}
 	if err := e.svc.AdminUpdateReseller(actx, user, ResellerUpdate{ClearTelegram: true}); err != nil {
 		t.Fatal(err)
