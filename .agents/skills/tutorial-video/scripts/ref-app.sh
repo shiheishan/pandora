@@ -8,6 +8,7 @@
 #   ref-app.sh size <宽> <高>                 改窗口大小（含 App 自己画的标题栏）
 #   ref-app.sh shot <输出.png>                截 App 窗口（连同弹在上面的菜单）
 #   ref-app.sh click <x> <y> [1|3]            点一下，3 是右键（桌面版里代替手机的长按）
+#   ref-app.sh paste <文字>                   把文字放进剪贴板，在当前输入框里全选再粘贴（x type 打中文会丢字串字）
 #   ref-app.sh x <xdotool 参数…>              其余操作，如 x key ctrl+a、x type --delay 5 abc
 #   ref-app.sh link <一键导入链接>             等于系统把链接交给 App；订阅地址写 http://127.0.0.1:8088/s/demo
 #   ref-app.sh log | stop
@@ -34,7 +35,7 @@ case "$cmd" in
   install)
     [ -f "${1:-}" ] || die "用法：install <App 的 .deb>"
     sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb openbox xdotool dbus-x11 imagemagick fonts-noto-cjk fonts-roboto locales >/dev/null
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb openbox xdotool xclip dbus-x11 imagemagick fonts-noto-cjk fonts-roboto locales >/dev/null
     sudo DEBIAN_FRONTEND=noninteractive apt-get satisfy -y -qq "$(dpkg-deb -f "$1" Depends)" >/dev/null
     grep -q '^zh_CN.UTF-8' /etc/locale.gen 2>/dev/null || echo 'zh_CN.UTF-8 UTF-8' | sudo tee -a /etc/locale.gen >/dev/null
     sudo locale-gen >/dev/null
@@ -80,6 +81,12 @@ case "$cmd" in
     as import -window root png:- | convert png:- -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" +repage "$1"
     ;;
   click) need_win; as xdotool mousemove --window "$W" $(($1 * 2)) $(($2 * 2)) click "${3:-1}" ;;
+  paste)
+    [ -n "${1:-}" ] || die "用法：paste <文字>"
+    # App 粘贴时会先问 TARGETS 再取 UTF8_STRING，xclip 不按次数退出，挂 10 秒后自己停
+    printf %s "$1" | as timeout 10 xclip -selection clipboard >/dev/null 2>&1 &
+    sleep 0.3; as xdotool key ctrl+a ctrl+v
+    ;;
   x) as xdotool "$@" ;;
   link)
     [ -n "${1:-}" ] || die "用法：link <一键导入链接>"
@@ -92,5 +99,5 @@ case "$cmd" in
     ;;
   log) tail -n 30 $BASE/log/*.log | iconv -c -t utf-8 ;;
   stop) halt ;;
-  *) sed -n '2,15s/^# \{0,1\}//p' "$0"; [ "$cmd" = --help ] || exit 2 ;;
+  *) sed -n '2,16s/^# \{0,1\}//p' "$0"; [ "$cmd" = --help ] || exit 2 ;;
 esac

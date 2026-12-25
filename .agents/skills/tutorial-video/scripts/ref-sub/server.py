@@ -1,5 +1,5 @@
 # 参照 App 用的假订阅兼假节点，只听本机 8088，由 ref-app.sh 在断网的命名空间里起。
-# 任何地址都回同目录的 sub.yaml；sub.yaml 里的节点都是指回这里的 HTTP 代理，所以测速能出数字。
+# 任何地址都回同目录的 sub.yaml；sub.yaml 里的节点都是指回这里的 HTTP 代理，节点组的测速地址写成 http，App 发明文请求，所以测速能出数字（FlClash 缺省用 https，假服务答不了 TLS，会全是超时）。
 # 地址带 ?slow=<秒> 时晚这么久才回订阅，用来截「导入中」这类一闪而过的画面。
 import http.server
 import urllib.parse

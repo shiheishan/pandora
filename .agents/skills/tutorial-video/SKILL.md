@@ -18,7 +18,7 @@ S=.agents/skills/tutorial-video/scripts
 版本用 `panel/frontend/src/customer/screens/common/apps.ts` 里让用户下载的那一版；用户说「App 改版了」也对这一版，不跟新版（要换版本先问 xiaobai）。官方 Linux 包从它的 Release 下。有的发布页没有 SHA256SUMS，Release 资产的 `digest` 就是官方 SHA256，对上再装：
 
 ```bash
-R=clash-verge-rev/clash-verge-rev T=v2.6.0 F=Clash.Verge_2.6.0_amd64.deb   # FlClash：chen08209/FlClash v0.9.5 FlClash-0.9.5-linux-amd64.deb
+R=clash-verge-rev/clash-verge-rev T=v2.6.0 F=Clash.Verge_2.6.0_amd64.deb   # FlClash：concord-net/FlClash v0.9.5 FlClash-0.9.5-linux-amd64.deb，另有 FlClash-0.9.5-SHA256SUMS 可 sha256sum -c
 gh release download $T -R $R -p "$F" -D /tmp/refdeb
 gh api repos/$R/releases/tags/$T -q ".assets[]|select(.name==\"$F\").digest"; sha256sum /tmp/refdeb/$F
 bash $S/ref-app.sh install /tmp/refdeb/<包>.deb                  # 装依赖、中文字体，拷进系统
@@ -34,7 +34,7 @@ bash $S/ref-app.sh stop
 - `install` 会把 `$HOME` 改成别人不可读（`o-rx`），App 用的独立用户读不到这台 orb 的仓库与凭据。
 - 坐标按窗口里的逻辑像素算，截图是 2 倍，图上量到的除以 2。
 - 照新用户的顺序整个走一遍：我的套餐点「添加」→ 第一次打开 → 确认添加 → 选线路 → 打开开关。每一步截点之前、点之后和过渡的样子（导入中、测速中一闪而过，点完 0.1 秒就截；还截不到就在订阅地址后加 `%3Fslow%3D3`，假服务晚 3 秒才回）。
-- `ref-app.sh x type` 打中文会丢字串字，剪贴板也塞不进去。要往 App 里填中文（如 FlClash 复述声明），照用户的做法：右键（代替长按）→ 全选 → 复制，到输入框右键 → 粘贴。输入框内容一变弹框会挪，坐标重截再量。
+- 往 App 里填中文（如 FlClash 第一次打开的复述声明）：先点输入框，再 `ref-app.sh paste '<那段话>'`，它全选后粘贴；`x type` 打中文会丢字串字。输入框内容一变弹框会挪，坐标重截再量。
 - 再走一遍「已经有别的订阅」的情况：有的 App 这时不会自动换到新的那份。
 - 订阅、节点和延迟由 `ref-sub/` 的本机假服务给，App 连不到外网，所以「检测失败」「检查更新失败」是断网造成的，不画。
 - 起动后几秒窗口是空白的；报 OpenGL 超时、`setlocale` 警告不影响使用。
@@ -48,7 +48,7 @@ amp orb services ensure
 node $S/ours-bg.mjs android /tmp/ours     # android | ios | pc，出 subs.webp、sheet.webp，打印按钮位置与 App 名
 ```
 
-只在弹层样子或 App 顺序变了时才重截：新截的图带着当前时间和随机的链接尾号，覆盖了视频就跟着变。看过图再覆盖 `panel/frontend/dev/tutorial/` 里的 `ours-subs*.webp`、`ours-sheet*.webp`。「添加到 App」弹层改了样子，或 `common/clients.ts` 里 App 的顺序变了，底图和还原页里点按的位置都要跟着换。
+只在弹层样子或 App 顺序变了时才重截：新截的图里到期时刻、链接尾号每次不同，提醒胶囊被脚本藏掉了，覆盖了视频就跟着变，比版式就行。看过图再覆盖 `panel/frontend/dev/tutorial/` 里的 `ours-subs*.webp`、`ours-sheet*.webp`。「添加到 App」弹层改了样子，或 `common/clients.ts` 里 App 的顺序变了，底图和还原页里点按的位置都要跟着换。
 
 ## 3. 写还原页
 
@@ -78,7 +78,7 @@ amp orb service start tutorial-rec --cwd panel/frontend --command 'npm run tutor
 amp orb service logs tutorial-rec     # 录完 amp orb service stop tutorial-rec
 ```
 
-产物是 `help/videos/` 下的 mp4、webp、json 三个。体积照现有的：半分钟约 0.8 MB，48 秒约 1.5 MB；看教程的人多半还没连上代理，大出一截就先查画面里有没有一直在动的东西。编码参数在 `record.ts`，不另外压。
+产物是 `panel/frontend/src/customer/screens/help/videos/` 下的 mp4、webp、json 三个。同一份源码录两遍，mp4 偶尔有一小段帧不同（实测 FlClash 两遍里一遍差 1 秒的阴影）；只想确认源码改没改画面，用 `frames.mjs <代号> hash every:500` 比，不看 mp4 的字节。体积照现有的：半分钟约 0.8 MB，48 秒约 1.5 MB；看教程的人多半还没连上代理，大出一截就先查画面里有没有一直在动的东西。编码参数在 `record.ts`，不另外压。
 
 ## 5. 看，再给 xiaobai 看
 
