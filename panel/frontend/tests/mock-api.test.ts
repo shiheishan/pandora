@@ -165,6 +165,16 @@ describe('mock api · refresh cookie', () => {
     expect(res.headers.get('set-cookie')).toMatch(/pandora_rt=[^;]+;.*HttpOnly.*SameSite=Strict.*Path=\/v1\/auth/)
   })
 
+  it('GET /__mock/login signs in and lands on the page; the cookie survives a cross-site iframe behind the https preview', async () => {
+    const open = (query: string) => fetch(`${base}/__mock/login${query}`, { headers: { 'X-Forwarded-Proto': 'https' } })
+    const res = await open('?to=%2Fhelp%3Ftutorial%3Dflclash')
+    expect(await res.text()).toContain('location.replace("/#/help?tutorial=flclash")')
+    expect(res.headers.get('set-cookie')).toMatch(/SameSite=None; Secure; Partitioned/)
+    expect((await refresh(rtFrom(res))).status).toBe(200)
+    expect((await open('?to=%2F%22%3Cscript%3E')).status).toBe(422)
+    expect((await open('?email=nobody@example.test')).status).toBe(404)
+  })
+
   it('refresh rotates the cookie; the previous one inside the 30 s grace gets the current cookie again', async () => {
     const login = await fetch(`${base}/v1/auth/login`, { method: 'POST', body: JSON.stringify(MOCK_ACCOUNTS.customer) })
     const first = rtFrom(login)

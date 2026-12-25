@@ -72,7 +72,9 @@ function parseCookieHeader(header: string | undefined): Record<string, string> {
 
 function setRefreshCookie(res: ServerResponse, app: MockApp, value: string, maxAge?: number) {
   const name = RT_COOKIE[app]
-  const attrs = ['HttpOnly', 'SameSite=Strict', 'Path=/v1/auth']
+  // Amp 里的预览是跨站 iframe，Strict 的 cookie 存不下来、一刷新就掉线；经预览域名（https）来的才放宽，本机照 Go 用 Strict
+  const embedded = res.req.headers['x-forwarded-proto'] === 'https'
+  const attrs = ['HttpOnly', ...(embedded ? ['SameSite=None', 'Secure', 'Partitioned'] : ['SameSite=Strict']), 'Path=/v1/auth']
   if (maxAge === 0) attrs.push('Max-Age=0')
   else attrs.push(`Max-Age=${maxAge ?? TTL_SECONDS}`)
   res.setHeader('Set-Cookie', `${name}=${value}; ${attrs.join('; ')}`)
@@ -551,6 +553,19 @@ export function mockApi(app: MockApp): Plugin {
     if (route === 'POST /__mock/expire-refresh-grace') {
       refreshFamilies.forEach((f) => (f.rotatedAt = 0))
       return send(res, 204)
+    }
+    // 只有假后端有：打开就登录好并跳到指定页，给预览链接用，能反复打开。to 是 # 后面的地址，email 缺省为本端演示账号
+    if (route === 'GET /__mock/login') {
+      const user = users.get(url.searchParams.get('email') ?? MOCK_ACCOUNTS[app].email)
+      const to = url.searchParams.get('to') ?? (app === 'customer' ? '/subs' : '/')
+      if (!user) return fail(res, 404, 'not_found', '没有这个演示账号')
+      if (!/^\/[\w/?=&.%-]*$/.test(to)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { to: '要以 / 开头的页面地址' })
+      bindRefresh(res, user.userId)
+      // 登录标志在 localStorage（src/core/token.ts），只能由页面写；没有它前端开机不去 refresh
+      return sendRaw(res, 200, {
+        contentType: 'text/html; charset=utf-8',
+        text: `<!doctype html><script>localStorage.setItem('pandora-${app}-session','1');location.replace(${JSON.stringify(`/#${to}`)})</script>`,
+      })
     }
     // 只有假后端有：让测试与演示拿到刚发的登录链接
     if (app === 'customer' && route === 'GET /__mock/mail-link') {

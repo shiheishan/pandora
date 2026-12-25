@@ -1,6 +1,6 @@
 ---
 name: run-pandora
-description: 在 Amp orb 里把 pandora 跑起来看：起前端假后端（不要数据库）并给出可分享地址、截图读页面，构建 pandora 与 pdnd，起真面板，出发布包。用户说「跑起来」「截个图」「看看页面」「build 一下」「出个包」时使用。
+description: 在 Amp orb 里把 pandora 跑起来看：起前端假后端（不要数据库）并给用户一条在 Amp 里点开就登录好、直达那一页的预览链接、截图读页面，构建 pandora 与 pdnd，起真面板，出发布包。改完页面要给用户看，或用户说「跑起来」「截个图」「看看页面」「给我看看」「build 一下」「出个包」时使用。
 ---
 
 # 运行与驱动 pandora
@@ -45,15 +45,15 @@ amp orb services ensure      # 起 .amp/services.yaml 声明的 customer-mock（
 
 ### 给用户一条登录好的预览链接
 
-用户要「直接给我一个登录好的」时，不让他自己填口令：
+（xiaobai 12-25 定）给用户看页面，一律给一个点开就登录好、直接停在那一页的链接，不让他先登录再自己找页面：
 
-```bash
-bash .agents/skills/run-pandora/scripts/login-link.sh            # 缺省 user@example.test，可传别的假后端账号
+```text
+<预览地址>/__mock/login?to=<# 后面的地址，URL 编码>[&email=<别的演示账号>]
 ```
 
-- 打印 `<用户端预览地址>/#/mail-login/<令牌>`：走假后端的邮件链接登录，打开就登录好、停在「我的套餐」，之后刷新一直在登录状态。把它当预览链接发给用户，并说清楚 15 分钟内有效、只能用一次。
-- 同一账号只有最新那条有效（再签一条，上一条就作废），15 分钟最多签 3 条。自己要先点一遍验证的话，验完再签一条新的发给用户。
-- 只管用户端假后端；后台假后端没有这种登录，真面板用 dev-server skill 的 `/__dev/login`。
+- 例：看 `#/help?tutorial=flclash` 就是 `to=%2Fhelp%3Ftutorial%3Dflclash`。预览地址取自 `amp orb services ensure` 打印的网址（去掉后面的路径），用户端与后台都有这个地址，能反复打开、不过期。
+- 回复里写成 `[看教程页](<链接> "amp-portal")`，点开在线程旁边的预览窗格里显示，不跳出 Amp；要在回复里直接操作就写 `![看教程页](<链接> "amp-portal")`。
+- 只有假后端有。真面板用 dev-server skill 的 `/__dev/login`。
 
 ### 一条命令截一组状态
 

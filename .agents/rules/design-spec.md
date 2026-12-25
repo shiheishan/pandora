@@ -36,7 +36,7 @@ xiaobai 12-24 定：原来的规范把字号、字重、颜色、间距、框的
 - 工具类的来源：每端一份全局样式，后台的入口是 `src/admin/tailwind.css`、用户端是 `src/customer/home.css`，各扫共用目录加自己的页面。类名只写在 `.ts`、`.tsx` 里才扫得到；`src/components/ui/` 整个目录都扫，装进来的组件不管有没有页面在用都进两端首屏的 CSS（首屏上限在 `panel/web/app_test.go`）。
 - 尺寸：用户端 1rem = 16px，shadcn 组件是原尺寸；后台 1rem = 14px（`html` 的字号取 `--body-size`），同一个组件在后台是 87.5% 大，`text-sm` 只有 12.25px。后台用新组件时字号写 `text-[13px]` 这类定值，或先把后台根字号改回 16px（`RequestLookup.module.css`、`downloads.module.css` 各有一处 rem 要先换成 px）。
 - 加依赖不用问：UI 原语、动效（`motion` 整套可用）、图表、表单库都可以装，版本精确锁定。只有两种不能装：要 `eval` / `new Function` 的，运行时往页面注入 `<style>` 又关不掉的（见 `panel/frontend/AGENTS.md`「CSP」）。Base UI 的 `ScrollArea`、`Select`、`PasswordField` 缺省会注入 `<style>`，已由 `shell/runtime.tsx` 的 `CSPProvider disableStyleElements` 关掉，它们要的规则在 `tailwind.css` 末尾；升级 `@base-ui/react` 时对一遍。
-- 不必先做 HTML 原型：直接用真实组件做，把假后端的预览地址和改前改后截图发给用户。方向拿不准时做两个版本让用户挑。
+- 不必先做 HTML 原型：直接用真实组件做，把点开就登录好、直达那一页的预览链接（run-pandora skill「给用户一条登录好的预览链接」）和改前改后截图发给用户。方向拿不准时做两个版本让用户挑。
 
 ## 3. 颜色
 

@@ -14,16 +14,18 @@ services:
     port: 5181
     health: /v1/site-config
     portal:
+      url: /__mock/login
       title: 用户端（假后端）
-      description: 演示账号 user@example.test，口令见 panel/frontend/dev/mock-api.ts 的 MOCK_ACCOUNTS。订阅导入页在 /import/import.html?s=default（另有 expired、unlimited、reseller）。
+      description: 打开就是登录好的演示账号 user@example.test；看登录前的首页先退出登录。订阅导入页在 /import/import.html?s=default（另有 expired、unlimited、reseller）。
   admin-mock:
     command: npm run dev:admin -- --host 0.0.0.0 --port "$PORT" --strictPort --bypass-lock
     cwd: panel/frontend
     port: 5182
     health: /v1/login-config
     portal:
+      url: /__mock/login
       title: 后台（假后端）
-      description: 演示账号 admin@example.test，口令见 panel/frontend/dev/mock-api.ts 的 MOCK_ACCOUNTS。
+      description: 打开就是登录好的演示账号 admin@example.test。
   # HTML 原型（panel/frontend/dev/prototype）：vite 以这个目录为根，不加载 vite.config.ts（没有假后端、不进产物），
   # 原型文件一保存，打开着的页面就自己整页刷新。
   prototype:

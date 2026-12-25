@@ -45,6 +45,8 @@ allow '.*' "\\.amp/portals${end}"
 allow '.*' "orbs/portals${end}"
 allow '\.amp/services\.yaml' '^[[:space:]]*portal:[[:space:]]*$'
 allow '\.agents/skills/(run-pandora|flow-walk|dev-server)/SKILL\.md|\.agents/skills/dev-server/ensure-dev-server\.sh' "(amp orb portal|--portal|Amp portal)${end}"
+# 回复里让链接在 Amp 预览窗格打开的标记，是 Amp 定的写法
+allow '\.agents/skills/run-pandora/SKILL\.md' '"amp-portal"'
 # 浏览器里旧 localStorage 键的一次性搬迁、它的用例与删除登记（2027-01-29 起一起删，到期由 Amp 一次性日程提醒）。
 # 只放行实际出现的几种写法：两个旧键名、通配写法 pandora-portal-*、拼键名与按前缀找旧键的 'pandora-portal-'
 migration_files='panel/frontend/src/core/theme-boot\.js|panel/frontend/tests/theme-boot\.test\.ts|panel/frontend/tests/browser/customer-session\.spec\.ts'
