@@ -31,13 +31,13 @@ export interface SearchFieldProps
   onChange: (q: string) => void
   /** 停手多少毫秒再报，默认 0 立即报；每次都查后端的列表给 300 */
   delay?: number
-  /** 宽度，默认 320px */
+  /** 宽度，默认 240px：列表页筛选条上的搜索框都用默认值，同一个位置同一个宽 */
   width?: number | string
 }
 
 /** 打字、停手再报、输入法拼字的处理都在 useTypedText */
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { 'aria-label': ariaLabel, value, onChange, delay = 0, width = 320, className, ...rest },
+  { 'aria-label': ariaLabel, value, onChange, delay = 0, width = 240, className, ...rest },
   ref,
 ) {
   const typed = useTypedText(value, onChange, delay)

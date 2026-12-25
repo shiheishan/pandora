@@ -127,7 +127,6 @@ export function IPIntelTab() {
           <SearchField
             aria-label="搜索 IP、归属单位或 AS"
             placeholder="搜 IP、单位名、AS"
-            width={240}
             value={q}
             onChange={(next) => filter(() => setQ(next))}
           />

@@ -98,7 +98,7 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
             <b className={ops.stepTitle}>筛选用户</b>
             <Toolbar>
               <div className={listCss.search}>
-                <SearchField aria-label="搜索用户" placeholder="邮箱、用户 ID 或订阅令牌" width={240} delay={300} value={form.q} onChange={(q) => set({ q })} />
+                <SearchField aria-label="搜索用户" placeholder="邮箱、用户 ID 或订阅令牌" delay={300} value={form.q} onChange={(q) => set({ q })} />
               </div>
               <Select
                 aria-label="账号状态"

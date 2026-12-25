@@ -8,6 +8,7 @@ import {
   Button,
   CountBadge,
   Empty,
+  FilterTabs,
   offsetAfterLimitChange,
   Pager,
   QueryView,
@@ -23,7 +24,6 @@ import { dotTone, listStatusView } from './detail'
 import {
   deviceView,
   quotaTraffic,
-  isStatusFilter,
   lastSeenText,
   listParams,
   shortId,
@@ -58,7 +58,8 @@ export interface ListState {
   sort: UserSort
 }
 
-const statusSelectOptions = STATUS_FILTERS.filter(([k]) => k !== 'all').map(([value, label]) => ({ value, label }))
+/** 「用户组」那枚已选条件的 id：它清的是地址里的 group，不是抽屉里的键 */
+const GROUP_CHIP = 'group'
 
 export function UserList({
   state,
@@ -76,10 +77,6 @@ export function UserList({
   const plans = usePlanOptions()
   // 排序超出后端能处理的人数（422 fields.sort）：错误信封的总述不说原因，把字段里的话直接写出来
   const refusal = isApiError(users.error) && users.error.status === 422 ? (users.error.fields.sort ?? users.error.fields.filter) : undefined
-  const chips = useMemo(
-    () => advChips(state.adv, (id) => plans.data?.find((p) => p.id === id)?.name),
-    [state.adv, plans.data],
-  )
   const [filterOpen, setFilterOpen] = useState(false)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [rowTarget, setRowTarget] = useState<RowTarget | null>(null)
@@ -112,14 +109,22 @@ export function UserList({
   const groups = useUserGroups()
   const total = users.data?.total ?? 0
 
-  const hasFilter = !!state.q || state.filter !== 'all' || !!state.group || chips.length > 0
   const patchAdvanced = (p: Partial<Record<AdvKey, string | undefined>>) => onChange({ adv: patchAdv(state.adv, p), offset: 0 })
-  const clearAdvanced = () => onChange({ adv: {}, offset: 0 })
+  const clearAdvanced = () => onChange({ adv: {}, group: '', offset: 0 })
 
   const groupOptions = [
     { value: 'none', label: '未分组（默认）' },
     ...(groups.data ?? []).map((g) => ({ value: g.id, label: groupOptionLabel(g) })),
   ]
+  // 已选条件：用户组（收在筛选抽屉里）排第一，其余是抽屉里的身份类条件；组名没回来先写「指定用户组」
+  const chips = useMemo(() => {
+    const groupLabel = state.group === 'none' ? '未分组' : groups.data?.find((g) => g.id === state.group)?.name
+    return [
+      ...(state.group ? [{ id: GROUP_CHIP, label: `用户组 ${groupLabel ?? '指定用户组'}`, keys: [] }] : []),
+      ...advChips(state.adv, (id) => plans.data?.find((p) => p.id === id)?.name),
+    ]
+  }, [state.group, state.adv, groups.data, plans.data])
+  const hasFilter = !!state.q || state.filter !== 'all' || chips.length > 0
 
   const tableFooter = (
     <div className={listCss.foot}>
@@ -149,49 +154,72 @@ export function UserList({
           ))}
         </BulkBar>
       )}
-      <Toolbar
-        end={
-          <Select
-            aria-label="排序"
-            options={SORT_OPTIONS}
-            value={sortOption(state.sort)}
-            fieldClassName={listCss.sortSelect}
-            onChange={(e) => {
-              const next = sortFromOption(e.target.value)
-              if (next) onChange({ sort: next, offset: 0 })
-            }}
+      <div className={listCss.page}>
+        <Toolbar
+          end={
+            <Select
+              aria-label="排序"
+              options={SORT_OPTIONS}
+              value={sortOption(state.sort)}
+              fieldClassName={listCss.sortSelect}
+              onChange={(e) => {
+                const next = sortFromOption(e.target.value)
+                if (next) onChange({ sort: next, offset: 0 })
+              }}
+            />
+          }
+        >
+          {/* 与节点、套餐、订单页同一种排法（12-25）：搜索、状态页签、「筛选」按钮，右端是排序；用户组收进筛选抽屉 */}
+          <SearchField aria-label="搜索用户" placeholder="邮箱、用户 ID 或订阅令牌" delay={300} value={state.q} onChange={(q) => onChange({ q, offset: 0 })} />
+          <FilterTabs<StatusFilter>
+            label="账号状态"
+            items={STATUS_FILTERS.map(([value, label]) => ({ value, label }))}
+            value={state.filter}
+            onChange={(filter) => onChange({ filter, offset: 0 })}
           />
-        }
-      >
-        <div className={listCss.search}>
-          <SearchField aria-label="搜索用户" placeholder="邮箱、用户 ID 或订阅令牌" width={240} delay={300} value={state.q} onChange={(q) => onChange({ q, offset: 0 })} />
-        </div>
-        <Select
-          aria-label="账号状态"
-          emptyOption="全部状态"
-          options={statusSelectOptions}
-          value={state.filter === 'all' ? '' : state.filter}
-          fieldClassName={listCss.filterSelect}
-          onChange={(e) => {
-            const v = e.target.value
-            onChange({ filter: v === '' || !isStatusFilter(v) ? 'all' : v, offset: 0 })
-          }}
+          <Button variant="secondary" icon={FilterHorizontalIcon} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
+            筛选
+            <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
+          </Button>
+        </Toolbar>
+        <AdvancedChips
+          chips={chips}
+          onRemove={(c) => (c.id === GROUP_CHIP ? onChange({ group: '', offset: 0 }) : patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined]))))}
+          onClear={clearAdvanced}
         />
-        <Select
-          aria-label="用户组"
-          emptyOption="全部用户组"
-          options={groupOptions}
-          value={state.group}
-          fieldClassName={listCss.filterSelect}
-          onChange={(e) => onChange({ group: e.target.value, offset: 0 })}
-        />
-        <Button variant="secondary" icon={FilterHorizontalIcon} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
-          更多筛选
-          <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
-        </Button>
-      </Toolbar>
-      <div className={listCss.picked}>
-        <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
+        {refusal ? (
+          <Empty bare title="这样查不了" description={refusal} />
+        ) : (
+          <QueryView
+            query={users}
+            rows={8}
+            shape="table"
+            isEmpty={(d) => d.users.length === 0}
+            empty={
+              <Empty
+                bare
+                icon={hasFilter ? undefined : <EmptyArt module="users" />}
+                title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
+                description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
+              />
+            }
+          >
+            {(d) => (
+              <Table
+                boxed
+                label="用户列表"
+                overflowVisible
+                fixedLayout
+                selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
+                columns={userColumns(now, runRowAction)}
+                rows={d.users}
+                rowKey={(u) => u.id}
+                onRowClick={(u) => openUser(u.id)}
+                footer={tableFooter}
+              />
+            )}
+          </QueryView>
+        )}
       </div>
       <AdvancedFilterDrawer
         open={filterOpen}
@@ -200,40 +228,8 @@ export function UserList({
         total={users.isFetching ? null : (users.data?.total ?? null)}
         onPatch={patchAdvanced}
         onClear={clearAdvanced}
+        group={{ value: state.group, options: groupOptions, onChange: (group) => onChange({ group, offset: 0 }) }}
       />
-      {refusal ? (
-        <Empty bare title="这样查不了" description={refusal} />
-      ) : (
-        <QueryView
-          query={users}
-          rows={8}
-          shape="table"
-          isEmpty={(d) => d.users.length === 0}
-          empty={
-            <Empty
-              bare
-              icon={hasFilter ? undefined : <EmptyArt module="users" />}
-              title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
-              description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
-            />
-          }
-        >
-          {(d) => (
-            <Table
-              boxed
-              label="用户列表"
-              overflowVisible
-              fixedLayout
-              selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
-              columns={userColumns(now, runRowAction)}
-              rows={d.users}
-              rowKey={(u) => u.id}
-              onRowClick={(u) => openUser(u.id)}
-              footer={tableFooter}
-            />
-          )}
-        </QueryView>
-      )}
       <RowActionHost target={rowTarget} onClose={() => setRowTarget(null)} />
       {statusConfirm}
       <BulkDialog kind={bulk} rows={pickedRows} onClose={() => setBulk(null)} onDone={() => { setPicked(new Set()); void invalidate() }} />

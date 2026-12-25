@@ -118,7 +118,7 @@ export function KbTab({ rest }: { rest: string[] }) {
                 </BulkBar>
               ) : null}
               <Toolbar>
-                <SearchField aria-label="搜索文章" placeholder="标题或标识" width={240} delay={300} value={q} onChange={(text) => setList({ q: text })} />
+                <SearchField aria-label="搜索文章" placeholder="标题或标识" delay={300} value={q} onChange={(text) => setList({ q: text })} />
                 <FilterTabs
                   label="按类型筛选"
                   value={kind}

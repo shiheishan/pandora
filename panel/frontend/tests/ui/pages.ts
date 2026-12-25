@@ -210,7 +210,7 @@ const ADMIN_STATES: OpenState[] = [
     steps: [press('button', 'k.liu@example.net的操作'), press('menuitem', '停用账号')],
     shows: dialog('停用 k.liu@example.net？'),
   },
-  { name: 'users-status-select', path: '/users/list', widths: [WIDE], steps: [press('combobox', '账号状态')], shows: listbox },
+  { name: 'users-sort-select', path: '/users/list', widths: [WIDE], steps: [press('combobox', '排序')], shows: listbox },
   {
     name: 'user-reset-link',
     path: '/users/list',

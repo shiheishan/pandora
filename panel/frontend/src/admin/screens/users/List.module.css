@@ -123,9 +123,11 @@
   white-space: nowrap;
 }
 
-/* 已选条件：没有时不占地方 */
-.picked:not(:empty) {
-  margin-top: var(--space-8);
+/* 筛选条、已选条件、表格竖着排，间距与订单、套餐页相同 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
 }
 
 /* 工具栏右端的排序下拉：最长的一项是「邀请人数 · 多的在前」 */

@@ -136,7 +136,7 @@ export function ServersTab() {
         </BulkBar>
       )}
       <div className={serversCss.sfilters}>
-        <SearchField aria-label="搜索服务器" placeholder="名称、地区、IP 或备注" value={query} width={240} onChange={(q) => {
+        <SearchField aria-label="搜索服务器" placeholder="名称、地区、IP 或备注" value={query} onChange={(q) => {
             // 搜索是本地即时筛的，隐藏起来的勾选不能还留着被批量升级
             setPicked(new Set())
             setQuery(q)

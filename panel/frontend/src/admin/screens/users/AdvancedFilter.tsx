@@ -94,7 +94,7 @@ function FilterGroup({ title, children }: { title: string; children: ReactNode }
 }
 
 /**
- * 更多筛选：右侧滑出，列表留在原处（用户列表与批量运营共用）。每一项改了就生效，底部写命中几位；
+ * 筛选抽屉：右侧滑出，列表留在原处（用户列表与批量运营共用；用户列表把用户组也收在这里，标题写「筛选」）。每一项改了就生效，底部写命中几位；
  * 互相矛盾的组合由 patchAdv 化解。total 为 null 表示还在查
  */
 export function AdvancedFilterDrawer({
@@ -104,6 +104,7 @@ export function AdvancedFilterDrawer({
   total,
   onPatch,
   onClear,
+  group,
 }: {
   open: boolean
   onClose: () => void
@@ -111,6 +112,8 @@ export function AdvancedFilterDrawer({
   total: number | null
   onPatch: (p: Patch) => void
   onClear: () => void
+  /** 用户组也收在这里的页面传（用户列表：筛选条上只留搜索与状态页签）；批量运营的用户组在它自己的筛选条上，不传 */
+  group?: { value: string; options: readonly { value: string; label: string }[]; onChange: (value: string) => void }
 }) {
   const plans = usePlanOptions()
   const text = (key: AdvKey) => (raw: string) => cleanAdv(key, raw)
@@ -128,10 +131,10 @@ export function AdvancedFilterDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      title="更多筛选"
+      title={group ? '筛选' : '更多筛选'}
       actions={
         <>
-          <Button variant="text" onClick={onClear} disabled={Object.keys(adv).length === 0}>
+          <Button variant="text" onClick={onClear} disabled={Object.keys(adv).length === 0 && !group?.value}>
             清除
           </Button>
           <Button variant="primary" className={css.apply} onClick={onClose}>
@@ -140,6 +143,24 @@ export function AdvancedFilterDrawer({
         </>
       }
     >
+      <FilterGroup title="账号">
+        {group && (
+          <Select size="sm" label="用户组" emptyOption="全部用户组" options={group.options} value={group.value} onChange={(e) => group.onChange(e.target.value)} />
+        )}
+        {tri('ev', '邮箱验证', '已验证', '未验证')}
+        <DraftInput label="邮箱域名" value={adv.ed ?? ''} placeholder="如 gmail.com" normalize={text('ed')} onCommit={(v) => onPatch({ ed: v })} />
+        <DraftInput label="注册日期 · 从" type="date" value={adv.cf ?? ''} normalize={text('cf')} onCommit={(v) => onPatch({ cf: v })} />
+        <DraftInput label="注册日期 · 到（含当天）" type="date" value={adv.ct ?? ''} normalize={text('ct')} onCommit={(v) => onPatch({ ct: v })} />
+        <DraftInput label="最近登录 · 从" type="date" value={adv.lf ?? ''} disabled={!!adv.nl} normalize={text('lf')} onCommit={(v) => onPatch({ lf: v })} />
+        <DraftInput label="最近登录 · 到（含当天）" type="date" value={adv.lt ?? ''} disabled={!!adv.nl} normalize={text('lt')} onCommit={(v) => onPatch({ lt: v })} />
+        <div className={css.check}>
+          <Checkbox
+            label="只看从没登录过的"
+            checked={!!adv.nl}
+            onChange={(e) => onPatch({ nl: e.target.checked ? '1' : undefined })}
+          />
+        </div>
+      </FilterGroup>
       <FilterGroup title="套餐与流量">
         <Select
           size="sm"
@@ -161,21 +182,6 @@ export function AdvancedFilterDrawer({
         <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
         <DraftInput label="累计付款不少于（元）" type="decimal" value={adv.pn ?? ''} placeholder="如 100" normalize={text('pn')} onCommit={(v) => onPatch({ pn: v })} />
         <DraftInput label="累计付款不多于（元）" type="decimal" value={adv.px ?? ''} placeholder="如 1000" normalize={text('px')} onCommit={(v) => onPatch({ px: v })} />
-      </FilterGroup>
-      <FilterGroup title="账号">
-        {tri('ev', '邮箱验证', '已验证', '未验证')}
-        <DraftInput label="邮箱域名" value={adv.ed ?? ''} placeholder="如 gmail.com" normalize={text('ed')} onCommit={(v) => onPatch({ ed: v })} />
-        <DraftInput label="注册日期 · 从" type="date" value={adv.cf ?? ''} normalize={text('cf')} onCommit={(v) => onPatch({ cf: v })} />
-        <DraftInput label="注册日期 · 到（含当天）" type="date" value={adv.ct ?? ''} normalize={text('ct')} onCommit={(v) => onPatch({ ct: v })} />
-        <DraftInput label="最近登录 · 从" type="date" value={adv.lf ?? ''} disabled={!!adv.nl} normalize={text('lf')} onCommit={(v) => onPatch({ lf: v })} />
-        <DraftInput label="最近登录 · 到（含当天）" type="date" value={adv.lt ?? ''} disabled={!!adv.nl} normalize={text('lt')} onCommit={(v) => onPatch({ lt: v })} />
-        <div className={css.check}>
-          <Checkbox
-            label="只看从没登录过的"
-            checked={!!adv.nl}
-            onChange={(e) => onPatch({ nl: e.target.checked ? '1' : undefined })}
-          />
-        </div>
       </FilterGroup>
       <FilterGroup title="邀请与备注">
         {tri('hr', '邀请人', '有邀请人', '没有邀请人')}

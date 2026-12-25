@@ -310,7 +310,6 @@ export function NodesTab() {
           placeholder="名称、地区、服务器或地址"
           value={query}
           disabled={!!sorting}
-          width={240}
           onChange={(q) => {
             setQuery(q)
             setOffset(0)
