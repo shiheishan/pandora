@@ -5,7 +5,7 @@ package service
 // 打开页面不是一次订阅拉取，混进去会让「在线设备」「来源数」之类的统计失真。
 //
 // 分销订阅（用户 11-14「批量生成的链接打不开」）也给导入页，但不露站点（与拉取同一口径）：标题与配置名用分销商品牌名
-// （没设用套餐名），不显示分销商记的备注，没有续费入口，链接只取分销专用域名组（没配就当不存在）；
+// （没设用套餐名），不显示分销商记的备注，没有站点的续费入口（只有分销商自己填的店铺续费页），链接只取分销专用域名组（没配就当不存在）；
 // 待激活的不写占位到期日，写「第一次在 App 里更新后开始计时」。打开页面不算第一次使用、不激活。
 
 import (
@@ -39,7 +39,9 @@ type ImportView struct {
 	Used, Total int64  // Total = 0 表示不限量
 	Expire      time.Time
 	ExpireText  string
-	Expired     bool
+	// DaysLeft 是离到期还有几天（不满一天算一天）；永久、待激活、已到期为 0
+	DaysLeft int
+	Expired  bool
 	// Paused 订阅处于不活跃暂停（迁移 00222）：导入页提示去用户端恢复，不当作过期
 	Paused  bool
 	Pending bool // 分销订阅待激活：ExpireText 是「从什么时候开始计时」，不是到期日
@@ -49,6 +51,8 @@ type ImportView struct {
 	TelegramURL string
 	// TelegramLabel 是加群按钮文字（只有分销导入页可能有），空串 = 前端用缺省的「加入 Telegram 群」
 	TelegramLabel string
+	// ShopRenewURL 是分销商自己店铺的续费页（只有分销导入页可能有），这份能续时才给；客户付完款要把订阅链接发给店家
+	ShopRenewURL string
 	// Tagline、Intro 是分销商的品牌简介与介绍（只有分销导入页有，零售恒为空）
 	Tagline string
 	Intro   string
@@ -114,6 +118,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 		Total:       info.Total,
 		Expire:      shownEnd(row.PeriodEnd, row.Permanent),
 		ExpireText:  expireText(row.PeriodEnd, row.Permanent, loc),
+		DaysLeft:    daysLeft(row.PeriodEnd, row.Permanent, s.clock()),
 		Expired:     auth.verdict == pullExpired,
 		Paused:      auth.verdict == pullPaused,
 
@@ -127,7 +132,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 	return v, nil
 }
 
-// resellerImportPage 是分销订阅的导入页：只有分销商品牌名、套餐名、用量与到期，不带站点名、官网与零售域名、备注、续费入口。
+// resellerImportPage 是分销订阅的导入页：只有分销商品牌名、套餐名、用量与到期，不带站点名、官网与零售域名、备注、站点的续费入口。
 func (s *Service) resellerImportPage(ctx context.Context, d *Delivery, req ImportRequest, auth pullAuth) (ImportView, error) {
 	row := auth.row
 	ex, err := s.extras.get(ctx, d.Extras, extrasSource{s}, s.clock())
@@ -174,14 +179,28 @@ func (s *Service) resellerImportPage(ctx context.Context, d *Delivery, req Impor
 		Total:         info.Total,
 		Expire:        shownEnd(row.PeriodEnd, row.Permanent),
 		ExpireText:    expireText(row.PeriodEnd, row.Permanent, siteLocation(site.Timezone)),
+		DaysLeft:      daysLeft(row.PeriodEnd, row.Permanent, s.clock()),
 		Expired:       auth.verdict == pullExpired,
 		Paused:        auth.verdict == pullPaused,
 	}
 	if row.ActivationPending {
-		v.Expire, v.ExpireText, v.Pending = time.Time{}, resellerPendingExpireText, true
+		v.Expire, v.ExpireText, v.DaysLeft, v.Pending = time.Time{}, resellerPendingExpireText, 0, true
+	}
+	// 分销商续不了的（一次性套餐、套餐关了续费或已删除）不给按钮：客户会白付一笔。口径同 catalog 的续费闸门
+	if p := plans[row.PlanID]; p.AllowRenewal && p.DeletedAt == nil {
+		v.ShopRenewURL = brand.RenewURL
 	}
 	return v, nil
 }
 
 // resellerPendingExpireText 是待激活分销订阅在导入页上的到期说法：占位期末不是真的到期日。
 const resellerPendingExpireText = "第一次在 App 里更新后开始计时"
+
+// daysLeft 是导入页「还剩 N 天」的 N：不满一天算一天，与用户端同一取整；永久与已过期为 0。
+func daysLeft(end time.Time, permanent bool, now time.Time) int {
+	if permanent || !end.After(now) {
+		return 0
+	}
+	const day = 24 * time.Hour
+	return int((end.Sub(now) + day - 1) / day)
+}

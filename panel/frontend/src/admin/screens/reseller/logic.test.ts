@@ -104,22 +104,24 @@ describe('通过申请时的条件', () => {
 
 describe('resellerRowEntries', () => {
   it('keeps every action in the menu and says why the unavailable ones cannot run', () => {
-    expect(resellerRowEntries({ status: 'active', telegram_url: '', note: '', custom_lines: [], tagline: '', intro: '' }).map((e) => [e.label, e.reason])).toEqual([
+    expect(resellerRowEntries({ status: 'active', telegram_url: '', renew_url: '', note: '', custom_lines: [], tagline: '', intro: '' }).map((e) => [e.label, e.reason])).toEqual([
       ['写备注', null],
       ['加自定义线路', null],
       ['清掉 TG 群', '没填 TG 群'],
+      ['清掉续费链接', '没填续费链接'],
       ['清掉简介与介绍', '没填简介'],
       ['暂停', null],
     ])
-    const suspended = resellerRowEntries({ status: 'suspended', telegram_url: 'https://t.me/x', note: '月结', custom_lines: ['官网 a.example.test'], tagline: '', intro: '周末也回消息' })
+    const suspended = resellerRowEntries({ status: 'suspended', telegram_url: 'https://t.me/x', renew_url: 'https://shop.example.test/', note: '月结', custom_lines: ['官网 a.example.test'], tagline: '', intro: '周末也回消息' })
     expect(suspended.map((e) => [e.label, e.reason])).toEqual([
       ['改备注', null],
       ['改自定义线路', null],
       ['清掉 TG 群', null],
+      ['清掉续费链接', null],
       ['清掉简介与介绍', null],
       ['恢复', null],
     ])
-    expect(resellerRowEntries({ status: 'active', telegram_url: '', note: '', custom_lines: [], tagline: '', intro: '' })[4]?.danger).toBe(true)
-    expect(suspended[4]?.danger).toBeUndefined()
+    expect(resellerRowEntries({ status: 'active', telegram_url: '', renew_url: '', note: '', custom_lines: [], tagline: '', intro: '' })[5]?.danger).toBe(true)
+    expect(suspended[5]?.danger).toBeUndefined()
   })
 })

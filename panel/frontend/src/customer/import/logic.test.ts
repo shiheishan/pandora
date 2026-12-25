@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { appDownload } from '../screens/common/apps'
-import { expiryText, linkHost, linkTail, missHint, readData, usageRatio } from './logic'
+import { expiringSoon, expiryText, linkHost, linkTail, missHint, readData, usageRatio } from './logic'
 
 describe('订阅导入页', () => {
   it('读服务端数据：页面上会变成链接的地址只收 http(s)', () => {
-    const d = readData({ title: 'x', renew_url: 'javascript:alert(1)', telegram_url: 'https://t.me/g', telegram_label: 7, shortlink_url: 'data:text/html,x', used: -1, total: 'big' })
-    expect(d).toMatchObject({ title: 'x', renew_url: '', telegram_url: 'https://t.me/g', telegram_label: '', shortlink_url: '', used: 0, total: 0, expired: false })
+    const d = readData({ title: 'x', renew_url: 'javascript:alert(1)', telegram_url: 'https://t.me/g', telegram_label: 7, shop_renew_url: 'javascript:alert(1)', days_left: '3', shortlink_url: 'data:text/html,x', used: -1, total: 'big' })
+    expect(d).toMatchObject({ title: 'x', renew_url: '', telegram_url: 'https://t.me/g', telegram_label: '', shop_renew_url: '', days_left: 0, shortlink_url: '', used: 0, total: 0, expired: false })
     expect(readData(null).link).toBe('')
   })
 
@@ -28,9 +28,11 @@ describe('订阅导入页', () => {
   it('用量与到期的说法', () => {
     expect(usageRatio({ used: 150, total: 100 })).toBe(1)
     expect(usageRatio({ used: 5, total: 0 })).toBeNull()
-    expect(expiryText({ expire_text: '2027-01-02', pending: false })).toBe('2027-01-02 到期')
-    expect(expiryText({ expire_text: '长期有效', pending: false })).toBe('长期有效')
-    expect(expiryText({ expire_text: '第一次在 App 里更新后开始计时', pending: true })).toBe('第一次在 App 里更新后开始计时')
+    expect(expiryText({ expire_text: '2027-01-02', pending: false, days_left: 8 })).toBe('2027-01-02 到期')
+    expect(expiryText({ expire_text: '2027-01-02', pending: false, days_left: 7 })).toBe('还剩 7 天')
+    expect(expiryText({ expire_text: '长期有效', pending: false, days_left: 0 })).toBe('长期有效')
+    expect(expiryText({ expire_text: '第一次在 App 里更新后开始计时', pending: true, days_left: 0 })).toBe('第一次在 App 里更新后开始计时')
+    expect([0, 1, 7, 8].map((days_left) => expiringSoon({ days_left }))).toEqual([false, true, true, false])
   })
 
   it('没拉起 App：先指到「下载」，也告诉已装的人怎么手动添加；只有 iOS 提「网址无效」', () => {

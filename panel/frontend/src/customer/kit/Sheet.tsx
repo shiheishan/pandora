@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Modal, type ModalWidth } from '../../ui'
+// 直接引组件文件：订阅导入页是单页内联构建，经 ui/index.ts 会连带出 worker
+import { Modal, type ModalWidth } from '../../ui/Modal'
 import css from './Sheet.module.css'
 
 export interface SheetProps {

@@ -30,6 +30,8 @@ interface Member {
   telegram_url: string
   /** 加群按钮文字，空串 = 缺省文字 */
   telegram_label: string
+  /** 分销商自己店铺的续费页，空串 = 没填 */
+  renew_url: string
   custom_lines: string[]
   /** 分销商填的品牌简介与介绍（礼品卡导入页显示） */
   tagline?: string
@@ -62,8 +64,8 @@ const apps: App[] = [
   { id: 'ae5e0000-0000-4000-8000-000000000005', user_id: u(9).id, contact: 'Telegram @old_shop', channel: '异次元发卡', expected_volume: '每天 20 份', status: 'approved', reject_reason: '', created_at: dayAgo(40), reviewed_at: dayAgo(39) },
 ]
 let members: Member[] = [
-  { user_id: u(5).id, status: 'active', brand_name: '星河加速', telegram_url: 'https://t.me/+StarDemo', telegram_label: '进群领教程，售后找群主', custom_lines: ['官网 star.example.test', 'TG 群 @star_demo'], tagline: '稳定好用，售后 24 小时在线', intro: '使用遇到问题请联系店铺客服。', note: '月结，渠道稳定', discount_bp: 3000, daily_limit: 50, approved_at: dayAgo(19) },
-  { user_id: u(9).id, status: 'suspended', brand_name: '', telegram_url: 'https://t.me/old_shop_group', telegram_label: '', custom_lines: [], note: '客户投诉多，先暂停', discount_bp: null, daily_limit: null, approved_at: dayAgo(39) },
+  { user_id: u(5).id, status: 'active', brand_name: '星河加速', telegram_url: 'https://t.me/+StarDemo', telegram_label: '进群领教程，售后找群主', renew_url: 'https://shop.example.test/renew?gid=5', custom_lines: ['官网 star.example.test', 'TG 群 @star_demo'], tagline: '稳定好用，售后 24 小时在线', intro: '使用遇到问题请联系店铺客服。', note: '月结，渠道稳定', discount_bp: 3000, daily_limit: 50, approved_at: dayAgo(19) },
+  { user_id: u(9).id, status: 'suspended', brand_name: '', telegram_url: 'https://t.me/old_shop_group', telegram_label: '', renew_url: '', custom_lines: [], note: '客户投诉多，先暂停', discount_bp: null, daily_limit: null, approved_at: dayAgo(39) },
 ]
 const settings = { enabled: true, discount_bp: 2000, daily_limit: 200, gift_card_prefix: 'PD' }
 
@@ -167,7 +169,7 @@ export const reseller: MockModule = {
       const m = members.find((x) => x.user_id === a.user_id)
       // 同 Go 的 UpsertReseller：以前做过分销商的恢复成 active，折扣与上限按这次填的
       if (m) Object.assign(m, { status: 'active', approved_at: now, discount_bp: discount, daily_limit: limit })
-      else members = [{ user_id: a.user_id, status: 'active', brand_name: '', telegram_url: '', telegram_label: '', custom_lines: [], note: '', discount_bp: discount, daily_limit: limit, approved_at: now }, ...members]
+      else members = [{ user_id: a.user_id, status: 'active', brand_name: '', telegram_url: '', telegram_label: '', renew_url: '', custom_lines: [], note: '', discount_bp: discount, daily_limit: limit, approved_at: now }, ...members]
       recordAdminAudit(ctx, { action: 'reseller.approved', resource_type: 'reseller_application', resource_id: a.id })
       ctx.send(204)
     },
@@ -202,7 +204,7 @@ export const reseller: MockModule = {
     },
     'PATCH /v1/resellers/:id': async (ctx) => {
       const body = await ctx.body()
-      if (!strictBody(ctx, body, ['status', 'note', 'discount_bp', 'daily_limit', 'clear_telegram_url', 'clear_intro', 'custom_lines', 'confirm_above_unified'])) return
+      if (!strictBody(ctx, body, ['status', 'note', 'discount_bp', 'daily_limit', 'clear_telegram_url', 'clear_renew_url', 'clear_intro', 'custom_lines', 'confirm_above_unified'])) return
       if (!confirmFlagOk(ctx, body)) return
       // discount_bp：不传不改、null 改回统一折扣、整数是专属折扣（同 Go 的 updateResellerRequest）
       const hasDiscount = Object.prototype.hasOwnProperty.call(body, 'discount_bp')
@@ -234,6 +236,7 @@ export const reseller: MockModule = {
       if (note !== undefined && (runeLen(note) > 200 || hasControl(note, true))) {
         return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { note: '备注最多 200 个字' })
       }
+      if (body.clear_renew_url !== undefined && typeof body.clear_renew_url !== 'boolean') return ctx.fail(400, 'bad_request', '字段 "clear_renew_url" 类型不正确')
       // custom_lines：不传不改，[] 清掉（同 Go 的 ResellerUpdate.CustomLines）
       const lines = body.custom_lines === undefined || body.custom_lines === null ? undefined : customLinesCheck(body.custom_lines)
       if (lines === null) return ctx.fail(400, 'bad_request', '字段 "custom_lines" 类型不正确')
@@ -270,6 +273,10 @@ export const reseller: MockModule = {
         m.telegram_url = ''
         m.telegram_label = ''
         recordAdminAudit(ctx, { action: 'reseller.telegram_changed', resource_type: 'user', resource_id: m.user_id })
+      }
+      if (body.clear_renew_url === true && m.renew_url !== '') {
+        m.renew_url = ''
+        recordAdminAudit(ctx, { action: 'reseller.renew_url_changed', resource_type: 'user', resource_id: m.user_id })
       }
       if (lines && lines.lines.join('\n') !== m.custom_lines.join('\n')) {
         m.custom_lines = lines.lines

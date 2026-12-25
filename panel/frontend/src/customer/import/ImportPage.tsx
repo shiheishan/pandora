@@ -5,16 +5,17 @@ import { Btn } from '../kit/Btn'
 import { Icon } from '../kit/Icon'
 import { Bar, Meta } from '../kit/Hero'
 import { Row, Rows, SectionTitle } from '../kit/List'
-import { copyText } from '../../core/clipboard'
 import { appDownload, appLink, importCode } from '../screens/common/apps'
 import { CLIENTS, type ClientApp, DEVICE_LABEL, DEVICES, type Device } from '../screens/common/clients'
 import css from './ImportPage.module.css'
 import { compactBytes as bytes } from '../screens/common/traffic'
 import { AppRow, AppRows, appActionClass } from './AppRow'
-import { expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
+import { RenewSheet } from './RenewSheet'
+import { useCopy } from './useCopy'
+import { expiringSoon, expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
 
 // ---------------------------------------------------------------------------
-// 订阅导入页，一屏看完：套餐与用量（一张卡）→ 订阅链接与复制 → 加群 → 选设备、每个 App 一行「下载」「导入」。
+// 订阅导入页，一屏看完：套餐、到期、「去续费」与用量（一张卡）→ 订阅链接与加群（一张卡）→ 选设备、每个 App 一行「下载」「导入」。
 // 手机上点了「导入」2 秒后页面还在前台（App 没被拉起来），在列表下面说一次怎么办。
 // 只在手机上判：电脑浏览器拉 App 时先弹「要打开吗」，页面一直在前台，判了会冤枉装好的人。
 // ---------------------------------------------------------------------------
@@ -34,7 +35,12 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
   const [device, setDevice] = useState<Device>(here)
   const [miss, setMiss] = useState<string | null>(null)
   const timer = useRef(0)
+  const [renewing, setRenewing] = useState(false)
   const ratio = usageRatio(data)
+  // 零售到期后直接去站点的续费页；分销打开两步弹层（付款、把链接发给店家），链接由分销商填，没填就没有按钮
+  const canRenew = data.shop_renew_url !== '' || (data.expired && data.renew_url !== '')
+  const renewFirst = data.expired || expiringSoon(data)
+  const renewTone = renewFirst ? 'primary' : 'soft'
 
   const unwatch = () => {
     window.clearTimeout(timer.current)
@@ -80,7 +86,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         download={appDownload(data.downloads, device, app.name)}
         action={
           link ? (
-            <Btn size="sm" className={appActionClass} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
+            <Btn size="sm" className={appActionClass} tone={first && !data.expired && !(canRenew && renewFirst) ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
               导入
             </Btn>
           ) : (
@@ -104,32 +110,35 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
       </header>
 
       <section className={css.status} aria-label="用量与到期">
-        {data.plan && <span className={css.plan}>{data.plan}</span>}
-        {/* 用量是来这页最想看的数：大一号放在中间，总量跟在后面 */}
+        <div className={css.top}>
+          <div className={css.what}>
+            {data.plan && <span className={css.plan}>{data.plan}</span>}
+            <span className={data.expired || data.paused || expiringSoon(data) ? css.warn : undefined}>
+              {data.expired ? '已到期，续费后链接自动恢复' : data.paused ? '已暂停' : expiryText(data)}
+            </span>
+          </div>
+          {data.shop_renew_url ? (
+            <Btn size="sm" tone={renewTone} onClick={() => setRenewing(true)}>
+              去续费
+            </Btn>
+          ) : (
+            canRenew && (
+              <Btn size="sm" tone={renewTone} href={data.renew_url}>
+                去续费
+              </Btn>
+            )
+          )}
+        </div>
+        {/* 用量是来这页最想看的数：大一号，总量跟在后面 */}
         <div className={css.amount}>
           <span className={css.used}>{bytes(data.used)}</span>
           <span className={css.of}>{data.total > 0 ? `/ ${bytes(data.total)}` : '不限量'}</span>
-          {/* 用量这一行右边只放短状态（日期、长期有效、已到期），长说明放到进度条下面，窄屏也不折行 */}
-          {!data.pending && (
-            <span className={css.until}>
-              <Meta>{data.expired ? <span className={css.warn}>已到期</span> : data.paused ? <span className={css.warn}>已暂停</span> : expiryText(data)}</Meta>
-            </span>
-          )}
         </div>
         {ratio !== null && <Bar value={ratio} low={ratio >= 0.8} label="已用流量" className={ratio >= 0.8 ? undefined : css.barBrand} />}
-        {(data.expired || data.paused || data.pending) && (
-          // 和右边的状态、进度条右端对齐
-          <div className={css.after}>
-            <Meta size="sm">{data.expired ? '续费后这条链接自动恢复' : data.paused ? '链接已暂停，登录用户端恢复或联系客服后即可使用' : data.expire_text}</Meta>
-          </div>
-        )}
+        {data.paused && !data.expired && <Meta size="sm">链接已暂停，登录用户端恢复或联系客服后即可使用</Meta>}
       </section>
-      {data.expired && data.renew_url && (
-        <Btn full className={css.action} href={data.renew_url}>
-          去续费
-        </Btn>
-      )}
-      {/* 链接紧跟用量：在微信等内置浏览器里、或 App 不在列表里时，一进来就能复制 */}
+      {/* 链接紧跟用量：在微信等内置浏览器里、或 App 不在列表里时，一进来就能复制。
+          分销商反馈「很多人不往下滑」：加群和链接放一张卡、留在首屏；浅底按钮，不抢「去续费」和「导入」 */}
       <div className={css.action}>
         <Rows aria-label="订阅链接">
           <Row
@@ -145,6 +154,14 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
             sub="复制到 App 里粘贴，别发给别人"
             end={<CopyButton link={data.link} label="复制链接" />}
           />
+          {data.telegram_url && (
+            <div className={css.group}>
+              <Btn full size="sm" tone="soft" className={css.join} href={data.telegram_url} target="_blank" rel="noopener noreferrer">
+                <Icon name="send" />
+                {data.telegram_label || '加入 Telegram 群'}
+              </Btn>
+            </div>
+          )}
         </Rows>
         {data.shortlink_url && (
           <p className={css.note}>
@@ -155,14 +172,6 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
           </p>
         )}
       </div>
-      {/* 分销商反馈「很多人不往下滑」：加群放首屏，次按钮，不抢「导入」 */}
-      {data.telegram_url && (
-        <Btn full tone="soft" className={css.action} href={data.telegram_url} target="_blank" rel="noopener noreferrer">
-          <Icon name="send" />
-          {data.telegram_label || '加入 Telegram 群'}
-        </Btn>
-      )}
-
       {data.intro && (
         <section aria-label="店家说明">
           <SectionTitle>店家说明</SectionTitle>
@@ -190,17 +199,13 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         {miss ? missHint(miss, here) : null}
       </p>
 
+      {data.shop_renew_url && <RenewSheet open={renewing} onClose={() => setRenewing(false)} shop={data.shop_renew_url} link={data.link} />}
     </main>
   )
 }
 
 function CopyButton({ link, label }: { link: string; label: string }) {
-  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
-  useEffect(() => {
-    if (state !== 'done') return
-    const t = window.setTimeout(() => setState('idle'), 1500)
-    return () => window.clearTimeout(t)
-  }, [state])
+  const { state, copy } = useCopy(link, () => report('copy'))
   return (
     <span className={css.copy}>
       <Btn
@@ -208,12 +213,7 @@ function CopyButton({ link, label }: { link: string; label: string }) {
         className={appActionClass}
         tone="soft"
         aria-label={label}
-        onClick={() =>
-          void copyText(link).then((ok) => {
-            setState(ok ? 'done' : 'failed')
-            if (ok) report('copy')
-          })
-        }
+        onClick={copy}
       >
         {state === 'done' ? '已复制' : '复制'}
       </Btn>

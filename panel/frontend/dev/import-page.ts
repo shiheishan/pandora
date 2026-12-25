@@ -8,12 +8,14 @@ const base = {
   used: 32 * 2 ** 30,
   total: 100 * 2 ** 30,
   expire_text: '2027-01-02',
+  days_left: 30,
   expired: false,
   pending: false,
   renew_url: '',
   shortlink_url: 'https://short.example.test/',
   telegram_url: 'https://t.me/example_group',
   telegram_label: '',
+  shop_renew_url: '',
   tagline: '稳定好用，售后 24 小时在线',
   intro: '使用遇到问题请联系店铺客服。\n换手机：在新手机的 App 里添加订阅链接即可。',
   /** 后台「客户端下载」：默认没填（页面用官方地址） */
@@ -22,18 +24,23 @@ const base = {
 
 const SCENES: Record<string, Partial<typeof base>> = {
   default: {},
-  expired: { expired: true, renew_url: 'https://example.test/#/checkout?renew=x', used: 96 * 2 ** 30 },
-  unlimited: { total: 0, title: '妈妈的 iPad', expire_text: '长期有效', shortlink_url: '', telegram_url: '' },
+  expired: { expired: true, days_left: 0, renew_url: 'https://example.test/#/checkout?renew=x', used: 96 * 2 ** 30 },
+  unlimited: { total: 0, title: '妈妈的 iPad', expire_text: '长期有效', days_left: 0, shortlink_url: '', telegram_url: '' },
   reseller: {
     title: '星河加速',
     profile: '星河加速',
     pending: true,
     expire_text: '第一次在 App 里更新后开始计时',
+    days_left: 0,
     shortlink_url: '',
     telegram_label: '进群领教程，售后找群主',
     // 店家在后台给 Shadowrocket 填了自己的下载地址，页面上「下载」指到这里
     downloads: [{ platform: 'ios', name: 'Shadowrocket', url: 'https://mirror.example.test/shadowrocket' }],
   },
+  // 分销商填了自己店铺的续费页：快到期、还早、已到期
+  shop: { title: '星河加速', profile: '星河加速', days_left: 3, shortlink_url: '', shop_renew_url: 'https://shop.example.test/renew?gid=5' },
+  shopfar: { title: '星河加速', profile: '星河加速', shortlink_url: '', shop_renew_url: 'https://shop.example.test/renew?gid=5' },
+  shopexpired: { title: '星河加速', profile: '星河加速', days_left: 0, expired: true, shortlink_url: '', shop_renew_url: 'https://shop.example.test/renew?gid=5' },
 }
 
 export function importFixture(scene: string | null) {

@@ -6,15 +6,12 @@ import { findPlan, findPrice, GIB, PLANS } from './catalog.ts'
 import { customerState, gate, linkUrl, newToken, type CustomerState } from './fixtures.ts'
 import { mockNow, mockDate } from '../clock.ts'
 import { seedId } from '../ids.ts'
-import { customLinesCheck } from '../reseller-lines.ts'
 import { onScenarioChange } from './scenario.ts'
 
 // 分销中心（Go reseller handler 的 RegisterPublic）。形状、错误码、文案照 Go：
 //   GET  /v1/me/reseller                         总览 meResponse
 //   POST /v1/me/reseller/apply                   申请（201，applicationDTO）
-//   POST /v1/me/reseller/brand                   品牌名（204）
-//   POST /v1/me/reseller/telegram                TG 群链接（204，同 Go 的 tglink 校验）
-//   POST /v1/me/reseller/custom-lines            自定义线路（204，同 Go 的 customLines 校验）
+//   品牌名、TG 群、续费链接、自定义线路的保存在 reseller-settings.ts
 //   GET  /v1/me/reseller/plans-owned             名下分销订阅用过的套餐
 //   GET  /v1/me/reseller/subscriptions           列表（state / q / sort / expiry / account / shared / limit / offset）
 //   GET  /v1/me/reseller/subscriptions/:id/usage 用量摘要；…/:id/detail 详情（用量、挂靠账号、最近拉取）
@@ -100,6 +97,8 @@ export interface ResellerState {
   telegram: string
   /** 加群按钮文字，空 = 缺省文字 */
   telegramLabel: string
+  /** 自己店铺的续费页，空 = 导入页不显示「去续费」 */
+  renewUrl: string
   customLines: string[]
   /** 品牌简介与介绍（礼品卡兑换后的导入页显示） */
   tagline: string
@@ -151,6 +150,7 @@ function seed(userId: string): ResellerState {
     brand: '',
     telegram: '',
     telegramLabel: '',
+    renewUrl: '',
     customLines: [],
     tagline: '',
     intro: '',
@@ -263,8 +263,8 @@ const unlinkedOf = (r: ResellerState) => r.subs.filter((s) => !s.account && !s.e
 export const unitPrice = (retail: number, bp: number) => Math.trunc((retail * (10000 - Math.min(Math.max(bp, 0), 9000))) / 10000)
 
 export const DISABLED = '分销暂未开放'
-const NOT_RESELLER = '你还不是分销商，先提交申请'
-const SUSPENDED = '你的分销资格已暂停，请联系客服'
+export const NOT_RESELLER = '你还不是分销商，先提交申请'
+export const SUSPENDED = '你的分销资格已暂停，请联系客服'
 
 export class Refuse extends Error {
   constructor(
@@ -356,6 +356,7 @@ export const reseller: MockModule = {
         brand_name: isReseller ? r.brand : '',
         telegram_url: isReseller ? r.telegram : '',
         telegram_label: isReseller ? r.telegramLabel : '',
+        renew_url: isReseller ? r.renewUrl : '',
         custom_lines: isReseller ? r.customLines : [],
         tagline: isReseller ? r.tagline : '',
         intro: isReseller ? r.intro : '',
@@ -386,48 +387,6 @@ export const reseller: MockModule = {
       if (r.application?.status === 'pending') return ctx.fail(409, 'conflict', '你的申请还在审核中，请耐心等待')
       r.application = { id: randomUUID(), contact, channel, expected_volume: volume, status: 'pending', reject_reason: '', created_at: mockDate().toISOString(), reviewed_at: null }
       ctx.send(201, r.application)
-    },
-
-    'POST /v1/me/reseller/brand': async (ctx) => {
-      const body = await readStrict(ctx, ['brand_name'])
-      if (!body) return
-      const r = rs(ctx.user.userId)
-      const brand = typeof body.brand_name === 'string' ? body.brand_name.trim() : ''
-      if ([...brand].length > 40) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { brand_name: '品牌名最多 40 个字' })
-      if (r.status === '') return ctx.fail(403, 'forbidden', NOT_RESELLER)
-      r.brand = brand
-      ctx.send(204)
-    },
-
-    'POST /v1/me/reseller/telegram': async (ctx) => {
-      const body = await readStrict(ctx, ['telegram_url', 'telegram_label'])
-      if (!body) return
-      const r = rs(ctx.user.userId)
-      const link = normalizeTelegram(typeof body.telegram_url === 'string' ? body.telegram_url : '')
-      if (link === null) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { telegram_url: '要填 https://t.me/ 开头的群链接，最多 200 个字符' })
-      // 同 Go：去首尾空白，最多 20 个字、不许控制字符
-      const label = (typeof body.telegram_label === 'string' ? body.telegram_label : '').trim()
-      // eslint-disable-next-line no-control-regex
-      if ([...label].length > 20 || /[\u0000-\u001f\u007f-\u009f]/.test(label)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { telegram_label: '按钮文字最多 20 个字' })
-      if (r.status === '') return ctx.fail(403, 'forbidden', NOT_RESELLER)
-      // 暂停中不能改（同 Go：后台可能刚清掉一条不合适的）
-      if (r.status !== 'active') return ctx.fail(403, 'forbidden', SUSPENDED)
-      r.telegram = link
-      r.telegramLabel = label
-      ctx.send(204)
-    },
-
-    'POST /v1/me/reseller/custom-lines': async (ctx) => {
-      const body = await readStrict(ctx, ['lines'])
-      if (!body) return
-      const r = rs(ctx.user.userId)
-      const checked = customLinesCheck(body.lines ?? [])
-      if (checked === null) return ctx.fail(400, 'bad_request', '字段 "lines" 类型不正确')
-      if ('problem' in checked) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { lines: checked.problem })
-      if (r.status === '') return ctx.fail(403, 'forbidden', NOT_RESELLER)
-      if (r.status !== 'active') return ctx.fail(403, 'forbidden', SUSPENDED)
-      r.customLines = checked.lines
-      ctx.send(204)
     },
 
     'GET /v1/me/reseller/plans-owned': async (ctx) => {
@@ -783,16 +742,4 @@ export const reseller: MockModule = {
       ctx.send(200, { enabled: r.enabled, status: r.status })
     },
   },
-}
-
-// normalizeTelegram 同 Go 的 tglink.Normalize：空串 = 不显示；只收 https://t.me/… 或 https://telegram.me/…，不合法回 null
-function normalizeTelegram(raw: string): string | null {
-  const v = raw.trim()
-  if (v === '') return ''
-  if (v.length > 200) return null
-  const [, rawHost, path] = /^https:\/\/([^/?#@:]+)\/([A-Za-z0-9_+/-]+)$/.exec(v) ?? []
-  if (rawHost === undefined || path === undefined) return null
-  const host = rawHost.toLowerCase()
-  if (host !== 't.me' && host !== 'telegram.me') return null
-  return `https://${host}/${path}`
 }

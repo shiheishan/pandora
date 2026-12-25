@@ -37,9 +37,26 @@
   margin: 0;
 }
 
-/* 续费、加群：紧跟状态，一屏内看得到 */
+/* 链接与加群一张卡：紧跟状态，一屏内看得到 */
 .action {
   margin-top: var(--space-16);
+}
+
+/* 套餐名与到期在左、「去续费」在右；没有按钮时高度不变，用量不跟着挪 */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--h-control-sm);
+}
+
+.what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
 }
 
 .plan {
@@ -93,21 +110,30 @@
   color: var(--text-2);
 }
 
-.until {
-  margin-left: auto;
-}
-
 /* 导入页的进度条用主题蓝（12-08 xiaobai 定）；快用完（≥ 80%）时仍是 kit 的警示色 */
 .barBrand > * {
   background: var(--brand);
 }
 
-.after {
-  text-align: right;
-}
-
 .warn {
   color: var(--warn);
+}
+
+/* 加群：和链接同一张卡里的浅底按钮 */
+.group {
+  padding: var(--space-4) var(--space-24) var(--space-16);
+}
+
+.join,
+.join:hover {
+  /* 分销商自己写的文字，窄屏放不下时折行 */
+  height: auto;
+  padding: var(--space-8) var(--space-12);
+  background: var(--brand-soft);
+  box-shadow: none;
+  color: var(--brand-ink);
+  line-height: var(--lh-heading);
+  white-space: normal;
 }
 
 .devices {
@@ -181,6 +207,10 @@
   .status,
   .intro {
     padding: var(--space-16);
+  }
+
+  .group {
+    padding-inline: var(--space-16);
   }
 }
 

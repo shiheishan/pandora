@@ -38,6 +38,7 @@ type importPageData struct {
 	Used         int64  `json:"used"`
 	Total        int64  `json:"total"`
 	ExpireText   string `json:"expire_text"`
+	DaysLeft     int    `json:"days_left"`
 	Expired      bool   `json:"expired"`
 	Paused       bool   `json:"paused"`
 	Pending      bool   `json:"pending"`
@@ -46,6 +47,8 @@ type importPageData struct {
 	TelegramURL  string `json:"telegram_url"`
 	// TelegramLabel 是加群按钮文字（只有分销导入页可能有），空串 = 前端用缺省文字
 	TelegramLabel string `json:"telegram_label"`
+	// ShopRenewURL 是分销商自己店铺的续费页（只有分销导入页可能有）
+	ShopRenewURL string `json:"shop_renew_url"`
 	// Tagline、Intro 是分销商的品牌简介与介绍（只有分销导入页有）
 	Tagline string `json:"tagline"`
 	Intro   string `json:"intro"`
@@ -91,8 +94,8 @@ func renderImportPage(shell []byte, v service.ImportView, nonce string) ([]byte,
 	}
 	data, err := json.Marshal(importPageData{
 		Title: title, Plan: v.PlanName, Profile: v.ProfileName, Link: v.Link, Used: v.Used, Total: v.Total,
-		ExpireText: v.ExpireText, Expired: v.Expired, Paused: v.Paused, Pending: v.Pending, RenewURL: v.RenewURL,
-		ShortlinkURL: v.ShortlinkURL, TelegramURL: v.TelegramURL, TelegramLabel: v.TelegramLabel, Tagline: v.Tagline, Intro: v.Intro,
+		ExpireText: v.ExpireText, DaysLeft: v.DaysLeft, Expired: v.Expired, Paused: v.Paused, Pending: v.Pending, RenewURL: v.RenewURL,
+		ShortlinkURL: v.ShortlinkURL, TelegramURL: v.TelegramURL, TelegramLabel: v.TelegramLabel, ShopRenewURL: v.ShopRenewURL, Tagline: v.Tagline, Intro: v.Intro,
 		Downloads: importDownloads(v.Downloads),
 	})
 	if err != nil {

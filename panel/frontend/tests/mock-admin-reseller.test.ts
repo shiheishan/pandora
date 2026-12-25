@@ -75,6 +75,13 @@ describe('mock api · admin reseller', () => {
     expect((await members()).items.find((x) => x.user_id === m.user_id)?.telegram_url).toBe('')
   })
 
+  it('shows the reseller renewal link and clears it (admin cannot set one)', async () => {
+    const m = (await members()).items.find((x) => x.renew_url !== '')!
+    expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { renew_url: 'https://shop.example.test/' })).status).toBe(400)
+    expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { clear_renew_url: true })).status).toBe(204)
+    expect((await members()).items.find((x) => x.user_id === m.user_id)?.renew_url).toBe('')
+  })
+
   it('sets, keeps and clears a reseller own discount like Go', async () => {
     const m = (await members()).items[0]!
     // 种子里统一折扣 20%：正好等于可以

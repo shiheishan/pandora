@@ -34,6 +34,7 @@ type Service interface {
 	Apply(ctx context.Context, in service.ApplyInput) (service.ApplicationView, error)
 	SetBrand(ctx context.Context, brand string) error
 	SetTelegram(ctx context.Context, raw, label string) error
+	SetRenewURL(ctx context.Context, raw string) error
 	SetCustomLines(ctx context.Context, lines []string) error
 	UsageDigest(context.Context, uuid.UUID) (subsvc.UsageDigest, error)
 	PlanChoices(context.Context) ([]subsvc.ResellerChoice, error)
@@ -113,6 +114,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerWindow("reseller_apply", applyPerHour, time.Hour), Key: byAccount}), h.apply)
 	v1.POST("/me/reseller/brand", k.RequireAuth, h.setBrand)
 	v1.POST("/me/reseller/telegram", k.RequireAuth, h.setTelegram)
+	v1.POST("/me/reseller/renew-url", k.RequireAuth, h.setRenewURL)
 	v1.POST("/me/reseller/custom-lines", k.RequireAuth, h.setCustomLines)
 	h.registerShop(v1, k)
 	v1.GET("/me/reseller/stats", k.RequireAuth, h.stats)
@@ -214,6 +216,7 @@ type meResponse struct {
 	TelegramURL string          `json:"telegram_url"`
 	// TelegramLabel 是加群按钮文字，空串 = 用缺省的「加入 Telegram 群」
 	TelegramLabel string    `json:"telegram_label"`
+	RenewURL      string    `json:"renew_url"`
 	CustomLines   []string  `json:"custom_lines"`
 	Tagline       string    `json:"tagline"`
 	Intro         string    `json:"intro"`
@@ -234,7 +237,7 @@ func (h *Handler) me(c *gin.Context) {
 	}
 	var cc cents
 	out := meResponse{
-		Enabled: m.Enabled, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, CustomLines: linesOrEmpty(m.CustomLines),
+		Enabled: m.Enabled, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, RenewURL: m.RenewURL, CustomLines: linesOrEmpty(m.CustomLines),
 		Tagline: m.Tagline, Intro: m.Intro, DiscountBP: m.DiscountBP, DailyLimit: m.DailyLimit,
 		Balance:      cc.of(m.Balance),
 		Counts:       countsDTO{Pending: m.Counts.Pending, Live: m.Counts.Live, Expired: m.Counts.Expired, Ended: m.Counts.Ended, Unlinked: m.Counts.Unlinked},
@@ -628,6 +631,8 @@ type resellerDTO struct {
 	TelegramURL string `json:"telegram_url"`
 	// TelegramLabel 是分销商填的加群按钮文字，空串 = 用缺省文字
 	TelegramLabel string `json:"telegram_label"`
+	// RenewURL 是分销商填的续费链接，空串 = 没填
+	RenewURL string `json:"renew_url"`
 	// CustomLines 是分销商填的自定义线路，[] = 没填
 	CustomLines []string `json:"custom_lines"`
 	Tagline     string   `json:"tagline"`
@@ -659,7 +664,7 @@ func (h *Handler) adminResellers(c *gin.Context) {
 	out := resellersResponse{Items: make([]resellerDTO, 0, len(page.Items)), Total: page.Total}
 	for _, m := range page.Items {
 		out.Items = append(out.Items, resellerDTO{
-			UserID: m.UserID.String(), Email: m.Email, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, CustomLines: linesOrEmpty(m.CustomLines),
+			UserID: m.UserID.String(), Email: m.Email, Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, RenewURL: m.RenewURL, CustomLines: linesOrEmpty(m.CustomLines),
 			Tagline: m.Tagline, Intro: m.Intro, Note: m.Note, DiscountBP: m.DiscountBP, DailyLimit: m.DailyLimit, ApprovedAt: m.ApprovedAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -674,6 +679,8 @@ type updateResellerRequest struct {
 	DailyLimit json.RawMessage `json:"daily_limit"`
 	// ClearTelegram 为 true 是清掉分销商的 TG 群链接与按钮文字（后台只能清，不能代填）
 	ClearTelegram bool `json:"clear_telegram_url"`
+	// ClearRenewURL 为 true 是清掉分销商的续费链接（同样只能清）
+	ClearRenewURL bool `json:"clear_renew_url"`
 	// ClearIntro 为 true 是清掉品牌简介与介绍（同样只能清）
 	ClearIntro bool `json:"clear_intro"`
 	// CustomLines 不传 = 不改，[] = 清掉
@@ -700,7 +707,7 @@ func optionalInt(raw json.RawMessage, field, problem string) (v *int, set bool, 
 // update 把请求解成 service 的改动；没传的项为 nil。
 func (r updateResellerRequest) update() (service.ResellerUpdate, error) {
 	out := service.ResellerUpdate{
-		Status: r.Status, Note: r.Note, ClearTelegram: r.ClearTelegram, ClearIntro: r.ClearIntro, CustomLines: r.CustomLines, ConfirmAboveUnified: r.ConfirmAboveUnified,
+		Status: r.Status, Note: r.Note, ClearTelegram: r.ClearTelegram, ClearRenewURL: r.ClearRenewURL, ClearIntro: r.ClearIntro, CustomLines: r.CustomLines, ConfirmAboveUnified: r.ConfirmAboveUnified,
 	}
 	bp, set, err := optionalInt(r.DiscountBP, "discount_bp", "折扣要填整数（万分比）或留空跟统一折扣")
 	if err != nil {

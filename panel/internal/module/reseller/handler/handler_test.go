@@ -223,7 +223,7 @@ func TestApproveBodyOptional(t *testing.T) {
 	}
 }
 
-// telegramOnly 只实现改群链接：记下收到的链接与按钮文字原文，回给定的错误。
+// telegramOnly 只实现改群链接与续费链接：记下收到的原文，回给定的错误。
 type telegramOnly struct {
 	Service
 	got *string
@@ -235,7 +235,12 @@ func (t telegramOnly) SetTelegram(_ context.Context, raw, label string) error {
 	return t.err
 }
 
-// POST /me/reseller/telegram：要登录；请求体原样交给 service（规整与校验在 service），service 的拒绝照原样回（不是分销商 / 暂停 403、链接不合法 422 带字段）；多余字段 400。
+func (t telegramOnly) SetRenewURL(_ context.Context, raw string) error {
+	*t.got = raw
+	return t.err
+}
+
+// POST /me/reseller/telegram 与 /me/reseller/renew-url：要登录；请求体原样交给 service（规整与校验在 service），service 的拒绝照原样回（不是分销商 / 暂停 403、链接不合法 422 带字段）；多余字段 400。
 func TestSetTelegramRoute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	pass := func(c *gin.Context) { c.Next() }
@@ -254,6 +259,7 @@ func TestSetTelegramRoute(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, body string
+		path       string // 缺省 telegram
 		anon       bool
 		svcErr     error
 		want       int
@@ -266,13 +272,20 @@ func TestSetTelegramRoute(t *testing.T) {
 		{name: "不是分销商或已暂停", body: `{"telegram_url":"https://t.me/x"}`, svcErr: errs.Newf(errs.Forbidden, "你的分销资格已暂停，请联系客服"), want: http.StatusForbidden, wantRaw: "https://t.me/x|"},
 		{name: "链接不合法", body: `{"telegram_url":"https://evil.example/g"}`, svcErr: errs.Invalid(map[string]string{"telegram_url": "x"}), want: http.StatusUnprocessableEntity, wantRaw: "https://evil.example/g|", wantField: "telegram_url"},
 		{name: "多余字段", body: `{"telegram_url":"","url":"x"}`, want: http.StatusBadRequest},
+		{name: "续费链接保存", path: "renew-url", body: `{"renew_url":" https://shop.example.com/r "}`, want: http.StatusNoContent, wantRaw: " https://shop.example.com/r "},
+		{name: "续费链接没登录", path: "renew-url", body: `{"renew_url":"https://shop.example.com/r"}`, anon: true, want: http.StatusUnauthorized},
+		{name: "续费链接不合法", path: "renew-url", body: `{"renew_url":"http://shop.example.com"}`, svcErr: errs.Invalid(map[string]string{"renew_url": "x"}), want: http.StatusUnprocessableEntity, wantRaw: "http://shop.example.com", wantField: "renew_url"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := "<未调用>"
 			e := gin.New()
 			e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
 			New(telegramOnly{got: &got, err: tc.svcErr}, nil).RegisterPublic(e.Group("/v1"), kit)
-			req := httptest.NewRequest(http.MethodPost, "/v1/me/reseller/telegram", strings.NewReader(tc.body))
+			path := tc.path
+			if path == "" {
+				path = "telegram"
+			}
+			req := httptest.NewRequest(http.MethodPost, "/v1/me/reseller/"+path, strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			if tc.anon {
 				req.Header.Set("X-Test-Anon", "1")

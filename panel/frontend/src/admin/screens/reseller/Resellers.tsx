@@ -30,8 +30,7 @@ export function Resellers() {
   const [offset, setOffset] = useState(0)
   const list = useResellers(filter, offset)
   const toggle = useToggleReseller()
-  const clearTg = useClearTelegram()
-  const clearIntro = useClearIntro()
+  const clear = useClearFilled()
   const [noting, setNoting] = useState<Reseller | null>(null)
   const [lining, setLining] = useState<Reseller | null>(null)
   const [pricing, setPricing] = useState<Reseller | null>(null)
@@ -150,13 +149,12 @@ export function Resellers() {
                         key: e.key,
                         label: e.label,
                         danger: e.danger,
-                        disabled: e.reason !== null || toggle.busy === m.user_id || clearTg.busy === m.user_id || clearIntro.busy === m.user_id,
+                        disabled: e.reason !== null || toggle.busy === m.user_id || clear.busy === m.user_id,
                         hint: e.reason ?? undefined,
                         onSelect: () => {
                           if (e.key === 'note') setNoting(m)
                           else if (e.key === 'lines') setLining(m)
-                          else if (e.key === 'clearTg') void clearTg.run(m)
-                          else if (e.key === 'clearIntro') void clearIntro.run(m)
+                          else if (e.key !== 'toggle') void clear.run(m, e.key)
                           else void toggle.run(m, m.status === 'active' ? 'suspended' : 'active')
                         },
                       }))}
@@ -189,7 +187,7 @@ function Term({ value, from }: { value: string; from: string }) {
 
 /** 点整行看的：分销商自己填、客户会看到的内容。没填的不列 */
 function ResellerDetail({ reseller: m, onClose }: { reseller: Reseller | null; onClose: () => void }) {
-  const filled = m !== null && (m.telegram_url !== '' || m.custom_lines.length > 0 || m.tagline !== '' || m.intro !== '')
+  const filled = m !== null && (m.telegram_url !== '' || m.renew_url !== '' || m.custom_lines.length > 0 || m.tagline !== '' || m.intro !== '')
   return (
     <Modal
       open={m !== null}
@@ -213,6 +211,13 @@ function ResellerDetail({ reseller: m, onClose }: { reseller: Reseller | null; o
               </KvRow>
             )}
             {m.telegram_url && m.telegram_label && <KvRow label="加群按钮">{m.telegram_label}</KvRow>}
+            {m.renew_url && (
+              <KvRow label="续费链接">
+                <a href={m.renew_url} target="_blank" rel="noopener noreferrer">
+                  {m.renew_url.replace(/^https:\/\//, '')}
+                </a>
+              </KvRow>
+            )}
             {m.custom_lines.length > 0 && (
               <KvRow label="自定义线路">
                 <span className={css.lines}>{m.custom_lines.join('\n')}</span>
@@ -231,8 +236,8 @@ function ResellerDetail({ reseller: m, onClose }: { reseller: Reseller | null; o
             )}
             <KvRow label="通过时间">{formatShortDateTime(m.approved_at)}</KvRow>
           </KvList>
-          {!filled && <p className={css.sub}>还没填 TG 群、自定义线路和介绍。</p>}
-          {filled && m.status === 'suspended' && <p className={css.sub}>暂停期间，客户看不到 TG 群和自定义线路。</p>}
+          {!filled && <p className={css.sub}>还没填 TG 群、续费链接、自定义线路和介绍。</p>}
+          {filled && m.status === 'suspended' && <p className={css.sub}>暂停期间，客户看不到 TG 群、续费链接和自定义线路。</p>}
         </div>
       )}
     </Modal>
@@ -264,40 +269,25 @@ function useToggleReseller() {
   return { busy, run }
 }
 
-/** 清掉分销商填的 TG 群链接（后台只能清，不能代填）；分销商之后可以重新填，所以不撤销、不二次确认 */
-function useClearTelegram() {
-  const api = useApi()
-  const toast = useToast()
-  const fail = useFailure()
-  const invalidate = useInvalidateReseller()
-  const [busy, setBusy] = useState<string | null>(null)
-  const run = async (r: Reseller) => {
-    setBusy(r.user_id)
-    try {
-      await api.request(`v1/resellers/${r.user_id}`, z.undefined(), { method: 'PATCH', body: { clear_telegram_url: true } })
-      toast(`已清掉 ${r.email} 的 TG 群链接，导入页不再显示加群`)
-    } catch (e) {
-      fail(e)
-    } finally {
-      setBusy(null)
-      void invalidate()
-    }
-  }
-  return { busy, run }
-}
+/** 分销商自己填、客户看得到的内容里不合适的：后台只能清，不能代填 */
+const CLEARS = {
+  clearTg: { field: 'clear_telegram_url', what: 'TG 群链接，导入页不再显示加群' },
+  clearRenew: { field: 'clear_renew_url', what: '续费链接，导入页不再显示「去续费」' },
+  clearIntro: { field: 'clear_intro', what: '简介与介绍，导入页不再显示' },
+} as const
 
-/** 清掉分销商填的简介与介绍（礼品卡导入页上不合适的内容）；同 TG 群，只能清不能代填 */
-function useClearIntro() {
+/** 清掉上面的一项；分销商之后可以重新填，所以不撤销、不二次确认 */
+function useClearFilled() {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateReseller()
   const [busy, setBusy] = useState<string | null>(null)
-  const run = async (r: Reseller) => {
+  const run = async (r: Reseller, key: keyof typeof CLEARS) => {
     setBusy(r.user_id)
     try {
-      await api.request(`v1/resellers/${r.user_id}`, z.undefined(), { method: 'PATCH', body: { clear_intro: true } })
-      toast(`已清掉 ${r.email} 的简介与介绍，导入页不再显示`)
+      await api.request(`v1/resellers/${r.user_id}`, z.undefined(), { method: 'PATCH', body: { [CLEARS[key].field]: true } })
+      toast(`已清掉 ${r.email} 的${CLEARS[key].what}`)
     } catch (e) {
       fail(e)
     } finally {

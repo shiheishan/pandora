@@ -14,7 +14,7 @@ import (
 
 func TestResellerPullLeaksNoSiteIdentity(t *testing.T) {
 	de := newDeliveryEnv(t, true)
-	de.svc.UseResellerBrands(fakeBrands{name: "星河加速"})
+	de.svc.UseResellerBrands(fakeBrands{name: "星河加速", renew: "https://shop.example.com/renew"})
 	base := de.txCtx()
 	ctx := pullCtx(base, "198.51.100.7", "clash-verge/v2.5.8")
 	user := newUser(t, de.env, ctx)
@@ -42,14 +42,15 @@ func TestResellerPullLeaksNoSiteIdentity(t *testing.T) {
 		"clash-verge/v2.5.8", "sing-box/1.12.0", "Surge iOS/3000", "Surfboard/2.0.0",
 		"Shadowrocket/2070 CFNetwork/1410.0.3", "Stash/2.7.0", "Loon/800", "Quantumult%20X/1.0.0", "curl/8.5.0",
 	}
-	// 浏览器打开链接的导入页（11-14 起分销订阅也有）：每个字段都不能带站点身份，链接只能是分销专用域名，没有续费入口
-	checkImport := func(stage string, wantPending bool) {
+	// 浏览器打开链接的导入页（11-14 起分销订阅也有）：每个字段都不能带站点身份，链接只能是分销专用域名，没有站点的续费入口，
+	// 「去续费」只指到分销商自己填的店铺；套餐关了续费就不给，免得客户白付一笔
+	checkImport := func(stage string, wantPending bool, wantShop string, wantDays int) {
 		t.Helper()
 		v, err := de.svc.ImportPage(pullCtx(base, "198.51.100.9", "Mozilla/5.0 (iPhone)"), ImportRequest{Prefix: testPrefix, Token: token})
 		if err != nil {
 			t.Fatalf("%s 导入页: %v", stage, err)
 		}
-		fields := []string{v.SiteName, v.ProfileName, v.PlanName, v.Label, v.Link, v.SiteURL, v.RenewURL, v.ExpireText}
+		fields := []string{v.SiteName, v.ProfileName, v.PlanName, v.Label, v.Link, v.SiteURL, v.RenewURL, v.ShopRenewURL, v.ExpireText}
 		for _, f := range forbidden {
 			for _, got := range fields {
 				if strings.Contains(got, f) {
@@ -63,8 +64,12 @@ func TestResellerPullLeaksNoSiteIdentity(t *testing.T) {
 		if v.SiteName != "星河加速" || v.Pending != wantPending {
 			t.Fatalf("%s 导入页 name=%q pending=%v", stage, v.SiteName, v.Pending)
 		}
+		if v.ShopRenewURL != wantShop || v.DaysLeft != wantDays {
+			t.Fatalf("%s 导入页 店铺续费 %q（应 %q）还剩 %d 天（应 %d）", stage, v.ShopRenewURL, wantShop, v.DaysLeft, wantDays)
+		}
 	}
-	checkImport("待激活", true)
+	const shop = "https://shop.example.com/renew"
+	checkImport("待激活", true, shop, 0)
 
 	sawManaged := false
 	check := func(stage, ua string) {
@@ -93,10 +98,15 @@ func TestResellerPullLeaksNoSiteIdentity(t *testing.T) {
 	for _, ua := range uas {
 		check("在用", ua)
 	}
-	checkImport("在用", false)
+	de.exec(t, ctx, `UPDATE subscriptions SET current_period_end = now() + interval '2 days 5 hours' WHERE id = ?`, sub.ID)
+	checkImport("在用", false, shop, 3)
+	de.exec(t, ctx, `UPDATE plans SET allow_renewal = false WHERE id = ?`, planID)
+	checkImport("在用、套餐关了续费", false, "", 3)
+	de.exec(t, ctx, `UPDATE plans SET allow_renewal = true WHERE id = ?`, planID)
 	// 已到期（续费窗口内）：提示配置也不带续费页
 	de.exec(t, ctx, `UPDATE subscriptions SET current_period_start = now() - interval '40 days', current_period_end = now() - interval '2 days' WHERE id = ?`, sub.ID)
 	de.exec(t, ctx, `UPDATE quota_balances SET period_start = now() - interval '40 days', period_end = now() - interval '2 days' WHERE subscription_id = ?`, sub.ID)
+	checkImport("已到期", false, shop, 0)
 	for _, ua := range uas {
 		res, err := de.svc.Pull(pullCtx(base, "198.51.100.9", ua), PullRequest{Prefix: testPrefix, Token: token})
 		if err != nil {

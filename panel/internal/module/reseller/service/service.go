@@ -43,6 +43,7 @@ const (
 	ActionNoteChanged        = "reseller.note_changed"
 	ActionBrandChanged       = "reseller.brand_changed"
 	ActionTelegramChanged    = "reseller.telegram_changed"
+	ActionRenewURLChanged    = "reseller.renew_url_changed"
 	ActionCustomLinesChanged = "reseller.custom_lines_changed"
 	ActionDiscountChanged    = "reseller.discount_changed"
 	ActionDailyLimitChanged  = "reseller.daily_limit_changed"
@@ -237,13 +238,13 @@ func (s *Service) Brand(ctx context.Context, userID uuid.UUID) (subsvc.ResellerB
 }
 
 // ImportBrand 是分销导入页上分销商自己填的内容（subscription 的 ResellerBrands 端口）：TG 群链接（「一键加入 TG 群」）、
-// 品牌简介与介绍。不是分销商、已暂停回零值（暂停的分销商不再在公开导入页上露这些内容）。
+// 续费链接（「去续费」）、品牌简介与介绍。不是分销商、已暂停回零值（暂停的分销商不再在公开导入页上露这些内容）。
 func (s *Service) ImportBrand(ctx context.Context, userID uuid.UUID) (subsvc.ResellerImportBrand, error) {
 	m, ok, err := s.repo.Reseller(ctx, userID, false)
 	if err != nil || !ok || m.Status != StatusActive {
 		return subsvc.ResellerImportBrand{}, err
 	}
-	return subsvc.ResellerImportBrand{TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, Tagline: m.Tagline, Intro: m.Intro}, nil
+	return subsvc.ResellerImportBrand{TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, RenewURL: m.RenewURL, Tagline: m.Tagline, Intro: m.Intro}, nil
 }
 
 // dayStart 是站点时区的今天零点（每日开通上限从这里数）；时区无效时按 UTC。

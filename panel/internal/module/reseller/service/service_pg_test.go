@@ -316,6 +316,7 @@ func TestApplyApproveFlow(t *testing.T) {
 	if u, _ := e.svc.ImportBrand(e.ctx, user); u.TelegramURL != "" || u.TelegramLabel != "" {
 		t.Fatalf("清空后 %+v", u)
 	}
+	testRenewURL(t, e, uctx, actx, user)
 
 	// 开通：用后台设置里的折扣与每日上限、站点时区的今天零点
 	if _, err := e.svc.Open(uctx, OpenInput{PlanID: uuid.New(), PriceID: uuid.New(), Count: 3, Labels: []string{"A", " B "}}, nil); err != nil {

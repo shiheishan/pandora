@@ -33,8 +33,8 @@ func inServing(t *testing.T, e *env, ctx context.Context, subID uuid.UUID) bool 
 }
 
 type fakeBrands struct {
-	name, telegram, label string
-	lines                 []string
+	name, telegram, label, renew string
+	lines                        []string
 }
 
 func (f fakeBrands) Brand(context.Context, uuid.UUID) (ResellerBrand, error) {
@@ -42,7 +42,7 @@ func (f fakeBrands) Brand(context.Context, uuid.UUID) (ResellerBrand, error) {
 }
 
 func (f fakeBrands) ImportBrand(context.Context, uuid.UUID) (ResellerImportBrand, error) {
-	return ResellerImportBrand{TelegramURL: f.telegram, TelegramLabel: f.label}, nil
+	return ResellerImportBrand{TelegramURL: f.telegram, TelegramLabel: f.label, RenewURL: f.renew}, nil
 }
 
 func TestResellerPendingActivatesOnFirstPull(t *testing.T) {

@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { Input, TextArea, useToast } from '../../../ui'
 import { Btn, Sheet } from '../../kit'
-import { useSetBrand, useSetCustomLines, useSetIntro, useSetTelegram } from './queries'
+import { useSetBrand, useSetCustomLines, useSetIntro, useSetRenewUrl, useSetTelegram } from './queries'
 import { INTRO_MAX, TAGLINE_MAX } from './gift-logic'
-import { BRAND_MAX, CUSTOM_LINE_MAX, CUSTOM_LINES_MAX, TG_LABEL_DEFAULT, TG_LABEL_MAX, TG_MAX, customLinesBody } from './logic'
+import { BRAND_MAX, CUSTOM_LINE_MAX, CUSTOM_LINES_MAX, RENEW_URL_MAX, TG_LABEL_DEFAULT, TG_LABEL_MAX, TG_MAX, customLinesBody } from './logic'
 import css from './Reseller.module.css'
 
 export function BrandSheet({ open, onClose, current }: { open: boolean; onClose: () => void; current: string }) {
@@ -136,6 +136,64 @@ export function TelegramSheet({ open, onClose, current, currentLabel }: { open: 
           maxLength={TG_LABEL_MAX}
           onChange={(e) => setLabel(e.target.value)}
           error={labelError ?? undefined}
+        />
+      </div>
+    </Sheet>
+  )
+}
+
+export function RenewUrlSheet({ open, onClose, current }: { open: boolean; onClose: () => void; current: string }) {
+  const toast = useToast()
+  const save = useSetRenewUrl()
+  const [value, setValue] = useState(current)
+  const [error, setError] = useState<string | null>(null)
+  // 每次打开从当前值开始
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setValue(current)
+      setError(null)
+    }
+  }
+
+  function submit() {
+    save.mutate(value.trim(), {
+      onSuccess: () => {
+        toast(value.trim() ? '续费链接已保存' : '已清空，客户不再看到「去续费」')
+        onClose()
+      },
+      onError: (e) => setError((e as { fields?: Record<string, string> }).fields?.renew_url ?? (e.message || '没保存成，请稍后再试')),
+    })
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="续费链接"
+      dismissible={!save.isPending}
+      actions={
+        <>
+          <Btn tone="soft" onClick={onClose}>
+            取消
+          </Btn>
+          <Btn busy={save.isPending} onClick={submit}>
+            保存
+          </Btn>
+        </>
+      }
+    >
+      <div className={css.form}>
+        <Input
+          label="你店铺的续费页"
+          placeholder="https://"
+          hint="留空就不显示「去续费」。客户付款后会把订阅链接发给你，用「按链接续费」续上"
+          inputMode="url"
+          value={value}
+          maxLength={RENEW_URL_MAX}
+          onChange={(e) => setValue(e.target.value)}
+          error={error ?? undefined}
         />
       </div>
     </Sheet>

@@ -70,7 +70,7 @@ export function screenshotVisits(app: App): Visit[] {
 //  所以截图对比与运行时检查都带上它，场景只在这里列一次：开发期由用户端的 vite 下发，?s= 选夹具（dev/import-page.ts）
 // ----------------------------------------------------------------------------
 
-export const IMPORT_SCENES = ['default', 'expired', 'unlimited', 'reseller'] as const
+export const IMPORT_SCENES = ['default', 'expired', 'unlimited', 'reseller', 'shop'] as const
 export const IMPORT_WIDTHS = [NARROW, WIDE] as const
 
 /** 打开导入页的一个场景，等标题出来、字体载完、关掉动画 */

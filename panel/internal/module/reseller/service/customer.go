@@ -60,6 +60,8 @@ type Me struct {
 	TelegramURL string
 	// TelegramLabel 是加群按钮上的文字，空串 = 用缺省文字
 	TelegramLabel string
+	// RenewURL 是分销商自己店铺的续费页，空串 = 没填
+	RenewURL string
 	// CustomLines 是分销商的自定义线路，空 = 没填
 	CustomLines []string
 	// Tagline、Intro 是品牌简介与介绍（他卖出的订阅的导入页显示），空串 = 没填
@@ -109,7 +111,7 @@ func (s *Service) MyReseller(ctx context.Context) (Me, error) {
 	}
 	// 分销商看到的是自己生效的折扣与每天上限（专属的优先），与开、续时扣钱、限量同一个口径
 	out.Status, out.BrandName, out.DiscountBP, out.DailyLimit = m.Status, m.BrandName, discountOf(m, cfg), dailyLimitOf(m, cfg)
-	out.TelegramURL, out.TelegramLabel, out.CustomLines, out.Tagline, out.Intro = m.TelegramURL, m.TelegramLabel, m.CustomLines, m.Tagline, m.Intro
+	out.TelegramURL, out.TelegramLabel, out.RenewURL, out.CustomLines, out.Tagline, out.Intro = m.TelegramURL, m.TelegramLabel, m.RenewURL, m.CustomLines, m.Tagline, m.Intro
 	if out.Balance, err = s.balances.Balance(ctx, p.UserID); err != nil {
 		return Me{}, err
 	}

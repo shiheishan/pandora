@@ -13,7 +13,7 @@ import { discountText } from './logic'
 import css from './Reseller.module.css'
 import { OpenSheet } from './OpenSheets'
 import { LinksSheet } from './RenewSheets'
-import { BrandSheet, CustomLinesSheet, TelegramSheet } from './SettingsSheets'
+import { BrandSheet, CustomLinesSheet, RenewUrlSheet, TelegramSheet } from './SettingsSheets'
 import { Overview } from './Overview'
 import { SampleSubs } from './SubsList'
 import { SubsTab } from './SubsTab'
@@ -145,7 +145,7 @@ function Center({ me }: { me: ResellerMe }) {
   // 换页签时列表的筛选留在地址里，切回来还在
   const setTab = (next: Tab) => navigate('/reseller', { query: { ...Object.fromEntries(query), tab: next === 'subs' ? '' : next }, replace: true })
   const [subscription, setSubscription] = useState('')
-  const [sheet, setSheet] = useState<'open' | 'gift' | 'links' | 'brand' | 'tg' | 'lines' | 'intro' | null>(null)
+  const [sheet, setSheet] = useState<'open' | 'gift' | 'links' | 'brand' | 'tg' | 'renew' | 'lines' | 'intro' | null>(null)
   const [exporting, setExporting] = useState<ExportSource | null>(null)
   const [freshGift, setFreshGift] = useState<RevealCard[] | null>(null)
   // 今天还能开：每日上限减去今天已开的（统计的 today.opened 与开通时数上限同口径：站点时区今天的新开份数）
@@ -216,6 +216,11 @@ function Center({ me }: { me: ResellerMe }) {
               <Row icon="send" title="TG 群" sub="暂停期间不显示，也不能改" value={me.telegram_url ? '已填' : '不显示'} />
             )}
             {active ? (
+              <Row icon="renew" title="续费链接" sub="客户在订阅页点「去续费」" value={me.renew_url ? '已填' : '不显示'} onClick={() => setSheet('renew')} />
+            ) : (
+              <Row icon="renew" title="续费链接" sub="暂停期间不显示，也不能改" value={me.renew_url ? '已填' : '不显示'} />
+            )}
+            {active ? (
               <Row icon="link" title="自定义线路" sub="客户订阅里只显示名字的线路" value={me.custom_lines.length ? `${me.custom_lines.length} 条` : '不显示'} onClick={() => setSheet('lines')} />
             ) : (
               <Row icon="link" title="自定义线路" sub="暂停期间不显示，也不能改" value={me.custom_lines.length ? `${me.custom_lines.length} 条` : '不显示'} />
@@ -236,6 +241,7 @@ function Center({ me }: { me: ResellerMe }) {
       <LinksSheet open={sheet === 'links'} onClose={() => setSheet(null)} />
       <BrandSheet open={sheet === 'brand'} onClose={() => setSheet(null)} current={me.brand_name} />
       <TelegramSheet open={sheet === 'tg'} onClose={() => setSheet(null)} current={me.telegram_url} currentLabel={me.telegram_label} />
+      <RenewUrlSheet open={sheet === 'renew'} onClose={() => setSheet(null)} current={me.renew_url} />
       <CustomLinesSheet open={sheet === 'lines'} onClose={() => setSheet(null)} current={me.custom_lines} />
     </div>
   )

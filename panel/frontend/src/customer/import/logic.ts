@@ -18,6 +18,8 @@ export interface ImportData {
   total: number
   /** 到期日（站点时区，到日）；永久是「长期有效」；分销待激活是「第一次…开始计时」 */
   expire_text: string
+  /** 离到期还有几天（不满一天算一天）；永久、待激活、已到期是 0 */
+  days_left: number
   expired: boolean
   pending: boolean
   /** 订阅链接暂停中（12-08）：App 更新不到节点，到期日不变 */
@@ -27,6 +29,8 @@ export interface ImportData {
   telegram_url: string
   /** 加群按钮文字（分销商可改）；空用缺省的「加入 Telegram 群」 */
   telegram_label: string
+  /** 分销商自己店铺的续费页（只有分销导入页有，这份能续才给）；付完款要把订阅链接发给店家 */
+  shop_renew_url: string
   /** 分销商的品牌简介与介绍（只有分销导入页有；纯文字，网址不变成链接） */
   tagline: string
   intro: string
@@ -48,6 +52,7 @@ export function readData(raw: unknown): ImportData {
     used: num(o.used),
     total: num(o.total),
     expire_text: str(o.expire_text),
+    days_left: num(o.days_left),
     expired: o.expired === true,
     pending: o.pending === true,
     paused: o.paused === true,
@@ -55,6 +60,7 @@ export function readData(raw: unknown): ImportData {
     shortlink_url: httpsOnly(o.shortlink_url),
     telegram_url: httpsOnly(o.telegram_url),
     telegram_label: str(o.telegram_label).trim(),
+    shop_renew_url: httpsOnly(o.shop_renew_url),
     tagline: str(o.tagline),
     intro: str(o.intro),
     downloads: usableDownloads(
@@ -80,9 +86,15 @@ function httpsOnly(v: unknown): string {
 /** 进度条的值（0–1）；不限量没有进度条 */
 export const usageRatio = (d: Pick<ImportData, 'used' | 'total'>): number | null => (d.total > 0 ? Math.min(1, d.used / d.total) : null)
 
-/** 到期一行：日期写「… 到期」，长期有效、待激活的说法原样写 */
-export const expiryText = (d: Pick<ImportData, 'expire_text' | 'pending'>) =>
-  d.pending || !/^\d{4}-\d{2}-\d{2}$/.test(d.expire_text) ? d.expire_text : `${d.expire_text} 到期`
+/** 快到期：7 天内。这时「去续费」变成这一屏的主按钮 */
+const SOON_DAYS = 7
+export const expiringSoon = (d: Pick<ImportData, 'days_left'>) => d.days_left > 0 && d.days_left <= SOON_DAYS
+
+/** 到期一行：快到期写还剩几天，日期写「… 到期」，长期有效、待激活的说法原样写 */
+export const expiryText = (d: Pick<ImportData, 'expire_text' | 'pending' | 'days_left'>) => {
+  if (expiringSoon(d)) return `还剩 ${d.days_left} 天`
+  return d.pending || !/^\d{4}-\d{2}-\d{2}$/.test(d.expire_text) ? d.expire_text : `${d.expire_text} 到期`
+}
 
 /** 手机上点了「添加」、App 没被拉起来：iOS Safari 会弹「网址无效」，安卓什么都不发生 */
 export const isPhone = (d: Device) => d === 'ios' || d === 'android'

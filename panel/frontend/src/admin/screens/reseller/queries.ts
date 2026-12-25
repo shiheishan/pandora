@@ -40,6 +40,8 @@ export const resellerSchema = z.object({
   telegram_url: z.string().default(''),
   // 加群按钮文字，空 = 缺省文字
   telegram_label: z.string().default(''),
+  // 分销商自己店铺的续费页（导入页「去续费」）；老版本后端没有这一项，缺省当没填
+  renew_url: z.string().default(''),
   // 分销商填的自定义线路（他卖出的订阅里只显示名字的占位线路）；老版本后端没有这一项，缺省当没填
   custom_lines: z.array(z.string()).default([]),
   // 分销商填的品牌简介与介绍（礼品卡兑换后的导入页显示）；老版本后端没有，缺省当没填
