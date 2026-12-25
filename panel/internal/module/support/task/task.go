@@ -17,7 +17,7 @@ import (
 // TypeEscalateSLA 是 SLA 升级任务类型：首次响应已超时、还没响应的工单记 escalated_at 并升一级优先级（状态仍是 open）。
 const TypeEscalateSLA = "support:escalate_sla"
 
-// TypeAutoClose 是工单自动关闭任务类型：未解决的工单 3 天没有新消息就自动标为已解决。
+// TypeAutoClose 是工单自动关闭任务类型：未解决的工单到了后台设的小时数没有新消息就自动标为已解决。
 const TypeAutoClose = "support:auto_close"
 
 // TypeAttachmentsSweep 是图片附件对账任务类型：删关单漏删的、过期没发出的、已注销用户的图片，并看字节表体积。

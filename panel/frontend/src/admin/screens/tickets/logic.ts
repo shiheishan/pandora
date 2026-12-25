@@ -118,7 +118,7 @@ export const CLOSED_REASON_LABELS = {
   user_closed: '用户自己关闭',
   withdrawn: '用户撤回',
   agent_closed: '客服标为已解决',
-  auto_closed: '3 天没有新消息，自动解决',
+  auto_closed: '长时间没有新消息，自动解决',
 } as const
 
 /**

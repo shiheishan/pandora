@@ -20,9 +20,6 @@ const (
 // StatusActionEscalate 是后台「改状态」接口里的升级动作：不改状态（仍是未解决，已解决的会重新打开），只记升级时间并把优先级提到至少 high。
 const StatusActionEscalate = "escalated"
 
-// AutoCloseAfter 是自动关闭的等待时长（用户 2026-11-20 定：3 天没有新消息，写死，不进后台设置）。
-const AutoCloseAfter = 72 * time.Hour
-
 // 优先级。
 const (
 	PriorityLow    = "low"
@@ -36,7 +33,7 @@ const (
 	ClosedByUser    = "user_closed"
 	ClosedWithdrawn = "withdrawn"
 	ClosedByAgent   = "agent_closed"
-	ClosedAuto      = "auto_closed" // 未解决的工单 3 天没有新消息，定时任务自动标为已解决
+	ClosedAuto      = "auto_closed" // 未解决的工单到了后台填的小时数没有新消息，定时任务自动标为已解决
 )
 
 // 消息作者类型。

@@ -165,7 +165,7 @@ function build(customer: CustomerState, userId: string): TicketFixture[] {
       messages: [
         msg('user', '昨天突然提示密码错误，我确定没有改密码，麻烦帮忙看一下账号状态。', ago(40 * DAY_MS)),
         msg('agent', '已核实你的账号正常，建议先退出后重新登录；若仍失败请回复具体报错截图。', ago(39 * DAY_MS)),
-        msg('system', '3 天没有新消息，工单已自动解决；如还有问题直接回复即可重新打开', ago(38 * DAY_MS)),
+        msg('system', '工单 72 小时内没有新消息，已自动标为已解决；如还有问题，直接回复这个工单即可重新打开', ago(38 * DAY_MS)),
       ],
     }),
   ]

@@ -490,7 +490,7 @@ gRPC 端口直接对外，由面板进程自己终结 mTLS，不经 nginx（经 
 | `notify:dispatch` | `@every 30s`，业务提交后也入队（TaskID 按秒分桶去重） | 4m | default |
 | `plugin:dispatch` | `@every 1m`，emit 后也入队 | 4m | low |
 | `support:escalate_sla` | `*/5 * * * *` | 30s | default |
-| `support:auto_close` | `2-59/10 * * * *`（后台开了自动关闭才做事） | 30s | default |
+| `support:auto_close` | `2-59/10 * * * *`（时长在后台「工单设置」填，缺省 72 小时） | 30s | default |
 | `notify:publish_announcements` | `@every 1m` | 20s | default |
 | `report:activity_daily` | `*/10 * * * *` | 2m | low |
 | `report:integrity` | `19,49 * * * *`（数据巡检：逐项跑属主的只读检查、写 integrity_checks，变坏时往管理员群组告警，见 RUNBOOK 第 16 章） | 5m | low |

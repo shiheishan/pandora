@@ -18,10 +18,12 @@ func TestValidateSupportRules(t *testing.T) {
 		field  string
 		wantOK bool
 	}{
-		{name: "max_open=0", rules: SupportRules{MaxOpenTickets: 0}, field: "max_open_tickets"},
-		{name: "max_open=51", rules: SupportRules{MaxOpenTickets: 51}, field: "max_open_tickets"},
-		{name: "max_open=1", rules: SupportRules{MaxOpenTickets: 1}, wantOK: true},
-		{name: "max_open=8", rules: SupportRules{MaxOpenTickets: 8}, wantOK: true},
+		{name: "max_open=0", rules: SupportRules{MaxOpenTickets: 0, AutoCloseHours: 72}, field: "max_open_tickets"},
+		{name: "max_open=51", rules: SupportRules{MaxOpenTickets: 51, AutoCloseHours: 72}, field: "max_open_tickets"},
+		{name: "max_open=1", rules: SupportRules{MaxOpenTickets: 1, AutoCloseHours: 1}, wantOK: true},
+		{name: "max_open=8", rules: SupportRules{MaxOpenTickets: 8, AutoCloseHours: 720}, wantOK: true},
+		{name: "auto_close=0", rules: SupportRules{MaxOpenTickets: 5}, field: "auto_close_hours"},
+		{name: "auto_close=721", rules: SupportRules{MaxOpenTickets: 5, AutoCloseHours: 721}, field: "auto_close_hours"},
 	}
 
 	for _, tc := range cases {
@@ -185,5 +187,31 @@ func TestSupportAutoReply(t *testing.T) {
 	}
 	for _, bad := range []string{strings.Repeat("字", SupportAutoReplyMax+1), "a\x00b"} {
 		assertFieldValidation(t, s.SetSupportRules(ctx, SupportRulesUpdate{MaxOpenTickets: 5, AutoReply: &bad}), "auto_reply")
+	}
+}
+
+func TestSupportAutoCloseHours(t *testing.T) {
+	ctx := context.Background()
+	// 库里残留 11-20 以前的旧键：不能生效，仍是缺省 72
+	st := &kvStore{kv: map[string]json.RawMessage{"support.auto_close_hours": json.RawMessage(`1`)}}
+	s := newSupportService(st, &auditLog{})
+	if rules, err := s.SupportRules(ctx); err != nil || rules.AutoCloseHours != 72 {
+		t.Fatalf("缺省 %d err %v", rules.AutoCloseHours, err)
+	}
+	h := 24
+	if err := s.SetSupportRules(ctx, SupportRulesUpdate{MaxOpenTickets: 5, AutoCloseHours: &h}); err != nil {
+		t.Fatal(err)
+	}
+	// 旧版后台页面不带这个字段：保留原值
+	if err := s.SetSupportRules(ctx, SupportRulesUpdate{MaxOpenTickets: 6}); err != nil {
+		t.Fatal(err)
+	}
+	if rules, err := s.SupportRules(ctx); err != nil || rules.AutoCloseHours != 24 {
+		t.Fatalf("保存后 %d err %v", rules.AutoCloseHours, err)
+	}
+	// 手改坏的 0 不能变成「立刻全关」
+	st.kv[keySupportAutoCloseHours] = json.RawMessage(`0`)
+	if rules, err := s.SupportRules(ctx); err != nil || rules.AutoCloseHours != 72 {
+		t.Fatalf("非法值 %d err %v", rules.AutoCloseHours, err)
 	}
 }

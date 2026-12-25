@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
@@ -213,7 +214,7 @@ func TestAutoCloseScheduled(t *testing.T) {
 	if err := e.svc.SetStatus(actx, StatusInput{TicketID: resolvedOld.ID, Status: StatusResolved}); err != nil {
 		t.Fatal(err)
 	}
-	// old 是客服回复后没动静，waiting 是用户在等客服；固定 3 天，两种都算：超过 3 天没动的未解决单一律自动解决
+	// old 是客服回复后没动静，waiting 是用户在等客服；没设过时缺省 72 小时，两种都算
 	if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - interval '73 hours' WHERE id IN (?, ?, ?)`, old.ID, waiting.ID, resolvedOld.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +243,7 @@ func TestAutoCloseScheduled(t *testing.T) {
 		t.Fatal(err)
 	}
 	if status != StatusResolved || reason != ClosedAuto {
-		t.Fatalf("等客服的单同样 3 天没消息就自动解决，得到 %s/%s", status, reason)
+		t.Fatalf("等客服的单同样到点自动解决，得到 %s/%s", status, reason)
 	}
 	if err := e.row(ctx, `SELECT status, coalesce(closed_reason, '') FROM tickets WHERE id = ?`, resolvedOld.ID).Scan(&status, &reason); err != nil {
 		t.Fatal(err)
@@ -282,5 +283,27 @@ func TestAutoCloseScheduled(t *testing.T) {
 	}
 	if sysMsgs != 1 {
 		t.Fatalf("重跑后系统消息仍应为 1 条，得到 %d（本轮关 %d 张）", sysMsgs, n)
+	}
+
+	// 后台改成 24 小时：下一轮就按 24 算，23 小时的不动，25 小时的关，系统消息写实际小时数
+	e.svc.UseSettings(&fakeRules{rules: settingssvc.SupportRules{AutoCloseHours: 24}})
+	for _, c := range []struct {
+		age  string
+		want string
+	}{{"23 hours", StatusOpen}, {"25 hours", StatusResolved}} {
+		if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - ?::interval WHERE id = ?`, c.age, fresh.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AutoCloseScheduled(reqmeta.With(ctx, reqmeta.Meta{})); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.row(ctx, `SELECT status FROM tickets WHERE id = ?`, fresh.ID).Scan(&status); err != nil || status != c.want {
+			t.Fatalf("设 24 小时，%s 没动：得到 %s，期望 %s（err %v）", c.age, status, c.want, err)
+		}
+	}
+	var note string
+	if err := e.row(ctx, `SELECT body FROM ticket_messages WHERE ticket_id = ? AND author_kind = 'system'`, fresh.ID).Scan(&note); err != nil ||
+		!strings.Contains(note, "24 小时内没有新消息") {
+		t.Fatalf("系统消息 %q err %v", note, err)
 	}
 }

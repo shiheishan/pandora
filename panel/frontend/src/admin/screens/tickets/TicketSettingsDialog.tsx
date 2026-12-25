@@ -15,10 +15,13 @@ const supportSchema = z.object({
   // 旧后端没有这个字段：按空串，保存时也照样带上（后端不认识的字段会忽略）
   form_notice: z.string().optional().default(''),
   auto_reply: z.string(),
+  auto_close_hours: z.number().int(),
 })
 
 /** 与后端 settings 的 SupportFormNoticeMax、SupportAutoReplyMax 一致（按字符数） */
 const NOTICE_MAX = 1000
+/** 与后端 settings 的 SupportAutoCloseHoursLimit 一致 */
+const CLOSE_HOURS_MAX = 720
 const NOTICE_PLACEHOLDER = '节点连不上？提交前先试试这三步\n1. 不支持校园网，请换手机流量或家里宽带再试；\n2. 客户端请更新到最新版本；\n3. 在客户端点「更新订阅」，看到更新成功后重启内核。'
 
 const AUTO_REPLY_PLACEHOLDER = '请先检查是哪里出的问题，再补充：\n1. 完整的报错截图；\n2. 用的设备和客户端；\n3. 什么时候开始的，做过哪些操作。'
@@ -26,7 +29,7 @@ const AUTO_REPLY_PLACEHOLDER = '请先检查是哪里出的问题，再补充：
 type Support = z.output<typeof supportSchema>
 
 /** 加载占位量位置用的样例：占位和表单一样高，弹窗打开时居中的位置就是数据回来后的位置 */
-const SAMPLE: Support = { wait_for_reply: false, max_open_tickets: 5, form_notice: '', auto_reply: '' }
+const SAMPLE: Support = { wait_for_reply: false, max_open_tickets: 5, form_notice: '', auto_reply: '', auto_close_hours: 72 }
 
 export function TicketSettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   // 关着时不挂载：每次打开都从已保存的值重新开始，不用在 effect 里重置草稿
@@ -61,6 +64,8 @@ function TicketSettingsForm({ onClose }: { onClose: () => void }) {
     const local: Record<string, string> = {}
     const m = form.max_open_tickets
     if (!Number.isInteger(m) || m < 1 || m > 50) local.max_open_tickets = '同时打开的工单上限要在 1 到 50 之间'
+    const h = form.auto_close_hours
+    if (!Number.isInteger(h) || h < 1 || h > CLOSE_HOURS_MAX) local.auto_close_hours = `要在 1 到 ${CLOSE_HOURS_MAX} 小时之间`
     if ([...form.form_notice].length > NOTICE_MAX) local.form_notice = `工单页提示最多 ${NOTICE_MAX} 个字`
     if ([...form.auto_reply].length > NOTICE_MAX) local.auto_reply = `自动回复最多 ${NOTICE_MAX} 个字`
     if (Object.keys(local).length) return setErrors(local)
@@ -77,17 +82,31 @@ function TicketSettingsForm({ onClose }: { onClose: () => void }) {
         disabled={save.isPending}
         onChange={(e) => setDraft({ ...shown, wait_for_reply: e.target.checked })}
       />
-      <Input
-        label="每人同时打开的工单上限"
-        inputMode="numeric"
-        value={String(shown.max_open_tickets)}
-        error={errors.max_open_tickets}
-        disabled={save.isPending}
-        onChange={(e) => {
-          const n = Number.parseInt(e.target.value, 10)
-          setDraft({ ...shown, max_open_tickets: Number.isNaN(n) ? 0 : n })
-        }}
-      />
+      <div className="grid gap-3 min-[640px]:grid-cols-2 min-[640px]:items-start">
+        <Input
+          label="每人同时打开的工单上限"
+          inputMode="numeric"
+          value={String(shown.max_open_tickets)}
+          error={errors.max_open_tickets}
+          disabled={save.isPending}
+          onChange={(e) => {
+            const n = Number.parseInt(e.target.value, 10)
+            setDraft({ ...shown, max_open_tickets: Number.isNaN(n) ? 0 : n })
+          }}
+        />
+        <Input
+          label="没有新消息自动解决（小时）"
+          hint="客服还没回的也会自动解决"
+          inputMode="numeric"
+          value={String(shown.auto_close_hours)}
+          error={errors.auto_close_hours}
+          disabled={save.isPending}
+          onChange={(e) => {
+            const n = Number.parseInt(e.target.value, 10)
+            setDraft({ ...shown, auto_close_hours: Number.isNaN(n) ? 0 : n })
+          }}
+        />
+      </div>
       <TextArea
         label="新建工单页提示（留空不显示）"
         hint="首行作标题，下面每行一条"

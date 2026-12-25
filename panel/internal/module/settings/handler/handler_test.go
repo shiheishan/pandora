@@ -147,6 +147,9 @@ func (f *fakeSettings) SetSupportRules(ctx context.Context, u service.SupportRul
 	if u.AutoReply != nil {
 		f.supportRules.AutoReply = *u.AutoReply
 	}
+	if u.AutoCloseHours != nil {
+		f.supportRules.AutoCloseHours = *u.AutoCloseHours
+	}
 	return nil
 }
 
@@ -631,7 +634,7 @@ func TestSupportRules(t *testing.T) {
 	}
 
 	// 工单页提示：传了就写；不传（旧版后台页面）保留原值；传空串清空
-	rec = do(e, http.MethodPost, "/v1/settings/support", `{"wait_for_reply":true,"max_open_tickets":8,"form_notice":"先更新订阅","auto_reply":"请附截图"}`, hdrs)
+	rec = do(e, http.MethodPost, "/v1/settings/support", `{"wait_for_reply":true,"max_open_tickets":8,"form_notice":"先更新订阅","auto_reply":"请附截图","auto_close_hours":24}`, hdrs)
 	if rec.Code != http.StatusOK || fake.supportRules.FormNotice != "先更新订阅" || fake.supportRules.AutoReply != "请附截图" {
 		t.Fatalf("set notice status %d rules %+v", rec.Code, fake.supportRules)
 	}
@@ -640,7 +643,7 @@ func TestSupportRules(t *testing.T) {
 		t.Fatalf("omit notice status %d rules %+v", rec.Code, fake.supportRules)
 	}
 	out = supportRulesResponse{}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.FormNotice != "先更新订阅" || out.AutoReply != "请附截图" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.FormNotice != "先更新订阅" || out.AutoReply != "请附截图" || out.AutoCloseHours != 24 {
 		t.Fatalf("response notice %+v err %v", out, err)
 	}
 	rec = do(e, http.MethodPost, "/v1/settings/support", `{"wait_for_reply":false,"max_open_tickets":6,"form_notice":""}`, hdrs)

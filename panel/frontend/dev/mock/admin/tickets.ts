@@ -178,7 +178,7 @@ const rows: Row[] = [
     closed_reason: 'withdrawn',
     resolved_at: at(49 * 60),
   }),
-  // support:auto_close：未解决的单 3 天没有新消息，系统自动解决
+  // support:auto_close：未解决的单到了后台设的小时数（缺省 72）没有新消息，系统自动解决
   seed(
     4800,
     '换设备后如何迁移订阅',
@@ -191,7 +191,7 @@ const rows: Row[] = [
     [
       msg('user', null, '新手机上要重新导入订阅吗？旧手机还能继续用吗？', 55 * 60),
       msg('agent', '林舟', '在新设备上复制订阅链接导入即可，旧设备不受影响。', 54 * 60),
-      msg('system', null, '3 天没有新消息，工单已自动解决', 30 * 60),
+      msg('system', null, '工单 72 小时内没有新消息，已自动标为已解决；如还有问题，直接回复这个工单即可重新打开', 30 * 60),
     ],
     { closed_reason: 'auto_closed', resolved_at: at(30 * 60) },
   ),
@@ -378,18 +378,18 @@ async function reviseMessage(ctx: MockContext, withdraw: boolean) {
   })
 }
 
-// 自动关闭固定 3 天，不再可设
-const supportSettings = { wait_for_reply: false, max_open_tickets: 5, form_notice: '', auto_reply: '' }
+const supportSettings = { wait_for_reply: false, max_open_tickets: 5, form_notice: '', auto_reply: '', auto_close_hours: 72 }
 
 async function saveSupportSettings(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return { status: 400, body: envelope('bad_request', '请求体不是合法的 JSON') }
-  const unknown = Object.keys(body).filter((k) => !['wait_for_reply', 'max_open_tickets', 'form_notice', 'auto_reply'].includes(k))
+  const unknown = Object.keys(body).filter((k) => !['wait_for_reply', 'max_open_tickets', 'form_notice', 'auto_reply', 'auto_close_hours'].includes(k))
   if (unknown.length) return { status: 400, body: envelope('bad_request', `未知字段：${unknown.join(', ')}`) }
   const fields: Record<string, string> = {}
   if (typeof body.wait_for_reply !== 'boolean') fields.wait_for_reply = '必填'
   if (typeof body.max_open_tickets !== 'number' || !Number.isInteger(body.max_open_tickets)) fields.max_open_tickets = '必填'
   else if (body.max_open_tickets < 1 || body.max_open_tickets > 50) fields.max_open_tickets = '同时打开的工单上限要在 1 到 50 之间'
+  if (typeof body.auto_close_hours === 'number' && !(body.auto_close_hours >= 1 && body.auto_close_hours <= 720)) fields.auto_close_hours = '要在 1 到 720 小时之间'
   if (typeof body.auto_reply === 'string' && [...body.auto_reply.trim()].length > 1000) fields.auto_reply = '自动回复最多 1000 个字'
   if (Object.keys(fields).length) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', fields) }
   Object.assign(supportSettings, {
@@ -398,6 +398,7 @@ async function saveSupportSettings(ctx: MockContext): Promise<MockResult> {
     // 不传保留原值，与后端一致
     ...(typeof body.form_notice === 'string' ? { form_notice: body.form_notice.replaceAll('\r\n', '\n').trim() } : {}),
     ...(typeof body.auto_reply === 'string' ? { auto_reply: body.auto_reply.replaceAll('\r\n', '\n').trim() } : {}),
+    ...(typeof body.auto_close_hours === 'number' ? { auto_close_hours: body.auto_close_hours } : {}),
   })
   return { status: 200, body: { ...supportSettings } }
 }
