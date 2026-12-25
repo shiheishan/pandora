@@ -70,9 +70,10 @@ func TestImportGuardWindowMode(t *testing.T) {
 	if err != nil || !w.Guarded() || w.OpenUntil == nil {
 		t.Fatalf("开窗: %+v %v", w, err)
 	}
-	// 窗口内导入页能打开，且不消耗窗口
-	if _, err := de.svc.ImportPage(ctx, ImportRequest{Prefix: testPrefix, Token: token}); err != nil {
-		t.Fatalf("窗口内导入页: %v", err)
+	// 窗口内导入页能打开，且不消耗窗口；后台「客户端下载」填的地址随页面下发（零售导入页）
+	de.svc.settings = downloadsSite{apps: testDownloads}
+	if v, err := de.svc.ImportPage(ctx, ImportRequest{Prefix: testPrefix, Token: token}); err != nil || len(v.Downloads) != 1 || v.Downloads[0] != testDownloads[0] {
+		t.Fatalf("窗口内导入页应能打开、带后台填的下载地址: %+v %v", v.Downloads, err)
 	}
 	// 窗口内可多次拉取
 	for i := 0; i < 2; i++ {

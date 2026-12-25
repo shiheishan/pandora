@@ -1,8 +1,8 @@
-import type { Device } from './clients'
+import { DEVICES, type Device } from './clients'
 
 // ---------------------------------------------------------------------------
 // App 资料表：一个 App 一条，所有页面（添加到 App、订阅导入页、帮助中心教程）都从这里取。
-// 键是页面上显示的名字，后台「客户端下载」填的也按它对上（downloads.ts 的 downloadFor）。
+// 键是页面上显示的名字，后台「客户端下载」填的也按它对上（下面的 downloadFor）。
 // - code：图标文件名（import/icons/<code>.webp）；能一键添加的（有 link）也是导入统计的代号，
 //   与 Go subscription/service/import_stats.go 的 ImportApps、后台 import-stats-model.ts 的 IMPORT_APP_LABEL 由 apps.test.ts 对齐。
 // - link：唤起链接，只带原链接与配置名（服务端 client_name）；没有可靠 scheme 的不写，页面上就是「复制」。
@@ -124,3 +124,50 @@ export const officialDownload = (device: Device, name: string): string | null =>
 
 /** Mac 上 Intel 芯片的包 */
 export const intelMacUrl = (device: Device, name: string): string | null => (device === 'mac' ? (appInfo(name)?.intelMac ?? null) : null)
+
+// ---------------------------------------------------------------------------
+// 后台「客户端下载」填的地址怎么用：三处页面（添加到 App、帮助中心教程、订阅导入页）同一个取法 appDownload。
+// 用户端经 v1/client-downloads 取（downloads.ts 的 useClientDownloads），订阅导入页由服务端随页面下发（import/logic.ts 的 readData）。
+// 纯函数放这里不放 downloads.ts：导入页是单页内联构建，引 downloads.ts 会把 react-query 一起带进来。
+// ---------------------------------------------------------------------------
+export interface AppDownload {
+  platform: Device
+  name: string
+  url: string
+}
+
+const isDevice = (v: string): v is Device => (DEVICES as readonly string[]).includes(v)
+
+/** 只留认得的系统与 https 网页地址：后台填的地址会变成页面上的链接 */
+export function usableDownloads(apps: ReadonlyArray<{ platform: string; name: string; url: string }>): AppDownload[] {
+  const out: AppDownload[] = []
+  for (const a of apps) {
+    if (!isDevice(a.platform) || !a.name.trim()) continue
+    let u: URL
+    try {
+      u = new URL(a.url)
+    } catch {
+      continue
+    }
+    if (u.protocol !== 'https:' || u.hostname === '' || u.username !== '' || u.password !== '') continue
+    out.push({ platform: a.platform, name: a.name.trim(), url: u.href })
+  }
+  return out
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** 后台给这台设备上某个 App 填的下载地址（名字不分大小写）；没填返回 null */
+export function downloadFor(list: readonly AppDownload[], device: Device, app: string): string | null {
+  return list.find((d) => d.platform === device && sameName(d.name, app))?.url ?? null
+}
+
+/** 页面上「下载」的地址：后台填了用后台的（店家可能放了国内能下的镜像），没填用这张表里的官方地址 */
+export function appDownload(list: readonly AppDownload[], device: Device, app: string): string | null {
+  return downloadFor(list, device, app) ?? officialDownload(device, app)
+}
+
+/** 后台填了、但不在推荐名单里的 App（别的客户端、自家打包版）：列在「其他 App」里，只给下载入口 */
+export function extraDownloads(list: readonly AppDownload[], device: Device, known: readonly string[]): AppDownload[] {
+  return list.filter((d) => d.platform === device && !known.some((k) => sameName(k, d.name)))
+}

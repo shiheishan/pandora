@@ -1,3 +1,4 @@
+import { type AppDownload, usableDownloads } from '../screens/common/apps'
 import type { Device } from '../screens/common/clients'
 
 // ---------------------------------------------------------------------------
@@ -27,6 +28,8 @@ export interface ImportData {
   /** 分销商的品牌简介与介绍（只有分销导入页有；纯文字，网址不变成链接） */
   tagline: string
   intro: string
+  /** 后台「客户端下载」填的地址（服务端只下发 https）；没填的 App 用官方地址 */
+  downloads: AppDownload[]
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -51,6 +54,12 @@ export function readData(raw: unknown): ImportData {
     telegram_url: httpsOnly(o.telegram_url),
     tagline: str(o.tagline),
     intro: str(o.intro),
+    downloads: usableDownloads(
+      (Array.isArray(o.downloads) ? o.downloads : []).map((d) => {
+        const r = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
+        return { platform: str(r.platform), name: str(r.name), url: str(r.url) }
+      }),
+    ),
   }
 }
 

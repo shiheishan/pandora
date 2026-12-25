@@ -88,6 +88,21 @@ func (fakeSite) Site(context.Context) (settingssvc.Site, error) {
 
 func (fakeSite) SwitchEnabled(context.Context, string) (bool, error)               { return true, nil }
 func (fakeSite) SwitchEnabledFor(context.Context, string, uuid.UUID) (bool, error) { return true, nil }
+func (fakeSite) PublicDownloads(context.Context) (settingssvc.Downloads, error) {
+	return settingssvc.Downloads{Apps: []settingssvc.DownloadApp{}}, nil
+}
+
+// downloadsSite 是后台「客户端下载」填了地址的站点设置（导入页要带上它）。
+type downloadsSite struct {
+	fakeSite
+	apps []settingssvc.DownloadApp
+}
+
+func (s downloadsSite) PublicDownloads(context.Context) (settingssvc.Downloads, error) {
+	return settingssvc.Downloads{Apps: s.apps}, nil
+}
+
+var testDownloads = []settingssvc.DownloadApp{{Platform: "android", Name: "Hiddify", URL: "https://mirror.example.test/hiddify.apk"}}
 
 // spyRoster 记下名单通知。
 type spyRoster struct {

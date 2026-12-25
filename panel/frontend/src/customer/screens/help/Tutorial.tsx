@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Btn } from '../../kit'
 import { appIcon } from '../../import/AppRow'
-import { appInfo, intelMacUrl } from '../common/apps'
+import { appDownload, appInfo, intelMacUrl } from '../common/apps'
 import { thisDevice } from '../common/app-update'
 import { DEVICE_LABEL, type Device } from '../common/clients'
-import { appDownload, useClientDownloads } from '../common/downloads'
+import { useClientDownloads } from '../common/downloads'
 import { Glyph, MockProvider } from './mocks/frame'
 import { StashMock } from './mocks/StashMock'
 import { VergeMock } from './mocks/VergeMock'
@@ -143,7 +143,7 @@ function Mock({ tutorial, screen }: { tutorial: MockTutorial; screen: string }) 
   return <VergeMock screen={screen} mac={thisDevice() === 'mac'} />
 }
 
-/** 下载：每个系统一个按钮，这台设备排第一个，地址照 downloads.ts 的 appDownload 取；Mac 另给 Intel 芯片的包，有发布页的另给发布页 */
+/** 下载：每个系统一个按钮，这台设备排第一个，地址照 apps.ts 的 appDownload 取；Mac 另给 Intel 芯片的包，有发布页的另给发布页 */
 function Downloads({ tutorial: t }: { tutorial: Tutorial }) {
   const configured = useClientDownloads().data ?? []
   const here = thisDevice()

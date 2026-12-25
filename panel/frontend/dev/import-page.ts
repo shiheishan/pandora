@@ -15,13 +15,23 @@ const base = {
   telegram_url: 'https://t.me/example_group',
   tagline: '稳定好用，售后 24 小时在线',
   intro: '使用遇到问题请联系店铺客服。\n换手机：在新手机的 App 里添加订阅链接即可。',
+  /** 后台「客户端下载」：默认没填（页面用官方地址） */
+  downloads: [] as { platform: string; name: string; url: string }[],
 }
 
 const SCENES: Record<string, Partial<typeof base>> = {
   default: {},
   expired: { expired: true, renew_url: 'https://example.test/#/checkout?renew=x', used: 96 * 2 ** 30 },
   unlimited: { total: 0, title: '妈妈的 iPad', expire_text: '长期有效', shortlink_url: '', telegram_url: '' },
-  reseller: { title: '星河加速', profile: '星河加速', pending: true, expire_text: '第一次在 App 里更新后开始计时', shortlink_url: '' },
+  reseller: {
+    title: '星河加速',
+    profile: '星河加速',
+    pending: true,
+    expire_text: '第一次在 App 里更新后开始计时',
+    shortlink_url: '',
+    // 店家在后台给 Shadowrocket 填了自己的下载地址，页面上「下载」指到这里
+    downloads: [{ platform: 'ios', name: 'Shadowrocket', url: 'https://mirror.example.test/shadowrocket' }],
+  },
 }
 
 export function importFixture(scene: string | null) {

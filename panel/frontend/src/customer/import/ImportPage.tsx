@@ -6,7 +6,7 @@ import { Icon } from '../kit/Icon'
 import { Bar, Meta } from '../kit/Hero'
 import { Row, Rows, SectionTitle } from '../kit/List'
 import { copyText } from '../../core/clipboard'
-import { appLink, importCode, officialDownload } from '../screens/common/apps'
+import { appDownload, appLink, importCode } from '../screens/common/apps'
 import { CLIENTS, type ClientApp, DEVICE_LABEL, DEVICES, type Device } from '../screens/common/clients'
 import css from './ImportPage.module.css'
 import { compactBytes as bytes } from '../screens/common/traffic'
@@ -77,7 +77,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         key={app.name}
         app={app}
         device={device}
-        download={officialDownload(device, app.name)}
+        download={appDownload(data.downloads, device, app.name)}
         action={
           link ? (
             <Btn size="sm" className={appActionClass} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>

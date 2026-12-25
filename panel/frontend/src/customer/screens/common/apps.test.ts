@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { APPS, appLink, importCode, officialDownload, type AppName } from './apps'
+import { APPS, appDownload, appLink, importCode, officialDownload, type AppName } from './apps'
 import { CLIENTS, DEVICES, type Device } from './clients'
-import { appDownload } from './downloads'
 
 // apps.ts 是 App 资料的唯一一张表：图标文件、各页面的「下载」、导入统计的代号都从它来，这里对齐表外那几处
 const listed = (d: Device) => [...CLIENTS[d].top, ...CLIENTS[d].rest].map((a) => a.name)

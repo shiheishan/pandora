@@ -71,6 +71,8 @@ type SiteSettings interface {
 	SwitchEnabled(ctx context.Context, code string) (bool, error)
 	// SwitchEnabledFor 带当前用户读发布开关：全站关着时名单里的账号照样算开（加油包档位用）。
 	SwitchEnabledFor(ctx context.Context, code string, userID uuid.UUID) (bool, error)
+	// PublicDownloads 读后台「客户端下载」填的地址（已按写入规则滤过）：只在导入页那条路径读，普通拉取不读
+	PublicDownloads(ctx context.Context) (settingssvc.Downloads, error)
 }
 
 // Sealer 封存与解开订阅链接令牌的原文（AAD 是 CredentialAAD：用途前缀加订阅 id），也封存拉取日志里的 IP 与 UA；

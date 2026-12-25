@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/service"
 )
 
@@ -86,6 +87,10 @@ func TestRenderImportPage(t *testing.T) {
 		"expire_text": "2027-01-02", "expired": true, "pending": false, "paused": false, "renew_url": v.RenewURL, "shortlink_url": "", "telegram_url": v.TelegramURL,
 		"tagline": v.Tagline, "intro": v.Intro,
 	}
+	if got, ok := d["downloads"].([]any); !ok || len(got) != 0 {
+		t.Errorf("没填下载地址时 downloads 应为空数组，得到 %#v", d["downloads"])
+	}
+	delete(d, "downloads")
 	for k, w := range want {
 		if d[k] != w {
 			t.Errorf("%s = %#v，应为 %#v", k, d[k], w)
@@ -107,6 +112,25 @@ func TestRenderImportPageTitle(t *testing.T) {
 	out, _ = renderImportPage([]byte(importShellFixture), v, "N")
 	if got := dataOf(t, string(out))["title"]; got != "妈妈的 iPad" {
 		t.Fatalf("有备注应用备注，得到 %v", got)
+	}
+}
+
+// 后台「客户端下载」：填了的原样下发；非 https、带用户名密码、解析不了的不下发（页面会把它变成链接）
+func TestRenderImportPageDownloads(t *testing.T) {
+	v := service.ImportView{SiteName: "示例云", Link: "https://sub.example.test/0123456789ab/abcdefghijklmnop", Downloads: []settingssvc.DownloadApp{
+		{Platform: "android", Name: "Hiddify", URL: "https://mirror.example.test/hiddify.apk"},
+		{Platform: "ios", Name: "Stash", URL: "http://mirror.example.test/stash"},
+		{Platform: "mac", Name: "Stash", URL: "javascript:alert(1)"},
+		{Platform: "windows", Name: "v2rayN", URL: "https://u:p@mirror.example.test/v.zip"},
+		{Platform: "windows", Name: "坏的", URL: "https://%zz"},
+	}}
+	out, err := renderImportPage([]byte(importShellFixture), v, "N")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(dataOf(t, string(out))["downloads"])
+	if want := `[{"name":"Hiddify","platform":"android","url":"https://mirror.example.test/hiddify.apk"}]`; string(got) != want {
+		t.Fatalf("downloads = %s，应为 %s", got, want)
 	}
 }
 

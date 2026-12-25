@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { appDownload } from '../screens/common/apps'
 import { expiryText, linkHost, linkTail, missHint, readData, usageRatio } from './logic'
 
 describe('订阅导入页', () => {
@@ -6,6 +7,22 @@ describe('订阅导入页', () => {
     const d = readData({ title: 'x', renew_url: 'javascript:alert(1)', telegram_url: 'https://t.me/g', shortlink_url: 'data:text/html,x', used: -1, total: 'big' })
     expect(d).toMatchObject({ title: 'x', renew_url: '', telegram_url: 'https://t.me/g', shortlink_url: '', used: 0, total: 0, expired: false })
     expect(readData(null).link).toBe('')
+  })
+
+  it('后台「客户端下载」：只收 https，填了用后台的，没填用官方地址', () => {
+    const d = readData({
+      downloads: [
+        { platform: 'ios', name: 'Shadowrocket', url: 'https://mirror.example.test/sr' },
+        { platform: 'android', name: 'Hiddify', url: 'http://mirror.example.test/h' },
+        { platform: 'android', name: 'Clash Meta', url: 'javascript:alert(1)' },
+        { platform: 'tv', name: 'x', url: 'https://mirror.example.test/x' },
+        'junk',
+      ],
+    })
+    expect(d.downloads).toEqual([{ platform: 'ios', name: 'Shadowrocket', url: 'https://mirror.example.test/sr' }])
+    expect(readData({ downloads: 'x' }).downloads).toEqual([])
+    expect(appDownload(d.downloads, 'ios', 'Shadowrocket')).toBe('https://mirror.example.test/sr')
+    expect(appDownload(d.downloads, 'android', 'Hiddify')).toMatch(/^https:\/\/github\.com\//)
   })
 
   it('用量与到期的说法', () => {

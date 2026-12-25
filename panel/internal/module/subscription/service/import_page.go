@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
@@ -49,6 +50,8 @@ type ImportView struct {
 	// Tagline、Intro 是分销商的品牌简介与介绍（只有分销导入页有，零售恒为空）
 	Tagline string
 	Intro   string
+	// Downloads 是后台「客户端下载」填的地址，零售与分销导入页都带：页面上填了的用它，没填用前端 apps.ts 里的官方地址
+	Downloads []settingssvc.DownloadApp
 }
 
 // ImportPage 认证后返回导入页内容。
@@ -88,6 +91,10 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 	if err != nil {
 		return ImportView{}, err
 	}
+	downloads, err := s.settings.PublicDownloads(ctx)
+	if err != nil {
+		return ImportView{}, err
+	}
 	label := ""
 	if row.Label != nil {
 		label = *row.Label
@@ -110,6 +117,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 
 		ShortlinkURL: ex.settings.ImportShortlinkURL,
 		TelegramURL:  ex.settings.ImportTelegramURL,
+		Downloads:    downloads.Apps,
 	}
 	if v.Expired {
 		v.RenewURL = renewalPageURL(v.SiteURL, row.SubscriptionID)
@@ -145,9 +153,14 @@ func (s *Service) resellerImportPage(ctx context.Context, d *Delivery, req Impor
 	if err != nil {
 		return ImportView{}, err
 	}
+	downloads, err := s.settings.PublicDownloads(ctx)
+	if err != nil {
+		return ImportView{}, err
+	}
 	info := userinfoOf(row)
 	v := ImportView{
 		TelegramURL: brand.TelegramURL,
+		Downloads:   downloads.Apps,
 		Tagline:     brand.Tagline,
 		Intro:       brand.Intro,
 		SiteName:    name,

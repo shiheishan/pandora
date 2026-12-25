@@ -13,6 +13,10 @@ import (
 
 type decoySite struct{}
 
+func (decoySite) PublicDownloads(context.Context) (settingssvc.Downloads, error) {
+	return settingssvc.Downloads{Apps: []settingssvc.DownloadApp{}}, nil
+}
+
 func (decoySite) Site(context.Context) (settingssvc.Site, error) {
 	return settingssvc.Site{Name: "示例站", Timezone: "UTC"}, nil
 }

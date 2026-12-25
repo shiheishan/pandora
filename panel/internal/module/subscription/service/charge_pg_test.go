@@ -16,7 +16,10 @@ import (
 )
 
 // chargeTZSite 是时区可设的站点设置。
-type chargeTZSite struct{ tz string }
+type chargeTZSite struct {
+	fakeSite
+	tz string
+}
 
 func (s chargeTZSite) Site(context.Context) (settingssvc.Site, error) {
 	return settingssvc.Site{Name: "测试站", Timezone: s.tz}, nil

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { shareMessage } from './clients'
-import { downloadFor, extraDownloads, usableDownloads } from './downloads'
+import { downloadFor, extraDownloads, usableDownloads } from './apps'
 
 const list = usableDownloads([
   { platform: 'ios', name: 'Shadowrocket', url: 'https://apps.example.test/id1' },
