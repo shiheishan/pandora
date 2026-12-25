@@ -51,7 +51,10 @@ amp orb services ensure      # 起 .amp/services.yaml 声明的 customer-mock（
 <预览地址>/__mock/login?to=<# 后面的地址，URL 编码>[&email=<别的演示账号>]
 ```
 
-- 例：看 `#/help?tutorial=flclash` 就是 `to=%2Fhelp%3Ftutorial%3Dflclash`。预览地址取自 `amp orb services ensure` 打印的网址（去掉后面的路径），用户端与后台都有这个地址，能反复打开、不过期。
+- 例：看 `#/help?tutorial=flclash` 就是 `to=%2Fhelp%3Ftutorial%3Dflclash`，用 `node -p 'encodeURIComponent(process.argv[1])' '/help?tutorial=flclash'` 编码；不编码时 `&` 会把 to 截断。to 只收 ASCII（中文查询回 422），不带 to 时用户端到 `/subs`、后台到 `/dash`。预览地址取自 `amp orb services ensure` 打印的网址（去掉后面的路径），用户端与后台都有这个地址，能反复打开、不过期。
+- **路径写错不报错**：不存在的页面会静默落回我的套餐。发出去之前用 agent-browser 打开这条链接，`get url` 核对 `#` 后面是不是目标页。
+- `email` 每端只有两个：本端演示账号（缺省，`dev/mock-api.ts` 的 `MOCK_ACCOUNTS`）和 `totp@example.test`（跳过两步验证直接登好）。要看 empty、multi 等用户端场景，先 `POST /v1/__mock/customer-scenario {"name":"…"}` 切换（场景表在 `dev/mock/customer/fixtures.ts`），链接本身切不了。
+- 每打开一次多一条「登录的设备」；要截账号安全页，用下面的 `ui-shots.sh`（复用会话）或重启假后端。
 - 回复里写成 `[看教程页](<链接> "amp-portal")`，点开在线程旁边的预览窗格里显示，不跳出 Amp；要在回复里直接操作就写 `![看教程页](<链接> "amp-portal")`。
 - 只有假后端有。真面板用 dev-server skill 的 `/__dev/login`。
 
