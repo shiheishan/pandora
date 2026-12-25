@@ -7,7 +7,12 @@ import { MAX_BATCH, type Kind, type WireBatch } from './events'
 /** 攒多久发一批。面板前面的 nginx 按 IP 给所有接口共用一个限速桶，很多用户又经同一个节点出口访问：
  *  记录每发一次就占一次额度，所以攒着发，不做到每个事件一个请求 */
 export const FLUSH_DELAY_MS = 10_000
-/** 开机恢复登录还没结果时最多再等几轮：等到了这批事件就带得上账号 */
+/** 这次访问的头一批（落地和打开时看到的那一页）只攒这么久。页面被直接销毁时（内置浏览器被关掉、App 被划掉、崩溃）
+ *  浏览器不给任何离开事件，还攒着的就没了：头一批也攒十秒的话，看一眼就走的人连落地都记不下，而一封信带回多少人数的正是落地
+ *  （12-25 实测：硬杀浏览器，停 1、4、8 秒的都没落库）。两秒够开机恢复登录、链接登录出结果，这批多半带得上账号；
+ *  一次访问至多因此多发一个请求 */
+export const FIRST_FLUSH_DELAY_MS = 2_000
+/** 开机恢复登录还没结果时最多再等几轮（头一批一轮两秒）：等到了这批事件就带得上账号 */
 const MAX_SESSION_WAITS = 2
 /** 连续几次发不出去就不再发（断网、接口不通），这次访问到此为止 */
 const MAX_FAILURES = 3
@@ -55,6 +60,8 @@ export function createTracker(deps: TrackerDeps): Tracker {
   /** 攒着的这批算在哪个账号头上（who 的值）：里面有他登录着时发生的事件，或者攒着的时候他登录了。null 是还没有主 */
   let owner: string | null = null
   let timer: unknown = null
+  /** 这次访问还没发过任何一批（发没发成都算发过：头一批失败了，后面的也不改成两秒一发去追） */
+  let first = true
   let stopped = false
   let failures = 0
   let waits = 0
@@ -66,10 +73,13 @@ export function createTracker(deps: TrackerDeps): Tracker {
   }
   const arm = () => {
     if (timer !== null || stopped) return
-    timer = deps.setTimer(() => {
-      timer = null
-      flush(false)
-    }, FLUSH_DELAY_MS)
+    timer = deps.setTimer(
+      () => {
+        timer = null
+        flush(false)
+      },
+      first ? FIRST_FLUSH_DELAY_MS : FLUSH_DELAY_MS,
+    )
   }
   const empty = () => {
     queue = []
@@ -117,6 +127,7 @@ export function createTracker(deps: TrackerDeps): Tracker {
     const now = deps.now()
     const events = queue.map(({ at, ...event }) => ({ ...event, ago: Math.max(0, now - at) }))
     empty()
+    first = false
     void deliver({ visitor: deps.visitor(), events })
   }
 

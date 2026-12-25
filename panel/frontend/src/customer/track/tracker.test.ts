@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionState } from '../../shell/session'
 import { MAX_BATCH, type WireBatch } from './events'
-import { createTracker, FLUSH_DELAY_MS, type SendResult } from './tracker'
+import { createTracker, FIRST_FLUSH_DELAY_MS, FLUSH_DELAY_MS, type SendResult } from './tracker'
 
 const VISITOR = '0193e1a0-0000-7000-8000-0000000000aa'
 
@@ -46,22 +46,23 @@ function harness(over: { session?: SessionState; token?: string | null; reply?: 
 }
 
 describe('行为事件的攒批与发送', () => {
-  it('攒十秒发一批，ago 是事件发生到发出隔了多久', async () => {
-    const h = harness()
+  it('这次访问的头一批两秒就发，之后的攒十秒；ago 是事件发生到发出隔了多久', async () => {
+    // 没登录、带着信里的标记打开首页，看一眼就走：落地和首页是头一批，不等十秒
+    const h = harness({ session: 'signed-out', token: null })
     h.tracker.track({ kind: 'landing', code: 'm-recall-0101', at: 1_000_000 - 300 })
-    h.tick(4000)
-    h.tracker.track({ kind: 'page_view', code: 'subs' })
+    h.tracker.track({ kind: 'page_view', code: 'home' })
+    h.tick(FIRST_FLUSH_DELAY_MS - 1)
     expect(h.sent).toHaveLength(0)
-    h.tick(FLUSH_DELAY_MS - 4000)
+    h.tick(1)
     await h.settle()
     expect(h.sent).toEqual([
       {
-        token: 'tok',
+        token: null,
         batch: {
           visitor: VISITOR,
           events: [
-            { kind: 'landing', code: 'm-recall-0101', ago: FLUSH_DELAY_MS + 300 },
-            { kind: 'page_view', code: 'subs', ago: FLUSH_DELAY_MS - 4000 },
+            { kind: 'landing', code: 'm-recall-0101', ago: FIRST_FLUSH_DELAY_MS + 300 },
+            { kind: 'page_view', code: 'home', ago: FIRST_FLUSH_DELAY_MS },
           ],
         },
       },
@@ -70,6 +71,19 @@ describe('行为事件的攒批与发送', () => {
     expect(h.pending()).toBe(0)
     h.tracker.flush(true)
     expect(h.sent).toHaveLength(1)
+
+    // 头一批发过以后，后面的照旧攒满十秒（从那一批的第一个事件算起），不是两秒一发
+    h.tracker.track({ kind: 'page_view', code: 'login' })
+    h.tick(4000)
+    h.tracker.track({ kind: 'page_view', code: 'register' })
+    h.tick(FLUSH_DELAY_MS - 4000 - 1)
+    expect(h.sent).toHaveLength(1)
+    h.tick(1)
+    await h.settle()
+    expect(h.sent[1]!.batch.events).toEqual([
+      { kind: 'page_view', code: 'login', ago: FLUSH_DELAY_MS },
+      { kind: 'page_view', code: 'register', ago: FLUSH_DELAY_MS - 4000 },
+    ])
   })
 
   it('页面收起时立刻把攒着的发出去，之后回来接着记', async () => {
@@ -79,19 +93,22 @@ describe('行为事件的攒批与发送', () => {
     await h.settle()
     expect(h.sent).toHaveLength(1)
     expect(h.pending()).toBe(0)
+    // 收起时发的那一次就是头一批：回来以后的攒满十秒
     h.tracker.track({ kind: 'page_view', code: 'subs' })
-    h.tick(FLUSH_DELAY_MS)
+    h.tick(FIRST_FLUSH_DELAY_MS)
+    expect(h.sent).toHaveLength(1)
+    h.tick(FLUSH_DELAY_MS - FIRST_FLUSH_DELAY_MS)
     expect(h.sent).toHaveLength(2)
   })
 
   it('开机恢复登录还没结果时先等，等到了带上令牌；页面要关了不等', async () => {
     const h = harness({ session: 'unknown', token: null })
     h.tracker.track({ kind: 'landing' })
-    h.tick(FLUSH_DELAY_MS)
+    h.tick(FIRST_FLUSH_DELAY_MS)
     expect(h.sent).toHaveLength(0)
     h.state.session = 'signed-in'
     h.state.token = 'tok'
-    h.tick(FLUSH_DELAY_MS)
+    h.tick(FIRST_FLUSH_DELAY_MS)
     await h.settle()
     expect(h.sent.map((s) => s.token)).toEqual(['tok'])
 
@@ -100,19 +117,21 @@ describe('行为事件的攒批与发送', () => {
     slow.tracker.flush(true)
     expect(slow.sent.map((s) => s.token)).toEqual([null])
 
-    // 一直恢复不出来也不会永远等：等两轮后照发
+    // 一直恢复不出来也不会永远等：再等两轮照发（头一批一轮两秒，最晚第六秒）
     const stuck = harness({ session: 'unknown', token: null })
     stuck.tracker.track({ kind: 'landing' })
-    stuck.tick(FLUSH_DELAY_MS)
-    stuck.tick(FLUSH_DELAY_MS)
+    stuck.tick(FIRST_FLUSH_DELAY_MS)
+    stuck.tick(FIRST_FLUSH_DELAY_MS)
     expect(stuck.sent).toHaveLength(0)
-    stuck.tick(FLUSH_DELAY_MS)
+    stuck.tick(FIRST_FLUSH_DELAY_MS)
     expect(stuck.sent).toHaveLength(1)
   })
 
   it('退出登录后，登录着时攒的事件不再发，更不会搭上下一个登录的人的令牌', async () => {
-    // 一台电脑两个人轮流用：甲看了订单页，十秒内退出，乙接着登录
+    // 一台电脑两个人轮流用：甲打开页面（落地是头一批，两秒后已经发了），看了订单页，十秒内退出，乙接着登录
     const h = harness({ token: '甲#1' })
+    h.tracker.track({ kind: 'landing' })
+    h.tick(FIRST_FLUSH_DELAY_MS)
     h.tracker.track({ kind: 'page_view', code: 'orders' })
     h.tick(3000)
     h.state.session = 'signed-out'
@@ -127,7 +146,10 @@ describe('行为事件的攒批与发送', () => {
     h.tick(FLUSH_DELAY_MS)
     await h.settle()
     // 乙登录前看的登录页跟着他登录后的第一批发（同一次页面加载里输口令的就是他）；甲的订单页不在里面
-    expect(h.sent.map((s) => [s.token, s.batch.events.map((e) => e.code)])).toEqual([['乙#1', ['login', 'subs']]])
+    expect(h.sent.map((s) => [s.token, s.batch.events.map((e) => e.code ?? e.kind)])).toEqual([
+      ['甲#1', ['landing']],
+      ['乙#1', ['login', 'subs']],
+    ])
 
     // 退出后没人再登录：甲攒着的那条到点也不按访客发，定时器不空转
     const alone = harness({ token: '甲#1' })
@@ -282,6 +304,17 @@ describe('行为事件的攒批与发送', () => {
     limited.tracker.track({ kind: 'page_view', code: 'subs' })
     limited.tick(FLUSH_DELAY_MS)
     expect(limited.sent).toHaveLength(1)
+
+    // 头一批没发出去也算发过：后面的不改成两秒一发去追，照旧攒十秒
+    const down = harness({ reply: () => new Error('offline') })
+    down.tracker.track({ kind: 'landing' })
+    down.tick(FIRST_FLUSH_DELAY_MS)
+    await down.settle()
+    down.tracker.track({ kind: 'page_view', code: 'subs' })
+    down.tick(FIRST_FLUSH_DELAY_MS)
+    expect(down.sent).toHaveLength(1)
+    down.tick(FLUSH_DELAY_MS - FIRST_FLUSH_DELAY_MS)
+    expect(down.sent).toHaveLength(2)
 
     const flaky = harness({ reply: (n) => (n === 2 ? { status: 200, recording: true } : new Error('offline')) })
     for (let i = 0; i < 6; i++) {
