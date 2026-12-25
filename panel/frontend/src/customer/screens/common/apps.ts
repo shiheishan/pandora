@@ -42,6 +42,15 @@ export const APPS = {
     download: { mac: `${CLASH_VERGE}_aarch64.dmg`, windows: `${CLASH_VERGE}_x64-setup.exe` },
     intelMac: `${CLASH_VERGE}_x64.dmg`,
   },
+  // 停在 0.9.5（xiaobai 12-25 定）：0.9.6 起换了新内核，社区反馈不稳，没有他点头不升（deps-upgrade skill 第 7 节）
+  FlClash: {
+    code: 'flclash',
+    // v0.9.5 lib/common/link.dart：clash、clashmeta、flclash 都认，只用 flclash（不和 Clash Meta for Android 抢）；
+    // 只读 url，没有名字参数。打开后先弹「添加配置」确认框，点「确定」才添加
+    link: (u) => `flclash://install-config?url=${enc(u)}`,
+    download: { android: github('concord-net/FlClash/releases/download/v0.9.5/FlClash-0.9.5-android-arm64.apk') },
+    releases: github('concord-net/FlClash/releases/tag/v0.9.5'),
+  },
   'Clash Meta for Android': {
     code: 'clash-meta-android',
     link: clash,
@@ -94,12 +103,6 @@ export const APPS = {
   Loon: { code: 'loon', download: { ios: store('1373567447') } },
   v2rayNG: { code: 'v2rayng', download: { android: github('2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_universal.apk') } },
   v2rayN: { code: 'v2rayn', download: { windows: github('2dust/v2rayN/releases/latest/download/v2rayN-windows-64.zip') } },
-  // 只在帮助中心的安卓教程里，「添加到 App」与导入页不列它
-  FlClash: {
-    code: 'flclash',
-    download: { android: github('chen08209/FlClash/releases/download/v0.9.7/FlClash-0.9.7-android-arm64.apk') },
-    releases: github('chen08209/FlClash/releases/latest'),
-  },
 } as const satisfies Record<string, AppInfo>
 
 export type AppName = keyof typeof APPS
