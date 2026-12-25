@@ -1,13 +1,14 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { Empty } from '../../../ui'
 import { usePageHead } from '../../head'
 import { Btn } from '../../kit'
 import { LoadError } from '../common/Blocks'
-import { confirmedMethod, paymentQuery, usePaymentMethods } from '../common/catalog'
+import { confirmedMethod, paymentQuery, usePaymentMethods, type PaymentMethod } from '../common/catalog'
 import { isPayable, PAID_STATUSES, useCancelOrder, useOrder } from '../common/orders'
 import { PayPanel, PayPanelSkeleton } from '../common/PayPanel'
-import { SwitchToBalance } from '../common/PayMethodPicker'
+import { armLaunch } from '../common/pay-launch'
+import { Choose, SwitchToBalance } from '../common/PayMethodPicker'
 import { placedOrders } from './logic'
 import { PAGE_CARD } from './Parts'
 import { ReportNotice } from '../../../shell/ReportNotice'
@@ -23,7 +24,8 @@ function doneReturnUrl(orderId: string, query: URLSearchParams, base = window.lo
 
 /**
  * 付款（原型 pay）：#/checkout/pay/<订单>?m=<付款方式>&<完成页上下文>。付完自动去完成页；
- * 「换个付款方式」退回确认页（同样的单会被认出来，不下第二张）。
+ * 「换个付款方式」就在这一页重选（与订单页「去支付」同一个 Choose），选完换成新方式再发起，还是这张单。
+ * 不退回确认页：那里报价会被这张没付的单拦下（409 order_pending），只剩「取消它 / 去付款」。
  */
 export function Pay({ orderId }: { orderId: string }) {
   usePageHead('付款', '/orders')
@@ -31,6 +33,7 @@ export function Pay({ orderId }: { orderId: string }) {
   const order = useOrder(orderId)
   const methods = usePaymentMethods(order.data?.payable_amount)
   const cancel = useCancelOrder()
+  const [choosing, setChoosing] = useState(false)
   const doneTo = () => navigate(`/checkout/done/${orderId}`, { query: Object.fromEntries([...query].filter(([k]) => k !== 'm' && k !== 'expected_total')), replace: true })
   const paid = order.data !== undefined && PAID_STATUSES.has(order.data.status)
   useEffect(() => {
@@ -76,6 +79,20 @@ export function Pay({ orderId }: { orderId: string }) {
       </div>
     )
   }
+  const switchTo = (m: PaymentMethod) => navigate(`/checkout/pay/${orderId}`, { query: { ...Object.fromEntries(query), ...paymentQuery(m) }, replace: true })
+  if (choosing) return (
+    <div className={PAGE_CARD}>
+      <Choose
+        state={{ phase: 'choose', orderId, orderNo: o.order_no, amount: o.payable_amount }}
+        onPick={(m) => {
+          armLaunch(orderId)
+          setChoosing(false)
+          switchTo(m)
+        }}
+        onLater={() => setChoosing(false)}
+      />
+    </div>
+  )
   return (
     <div className={PAGE_CARD}>
       <PayPanel
@@ -85,9 +102,9 @@ export function Pay({ orderId }: { orderId: string }) {
         method={method}
         returnUrl={doneReturnUrl(orderId, query)}
         onPaid={doneTo}
-        onReplaced={(m) => navigate(`/checkout/pay/${orderId}`, { query: { ...Object.fromEntries(query), ...paymentQuery(m) }, replace: true })}
+        onReplaced={switchTo}
         onUnpayable={() => placedOrders.forget()}
-        onOtherMethod={() => window.history.back()}
+        onOtherMethod={() => setChoosing(true)}
         afterCancel={() => navigate('/plans', { replace: true })}
         extra={<SwitchToBalance order={o} />}
       />

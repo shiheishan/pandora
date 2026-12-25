@@ -76,7 +76,7 @@ interface PayPanelProps {
   returnUrl: string
   onPaid: () => void
   onUnpayable?: () => void
-  /** 换个付款方式（确认页退回去重选、弹窗回到选方式） */
+  /** 换个付款方式（付款页就地重选、弹窗回到选方式） */
   onOtherMethod?: () => void
   onReplaced?: (method: PaymentMethod) => void
   /** 稍后再付 */

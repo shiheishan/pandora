@@ -262,7 +262,7 @@ function Priced({
     }
     setBusy(true)
     try {
-      // 刚下过同样的单、还能付（付款页「换个付款方式」退回来）：重开它，不下第二张
+      // 刚下过同样的单、还能付：重开它，不下第二张
       const again = await recallPayable(placedOrders, intent, (p) => payable(p.orderId))
       if (again) return toPay(again.orderId)
       onPlacing(true)

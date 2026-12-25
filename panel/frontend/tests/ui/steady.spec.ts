@@ -308,6 +308,44 @@ test('customer：换条线路被拒后，原来那笔的收银台按钮和换条
   await expect(page.getByRole('button', { name: '用手机扫码打开收银台' })).toBeVisible()
 })
 
+// 付款页「换个付款方式」原来是 history.back() 退回确认页：确认页一报价就撞上刚下的这张单（409 order_pending），
+// 只剩红框「你有一张还没付款的订单…取消后再买」，选不了别的方式（12-25 生产每小时报错分组，一天七八条）。
+// 现在就在付款页上重选，还是这张单、换成新方式发起，不离开付款页、不再报价
+test('customer：付款页换个付款方式就地重选，不退回确认页（1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/orders', width: 1280 })
+  // 发起支付都在这里答，假后端的状态一点不动（截图对比共用同一个假后端）；记下每次发起的单与方式
+  const paid: { order: string; method: string; expected_total: number }[] = []
+  await page.route(/\/v1\/orders\/[^/]+\/pay$/, async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as { method: string; expected_total: number }
+    paid.push({ order: route.request().url().split('/v1/orders/')[1]!.split('/')[0]!, method: body.method, expected_total: body.expected_total })
+    return route.fulfill({ status: 201, json: { intent_id: `i${paid.length}`, http_method: 'GET', redirect_url: `http://127.0.0.1/__cashier?intent=i${paid.length}`, form_fields: {}, amount: body.expected_total, surcharge: 0, reused: false } })
+  })
+  // 借订单页「去支付」拿到假后端里那张待付单的单号与报价，再像从确认页过来那样进付款页
+  await page.getByRole('region', { name: '待支付' }).getByRole('button', { name: '去支付' }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: /^去支付 ¥/ }).click()
+  await expect.poll(() => paid.length).toBe(1)
+  const { order, method, expected_total } = paid[0]!
+  await page.keyboard.press('Escape')
+  await visit(page, { path: '/checkout?new=6f1c2a10-0000-4000-8000-000000000003&price=6f1c2a10-0000-4000-8000-000000000031', width: 1280 })
+  await visit(page, { path: `/checkout/pay/${order}?k=new&m=epay%3A${method}&expected_total=${expected_total}`, width: 1280 })
+  await expect.poll(() => paid.length).toBe(2)
+  let quoted = 0
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/v1/me/checkout/quote')) quoted++
+  })
+  await page.getByRole('button', { name: '付款遇到问题？' }).click()
+  await page.getByRole('button', { name: '换个付款方式' }).click()
+  await page.getByRole('button', { name: /^付款方式：/ }).click()
+  await page.getByRole('radio', { name: '微信支付' }).click()
+  await page.getByRole('main').getByRole('button', { name: /^去支付 ¥/ }).click()
+  await expect.poll(() => paid.length).toBe(3)
+  expect(paid[2], '还是这张单、换成微信发起').toMatchObject({ order, method: 'wxpay' })
+  expect(page.url()).toContain(`#/checkout/pay/${order}?`)
+  expect(new URLSearchParams(page.url().split('?')[1]).get('m')).toBe('epay:wxpay')
+  await expect(page.getByText(/还没付款/)).toHaveCount(0)
+  expect(quoted, '换付款方式时又报了价（会撞上这张单）').toBe(0)
+})
+
 // 编辑、撤回只在消息的右键菜单里，消息上没有别的入口：鼠标、键盘、触屏长按哪一路断了都等于没这个功能
 test('admin：工单消息的菜单右键、回车、长按都打得开，打开时对话不挪位', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/tickets?f=all', width: 1280 })

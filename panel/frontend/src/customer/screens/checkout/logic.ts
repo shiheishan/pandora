@@ -163,7 +163,7 @@ export function orderRequest(i: OrderInput): { path: string; body: Record<string
   }
 }
 
-/** 刚下的待支付单（跨页面记住）：付款页点「换个付款方式」退回来再点，重开这张单的付款，不下第二张 */
+/** 刚下的待支付单（跨页面记住）：同样的意图再点时重开这张单的付款，不下第二张 */
 export const placedOrders = createPlacedOrder<{ orderId: string }>()
 
 /** 同一个意图的指纹不含报价时刻与 expect：重新报价后再点仍是同一张单 */

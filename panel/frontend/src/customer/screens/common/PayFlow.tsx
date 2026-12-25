@@ -94,8 +94,7 @@ export function PaymentModal({
         {state?.phase === 'choose' && (
           <Choose
             state={state}
-            view={view}
-            setView={setView}
+            sheet={{ view, setView }}
             onPick={(method) => {
               armLaunch(state.orderId)
               setPicked({ orderId: state.orderId, method })

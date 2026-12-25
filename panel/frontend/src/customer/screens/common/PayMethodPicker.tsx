@@ -259,14 +259,15 @@ export function PayMethodPicker({
 // ---------------------------------------------------------------------------
 // 选支付方式：列当前可用的方式（GET v1/payment-methods，修订 R61）
 // ---------------------------------------------------------------------------
-export function Choose({ state, onPick, onLater, view, setView }: { state: Extract<PayState, { phase: 'choose' }>; onPick: (m: PaymentMethod) => void; onLater: () => void; view: PickerView; setView: (view: PickerView) => void }) {
+/** sheet：在弹层里时由弹层接管子视图（换条线路、USDT 网络）；在页面上（付款页「换个付款方式」）不给，选择器自己开弹层 */
+export function Choose({ state, onPick, onLater, sheet }: { state: Extract<PayState, { phase: 'choose' }>; onPick: (m: PaymentMethod) => void; onLater: () => void; sheet?: { view: PickerView; setView: (view: PickerView) => void } }) {
   const methods = usePaymentMethods(state.amount)
   const order = useOrder(state.orderId)
   const [key, setKey] = useState('')
   const method = pickMethod(methods.data, key, state.amount)
   const noUsable = methods.data !== undefined && methods.data.length > 0 && usableMethods(methods.data, state.amount).length === 0
-  const picker = <PayMethodPicker methods={methods} selected={method} amount={state.amount} onSelect={(m) => setKey(methodKey(m))} sheet={{ view, setView }} />
-  if (view) return picker
+  const picker = <PayMethodPicker methods={methods} selected={method} amount={state.amount} onSelect={(m) => setKey(methodKey(m))} sheet={sheet} />
+  if (sheet?.view) return picker
   return (
     <div data-slot="pay-choose" className="flex flex-col gap-4 text-foreground">
       <div className="text-center">
