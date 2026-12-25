@@ -376,3 +376,18 @@ test('customer：「添加到 App」里换设备、切别的设备、复制说�
     await expect(dialog).toHaveCount(0)
   }
 })
+
+// 进出排序时右端多出「取消」、按钮换字：12-25 之前「取消」在按钮右边，点一下「调整排序」按钮横移 23px
+test('admin：节点页点「调整排序」，按钮不挪位（1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/nodes/nodes', width: 1280 })
+  for (const width of [1280, 375]) {
+    await visit(page, { path: '/nodes/nodes', width })
+    const before = (await page.getByRole('button', { name: '调整排序' }).boundingBox())!
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2)
+    const done = page.getByRole('button', { name: '完成排序' })
+    await expect(done).toBeVisible()
+    const after = (await done.boundingBox())!
+    for (const k of ['x', 'y', 'width'] as const) expect(Math.abs(after[k] - before[k]), `@${width} 按钮的 ${k}`).toBeLessThan(1)
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+  }
+})

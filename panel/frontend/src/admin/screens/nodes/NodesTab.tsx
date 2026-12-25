@@ -340,8 +340,14 @@ export function NodesTab() {
         <span className={s.spacer} />
         {sorting && <span className={s.sortHint}>用户订阅里按这个顺序排</span>}
         <span className={s.sortActions}>
+          {sorting && (
+            <Button variant="text" onClick={() => setSorting(null)} disabled={saveOrder.isPending}>
+              取消
+            </Button>
+          )}
           {filter !== 'retired' && (
             <Button
+              className={s.sortButton}
               icon={sorting ? undefined : ArrowUpDownIcon}
               title={sorting ? undefined : '调整用户订阅里节点的先后顺序'}
               onClick={toggleSort}
@@ -349,11 +355,6 @@ export function NodesTab() {
               variant={sorting ? 'primary' : 'secondary'}
             >
               {sorting ? '完成排序' : '调整排序'}
-            </Button>
-          )}
-          {sorting && (
-            <Button variant="text" onClick={() => setSorting(null)} disabled={saveOrder.isPending}>
-              取消
             </Button>
           )}
         </span>

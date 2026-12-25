@@ -14,10 +14,15 @@
   color: var(--text-2);
 }
 
-/* 「完成排序」和「取消」是一对，窄屏折行时也不拆开 */
+/* 「取消」和「完成排序」是一对，窄屏折行时也不拆开；「取消」出现在左边，右端的按钮不挪 */
 .sortActions {
   display: inline-flex;
   gap: var(--space-8);
+}
+
+/* 「调整排序」与「完成排序」一样宽，点了不挪（设计规范第 16 节） */
+.sortButton {
+  min-width: 108px;
 }
 
 .dimmed {
