@@ -23,7 +23,7 @@ globs:
 - `ui/` 里的样式用 CSS Modules；React 的 `style` 属性只用于真正动态的尺寸（列宽、抽屉宽度、骨架尺寸）
 - `ui/` 的弹层用浏览器原生能力（新的一套用 Base UI 的 Dialog、Popover、Menu，不受这条管）
   - `Modal` / `Drawer` 基于 `<dialog>.showModal()`
-  - 例外：`Select` 是自绘的 listbox，列表 `position: fixed` 就地渲染在组件里、不经 createPortal 放到 body（在 `<dialog>` 里才留在顶层）；Esc 收起时拦住事件，不让外层弹窗跟着关；外层滚动让下拉框挪了位才收起（`menu-placement.ts` 的 `anchorMoved`，表格里浮起来的 `Menu` 同口径：滚动事件比滚动晚一帧，页面刚滚完就点开时不能被那条迟到的事件关掉；守卫在界面守卫「页面刚滚完就点开的…不自己收起」），列表自身 `overscroll-behavior: contain`，滚到头不把滚轮传给外层
+  - 例外：`Select` 是自绘的 listbox，列表 `position: fixed` 就地渲染在组件里、不经 createPortal 放到 body，打开时用 `popover="manual"` 推到顶层（与 `Toast`、`Hint` 同一做法）：祖先带 transform（`components/ui/popover` 的浮层）时坐标照样按视口算，在 `<dialog>` 里也在最上面；Esc 收起时拦住事件，不让外层弹窗跟着关；外层滚动让下拉框挪了位才收起（`menu-placement.ts` 的 `anchorMoved`，表格里浮起来的 `Menu` 同口径：滚动事件比滚动晚一帧，页面刚滚完就点开时不能被那条迟到的事件关掉；守卫在界面守卫「页面刚滚完就点开的…不自己收起」），列表自身 `overscroll-behavior: contain`，滚到头不把滚轮传给外层
   - Toast 容器是 popover，每条提示都要重新推到顶层，否则会被已打开的 dialog 盖住
 - `Reveal({ open, className?, keepMounted?, children })`：展开收起的容器，网格行从 0fr 过渡到 1fr（`--motion-dur-base`）；收起时不挂载内容，正在收起的那一段照最后一次打开时的内容画；一挂载就打开的不播动画；过渡期间裁切、稳定后不裁。`Field` 的说明与报错在里面（`.messageSlot` 一直占位、高度为 0，负边距抵掉行距）
 - `FilterTabs` 条目的 `count`：数字照写，`null` 留一位数的宽度不显示，不传就没有这一格

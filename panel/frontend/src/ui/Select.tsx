@@ -122,6 +122,17 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
 
   const triggerPlaceholder = emptyOption == null && placeholder != null && !selectedOption
 
+  // 列表推到顶层（popover，与 Toast、Hint 同一做法）：祖先带 transform 时 position: fixed 会改按祖先定位，顶层里始终按视口。
+  // 浏览器不支持 popover 时照旧就地 fixed
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!open || !list || typeof list.showPopover !== 'function') return
+    list.showPopover()
+    return () => {
+      if (list.matches(':popover-open')) list.hidePopover()
+    }
+  }, [open])
+
   // 多行选项不能按固定行高推算。量实际高度再决定向上还是向下展开。
   useLayoutEffect(() => {
     const list = listRef.current
@@ -207,11 +218,16 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
     if (!open || !button) return
 
     // 列表按按钮在视口里的位置定位：外面滚动让按钮挪了位才收；列表自己内部滚动、迟到的滚动事件（按钮没动）不算
+    // 等到这一帧的 rAF 再量：下拉放在跟着锚点走的浮层里时，滚动事件到的那一刻浮层还没重新定位，量不出挪了
     const from = button.getBoundingClientRect()
+    let frame = 0
     const onScroll = (e: Event) => {
       const listEl = listRef.current
       if (listEl && listEl.contains(e.target as Node)) return
-      if (anchorMoved(from, buttonRef.current)) close()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (anchorMoved(from, buttonRef.current)) close()
+      })
     }
 
     const onResize = () => {
@@ -230,6 +246,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
     window.addEventListener('pointerdown', onPointerDown)
 
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('pointerdown', onPointerDown)
@@ -376,6 +393,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
       {open && (
         <div
           role="listbox"
+          popover="manual"
           id={listId}
           aria-labelledby={controlId}
           ref={listRef}
