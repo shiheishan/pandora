@@ -319,21 +319,23 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
   if (previous?.replace_intent_id && !closed && !paid) return (
     <div className={PANEL}>
       <h3 className="text-heading">这张订单已有另一笔待付款</h3>
-      <p>原来那笔是 ¥{previous.current_total}，换线路后用{method.label}付 {formatMoney(finalAmount)}。换了以后请不要再使用原来的付款链接或二维码。</p>
+      <p className="text-muted-foreground">原来那笔 ¥{previous.current_total}，换线路后付 <span className="tabular-nums">{formatMoney(finalAmount)}</span></p>
       <Btn tone="soft" full onClick={check} busy={query.isPending}>我已付款，核实结果</Btn>
       {checked}
       <Btn full disabled={query.isPending} onClick={() => {
         setRejected(null)
         launch.current = true
         pay.mutate({ method, replaceId: previous.replace_intent_id })
-      }}>我还没付，换线路付 {formatMoney(finalAmount)}</Btn>
+      }}>换线路付 {formatMoney(finalAmount)}</Btn>
     </div>
   )
   if (proposal && !closed && !paid) return (
     <div className={PANEL}>
       <h3 className="text-heading">换条线路？</h3>
-      <p>仍用{proposal.method.label}，保留这张订单。实付从 {formatMoney(finalAmount)} 变为 {formatMoney(proposal.method.total!)}。</p>
-      <p className={cn(NOTE, 'bg-warn-soft text-warn')}>已经付了或不确定有没有扣款，请返回点「我已付款」核实。换了以后不要再用原来的付款链接或二维码。</p>
+      <p className="text-muted-foreground">
+        还用{proposal.method.label}，实付 <span className="tabular-nums">{formatMoney(finalAmount)} → {formatMoney(proposal.method.total!)}</span>
+      </p>
+      <p className={cn(NOTE, 'bg-warn-soft text-center text-warn')}>付过了就别换，先返回点「我已付款」</p>
       <Btn tone="hot" full onClick={() => {
         setProposal(null)
         setRejected(null)
@@ -341,7 +343,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
         setOpened(false)
         launch.current = true
         pay.mutate(proposal, { onSuccess: () => onReplaced?.(proposal.method) })
-      }}>我还没付，换线路付 {formatMoney(proposal.method.total!)}</Btn>
+      }}>换线路付 {formatMoney(proposal.method.total!)}</Btn>
       <Btn tone="soft" full onClick={() => setProposal(null)}>返回</Btn>
     </div>
   )
@@ -376,7 +378,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       )}
       {rejected !== null && !error && (
         <p className={cn(NOTE, 'bg-destructive-soft text-destructive')} role="alert">
-          没换成线路：{isApiError(rejected, 'payment_unverified') ? '渠道还没确认原来那笔有没有付，为防重复扣款先不换。' : payErrorText(rejected).replace(/[。.]?$/, '。')}原来那条线路还能接着付。
+          没换成：{isApiError(rejected, 'payment_unverified') ? '渠道还没确认原来那笔' : payErrorText(rejected).replace(/[。.]$/, '')}
         </p>
       )}
       {!inProgressWaiting && error ? (
@@ -420,7 +422,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
           </Btn>
           {!phone && !onChain && (
             <>
-              <p className="text-muted-foreground">收银台上有{method.label}付款码，用手机{method.label}扫它付款</p>
+              <p className="text-muted-foreground">打开后用手机扫收银台上的付款码</p>
               {qr && (
                 <button type="button" className={cn(LINK, 'mx-auto')} onClick={() => setScan((v) => !v)} aria-expanded={scan}>
                   {scan ? '收起二维码' : '用手机扫码打开收银台'}
@@ -429,7 +431,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
               {scan && qr && (
                 <div className="flex animate-enter flex-col gap-3">
                   {qr}
-                  <p className="text-muted-foreground">手机提示风险或打不开时，改点上面的按钮</p>
+                  <p className="text-muted-foreground">扫码打不开就点上面的按钮</p>
                 </div>
               )}
             </>
