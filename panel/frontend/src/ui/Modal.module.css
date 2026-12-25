@@ -28,7 +28,9 @@
 }
 
 /* 钉住顶边（宽屏；手机是贴底的抽屉，不钉）：Modal 打开后量下居中时的顶边写进 --modal-top，
- * 这以后改成「上面一格可压缩的空白 + 弹窗」：内容变多只往下长；长到碰底时空白让出来，弹窗才上移，不会伸出屏幕 */
+ * 这以后改成「上面一格可压缩的空白 + 弹窗」：内容变多只往下长；长到碰底就在内容区里滚动，弹窗不上移
+ * （12-25「添加到 App」展开一段，弹窗碰底上移 136px，刚点的那一行跟着跑了）。
+ * 只有窗口缩到底下连 320 都放不下时，空白才让出来、弹窗上移，不会伸出屏幕 */
 @media (min-width: 640px) {
   .overlay[open][data-pinned] {
     display: flex;
@@ -43,6 +45,10 @@
 
   .overlay[data-pinned] > .panel {
     flex: none;
+    max-height: max(
+      min(760px, calc(100vh / var(--ui-zoom, 1) - var(--modal-top) - var(--space-16))),
+      min(320px, calc(100vh / var(--ui-zoom, 1) - 32px)) /* 几何：窗口太矮时的下限 */
+    );
   }
 }
 

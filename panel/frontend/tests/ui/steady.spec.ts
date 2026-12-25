@@ -287,3 +287,43 @@ test('admin：长按按钮单击后旁边的「取消」不挪位（停用账号
   expect(Math.abs(after.cancel.x - before.cancel.x), '「取消」的横向位移').toBeLessThan(1)
   expect(Math.abs(after.hold.width - before.hold.width), '长按按钮的宽度变化').toBeLessThan(1)
 })
+
+// 「添加到 App」：宽屏的弹层顶边钉住、碰底就在里面滚，手机上定高，里面怎么变都不挪弹层。
+// 12-25 xiaobai 录屏：展开「其他 App」后弹层碰底上移 136px，刚点的那一行和上面的分段一起跑了。720 高时 Mac 换到 iPhone 多一行正好碰底
+test('customer：「添加到 App」里换设备、切别的设备、复制说明、展开二维码，弹层和刚点的都不挪位（1280×720 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/subs', width: 1280 })
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  for (const [width, h] of [[1280, 720], [375, 812]] as const) {
+    await visit(page, { path: '/subs', width })
+    await page.setViewportSize({ width, height: h })
+    await page.getByRole('button', { name: '添加到 App' }).first().click()
+    const dialog = page.getByRole('dialog')
+    const title = dialog.getByRole('heading', { name: /添加到 App$/ })
+    await expect(page.locator('dialog[open][data-pinned]')).toBeVisible()
+    const steps = [
+      dialog.getByRole('radio', { name: 'iPhone' }),
+      dialog.getByRole('radio', { name: 'Windows' }),
+      dialog.getByRole('radio', { name: 'Mac' }),
+      dialog.getByRole('radio', { name: '别的设备' }),
+      dialog.getByRole('radio', { name: '安卓' }).last(),
+      dialog.getByRole('button', { name: '复制链接和说明，发给对方' }),
+      dialog.getByRole('button', { name: /让他扫码$/ }),
+      dialog.getByRole('radio', { name: '这台设备' }),
+    ]
+    for (const step of steps) {
+      // 盯住元素本身：复制后按钮的字会变
+      const el = (await step.elementHandle())!
+      const before = { el: (await el.boundingBox())!, title: (await title.boundingBox())! }
+      await page.mouse.click(before.el.x + before.el.width / 2, before.el.y + before.el.height / 2)
+      await page.waitForTimeout(300)
+      const after = { el: (await el.boundingBox())!, title: (await title.boundingBox())! }
+      const name = `${await el.evaluate((e) => e.textContent?.trim())} @${width}`
+      expect(Math.abs(after.el.y - before.el.y), `${name} 被点的纵向位移`).toBeLessThan(1)
+      expect(Math.abs(after.title.y - before.title.y), `${name} 弹层标题的纵向位移`).toBeLessThan(1)
+    }
+    // 复制真成功了（最后切回了这台设备，原文挂着、看不见）：否则「复制后原文出在按钮下面」这一步没量到
+    await expect(dialog.getByText(/^已复制。/)).toHaveCount(1)
+    await dialog.getByRole('button', { name: '关闭' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+})

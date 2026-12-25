@@ -5,7 +5,9 @@
 export type Device = 'ios' | 'android' | 'mac' | 'windows'
 export const DEVICES: readonly Device[] = ['ios', 'android', 'mac', 'windows']
 
-/** 「这台是…」「对方用的是…」的说法 */
+/** 选设备的分段（添加到 App、订阅导入页）：短，四项一排在 320 宽的手机上也放得下 */
+export const DEVICE_LABEL: Readonly<Record<Device, string>> = { ios: 'iPhone', android: '安卓', mac: 'Mac', windows: 'Windows' }
+/** 「你的设备」一类说法（更新教程） */
 export const DEVICE_SAY: Readonly<Record<Device, string>> = { ios: 'iPhone / iPad', android: '安卓手机', mac: 'Mac 电脑', windows: 'Windows 电脑' }
 /** 转发说明里的设备：「在 iPhone 或 iPad 上装…」 */
 const OTHER_SAY: Readonly<Record<Device, string>> = { ios: ' iPhone 或 iPad ', android: '安卓手机', mac: ' Mac ', windows: ' Windows 电脑' }
@@ -27,54 +29,30 @@ const LINKS: Readonly<Record<string, LinkMaker>> = {
 
 export interface ClientApp {
   name: string
+  /** 名字下面的一句：只写不说就会装错的（设计规范第 8 节）。首推靠排第一、实心按钮，能不能一键添加看按钮，都不再写字 */
   note: string
 }
 
-/** 按设备推荐：前两个直接列出，其余收在「其他 App」里 */
+const app = (name: string, note = ''): ClientApp => ({ name, note })
+
+/** 按设备推荐：top[0] 是首推（实心按钮），页面上 top 与 rest 连着全部列出、不折叠 */
 export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest: readonly ClientApp[] }>> = {
   ios: {
-    top: [
-      { name: 'Shadowrocket', note: '小火箭，最常用' },
-      { name: 'Stash', note: '界面简单' },
-    ],
-    rest: [
-      { name: 'Clash Mi', note: '' },
-      { name: '星拓 Nextin', note: '' },
-      { name: 'Quantumult X', note: '复制链接后手动粘贴' },
-      { name: 'Loon', note: '复制链接后手动粘贴' },
-      { name: 'sing-box', note: '' },
-    ],
+    top: [app('Shadowrocket'), app('Stash')],
+    rest: [app('Clash Mi'), app('星拓 Nextin'), app('Quantumult X'), app('Loon'), app('sing-box')],
   },
   android: {
-    top: [
-      { name: 'Clash Meta for Android', note: '最常用' },
-      { name: 'Hiddify', note: '一键连接' },
-    ],
-    rest: [
-      { name: 'Clash Mi', note: '' },
-      { name: 'v2rayNG', note: '复制链接后手动粘贴' },
-      { name: 'sing-box', note: '' },
-    ],
+    top: [app('Clash Meta for Android'), app('Hiddify')],
+    rest: [app('Clash Mi'), app('v2rayNG'), app('sing-box')],
   },
   mac: {
-    top: [{ name: 'Clash Verge', note: '最常用' }],
-    rest: [
-      { name: 'Clash Mi', note: '' },
-      { name: 'Hiddify', note: '' },
-      { name: 'Stash', note: '' },
-      // App Store 里是 iPad 版跑在 Mac 上：只有 M 系列芯片、macOS 12 起能装
-      { name: '星拓 Nextin', note: '只支持 M 系列芯片的 Mac' },
-      { name: 'sing-box', note: '' },
-    ],
+    top: [app('Clash Verge')],
+    // App Store 里是 iPad 版跑在 Mac 上：只有 M 系列芯片、macOS 12 起能装
+    rest: [app('Clash Mi'), app('Hiddify'), app('Stash'), app('星拓 Nextin', '只支持 M 系列芯片的 Mac'), app('sing-box')],
   },
   windows: {
-    top: [{ name: 'Clash Verge', note: '最常用' }],
-    rest: [
-      { name: 'Clash Mi', note: '' },
-      { name: 'Hiddify', note: '' },
-      { name: 'v2rayN', note: '复制链接后手动粘贴' },
-      { name: 'sing-box', note: '' },
-    ],
+    top: [app('Clash Verge')],
+    rest: [app('Clash Mi'), app('Hiddify'), app('v2rayN'), app('sing-box')],
   },
 }
 

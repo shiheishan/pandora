@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Btn } from '../../kit'
 import { downloadUrl, intelMacUrl } from '../../import/downloads'
-import { iconKey } from '../../import/logic'
+import { appIcon } from '../../import/AppRow'
 import { thisDevice } from '../common/app-update'
-import type { Device } from '../common/clients'
+import { DEVICE_LABEL, type Device } from '../common/clients'
 import { downloadFor, useClientDownloads } from '../common/downloads'
 import { Glyph, MockProvider } from './mocks/frame'
 import { FlClashMock } from './mocks/FlClashMock'
@@ -17,17 +17,8 @@ import type { GuideText } from '../common/app-update'
 // App 教程（tutorials.ts）：开头下载，接着一张照 App 界面画的示意图，下面是每一步的文字。
 // 「播放演示」按步自动往下走，每步圈出要点的地方、画一个按下去的圆点，像一段录屏；点任意一步直接跳过去。
 
-const SHORT: Readonly<Record<Device, string>> = { ios: 'iPhone', android: '安卓', mac: 'Mac', windows: 'Windows' }
-
 /** 演示时每一步停多久 */
 const STEP_MS = 3800
-
-// 图标与导入页同一份（import/icons/<iconKey>.webp）
-const ICONS = import.meta.glob<string>('../../import/icons/*.webp', { eager: true, query: '?url', import: 'default' })
-const iconOf = (app: string) => {
-  const key = iconKey(app)
-  return key ? (ICONS[`../../import/icons/${key}.webp`] ?? null) : null
-}
 
 export function TutorialGuide({ tutorial: t }: { tutorial: Tutorial }) {
   const [step, setStep] = useState(0)
@@ -50,7 +41,7 @@ export function TutorialGuide({ tutorial: t }: { tutorial: Tutorial }) {
     setPlaying(!playing)
   }
 
-  const icon = iconOf(t.app)
+  const icon = appIcon(t.app)
   // 同一篇里每个带说明的按钮只在第一次出现时补那半句
   const explained = new Set<string>()
   const phone = t.frame === 'phone'
@@ -165,7 +156,7 @@ function Downloads({ tutorial: t }: { tutorial: Tutorial }) {
       <div className="flex flex-wrap items-center gap-2">
         {links.map((l, i) => (
           <Btn key={l.device} size="sm" tone={i === 0 ? 'primary' : 'soft'} href={l.url} target="_blank" rel="noopener noreferrer">
-            {t.devices.length > 1 ? `下载 ${SHORT[l.device]} 版` : `下载 ${t.name}`}
+            {t.devices.length > 1 ? `下载 ${DEVICE_LABEL[l.device]} 版` : `下载 ${t.name}`}
           </Btn>
         ))}
         {links.map(

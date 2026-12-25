@@ -177,47 +177,6 @@
   vertical-align: 1px;
 }
 
-/* ---- 小选项：32 高 ---- */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-height: 34px;
-  padding: var(--space-8) var(--space-12);
-  border: 0;
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
-  color: var(--text);
-  font-size: var(--fs-body-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.chip:hover {
-  background: var(--surface-2);
-}
-
-.chip[aria-checked='true'] {
-  background: var(--surface-2);
-  box-shadow: 0 0 0 1.5px var(--brand);
-  color: var(--brand);
-  font-weight: var(--fw-semibold);
-}
-
-.chipNote {
-  margin-left: var(--space-4);
-  color: var(--text-2);
-  font-weight: var(--fw-regular);
-}
-
 /* 文字按钮（「先导入原来那份」「换一份」） */
 .textButton {
   padding: 0;

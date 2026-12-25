@@ -6,21 +6,18 @@ import { Icon } from '../kit/Icon'
 import { Bar, Meta } from '../kit/Hero'
 import { Row, Rows, SectionTitle } from '../kit/List'
 import { copyText } from '../../core/clipboard'
-import { appLink, CLIENTS, type ClientApp, DEVICES, type Device } from '../screens/common/clients'
+import { appLink, CLIENTS, type ClientApp, DEVICE_LABEL, DEVICES, type Device } from '../screens/common/clients'
 import css from './ImportPage.module.css'
 import { compactBytes as bytes } from '../screens/common/traffic'
-import { downloadUrl, intelMacUrl } from './downloads'
-import { appKey, expiryText, iconKey, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
+import { AppRow, AppRows, appActionClass } from './AppRow'
+import { downloadUrl } from './downloads'
+import { appKey, expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
 
 // ---------------------------------------------------------------------------
 // 订阅导入页，一屏看完：套餐与用量（一张卡）→ 订阅链接与复制 → 加群 → 选设备、每个 App 一行「下载」「导入」。
 // 手机上点了「导入」2 秒后页面还在前台（App 没被拉起来），在列表下面说一次怎么办。
 // 只在手机上判：电脑浏览器拉 App 时先弹「要打开吗」，页面一直在前台，判了会冤枉装好的人。
 // ---------------------------------------------------------------------------
-const ICONS = import.meta.glob<string>('./icons/*.webp', { eager: true, query: '?url', import: 'default' })
-const iconOf = (key: string | null) => (key ? (ICONS[`./icons/${key}.webp`] ?? null) : null)
-
-const DEVICE_LABEL: Readonly<Record<Device, string>> = { ios: 'iPhone', android: '安卓', mac: 'Mac', windows: 'Windows' }
 const MISS_MS = 2000
 
 /** 报给服务端统计（只记数，任何情况都 204）：「copy」或「open:<App 代号>」 */
@@ -75,43 +72,20 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
   const apps = CLIENTS[device]
   const row = (app: ClientApp, first: boolean) => {
     const link = appLink(app.name, data.link, data.profile, device)
-    const icon = iconOf(iconKey(app.name))
-    const download = downloadUrl(device, app.name)
-    const intel = intelMacUrl(device, app.name)
-    // 「复制链接后手动粘贴」与右边的「复制」说的是同一件事，只留按钮
-    const note = link ? app.note : ''
     return (
-      <Row
+      <AppRow
         key={app.name}
-        lead={icon && <img className={css.icon} src={icon} alt="" />}
-        title={app.name}
-        sub={
-          intel ? (
-            <span className={css.intel}>
-              {note}
-              <a href={intel} target="_blank" rel="noopener noreferrer">
-                Intel 芯片下载
-              </a>
-            </span>
+        app={app}
+        device={device}
+        download={downloadUrl(device, app.name)}
+        action={
+          link ? (
+            <Btn size="sm" className={appActionClass} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
+              导入
+            </Btn>
           ) : (
-            note || undefined
+            <CopyButton link={data.link} label={`复制链接，到 ${app.name} 里粘贴`} />
           )
-        }
-        end={
-          <span className={css.actions}>
-            {download && (
-              <Btn size="sm" tone="text" className={css.download} href={download} target="_blank" rel="noopener noreferrer" aria-label={`下载 ${app.name}`}>
-                下载
-              </Btn>
-            )}
-            {link ? (
-              <Btn size="sm" className={css.end} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
-                导入
-              </Btn>
-            ) : (
-              <CopyButton link={data.link} label={`复制链接，到 ${app.name} 里粘贴`} />
-            )}
-          </span>
         }
       />
     )
@@ -208,7 +182,9 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         }}
         options={DEVICES.map((d) => ({ value: d, label: DEVICE_LABEL[d] }))}
       />
-      <Rows aria-label="App">{[...apps.top, ...apps.rest].map((app, i) => row(app, i === 0))}</Rows>
+      <AppRows variant="card" label="App">
+        {[...apps.top, ...apps.rest].map((app, i) => row(app, i === 0))}
+      </AppRows>
 
       <p className={css.hint} role="status">
         {miss ? missHint(miss, here) : null}
@@ -229,7 +205,7 @@ function CopyButton({ link, label }: { link: string; label: string }) {
     <span className={css.copy}>
       <Btn
         size="sm"
-        className={css.end}
+        className={appActionClass}
         tone="soft"
         aria-label={label}
         onClick={() =>

@@ -1,0 +1,80 @@
+/* App 行（订阅导入页与用户端「添加到 App」共用）：图标、名字、「下载」、行尾按钮 */
+
+/* 弹层里：弹层本身就是白底，不再套卡；行贴着两边，行间一条细线 */
+.plain > div {
+  padding-inline: 0;
+}
+
+.plain > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.plain > div:hover {
+  background: transparent;
+}
+
+.icon,
+.blank {
+  flex: none;
+  width: 36px; /* 几何 */
+  height: 36px; /* 几何 */
+  border-radius: var(--radius-control);
+}
+
+.blank {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+/* 行尾：「下载」是文字链接，添加或复制才是按钮，两样挨着但一眼分得出主次 */
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* 点击区加高加宽，手机上好点 */
+.download {
+  min-height: 40px; /* 几何 */
+  margin: 0;
+  padding: 0 var(--space-8);
+}
+
+/* 说明和 Intel 版的链接：窄屏放不下时链接整个换到下一行，不从词中间断开 */
+.intel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-8);
+}
+
+/* 自己写链接色：弹层里是 Tailwind 区块（data-slot），那里的重置让链接跟着正文色 */
+.intel a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.intel a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+/* 行尾按钮一样宽：「复制」变成「已复制」时不变宽，旁边的「下载」不挪 */
+.action {
+  min-width: 72px; /* 几何：放得下「已复制」 */
+  padding: 0 var(--space-12);
+}
+
+@media (max-width: 639px) {
+  /* 行尾两样都收窄：320 宽的手机上 App 名不碎成几行（64 仍放得下「已复制」） */
+  .actions {
+    gap: var(--space-4);
+  }
+
+  .action {
+    min-width: 64px; /* 几何 */
+    padding: 0 var(--space-8);
+  }
+}

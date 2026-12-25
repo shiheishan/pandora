@@ -4,7 +4,7 @@ import { Reveal } from '../../../ui'
 import css from './Flow.module.css'
 
 // ---------------------------------------------------------------------------
-// 购买流程的公共件：会发生什么、单选列表、小选项。只放展示，不取数。
+// 购买流程的公共件：会发生什么、单选列表、点开看更多。只放展示，不取数。
 // ---------------------------------------------------------------------------
 
 /** 「会发生什么」：每个选择旁边直接给结果 */
@@ -76,25 +76,6 @@ export function ChoiceList({ items, selected, onSelect, label }: { items: readon
           <div key={it.key} className={it.detail ? css.expanded : undefined}>{button}{it.detail}</div>
         )
       })}
-    </div>
-  )
-}
-
-interface ChipItem {
-  key: string
-  label: ReactNode
-  note?: ReactNode
-}
-
-export function Chips({ items, selected, onSelect, label }: { items: readonly ChipItem[]; selected: string | null; onSelect: (key: string) => void; label: string }) {
-  return (
-    <div className={css.chips} role="radiogroup" aria-label={label}>
-      {items.map((it) => (
-        <button key={it.key} type="button" role="radio" aria-checked={it.key === selected} className={css.chip} onClick={() => onSelect(it.key)}>
-          {it.label}
-          {it.note && <small className={css.chipNote}>{it.note}</small>}
-        </button>
-      ))}
     </div>
   )
 }
