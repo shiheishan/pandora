@@ -1,4 +1,4 @@
-import { appStoreUrl, type Device } from '../screens/common/clients'
+import type { Device } from '../screens/common/clients'
 
 // ---------------------------------------------------------------------------
 // 订阅导入页（浏览器打开订阅链接时，Go 的 subscription/handler/import_page.go 下发）：页面数据由服务端写进
@@ -72,7 +72,7 @@ export const usageRatio = (d: Pick<ImportData, 'used' | 'total'>): number | null
 export const expiryText = (d: Pick<ImportData, 'expire_text' | 'pending'>) =>
   d.pending || !/^\d{4}-\d{2}-\d{2}$/.test(d.expire_text) ? d.expire_text : `${d.expire_text} 到期`
 
-// 统计里认的 App 代号（Go service.ImportApps）与有官方图标的 App（icons/<代号>.webp）
+// 统计里认的 App 代号（Go service.ImportApps），也是官方图标的文件名（icons/<代号>.webp）
 const APP_KEYS: Readonly<Record<string, string>> = {
   'Clash Verge': 'clash-verge',
   'Clash Meta for Android': 'clash-meta-android',
@@ -86,22 +86,20 @@ const APP_KEYS: Readonly<Record<string, string>> = {
 
 export const appKey = (app: string): string | null => APP_KEYS[app] ?? null
 
+// 只能复制链接的 App 不进「点了导入」的统计，只有图标
+const COPY_ONLY_ICONS: Readonly<Record<string, string>> = { v2rayNG: 'v2rayng', v2rayN: 'v2rayn', 'Quantumult X': 'quantumult-x', Loon: 'loon' }
+
+export const iconKey = (app: string): string | null => appKey(app) ?? COPY_ONLY_ICONS[app] ?? null
+
 /** 手机上点了「添加」、App 没被拉起来：iOS Safari 会弹「网址无效」，安卓什么都不发生 */
 export const isPhone = (d: Device) => d === 'ios' || d === 'android'
 
 /**
  * 没拉起 App 时的提示（PR #173）：页面判断不了「没装」还是「装了但取消了打开」，所以两种都说，不断言没装。
- * iOS Safari 会弹「网址无效」，iOS 才提这一句并给 App Store 下载页；中间的链接由页面插在 lead 与 tail 之间。
+ * iOS Safari 会弹「网址无效」，iOS 才提这一句。
  */
-export function missHint(app: string, here: Device): { lead: string; store: { url: string; label: string } | null; tail: string } {
-  const ios = here === 'ios'
-  const url = ios ? appStoreUrl(app) : null
-  return {
-    lead: `没打开 ${app}${ios ? '，或提示网址无效' : ''}？还没装的话`,
-    store: url ? { url, label: `去 App Store 下载 ${app}` } : null,
-    tail: `${url ? '' : '先装好再点一次'}；已经装了，复制上面的链接到 App 里手动添加。`,
-  }
-}
+export const missHint = (app: string, here: Device) =>
+  `没打开 ${app}${here === 'ios' ? '，或提示网址无效' : ''}？还没装的话，先点它旁边的「下载」，装好再点一次「导入」；已经装了，复制上面的链接到 App 里手动添加。`
 
 /** 链接里的域名（不带协议、路径与端口以外的部分），和尾号一起显示：认得出是哪家，又不露令牌 */
 export const linkHost = (link: string) => link.replace(/^https?:\/\//, '').replace(/[/?#].*$/, '')

@@ -9,11 +9,12 @@ import { copyText } from '../../core/clipboard'
 import { appLink, CLIENTS, type ClientApp, DEVICES, type Device } from '../screens/common/clients'
 import css from './ImportPage.module.css'
 import { compactBytes as bytes } from '../screens/common/traffic'
-import { appKey, expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
+import { downloadUrl, intelMacUrl } from './downloads'
+import { appKey, expiryText, iconKey, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
 
 // ---------------------------------------------------------------------------
-// 订阅导入页，一屏看完：套餐与用量（一张卡）→ 订阅链接与复制 → 加群 → 选设备、每个 App 一行「导入」。
-// 手机上点了「导入」2 秒后页面还在前台（App 没被拉起来），在列表下面说一次「多半还没装」，iOS 附 App Store 链接。
+// 订阅导入页，一屏看完：套餐与用量（一张卡）→ 订阅链接与复制 → 加群 → 选设备、每个 App 一行「下载」「导入」。
+// 手机上点了「导入」2 秒后页面还在前台（App 没被拉起来），在列表下面说一次怎么办。
 // 只在手机上判：电脑浏览器拉 App 时先弹「要打开吗」，页面一直在前台，判了会冤枉装好的人。
 // ---------------------------------------------------------------------------
 const ICONS = import.meta.glob<string>('./icons/*.webp', { eager: true, query: '?url', import: 'default' })
@@ -71,34 +72,46 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
     }, MISS_MS)
   }
 
-  const hint = miss ? missHint(miss, here) : null
   const apps = CLIENTS[device]
   const row = (app: ClientApp, first: boolean) => {
     const link = appLink(app.name, data.link, data.profile, device)
-    const icon = iconOf(appKey(app.name))
+    const icon = iconOf(iconKey(app.name))
+    const download = downloadUrl(device, app.name)
+    const intel = intelMacUrl(device, app.name)
+    // 「复制链接后手动粘贴」与右边的「复制」说的是同一件事，只留按钮
+    const note = link ? app.note : ''
     return (
       <Row
         key={app.name}
-        lead={
-          icon ? (
-            <img className={css.icon} src={icon} alt="" />
-          ) : (
-            <span className={css.letter} aria-hidden="true">
-              {app.name[0]}
+        lead={icon && <img className={css.icon} src={icon} alt="" />}
+        title={app.name}
+        sub={
+          intel ? (
+            <span className={css.intel}>
+              {note}
+              <a href={intel} target="_blank" rel="noopener noreferrer">
+                Intel 芯片下载
+              </a>
             </span>
+          ) : (
+            note || undefined
           )
         }
-        title={app.name}
-        // 「复制链接后手动粘贴」与右边的「复制」说的是同一件事，只留按钮
-        sub={(link && app.note) || undefined}
         end={
-          link ? (
-            <Btn size="sm" className={css.end} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
-              导入
-            </Btn>
-          ) : (
-            <CopyButton link={data.link} label={`复制链接，到 ${app.name} 里粘贴`} />
-          )
+          <span className={css.actions}>
+            {download && (
+              <Btn size="sm" tone="text" className={css.download} href={download} target="_blank" rel="noopener noreferrer" aria-label={`下载 ${app.name}`}>
+                下载
+              </Btn>
+            )}
+            {link ? (
+              <Btn size="sm" className={css.end} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
+                导入
+              </Btn>
+            ) : (
+              <CopyButton link={data.link} label={`复制链接，到 ${app.name} 里粘贴`} />
+            )}
+          </span>
         }
       />
     )
@@ -198,20 +211,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
       <Rows aria-label="App">{[...apps.top, ...apps.rest].map((app, i) => row(app, i === 0))}</Rows>
 
       <p className={css.hint} role="status">
-        {hint ? (
-          <>
-            {hint.lead}
-            {hint.store && (
-              <>
-                {' '}
-                <a href={hint.store.url} target="_blank" rel="noopener noreferrer">
-                  {hint.store.label}
-                </a>
-              </>
-            )}
-            {hint.tail}
-          </>
-        ) : null}
+        {miss ? missHint(miss, here) : null}
       </p>
 
     </main>

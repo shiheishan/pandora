@@ -163,6 +163,8 @@ pdnd 里共有 6 处 fork。上游基点、导入时的差异和本仓库在基�
 | mihomo 外部二进制 | CI `pandora-native.yml` 的「External Mihomo interoperability」一步与 `subscription-e2e.yml` 的「Download official mihomo」一步、外部探测站的 `tools/watch/build.sh`：`MIHOMO_VERSION` 与下载包的 `MIHOMO_GZ_SHA256` 成对写在 step 的 env 与脚本头里 | CI | 三处一起改 |
 | sing-box、Juicity、Naive 外部二进制 | 不入库，跑测试时经 `*_BIN` + `*_SHA256` 环境变量传入（`interop_external` 标签） | 手动门禁（CI 不跑） | SHA 用 GitHub release 页公布的值，不用自己下载后算出来的；`pdnd/release/README.md` 里的 mihomo 实测记录是历史结论，换版本后要重测 |
 
+导入页给客户的 App 安装包地址在 `panel/frontend/src/customer/import/downloads.ts`，带版本号的几个（Clash Meta for Android、Clash Mi、Clash Verge、v2rayNG、sing-box）写死，处理每周的 dependabot PR 时顺手换成各仓库最新的正式版：文件名会跟着版本变，换完逐条请求确认拿得到文件（`curl -sL -r 0-15 -o /dev/null -w '%{http_code}'` 回 206）。
+
 ## 8. dependabot PR
 
 - 配置是默认分支 `main` 上的 `.github/dependabot.yml`：改它要等随 `dev` 合进 `main` 才生效。PR 指向 `dev`（`target-branch`）。

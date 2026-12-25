@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { appLink, CLIENTS, type Device } from '../screens/common/clients'
-import { appKey, expiryText, linkHost, linkTail, missHint, readData, usageRatio } from './logic'
+import { downloadUrl } from './downloads'
+import { appKey, expiryText, iconKey, linkHost, linkTail, missHint, readData, usageRatio } from './logic'
 
 const allApps = (d: Device) => [...CLIENTS[d].top, ...CLIENTS[d].rest]
 
@@ -19,18 +20,26 @@ describe('订阅导入页', () => {
     expect(expiryText({ expire_text: '第一次在 App 里更新后开始计时', pending: true })).toBe('第一次在 App 里更新后开始计时')
   })
 
-  it('没拉起 App：只有 iOS 给 App Store 下载页、提「网址无效」，查不到 ID 的不给；都告诉已装的人怎么手动添加', () => {
-    const say = (h: ReturnType<typeof missHint>) => h.lead + (h.store?.label ?? '') + h.tail
-    const ios = missHint('Shadowrocket', 'ios')
-    expect(ios.store).toEqual({ url: 'https://apps.apple.com/app/id932747118', label: '去 App Store 下载 Shadowrocket' })
-    expect(say(ios)).toContain('网址无效')
-    const android = missHint('Shadowrocket', 'android')
-    expect(android.store).toBeNull()
-    expect(say(android)).not.toContain('网址无效')
-    expect(missHint('sing-box', 'ios').store).toBeNull()
-    for (const h of [ios, android, missHint('sing-box', 'ios')]) {
-      expect(say(h)).toContain('手动添加')
-      expect(say(h)).not.toContain('多半')
+  it('没拉起 App：先指到「下载」，也告诉已装的人怎么手动添加；只有 iOS 提「网址无效」', () => {
+    expect(missHint('Shadowrocket', 'ios')).toContain('网址无效')
+    expect(missHint('Hiddify', 'android')).not.toContain('网址无效')
+    for (const hint of [missHint('Shadowrocket', 'ios'), missHint('Hiddify', 'android')]) {
+      expect(hint).toContain('「下载」')
+      expect(hint).toContain('手动添加')
+    }
+  })
+
+  it('每个设备的每个 App 都有官方图标和下载地址，安装包和设备对得上', () => {
+    const OFFICIAL = ['apps.apple.com', 'github.com', 'releases.stash.ws']
+    const PACKAGE: Record<Device, RegExp> = { ios: /^https:\/\/apps\.apple\.com\/app\/id\d+$/, android: /\.apk$/, mac: /\.(dmg|pkg)$|apps\.apple\.com/, windows: /\.(exe|zip)$/ }
+    const icons = Object.keys(import.meta.glob('./icons/*.webp'))
+    for (const d of ['ios', 'android', 'mac', 'windows'] as const) {
+      for (const { name } of allApps(d)) {
+        expect(icons, `${name} 的图标`).toContain(`./icons/${iconKey(name)}.webp`)
+        const url = downloadUrl(d, name)
+        expect(url, `${d} ${name} 的下载地址`).toMatch(PACKAGE[d])
+        expect(OFFICIAL).toContain(new URL(url!).hostname)
+      }
     }
   })
 

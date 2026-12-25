@@ -121,20 +121,11 @@
   flex: 1 1 auto;
 }
 
-.icon,
-.letter {
+.icon {
   flex: none;
   width: 36px; /* 几何 */
   height: 36px; /* 几何 */
   border-radius: var(--radius-control);
-}
-
-.letter {
-  display: grid;
-  place-items: center;
-  background: var(--surface-3);
-  color: var(--text-2);
-  font-weight: var(--fw-semibold);
 }
 
 .note {
@@ -152,6 +143,28 @@
 /* 空着时只去掉外边距、不 display: none：role=status 要一直在无障碍树里，提示第一次出现时读屏才会播报 */
 .hint:empty {
   margin: 0;
+}
+
+/* App 行尾：「下载」是文字链接，「导入」才是按钮，两样挨着但一眼分得出主次 */
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* 点击区加高加宽，手机上好点 */
+.download {
+  min-height: 40px; /* 几何 */
+  margin: 0;
+  padding: 0 var(--space-8);
+}
+
+/* 说明和 Intel 版的链接：窄屏放不下时链接整个换到下一行，不从词中间断开 */
+.intel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-8);
 }
 
 /* 行尾按钮一样宽：「复制」变成「已复制」时不变宽，旁边的链接不挪 */
@@ -214,5 +227,20 @@
 
   .page {
     padding: var(--space-24) var(--space-16);
+  }
+
+  /* 行尾两样都收窄：320 宽的手机上 App 名不碎成几行（64 仍放得下「已复制」） */
+  .actions {
+    gap: var(--space-4);
+  }
+
+  .end {
+    min-width: 64px; /* 几何 */
+    padding: 0 var(--space-8);
+  }
+
+  /* 行尾还有「下载」：再宽就把 App 名挤没了 */
+  .manual {
+    max-width: 100px;
   }
 }
