@@ -1,6 +1,6 @@
 ---
 name: flow-walk
-description: pandora 的产品验证：用 agent-browser 像用户一样把用户端和后台的业务流程真点一遍，每步核对页面，出记录表。改了页面或流程后验收、用户说「点一遍」「走一遍流程」「功能真能用吗」时使用；新手看不看得懂用 ux-review。
+description: pandora 的产品验证：用 agent-browser 像用户一样把用户端和后台的业务流程真点一遍，每步核对页面，出记录表；用 steady.mjs 量一次操作之后页面挪没挪、录屏。改了页面或流程后验收、用户说「点一遍」「走一遍流程」「功能真能用吗」，或用户报了页面跳动、点不准、一操作就挪位时使用；新手看不看得懂用 ux-review。
 ---
 
 # 像用户一样走一遍流程
@@ -17,6 +17,7 @@ description: pandora 的产品验证：用 agent-browser 像用户一样把用�
 | 订阅文件能渲染、能连 | subscription-e2e |
 | 购买路径（新购、续费、换套餐、礼品卡、换链接、后台开单）每次改动后自动在页面上点一遍 | `panel/frontend/tests/browser/paths.ts`（Playwright，CI 冒烟栈上跑，见 `.agents/rules/frontend-browser-e2e.md`） |
 | 新手看不看得懂、好不好用 | ux-review |
+| 点一下之后页面挪没挪、点不点得准（用户报的跳动，修完自己验） | **本 skill 的 `steady.mjs`**（下面「操作后挪没挪」） |
 | **CI 测不到的「点得通」**：用户端手机宽度、视觉、注册登录、添加到 App、后台加时长与重置流量等 | **本 skill** |
 
 浏览器用 orb 自带的 `agent-browser`，命令与截图的规矩见 using-agent-browser skill，这里只写本项目要注意的。
@@ -88,6 +89,22 @@ description: pandora 的产品验证：用 agent-browser 像用户一样把用�
      记录器在重新加载、整页跳转（假收银台）后就没了，要重装。响应里的令牌、链接尾号以外的密钥不抄进记录。
    - JS 报错：`agent-browser errors` 与 `console`，每条流程走完看一次。
 7. **每步记一行**，不攒到最后补（格式见下）。失败不重试到绿：记下实际表现，截图，停下报告。
+
+### 操作后挪没挪
+
+用户报了「一点页面就跳」「点不准」「勾选后表格挪了」，或改了会在某个状态下才出现的东西（批量条、报错、提示、展开块）：修完自己量，回话里给数字和录屏，不把「现在还跳不跳」问回给用户（xiaobai 12-25 定）。开发线程进不了生产后台不是理由：在真面板上照他的操作重放，再核对生产运行版含这个提交（verify skill「上线后只读验收」）。
+
+```bash
+# 假后端（amp orb services ensure 之后）；加 --real 量真面板（先跑 dev-server 的 ensure-dev-server.sh）
+node .agents/skills/flow-walk/steady.mjs admin /users/list --video .amp/in/artifacts/steady -- \
+  selfcheck 'css=main tbody input[type="checkbox"]' 'css=main tbody input[type="checkbox"]#2' 'button=取消选择'
+```
+
+- 每一步用真鼠标点在量好的位置上，从点下去起逐帧量 700ms：报被点的那个挪了多少，其余看得见的控件、标题、行里哪几个挪了、挪了多少。被点的挪了 1px 以上退出码是 1；其余的挪位只列出来，点一下展开一段是允许的（`design-spec.md` 第 16 节），要不要紧自己判。
+- 步骤写法、选项在脚本文件头。第一步放 `selfcheck`：它往内容顶上塞 30px 再量，报出 30 才说明这把尺子量得出挪位，后面的 0 才可信。
+- 照用户的操作量全套，不只量第一下：连做几次、做了再撤、全选与取消、先滚下去再做、手机宽度（`--width 375`）。12-25 用它重放勾选，第一下是 0，第二下才露出批量条横移（数字不等宽 1px；提现页多出一句提示 86px）。
+- 修之前先跑一遍留下数字，修完同一条命令再跑；量出来的毛病修掉后，在 `panel/frontend/tests/ui/steady.spec.ts` 加一条守卫。
+- 录屏是 webm，带一个跟着鼠标的圆点；发给用户前自己用 view_media 看过。给用户看的那一段不放 `selfcheck`（它会让页面真跳一下）。
 
 ### 记录格式
 
