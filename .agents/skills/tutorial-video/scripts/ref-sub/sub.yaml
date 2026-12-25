@@ -1,0 +1,13 @@
+mode: rule
+proxies:
+  - {name: 香港 01, type: http, server: 127.0.0.1, port: 8088}
+  - {name: 香港 02, type: http, server: 127.0.0.1, port: 8088}
+  - {name: 日本 01, type: http, server: 127.0.0.1, port: 8088}
+  - {name: 新加坡 01, type: http, server: 127.0.0.1, port: 8088}
+  - {name: 美国 01, type: http, server: 127.0.0.1, port: 8088}
+  - {name: 台湾 01, type: http, server: 127.0.0.1, port: 8088}
+proxy-groups:
+  - {name: 节点选择, type: select, proxies: [香港 01, 香港 02, 日本 01, 新加坡 01, 美国 01, 台湾 01]}
+  - {name: 流媒体, type: select, proxies: [节点选择, 香港 01, 香港 02, 日本 01, 新加坡 01, 美国 01, 台湾 01]}
+rules:
+  - MATCH,节点选择
