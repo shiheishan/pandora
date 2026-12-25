@@ -98,6 +98,8 @@ export interface ResellerState {
   status: '' | 'active' | 'suspended'
   brand: string
   telegram: string
+  /** 加群按钮文字，空 = 缺省文字 */
+  telegramLabel: string
   customLines: string[]
   /** 品牌简介与介绍（礼品卡兑换后的导入页显示） */
   tagline: string
@@ -148,6 +150,7 @@ function seed(userId: string): ResellerState {
     status: 'active',
     brand: '',
     telegram: '',
+    telegramLabel: '',
     customLines: [],
     tagline: '',
     intro: '',
@@ -352,6 +355,7 @@ export const reseller: MockModule = {
         status: r.status,
         brand_name: isReseller ? r.brand : '',
         telegram_url: isReseller ? r.telegram : '',
+        telegram_label: isReseller ? r.telegramLabel : '',
         custom_lines: isReseller ? r.customLines : [],
         tagline: isReseller ? r.tagline : '',
         intro: isReseller ? r.intro : '',
@@ -396,15 +400,20 @@ export const reseller: MockModule = {
     },
 
     'POST /v1/me/reseller/telegram': async (ctx) => {
-      const body = await readStrict(ctx, ['telegram_url'])
+      const body = await readStrict(ctx, ['telegram_url', 'telegram_label'])
       if (!body) return
       const r = rs(ctx.user.userId)
       const link = normalizeTelegram(typeof body.telegram_url === 'string' ? body.telegram_url : '')
       if (link === null) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { telegram_url: '要填 https://t.me/ 开头的群链接，最多 200 个字符' })
+      // 同 Go：去首尾空白，最多 20 个字、不许控制字符
+      const label = (typeof body.telegram_label === 'string' ? body.telegram_label : '').trim()
+      // eslint-disable-next-line no-control-regex
+      if ([...label].length > 20 || /[\u0000-\u001f\u007f-\u009f]/.test(label)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { telegram_label: '按钮文字最多 20 个字' })
       if (r.status === '') return ctx.fail(403, 'forbidden', NOT_RESELLER)
       // 暂停中不能改（同 Go：后台可能刚清掉一条不合适的）
       if (r.status !== 'active') return ctx.fail(403, 'forbidden', SUSPENDED)
       r.telegram = link
+      r.telegramLabel = label
       ctx.send(204)
     },
 

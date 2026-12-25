@@ -30,6 +30,8 @@ const (
 	// 自定义线路最多几条、每条几个字（条数与 00228 的 CHECK 一致）
 	customLinesMax   = 3
 	customLineMaxLen = 30
+	// 导入页加群按钮文字的长度（与 00252 的 CHECK 一致）
+	telegramLabelMax = 20
 )
 
 // ApplicationView 是一条申请（用户端看自己最近一条，后台看列表）。
@@ -56,6 +58,8 @@ type Me struct {
 	BrandName string
 	// TelegramURL 是分销商的 TG 群链接，空串 = 没填
 	TelegramURL string
+	// TelegramLabel 是加群按钮上的文字，空串 = 用缺省文字
+	TelegramLabel string
 	// CustomLines 是分销商的自定义线路，空 = 没填
 	CustomLines []string
 	// Tagline、Intro 是品牌简介与介绍（他卖出的订阅的导入页显示），空串 = 没填
@@ -105,7 +109,7 @@ func (s *Service) MyReseller(ctx context.Context) (Me, error) {
 	}
 	// 分销商看到的是自己生效的折扣与每天上限（专属的优先），与开、续时扣钱、限量同一个口径
 	out.Status, out.BrandName, out.DiscountBP, out.DailyLimit = m.Status, m.BrandName, discountOf(m, cfg), dailyLimitOf(m, cfg)
-	out.TelegramURL, out.CustomLines, out.Tagline, out.Intro = m.TelegramURL, m.CustomLines, m.Tagline, m.Intro
+	out.TelegramURL, out.TelegramLabel, out.CustomLines, out.Tagline, out.Intro = m.TelegramURL, m.TelegramLabel, m.CustomLines, m.Tagline, m.Intro
 	if out.Balance, err = s.balances.Balance(ctx, p.UserID); err != nil {
 		return Me{}, err
 	}
@@ -221,9 +225,10 @@ func (s *Service) SetBrand(ctx context.Context, brand string) error {
 	})
 }
 
-// SetTelegram 是分销商改自己的 TG 群链接（他卖出的订阅的导入页上「一键加入 TG 群」；空串 = 不显示）。
+// SetTelegram 是分销商改自己的 TG 群链接与按钮文字（他卖出的订阅的导入页上的加群按钮；链接空串 = 不显示，
+// 文字空串 = 用缺省的「加入 Telegram 群」）。
 // 暂停中不能改（403）：暂停期间导入页本来就不显示，后台也可能刚清掉一条不合适的链接，不能让他再填回去。
-func (s *Service) SetTelegram(ctx context.Context, raw string) error {
+func (s *Service) SetTelegram(ctx context.Context, raw, rawLabel string) error {
 	p, err := principal(ctx)
 	if err != nil {
 		return err
@@ -231,6 +236,10 @@ func (s *Service) SetTelegram(ctx context.Context, raw string) error {
 	link, ok := tglink.Normalize(raw)
 	if !ok {
 		return errs.Invalid(map[string]string{"telegram_url": tglink.Message})
+	}
+	label := strings.TrimSpace(rawLabel)
+	if utf8.RuneCountInString(label) > telegramLabelMax || hasControl(label) {
+		return errs.Invalid(map[string]string{"telegram_label": "按钮文字最多 20 个字"})
 	}
 	return s.tx.Do(ctx, func(ctx context.Context) error {
 		m, ok, err := s.repo.Reseller(ctx, p.UserID, true)
@@ -243,13 +252,15 @@ func (s *Service) SetTelegram(ctx context.Context, raw string) error {
 		if m.Status != StatusActive {
 			return errSuspended
 		}
-		if m.TelegramURL == link {
+		if m.TelegramURL == link && m.TelegramLabel == label {
 			return nil
 		}
-		if err := s.repo.UpdateReseller(ctx, p.UserID, map[string]any{"telegram_url": link}, s.clock()); err != nil {
+		if err := s.repo.UpdateReseller(ctx, p.UserID, map[string]any{"telegram_url": link, "telegram_label": label}, s.clock()); err != nil {
 			return err
 		}
-		return s.writeAudit(ctx, ActionTelegramChanged, resourceUser, p.UserID, map[string]any{"before": m.TelegramURL, "after": link})
+		return s.writeAudit(ctx, ActionTelegramChanged, resourceUser, p.UserID, map[string]any{
+			"before": m.TelegramURL, "after": link, "label_before": m.TelegramLabel, "label_after": label,
+		})
 	})
 }
 

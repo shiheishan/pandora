@@ -176,6 +176,8 @@ type ResellerView struct {
 	BrandName string
 	// TelegramURL 是分销商自己填的 TG 群链接（导入页「一键加入 TG 群」），空串 = 没填
 	TelegramURL string
+	// TelegramLabel 是分销商自己填的加群按钮文字，空串 = 用缺省文字
+	TelegramLabel string
 	// CustomLines 是分销商自己填的自定义线路（他卖出的订阅里的占位节点），空 = 没填
 	CustomLines []string
 	// Tagline、Intro 是分销商自己填的品牌简介与介绍（导入页显示），空串 = 没填
@@ -219,7 +221,7 @@ func (s *Service) AdminResellers(ctx context.Context, status string, limit, offs
 	out := ResellerPage{Items: make([]ResellerView, 0, len(rows)), Total: total}
 	for _, m := range rows {
 		out.Items = append(out.Items, ResellerView{
-			UserID: m.UserID, Email: emails[m.UserID], Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, CustomLines: m.CustomLines, Note: m.Note,
+			UserID: m.UserID, Email: emails[m.UserID], Status: m.Status, BrandName: m.BrandName, TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, CustomLines: m.CustomLines, Note: m.Note,
 			Tagline: m.Tagline, Intro: m.Intro,
 			DiscountBP: m.DiscountBP, DailyLimit: m.DailyLimit, ApprovedAt: m.ApprovedAt,
 		})
@@ -287,7 +289,7 @@ type ResellerUpdate struct {
 	Note       *string
 	Discount   *DiscountUpdate
 	DailyLimit *DailyLimitUpdate
-	// ClearTelegram 是清掉分销商填的 TG 群链接（不合适的群，导入页随即不再显示）；后台只能清，不能代填
+	// ClearTelegram 是清掉分销商填的 TG 群链接与按钮文字（不合适的群，导入页随即不再显示）；后台只能清，不能代填
 	ClearTelegram bool
 	// ClearIntro 是清掉分销商填的品牌简介与介绍（不合适的内容，导入页随即不再显示）；同样只能清，不能代填
 	ClearIntro bool
@@ -368,9 +370,12 @@ func (s *Service) AdminUpdateReseller(ctx context.Context, userID uuid.UUID, in 
 				return err
 			}
 		}
-		if in.ClearTelegram && m.TelegramURL != "" {
-			cols["telegram_url"] = ""
-			if err := s.writeAudit(ctx, ActionTelegramChanged, resourceUser, userID, map[string]any{"before": m.TelegramURL, "after": ""}); err != nil {
+		// 按钮文字随链接一起清：清掉的可能正是文字不合适
+		if in.ClearTelegram && (m.TelegramURL != "" || m.TelegramLabel != "") {
+			cols["telegram_url"], cols["telegram_label"] = "", ""
+			if err := s.writeAudit(ctx, ActionTelegramChanged, resourceUser, userID, map[string]any{
+				"before": m.TelegramURL, "after": "", "label_before": m.TelegramLabel, "label_after": "",
+			}); err != nil {
 				return err
 			}
 		}

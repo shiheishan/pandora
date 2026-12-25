@@ -4,8 +4,8 @@ import { expiryText, linkHost, linkTail, missHint, readData, usageRatio } from '
 
 describe('订阅导入页', () => {
   it('读服务端数据：页面上会变成链接的地址只收 http(s)', () => {
-    const d = readData({ title: 'x', renew_url: 'javascript:alert(1)', telegram_url: 'https://t.me/g', shortlink_url: 'data:text/html,x', used: -1, total: 'big' })
-    expect(d).toMatchObject({ title: 'x', renew_url: '', telegram_url: 'https://t.me/g', shortlink_url: '', used: 0, total: 0, expired: false })
+    const d = readData({ title: 'x', renew_url: 'javascript:alert(1)', telegram_url: 'https://t.me/g', telegram_label: 7, shortlink_url: 'data:text/html,x', used: -1, total: 'big' })
+    expect(d).toMatchObject({ title: 'x', renew_url: '', telegram_url: 'https://t.me/g', telegram_label: '', shortlink_url: '', used: 0, total: 0, expired: false })
     expect(readData(null).link).toBe('')
   })
 

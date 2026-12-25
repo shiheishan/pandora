@@ -235,7 +235,7 @@ function Center({ me }: { me: ResellerMe }) {
       <IntroSheet open={sheet === 'intro'} onClose={() => setSheet(null)} tagline={me.tagline} intro={me.intro} />
       <LinksSheet open={sheet === 'links'} onClose={() => setSheet(null)} />
       <BrandSheet open={sheet === 'brand'} onClose={() => setSheet(null)} current={me.brand_name} />
-      <TelegramSheet open={sheet === 'tg'} onClose={() => setSheet(null)} current={me.telegram_url} />
+      <TelegramSheet open={sheet === 'tg'} onClose={() => setSheet(null)} current={me.telegram_url} currentLabel={me.telegram_label} />
       <CustomLinesSheet open={sheet === 'lines'} onClose={() => setSheet(null)} current={me.custom_lines} />
     </div>
   )

@@ -159,7 +159,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
       {data.telegram_url && (
         <Btn full tone="soft" className={css.action} href={data.telegram_url} target="_blank" rel="noopener noreferrer">
           <Icon name="send" />
-          加入 Telegram 群
+          {data.telegram_label || '加入 Telegram 群'}
         </Btn>
       )}
 

@@ -33,8 +33,8 @@ func inServing(t *testing.T, e *env, ctx context.Context, subID uuid.UUID) bool 
 }
 
 type fakeBrands struct {
-	name, telegram string
-	lines          []string
+	name, telegram, label string
+	lines                 []string
 }
 
 func (f fakeBrands) Brand(context.Context, uuid.UUID) (ResellerBrand, error) {
@@ -42,12 +42,12 @@ func (f fakeBrands) Brand(context.Context, uuid.UUID) (ResellerBrand, error) {
 }
 
 func (f fakeBrands) ImportBrand(context.Context, uuid.UUID) (ResellerImportBrand, error) {
-	return ResellerImportBrand{TelegramURL: f.telegram}, nil
+	return ResellerImportBrand{TelegramURL: f.telegram, TelegramLabel: f.label}, nil
 }
 
 func TestResellerPendingActivatesOnFirstPull(t *testing.T) {
 	de := newDeliveryEnv(t, true)
-	de.svc.UseResellerBrands(fakeBrands{name: "星河加速", telegram: "https://t.me/+ResellerGrp"})
+	de.svc.UseResellerBrands(fakeBrands{name: "星河加速", telegram: "https://t.me/+ResellerGrp", label: "进群领教程"})
 	base := de.txCtx()
 	ctx := pullCtx(base, "198.51.100.7", "clash-verge/v2.5.8")
 	user := newUser(t, de.env, ctx)
@@ -133,8 +133,8 @@ func TestResellerPendingActivatesOnFirstPull(t *testing.T) {
 	if err != nil || !v.Pending || v.ExpireText != resellerPendingExpireText {
 		t.Fatalf("分销订阅导入页：%+v %v", v, err)
 	}
-	if v.TelegramURL != "https://t.me/+ResellerGrp" || v.ShortlinkURL != "" {
-		t.Fatalf("分销导入页应用分销商的群链接、不带站点的短链：tg=%q shortlink=%q", v.TelegramURL, v.ShortlinkURL)
+	if v.TelegramURL != "https://t.me/+ResellerGrp" || v.TelegramLabel != "进群领教程" || v.ShortlinkURL != "" {
+		t.Fatalf("分销导入页应用分销商的群链接与按钮文字、不带站点的短链：tg=%q label=%q shortlink=%q", v.TelegramURL, v.TelegramLabel, v.ShortlinkURL)
 	}
 	// 后台「客户端下载」填的地址分销导入页也带
 	de.svc.settings = downloadsSite{apps: testDownloads}

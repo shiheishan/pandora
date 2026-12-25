@@ -243,7 +243,7 @@ func (s *Service) ImportBrand(ctx context.Context, userID uuid.UUID) (subsvc.Res
 	if err != nil || !ok || m.Status != StatusActive {
 		return subsvc.ResellerImportBrand{}, err
 	}
-	return subsvc.ResellerImportBrand{TelegramURL: m.TelegramURL, Tagline: m.Tagline, Intro: m.Intro}, nil
+	return subsvc.ResellerImportBrand{TelegramURL: m.TelegramURL, TelegramLabel: m.TelegramLabel, Tagline: m.Tagline, Intro: m.Intro}, nil
 }
 
 // dayStart 是站点时区的今天零点（每日开通上限从这里数）；时区无效时按 UTC。

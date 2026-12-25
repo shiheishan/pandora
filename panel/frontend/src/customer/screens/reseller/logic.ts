@@ -17,6 +17,10 @@ export const LABEL_MAX = 16
 export const BRAND_MAX = 40
 // TG_MAX 是 TG 群链接长度上限，和后端 tglink.MaxLen 一致
 export const TG_MAX = 200
+// TG_LABEL_MAX 是导入页加群按钮文字的长度上限，和后端 telegramLabelMax、00252 的 CHECK 一致
+export const TG_LABEL_MAX = 20
+// TG_LABEL_DEFAULT 是没填按钮文字时导入页显示的，与 customer/import/ImportPage.tsx 同字
+export const TG_LABEL_DEFAULT = '加入 Telegram 群'
 /** 自定义线路最多几条、每条几个字（Go reseller customLinesMax、customLineMaxLen） */
 export const CUSTOM_LINES_MAX = 3
 export const CUSTOM_LINE_MAX = 30

@@ -211,7 +211,7 @@ export function useSetTelegram() {
   const api = useApi()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (url: string) => api.post('v1/me/reseller/telegram', noContent, { body: { telegram_url: url } }),
+    mutationFn: (v: { url: string; label: string }) => api.post('v1/me/reseller/telegram', noContent, { body: { telegram_url: v.url, telegram_label: v.label } }),
     onSuccess: () => void client.invalidateQueries({ queryKey: RESELLER_KEY, exact: true }),
   })
 }

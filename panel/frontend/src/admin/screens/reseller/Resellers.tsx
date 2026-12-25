@@ -212,6 +212,7 @@ function ResellerDetail({ reseller: m, onClose }: { reseller: Reseller | null; o
                 </a>
               </KvRow>
             )}
+            {m.telegram_url && m.telegram_label && <KvRow label="加群按钮">{m.telegram_label}</KvRow>}
             {m.custom_lines.length > 0 && (
               <KvRow label="自定义线路">
                 <span className={css.lines}>{m.custom_lines.join('\n')}</span>
