@@ -26,6 +26,7 @@ globs:
 - 知识库只做中文：没有平台、语言、客户端版本与「这篇文章有帮助吗」，列表与正文只带 `kind` / `q`，不要加回。文章与指南文末同一行文字链接「仍未解决？提交工单 ›」（`UpdateGuide.tsx` 的 `StillStuck`）。
 - 正文是纯文本 / Markdown 源码，只认「## 」行作小标题、空行分段，全部渲染成文本节点，不用 innerHTML。
 - 内置一篇「在 App 里点一次更新」（不是后台文章）：`#/help?update=<ios|android|mac|windows>`，走查询参数不占文章 slug；目录最上面置顶一行「节点不对？在 App 里更新 ›」，链到这台设备（`thisDevice()`）那一篇，指南页里先选设备、再选 App（两组胶囊，手机上折行、全部露出），只显示选中 App 的三步（编号 1、2，成功标志打勾）；App 写在地址的 `app=`，没有就用推荐的第一个（`guideApp`）；配置名是哪个、找不到按钮怎么办是文末两行小注。内容在 `common/app-update.ts` 的 `APP_UPDATE`，`common/clients.ts` 推荐的每个 App 一段：在哪个页面、点哪个按钮、看到什么算成功，末尾给「删掉再添加一次」的退路；中文界面按钮带禁用词的写英文界面的名字。给 `clients.ts` 加 App 要同时加一段（守卫 `common.test.ts`「clients.ts 推荐的每个 App 都有一段」）
+- 内置的「上手教程」（xiaobai 12-25 定：每个平台只做首推的一个 App，安卓 FlClash、电脑 Clash Verge Rev、苹果 Stash）：`#/help?tutorial=<flclash|clash-verge|stash>`，目录里「节点不对？」下面一组「上手教程」三行；宽屏什么都没点（也没在搜索）时右列放这台设备首推的那一篇，不再默认打开后台的第一篇文章。一篇自上而下：图标与一句话、下载（每个系统一个按钮，地址先用后台「客户端下载」填的，没填用订阅导入页那份 `import/downloads.ts`，图标用 `import/icons/` 经 `iconKey` 取，不另存一份）、示意演示（照 App 中文界面画的示意图，`help/mocks/`，每步圈出要点的地方；「播放演示」每 3.8 秒自动走一步，像录屏，点任一步跳过去）、每一步的文字、「用顺手以后」两条。步骤与按钮名在 `help/tutorials.ts`，按钮名照 App 原文登记成 `{ button }`（禁用词守卫放行它和 `help/mocks/` 目录）。示意图整块 `aria-hidden`，步骤文字把每一步写全；颜色是那个 App 自己的，不随主题与深色变。App 改版、按钮改名时照新版的中文界面一起改两处。
 - 搜索交给后端 `q`（要匹配正文，列表拿不到正文）。
 
 消息：

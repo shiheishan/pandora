@@ -11,6 +11,8 @@ import type { CustomerScreenProps } from '../index'
 import { useHelpPage, useHelpPages, type ContentPage } from './queries'
 import { articleBlocks, helpGroups, SEARCH_MAX } from './logic'
 import { ARTICLE, BackToList, guideApp, StillStuck, TOC_ROW, UpdateGuide, UpdateGuideToc } from './UpdateGuide'
+import { TutorialGuide } from './Tutorial'
+import { parseTutorial, tutorialFor, TUTORIAL_PARAM, TUTORIALS, type TutorialId } from './tutorials'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -20,14 +22,17 @@ export default function Help({ rest }: CustomerScreenProps) {
   const { query } = useHashLocation()
   const guideRaw = routeSlug === null ? query.get(UPDATE_GUIDE_PARAM) : null
   const guide = guideRaw === null ? null : parseGuideDevice(guideRaw, thisDevice())
+  // 内置的 App 教程：#/help?tutorial=<代号>；宽屏什么都没指定时右列放这台设备首推 App 的那一篇
+  const picked = routeSlug === null && guide === null ? parseTutorial(query.get(TUTORIAL_PARAM)) : null
   const [input, setInput] = useState('')
   const q = useDebounced(input.trim(), SEARCH_DEBOUNCE_MS)
   const pages = useHelpPages(q)
   const groups = pages.data ? helpGroups(pages.data) : []
-  // 宽屏没指定文章时右列显示目录第一篇；搜索时即第一条命中
-  const slug = guide ? null : (routeSlug ?? groups[0]?.items[0]?.slug ?? null)
+  // 搜索时右列显示第一条命中的文章
+  const slug = guide || picked ? null : (routeSlug ?? (q ? (groups[0]?.items[0]?.slug ?? null) : null))
+  const tutorial = guide || slug ? null : (picked ?? tutorialFor(thisDevice()))
 
-  const reading = routeSlug !== null || guide !== null
+  const reading = routeSlug !== null || guide !== null || picked !== null
 
   return (
     // 宽屏左目录右文章；手机目录与文章分两屏
@@ -47,6 +52,7 @@ export default function Help({ rest }: CustomerScreenProps) {
         </label>
         <nav aria-label="帮助文章" className="flex flex-col rounded-[20px] bg-card p-2 shadow-[var(--lift)]">
           <UpdateGuideToc current={guide} />
+          <TutorialToc current={picked?.id ?? null} />
           {pages.isPending ? (
             <SkeletonOf label="文章目录加载中">
               <Toc groups={[{ category: '分类', items: ['第一篇文章的标题', '第二篇', '第三篇文章标题'].map((title) => ({ slug: title, title })) }]} current={null} />
@@ -70,9 +76,34 @@ export default function Help({ rest }: CustomerScreenProps) {
         </nav>
       </div>
       <div className={cn('min-w-0', !reading && 'max-[959px]:hidden')}>
-        {guide ? <UpdateGuide device={guide} app={guideApp(guide, query.get('app'))} /> : slug && <Article key={slug} slug={slug} />}
+        {guide ? (
+          <UpdateGuide device={guide} app={guideApp(guide, query.get('app'))} />
+        ) : tutorial ? (
+          <TutorialGuide key={tutorial.id} tutorial={tutorial} />
+        ) : (
+          slug && <Article key={slug} slug={slug} />
+        )}
       </div>
     </div>
+  )
+}
+
+/** 目录里置顶的「App 教程」一组：每个平台首推的那一个 */
+function TutorialToc({ current }: { current: TutorialId | null }) {
+  return (
+    <section className="mt-4">
+      <h3 className="px-3 pt-2 pb-1 text-label font-normal text-muted-foreground">上手教程</h3>
+      <ul>
+        {TUTORIALS.map((t) => (
+          <li key={t.id}>
+            <a className={TOC_ROW} href={href('/help', { [TUTORIAL_PARAM]: t.id })} aria-current={t.id === current ? 'page' : undefined}>
+              <span className="min-w-0 flex-1">{t.label}</span>
+              <Icon name="chev" size={16} className="shrink-0 text-muted-foreground min-[960px]:hidden" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

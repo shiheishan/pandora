@@ -86,8 +86,8 @@ const APP_KEYS: Readonly<Record<string, string>> = {
 
 export const appKey = (app: string): string | null => APP_KEYS[app] ?? null
 
-// 只能复制链接的 App 不进「点了导入」的统计，只有图标
-const COPY_ONLY_ICONS: Readonly<Record<string, string>> = { v2rayNG: 'v2rayng', v2rayN: 'v2rayn', 'Quantumult X': 'quantumult-x', Loon: 'loon' }
+// 不进「点了导入」统计的 App 只有图标：只能复制链接的几个，和只在帮助中心教程里出现的 FlClash
+const COPY_ONLY_ICONS: Readonly<Record<string, string>> = { v2rayNG: 'v2rayng', v2rayN: 'v2rayn', 'Quantumult X': 'quantumult-x', Loon: 'loon', FlClash: 'flclash' }
 
 export const iconKey = (app: string): string | null => appKey(app) ?? COPY_ONLY_ICONS[app] ?? null
 

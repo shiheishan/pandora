@@ -2,7 +2,7 @@ import type { Device } from '../screens/common/clients'
 
 // ---------------------------------------------------------------------------
 // 导入页每个 App 的官方下载地址（2026-12-25 逐条请求核过）。只收 App Store、官网、官方 GitHub 发布页的文件，点了就下对应系统的安装包。
-// 安卓给通用包：浏览器认不出手机的芯片，分架构的包装错了只会报「解析失败」。
+// 安卓给通用包：浏览器认不出手机的芯片，分架构的包装错了只会报「解析失败」。FlClash 没有通用包，给 arm64（近几年的手机都是），帮助中心教程里另给发布页链接。
 // 有「最新版」固定地址的用固定地址；其余文件名带版本号，只能写死，升级做法见 deps-upgrade skill 第 7 节。
 // Clash Mi 不用它官网的下载页：那一页会转到一批第三方 GitHub 代理，安装包没法保证没被换过。
 // ---------------------------------------------------------------------------
@@ -32,6 +32,8 @@ const DOWNLOADS: Readonly<Record<Device, Readonly<Record<string, string>>>> = {
     'Clash Mi': `${CLASH_MI}_android_arm.apk`,
     v2rayNG: github('2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_universal.apk'),
     'sing-box': `${SING_BOX}/SFA-1.14.11-universal.apk`,
+    // 帮助中心的安卓教程用，导入页不列它
+    FlClash: github('chen08209/FlClash/releases/download/v0.9.7/FlClash-0.9.7-android-arm64.apk'),
   },
   mac: {
     'Clash Verge': `${CLASH_VERGE}_aarch64.dmg`,

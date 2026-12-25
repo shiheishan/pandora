@@ -153,7 +153,7 @@ function Step({ mark, children }: { mark: ReactNode; children: ReactNode }) {
  * 一步的文字：App 自己的按钮名、页面名照它的中文界面原样写，做成按钮样式（用户 10-08 定的例外）；
  * 带说明的按钮在这一篇里第一次出现时，后面补半句「（就是更新你添加的那条链接）」
  */
-function GuideLine({ text, explained }: { text: GuideText; explained: Set<string> }) {
+export function GuideLine({ text, explained }: { text: GuideText; explained: Set<string> }) {
   if (typeof text === 'string') return <>{text}</>
   return (
     <>
