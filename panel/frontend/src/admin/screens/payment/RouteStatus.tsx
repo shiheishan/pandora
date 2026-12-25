@@ -17,7 +17,6 @@ export function RouteStatus({ provider }: { provider: Provider }) {
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`${provider.display_name} 收款方式明细`}
         className="-mx-2 flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-2 py-1 text-left text-label transition-colors outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-sunken"
       >
         {routes.slice(0, SHOWN).map((r) => {

@@ -34,7 +34,7 @@ export function EmailField({
       <b className="max-w-[min(10rem,calc(100vw-14rem))] truncate font-semibold">{support.domain}</b>
       <Popover>
         <PopoverTrigger className={`${LINK} flex-none pl-1`}>看看支持哪些</PopoverTrigger>
-        <PopoverContent align="end" className="w-auto max-w-72">
+        <PopoverContent align="end" aria-label="支持的邮箱" className="w-auto max-w-72">
           支持 {suffixes.join('、')}
         </PopoverContent>
       </Popover>

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from './cx'
 import css from './Menu.module.css'
-import { anchorMoved, menuPlacement, visibleArea, type MenuPlacement } from './menu-placement'
+import { anchorMoved, menuAlign, menuPlacement, visibleArea, type MenuPlacement } from './menu-placement'
 
 /**
  * 菜单浮起来（position: fixed，按触发按钮在视口里的位置摆）：放在会裁切内容的容器里时用。
@@ -98,6 +98,8 @@ export function Menu({
   const pendingFocus = useRef<'first' | 'last' | null>(null)
   const menu = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPlacement>({ side: placement })
+  // 实际和按钮哪一边对齐：照 align 放会伸出屏幕时换一边（menuAlign）
+  const [alignNow, setAlignNow] = useState(align)
   const floating = useContext(MenuFloatContext)
   const [fixedAt, setFixedAt] = useState<CSSProperties | null>(null)
 
@@ -111,15 +113,17 @@ export function Menu({
     // 浮起来时只受视口限制；否则还要与每个会裁切的祖先取交集
     const area = floating ? { top: 0, bottom: window.innerHeight } : visibleArea(root.current ?? trigger)
     const next = menuPlacement(rect, area, el.offsetHeight, placement)
+    const nextAlign = menuAlign(rect, el.offsetWidth, window.innerWidth, align)
     if (floating) {
       const gap = 6
       const vertical = next.side === 'top' ? { top: 'auto', bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap, bottom: 'auto' }
-      const horizontal = align === 'end' ? { right: Math.max(0, window.innerWidth - rect.right), left: 'auto' } : { left: Math.max(0, rect.left), right: 'auto' }
+      const horizontal = nextAlign === 'end' ? { right: Math.max(0, window.innerWidth - rect.right), left: 'auto' } : { left: Math.max(0, rect.left), right: 'auto' }
       setFixedAt({ ...vertical, ...horizontal })
     }
     // 限高直接写 DOM：上面为了量自然高度清掉了它，state 没变时 React 不会再写回去
     el.style.maxHeight = next.maxHeight == null ? '' : `${next.maxHeight}px`
     setPlace((prev) => (prev.side === next.side && prev.maxHeight === next.maxHeight ? prev : next))
+    setAlignNow(nextAlign)
   }, [open, entries, header, placement, floating, align])
 
   // 浮起来的菜单：页面（或表格横向）滚动、窗口变化后位置就不对了，收起；菜单自己内部滚动、没让按钮挪位的滚动不算
@@ -220,7 +224,7 @@ export function Menu({
           ref={menu}
           role="menu"
           aria-label={label}
-          className={cx(css.menu, align === 'end' ? css.end : css.start, place.side === 'top' && css.top, place.maxHeight != null && css.capped, floating && css.floating, menuClassName)}
+          className={cx(css.menu, alignNow === 'end' ? css.end : css.start, place.side === 'top' && css.top, place.maxHeight != null && css.capped, floating && css.floating, menuClassName)}
           style={floating && fixedAt ? fixedAt : undefined}
           onKeyDown={onMenuKeyDown}
         >
