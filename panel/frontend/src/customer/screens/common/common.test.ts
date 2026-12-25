@@ -429,7 +429,7 @@ describe('clients', () => {
     expect(guessDeviceFromName('工作电脑')).toBe('windows')
     expect(guessDeviceFromName(null)).toBe('ios')
     expect(shareMessage('ios', 'https://x/s/1')).toBe('在 iPhone 或 iPad 上装 Shadowrocket（App Store 搜索）→ 打开下面这条链接 → 点「添加」。\nhttps://x/s/1')
-    expect(shareMessage('android', 'u')).toContain('Clash Meta for Android')
+    expect(shareMessage('android', 'u')).toContain('装 FlClash')
   })
 
   it('协议展示名与倍率标签', () => {

@@ -49,4 +49,9 @@ describe('App 资料表', () => {
     expect(appLink('Clash Mi', 'https://s.example.test/a', 'n', 'ios')).toMatch(/^clashmi:\/\//)
     expect(appLink('Clash Mi', 'https://s.example.test/a', 'n', 'android')).toMatch(/^clash:\/\//)
   })
+
+  it('FlClash 用自己的 flclash://，只带 url：clash:// 会被 Clash Meta for Android 抢走', () => {
+    const url = 'https://s.example.test/a?b=c'
+    expect(appLink('FlClash', url, 'n', 'android')).toBe(`flclash://install-config?url=${encodeURIComponent(url)}`)
+  })
 })

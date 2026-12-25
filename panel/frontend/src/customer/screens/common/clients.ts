@@ -13,7 +13,7 @@ export const DEVICE_LABEL: Readonly<Record<Device, string>> = { ios: 'iPhone', a
 export const DEVICE_SAY: Readonly<Record<Device, string>> = { ios: 'iPhone / iPad', android: '安卓手机', mac: 'Mac 电脑', windows: 'Windows 电脑' }
 /** 转发说明里的设备：「在 iPhone 或 iPad 上装…」 */
 const OTHER_SAY: Readonly<Record<Device, string>> = { ios: ' iPhone 或 iPad ', android: '安卓手机', mac: ' Mac ', windows: ' Windows 电脑' }
-const STORE: Readonly<Record<Device, string>> = { ios: 'App Store 搜索', android: '应用商店或官网下载', mac: '官网下载', windows: '官网下载' }
+const STORE: Readonly<Record<Device, string>> = { ios: 'App Store 搜索', android: '官网下载', mac: '官网下载', windows: '官网下载' }
 
 export interface ClientApp {
   /** 表里的 App 是 AppName；后台「客户端下载」另加的 App 不在表里 */
@@ -31,8 +31,9 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
     rest: [app('Clash Mi'), app('星拓 Nextin'), app('Quantumult X'), app('Loon'), app('sing-box')],
   },
   android: {
-    top: [app('Clash Meta for Android'), app('Hiddify')],
-    rest: [app('Clash Mi'), app('v2rayNG'), app('sing-box')],
+    // FlClash 是帮助中心的安卓首推（help/tutorials.ts）；它只有分架构的包，下一个 Clash Meta for Android 是通用包
+    top: [app('FlClash', '老手机装不上的，用下面的 Clash Meta'), app('Clash Meta for Android')],
+    rest: [app('Hiddify'), app('Clash Mi'), app('v2rayNG'), app('sing-box')],
   },
   mac: {
     top: [app('Clash Verge')],
