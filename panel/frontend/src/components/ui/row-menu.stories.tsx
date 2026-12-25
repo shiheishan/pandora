@@ -15,8 +15,7 @@ const meta = {
       { key: 'delete', label: '删除', danger: true, onSelect: fn() },
     ],
   },
-  // 菜单浮在按钮下面、不占版面：给画布留出它展开的地方。
-  // 菜单和按钮右对齐、往左展开，没有横向避让，所以按钮照真实用法放在一行的右端
+  // 菜单浮在按钮下面、不占版面：给画布留出它展开的地方。按钮照真实用法放在一行的右端，菜单和按钮右对齐、往左展开
   decorators: [
     (Story) => (
       <div data-slot="row-menu-demo" className="flex min-h-48 max-w-xl items-start justify-end">
@@ -88,4 +87,21 @@ export const 放在行里: Story = {
       </ul>
     ),
   ],
+}
+
+/** 按钮贴着屏幕左边：右对齐会伸出屏幕，菜单改成和按钮左对齐、往右展开 */
+export const 靠左边缘: Story = {
+  decorators: [
+    (Story) => (
+      <div data-slot="row-menu-demo" className="fixed top-4 left-1 min-h-48">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, args }) => {
+    const menu = await openMenu(canvasElement, args.name)
+    const rect = menu.getBoundingClientRect()
+    await expect(rect.left).toBeGreaterThanOrEqual(0)
+    await expect(rect.right).toBeLessThanOrEqual(window.innerWidth)
+  },
 }

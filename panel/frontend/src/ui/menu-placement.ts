@@ -29,6 +29,19 @@ export function menuPlacement(
   return { side, maxHeight: Math.max(room[side], 120) }
 }
 
+/** 离视口左右边缘留的空 */
+const EDGE = 8
+
+/**
+ * 决定菜单和按钮哪一边对齐：end 是右边对齐、往左展开，start 相反。照 prefer 放会伸出视口、换一边放得下才换；
+ * 两边都放不下时照 prefer（不来回翻）。trigger 是触发按钮的矩形，width 是菜单宽度，viewport 是视口宽度。
+ */
+export function menuAlign(trigger: { left: number; right: number }, width: number, viewport: number, prefer: 'start' | 'end'): 'start' | 'end' {
+  const fits = { end: trigger.right - width >= EDGE, start: trigger.left + width <= viewport - EDGE }
+  const other = prefer === 'end' ? 'start' : 'end'
+  return !fits[prefer] && fits[other] ? other : prefer
+}
+
 /**
  * 按视口定位的浮层（浮起来的菜单、下拉列表）在外面滚动时要不要收：只看触发按钮真挪了没有。
  * 滚动事件比滚动本身晚一帧，页面刚滚完就点开时，那条迟到的事件到的时候按钮已经在打开时的位置上，不该把刚打开的浮层关掉；

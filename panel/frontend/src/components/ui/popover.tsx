@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
  * 点开才显示的小浮层：补充说明、某一项的明细。Esc、点外面都收起，焦点回到触发按钮。
  * 浮层挂在 body 上，不被表格的滚动容器裁掉；原生 <dialog> 在顶层，弹窗里用时要把 container 指到那个 dialog，否则会被它盖住。
  * React 的事件照组件树冒泡：放在整行可点的表格里时，外面包一层 stopPropagation。
+ * 浮层是 dialog，要有名字：里面放 PopoverTitle，没有标题的给 PopoverContent 传 aria-label。触发按钮的名字就用它上面看得见的字，不另写 aria-label。
  */
 function Popover(props: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root {...props} />

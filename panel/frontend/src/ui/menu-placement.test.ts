@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { menuPlacement } from './menu-placement'
+import { menuAlign, menuPlacement } from './menu-placement'
 
 // 可视区 0–800；菜单与按钮的缝加边距共 14px
 const area = { top: 0, bottom: 800 }
@@ -33,5 +33,32 @@ describe('menuPlacement', () => {
   it('可视区被裁切容器缩小时按缩小后的区域算', () => {
     // 容器 200–500：下方 500-430-14 = 56，上方 400-200-14 = 186
     expect(menuPlacement({ top: 400, bottom: 430 }, { top: 200, bottom: 500 }, 150, 'bottom')).toEqual({ side: 'top' })
+  })
+})
+
+// 视口宽 400，离边缘留 8px
+describe('menuAlign', () => {
+  it('右对齐、往左放得下时照偏好', () => {
+    expect(menuAlign({ left: 340, right: 368 }, 180, 400, 'end')).toBe('end')
+  })
+
+  it('按钮靠左边缘、右对齐会伸出左边时改成左对齐', () => {
+    // 右对齐的左边缘在 40 - 180 = -140
+    expect(menuAlign({ left: 12, right: 40 }, 180, 400, 'end')).toBe('start')
+  })
+
+  it('左对齐会伸出右边、右对齐放得下时改成右对齐', () => {
+    // 左对齐的右边缘在 340 + 180 = 520
+    expect(menuAlign({ left: 340, right: 368 }, 180, 400, 'start')).toBe('end')
+  })
+
+  it('刚好贴着留白放得下不翻，差 1px 才翻', () => {
+    expect(menuAlign({ left: 160, right: 188 }, 180, 400, 'end')).toBe('end')
+    expect(menuAlign({ left: 159, right: 187 }, 180, 400, 'end')).toBe('start')
+  })
+
+  it('两边都放不下时照偏好，不来回翻', () => {
+    expect(menuAlign({ left: 100, right: 128 }, 390, 400, 'end')).toBe('end')
+    expect(menuAlign({ left: 100, right: 128 }, 390, 400, 'start')).toBe('start')
   })
 })
