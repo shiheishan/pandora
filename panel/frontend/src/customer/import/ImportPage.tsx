@@ -9,13 +9,13 @@ import { appDownload, appLink, importCode } from '../screens/common/apps'
 import { CLIENTS, type ClientApp, DEVICE_LABEL, DEVICES, type Device } from '../screens/common/clients'
 import css from './ImportPage.module.css'
 import { compactBytes as bytes } from '../screens/common/traffic'
-import { AppRow, AppRows, appActionClass } from './AppRow'
+import { AppRow, AppRows, appAction } from './AppRow'
 import { RenewSheet } from './RenewSheet'
 import { useCopy } from './useCopy'
 import { expiringSoon, expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
 
 // ---------------------------------------------------------------------------
-// 订阅导入页，一屏看完：套餐、到期、「去续费」与用量（一张卡）→ 订阅链接与加群（一张卡）→ 选设备、每个 App 一行「下载」「导入」。
+// 订阅导入页，一屏看完：套餐、到期、「去续费」与用量（一张卡）→ 订阅链接与加群（一张卡）→ 选设备、每个 App 一行「下载」「导入」→ 店家说明。
 // 手机上点了「导入」2 秒后页面还在前台（App 没被拉起来），在列表下面说一次怎么办。
 // 只在手机上判：电脑浏览器拉 App 时先弹「要打开吗」，页面一直在前台，判了会冤枉装好的人。
 // ---------------------------------------------------------------------------
@@ -86,11 +86,11 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         download={appDownload(data.downloads, device, app.name)}
         action={
           link ? (
-            <Btn size="sm" className={appActionClass} tone={first && !data.expired && !(canRenew && renewFirst) ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
+            <Btn {...appAction(first && !data.expired && !(canRenew && renewFirst))} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
               导入
             </Btn>
           ) : (
-            <CopyButton link={data.link} label={`复制链接，到 ${app.name} 里粘贴`} />
+            <CopyButton inRow link={data.link} label={`复制链接，到 ${app.name} 里粘贴`} />
           )
         }
       />
@@ -172,12 +172,6 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
           </p>
         )}
       </div>
-      {data.intro && (
-        <section aria-label="店家说明">
-          <SectionTitle>店家说明</SectionTitle>
-          <p className={css.intro}>{data.intro}</p>
-        </section>
-      )}
 
       <SectionTitle>一键导入</SectionTitle>
       <Segmented
@@ -199,19 +193,25 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         {miss ? missHint(miss, here) : null}
       </p>
 
+      {/* 店家说明最多 500 字，放在列表上面会把「导入」推出屏幕（xiaobai 12-25 定） */}
+      {data.intro && (
+        <section aria-label="店家说明">
+          <SectionTitle>店家说明</SectionTitle>
+          <p className={css.intro}>{data.intro}</p>
+        </section>
+      )}
+
       {data.shop_renew_url && <RenewSheet open={renewing} onClose={() => setRenewing(false)} shop={data.shop_renew_url} link={data.link} />}
     </main>
   )
 }
 
-function CopyButton({ link, label }: { link: string; label: string }) {
+function CopyButton({ link, label, inRow = false }: { link: string; label: string; inRow?: boolean }) {
   const { state, copy } = useCopy(link, () => report('copy'))
   return (
     <span className={css.copy}>
       <Btn
-        size="sm"
-        className={appActionClass}
-        tone="soft"
+        {...(inRow ? appAction(false) : { size: 'sm', tone: 'soft', className: css.copyLink })}
         aria-label={label}
         onClick={copy}
       >

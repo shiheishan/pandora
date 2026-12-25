@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { Reveal, useToast } from '../../../ui'
 import { Btn, LinkChip, Sheet } from '../../kit'
 import { copyText } from '../../../core/clipboard'
-import { AppRow, AppRows, appActionClass } from '../../import/AppRow'
+import { AppRow, AppRows, appAction } from '../../import/AppRow'
 import { appDownload, appLink, downloadFor, extraDownloads } from './apps'
 import { CLIENTS, DEVICE_LABEL, DEVICES, detectDevice, guessDeviceFromName, shareMessage, type Device } from './clients'
 import { useClientDownloads } from './downloads'
@@ -120,7 +120,7 @@ function Here({ sub, url, tail, onAdded }: { sub: Subscription; url: string; tai
     const apps = [...CLIENTS[dev].top, ...CLIENTS[dev].rest]
     const extras = extraDownloads(configured, dev, apps.map((a) => a.name))
     const copyBtn = (name: string) => (
-      <Btn size="sm" tone="soft" className={appActionClass} aria-label={`复制链接，到 ${name} 里粘贴`} onClick={() => void copy(name)}>
+      <Btn {...appAction(false)} aria-label={`复制链接，到 ${name} 里粘贴`} onClick={() => void copy(name)}>
         复制
       </Btn>
     )
@@ -137,9 +137,7 @@ function Here({ sub, url, tail, onAdded }: { sub: Subscription; url: string; tai
               action={
                 link ? (
                   <Btn
-                    size="sm"
-                    className={appActionClass}
-                    tone={i === 0 ? 'primary' : 'soft'}
+                    {...appAction(i === 0)}
                     href={link}
                     aria-label={`添加到 ${app.name}`}
                     onClick={() => {
