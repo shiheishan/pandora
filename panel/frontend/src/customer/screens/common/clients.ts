@@ -39,7 +39,7 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
   mac: {
     top: [app('Clash Verge')],
     // App Store 里是 iPad 版跑在 Mac 上：只有 M 系列芯片、macOS 12 起能装
-    rest: [app('Clash Mi'), app('Hiddify'), app('Stash'), app('星拓 Nextin', '只支持 M 系列芯片的 Mac'), app('sing-box')],
+    rest: [app('Clash Mi'), app('Hiddify'), app('Stash'), app('星拓 Nextin', '仅 M 系列芯片'), app('sing-box')],
   },
   windows: {
     top: [app('Clash Verge')],
