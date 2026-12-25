@@ -48,7 +48,9 @@ func (s *Service) Pay(ctx context.Context, in PayInput) (paymentsvc.IntentResult
 		if err == nil && result.ChannelStatus == paymentsvc.ChannelPaid {
 			return paymentsvc.IntentResult{}, ErrNotPayable
 		}
-		if err != nil || result.Unverified || result.IntentID != in.ReplaceIntentID || result.ChannelStatus != paymentsvc.ChannelUnpaid {
+		// 渠道没有原单（客户没打开收银台）与未付一样放行换线路（xiaobai 12-25 定）；查单出错、状态不明一律拒绝。
+		unpaid := result.ChannelStatus == paymentsvc.ChannelUnpaid || result.ChannelStatus == paymentsvc.ChannelNotFound
+		if err != nil || result.Unverified || result.IntentID != in.ReplaceIntentID || !unpaid {
 			return paymentsvc.IntentResult{}, errs.New(errs.PaymentUnverified)
 		}
 	}

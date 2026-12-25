@@ -102,8 +102,9 @@ func (s *Service) queryOrder(ctx context.Context, orderID uuid.UUID, hook record
 		return QueryResult{}, false, ErrNeverPaid
 	}
 
+	// 渠道说没有这笔单（ChannelNotFound）不算不明：没建单就不可能已收款，换线路照常放行（xiaobai 12-25 定），
+	// 漏网的迟到付款照旧按回调或查单进挂账。查单出错（含状态不明）任一笔都置 Unverified。
 	var answer *QueryResult
-	var unknown bool
 	var firstErr error
 	var firstNS bool
 	for _, ref := range refs {
@@ -121,13 +122,12 @@ func (s *Service) queryOrder(ctx context.Context, orderID uuid.UUID, hook record
 		if one.ChannelStatus == ChannelPaid {
 			return one, false, nil
 		}
-		unknown = unknown || one.ChannelStatus != ChannelUnpaid
 		if answer == nil {
 			answer = &one
 		}
 	}
 	if answer != nil {
-		answer.Unverified = unknown || firstErr != nil
+		answer.Unverified = firstErr != nil
 		return *answer, false, nil
 	}
 	return QueryResult{}, notSupported || firstNS, firstErr

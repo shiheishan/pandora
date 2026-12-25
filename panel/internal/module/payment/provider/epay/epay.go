@@ -217,7 +217,7 @@ func (p *Provider) NotificationAck(in provider.AckInput) provider.AckOutput {
 }
 
 type queryResponse struct {
-	Code       int         `json:"code"`
+	Code       *int        `json:"code"` // 缺了就是状态不明，不能当成「没有这笔单」
 	Msg        string      `json:"msg"`
 	TradeNo    string      `json:"trade_no"`
 	OutTradeNo string      `json:"out_trade_no"`
@@ -359,12 +359,16 @@ func (p *Provider) QueryPayment(ctx context.Context, outTradeNo string) (provide
 	if err := json.Unmarshal(body, &qr); err != nil {
 		return provider.QueryResult{}, fmt.Errorf("epay: 查询响应不是合法 JSON: %w", err)
 	}
-	if qr.Code != 1 {
+	if qr.Code == nil {
+		return provider.QueryResult{}, fmt.Errorf("epay: 查单响应缺少 code")
+	}
+	if *qr.Code != 1 {
 		return provider.QueryResult{Found: false}, nil
 	}
-	// 对端回的单号必须是我们问的那一笔：渠道把别的单回过来时按「没找到」处理，不拿去入账
+	// 对端回的单号必须是我们问的那一笔：渠道把别的单回过来时状态不明，按查单失败处理，不拿去入账，
+	// 也不能算「没找到」（没找到会放行换线路，xiaobai 12-25 定只有 code≠1 才算渠道没有这笔单）
 	if qr.OutTradeNo != outTradeNo {
-		return provider.QueryResult{Found: false}, nil
+		return provider.QueryResult{}, fmt.Errorf("epay: 查单回了别的商户单号")
 	}
 
 	amount, err := money.ParseProvider(qr.Money)

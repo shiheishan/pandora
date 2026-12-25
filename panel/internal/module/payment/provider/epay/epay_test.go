@@ -543,6 +543,20 @@ func TestQueryPaymentHandlesNotFound(t *testing.T) {
 	}
 }
 
+// 响应里没有 code：状态不明，按查单失败处理；当成「没有这笔单」会放行换线路。
+func TestQueryPaymentMissingCodeIsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"msg":"busy"}`)
+	}))
+	defer srv.Close()
+
+	p := testProvider(t)
+	p.cfg.BaseURL = srv.URL
+	if res, err := p.QueryPayment(context.Background(), "AO-1"); err == nil || res.Found {
+		t.Fatalf("没有 code 应按查单失败处理，得到 %+v, %v", res, err)
+	}
+}
+
 type failingTransport struct{}
 
 func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
@@ -594,11 +608,8 @@ func TestQueryPaymentRejectsForeignOutTradeNo(t *testing.T) {
 	p := testProvider(t)
 	p.cfg.BaseURL = srv.URL
 	res, err := p.QueryPayment(context.Background(), "AO-1")
-	if err != nil {
-		t.Fatalf("查询失败: %v", err)
-	}
-	if res.Found {
-		t.Fatal("对端回了别的单号，应按没找到处理")
+	if err == nil || res.Found {
+		t.Fatalf("对端回了别的单号，应按查单失败处理（不算没找到），得到 %+v, %v", res, err)
 	}
 }
 

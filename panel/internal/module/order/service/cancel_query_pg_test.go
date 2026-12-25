@@ -14,7 +14,8 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// fakeEpayQuery 起一个假易支付查单服务：mode 0 = 未付，1 = 已付（10.00 元），2 = 服务故障（500）。
+// fakeEpayQuery 起一个假易支付查单服务：mode 0 = 未付，1 = 已付（10.00 元），2 = 服务故障（500），
+// 4 = 渠道没有这笔单（code -1「订单号不存在」，客户没打开收银台时渠道这样回）；其余值原样作 status 回（状态不明）。
 func fakeEpayQuery(t *testing.T, mode *atomic.Int32) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -24,6 +25,10 @@ func fakeEpayQuery(t *testing.T, mode *atomic.Int32) *httptest.Server {
 		}
 		otn := r.URL.Query().Get("out_trade_no")
 		w.Header().Set("Content-Type", "application/json")
+		if mode.Load() == 4 {
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": -1, "msg": "订单号不存在"})
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"code": 1, "trade_no": "EP-" + otn, "out_trade_no": otn,
 			"type": "alipay", "money": "10.00", "status": int(mode.Load()),
@@ -79,8 +84,59 @@ func TestPayReplaceHistory(t *testing.T) {
 	}
 }
 
+// 同一订单名下更早、已取消的意图查回「订单不存在」不挡住再换线路；那条渠道之后又说收到了钱，迟到款照旧按查单补记入账、只记一笔。
+func TestPayReplaceOlderNotFound(t *testing.T) {
+	e, ctx := newEnv(t)
+	var old, current atomic.Int32
+	old.Store(4)
+	a, b, c := payCode(), payCode(), payCode()
+	e.mkEpayProvider(t, ctx, a, fakeEpayQuery(t, &old).URL)
+	e.mkEpayProvider(t, ctx, b, fakeEpayQuery(t, &current).URL)
+	e.mkPayProvider(t, ctx, c)
+	user := e.mkUser(t, ctx)
+	plan, _, price := e.mkPlan(t, ctx, 1000, "month")
+	order := e.buyNew(t, ctx, user, plan, price, Checkout{}).OrderID
+	total := int64(1000)
+	in := PayInput{OrderID: order, Provider: a, ExpectedTotalCents: &total}
+	first, err := e.svc.Pay(asUser(ctx, user), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Provider, in.ReplaceIntentID = b, first.IntentID
+	second, err := e.svc.Pay(asUser(ctx, user), in)
+	if err != nil {
+		t.Fatalf("原渠道没有这笔单应能换线路：%v", err)
+	}
+	in.Provider, in.ReplaceIntentID = c, second.IntentID
+	third, err := e.svc.Pay(asUser(ctx, user), in)
+	if err != nil {
+		t.Fatalf("更早的意图查回没有这笔单不应挡住换线路：%v", err)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM payment_intents WHERE order_id=? AND status='requires_action'`, order); n != 1 {
+		t.Fatalf("在途意图 %d 条，应只剩最新一条", n)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM payment_intents WHERE id=? AND status='requires_action'`, third.IntentID); n != 1 {
+		t.Fatal("最新一条不是在途意图")
+	}
+	old.Store(1)
+	if _, err = e.svc.Query(asUser(ctx, user), order); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.txnCount(t, ctx, ledgersvc.KindOrderPaid, order); n != 1 {
+		t.Fatalf("迟到款入账 %d 笔，应为 1", n)
+	}
+	if _, err = e.svc.Query(asUser(ctx, user), order); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.txnCount(t, ctx, ledgersvc.KindOrderPaid, order); n != 1 {
+		t.Fatalf("重复查单后入账 %d 笔，应仍为 1", n)
+	}
+	e.assertNoDrift(t, ctx)
+}
+
 func TestPayReplaceVerifiesOriginal(t *testing.T) {
-	for name, status := range map[string]int32{"unpaid": 0, "paid": 1, "down": 2, "unknown": 3} {
+	// not_found：渠道没有这笔单就不可能已收款，当没开始付、允许换线路（xiaobai 12-25 定）。
+	for name, status := range map[string]int32{"unpaid": 0, "paid": 1, "down": 2, "unknown": 3, "not_found": 4} {
 		t.Run(name, func(t *testing.T) {
 			e, ctx := newEnv(t)
 			var mode atomic.Int32
@@ -105,7 +161,7 @@ func TestPayReplaceVerifiesOriginal(t *testing.T) {
 			second, err := e.svc.Pay(asUser(ctx, user), in)
 			var wantIntents, wantPaid int64 = 1, 0
 			switch status {
-			case 0:
+			case 0, 4:
 				wantIntents = 2
 				if err != nil || second.IntentID == first.IntentID {
 					t.Fatalf("未付款应能切换：%v", err)
