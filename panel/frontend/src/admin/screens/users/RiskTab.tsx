@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { formatDateTime, formatCount, relativeTime } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
-import { Button, Empty, QueryView, Table, Tag } from '../../../ui'
-import { Callout, IpLink, KvList, KvRow, SectionTitle } from '../../kit'
+import { Button, Empty, QueryView, Reveal, Table, Tag } from '../../../ui'
+import { Callout, cx, IpLink, KvList, KvRow, SectionTitle } from '../../kit'
 import { TERM_HINT } from '../security/logic'
 import { clientFamilyLabel, fetchResultLabel, networkLabel } from '../security/trace'
 import { useUserProfile, type UserDetail } from './queries'
+import type { UserProfile } from './schemas'
 import { RequestNumber } from '../security/RequestNumber'
 import { defenseAsnText, defenseBandTone, defenseEvidenceTitle, defenseKindText, defenseKindTone, defenseLevelTone, defenseRiskText, defenseRuleText } from './defense'
 import css from './Detail.module.css'
@@ -56,19 +57,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                 </KvRow>
                 <KvRow label="共享 IP 聚类">
                   {shared ? (
-                    <span className={css.sharedWrap}>
-                      <span className={risk.tone === 'danger' ? css.danger : css.warn}>与 {p.related.length} 个账号共用</span>
-                      <span className={css.sharedList}>
-                        {p.related.map((r) => (
-                          <a key={r.id} className={css.link} href={href(`/users/list/${encodeURIComponent(r.id)}/risk`)}>
-                            {r.email}
-                          </a>
-                        ))}
-                      </span>
-                      <span className={css.muted}>
-                        近 90 天里这些账号和他用过同一个出口 IP，可能是一家人、同一公司，也可能是共享或批量注册；在「安全 › 风险与案件 › 风控」统一处置。
-                      </span>
-                    </span>
+                    <span className={risk.tone === 'danger' ? css.danger : css.warn}>与 {p.related.length} 个账号共用</span>
                   ) : (
                     <>
                       无<span className={css.muted}>（近 90 天用过的 IP 都没有别的账号用过）</span>
@@ -77,6 +66,8 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                 </KvRow>
               </KvList>
             </section>
+
+            {shared && <SharedAccounts key={d.id} accounts={p.related} />}
 
             <section>
               <SectionTitle
@@ -285,6 +276,47 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
         )
       }}
     </QueryView>
+  )
+}
+
+/** 收起时露几个：12 在一到四列下都排得满 */
+const SHARED_SHOWN = 12
+
+/** 共用出口 IP 的账号：分列排，先露 12 个；「展开」在名单上方，展开后它自己不挪位 */
+function SharedAccounts({ accounts }: { accounts: UserProfile['related'] }) {
+  const [open, setOpen] = useState(false)
+  const rest = accounts.slice(SHARED_SHOWN)
+  const link = (r: UserProfile['related'][number]) => (
+    <a key={r.id} className={css.link} href={href(`/users/list/${encodeURIComponent(r.id)}/risk`)}>
+      {r.email}
+    </a>
+  )
+  return (
+    <section>
+      <SectionTitle
+        action={
+          <a className={css.link} href={href('/security/todo/risk')}>
+            去风控处置 →
+          </a>
+        }
+      >
+        共用 IP 的账号
+      </SectionTitle>
+      <div className={css.sharedBox}>
+        <div className={css.sharedHead}>
+          <span className={css.muted}>近 90 天用过同一个出口 IP，可能是家人、同事，也可能是批量注册。</span>
+          {rest.length > 0 && (
+            <Button size="sm" variant="text" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+              {open ? '收起' : `展开其余 ${rest.length} 个`}
+            </Button>
+          )}
+        </div>
+        <div className={css.sharedList}>{accounts.slice(0, SHARED_SHOWN).map(link)}</div>
+        <Reveal open={open} className={cx(css.sharedList, css.sharedRest)}>
+          {rest.map(link)}
+        </Reveal>
+      </div>
+    </section>
   )
 }
 
