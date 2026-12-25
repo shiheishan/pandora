@@ -18,8 +18,8 @@ echo "日志目录 $out"
 
 echo
 echo "== GitHub Actions"
-runs="$(gh run list -R "$repo" --commit "$sha" ${branch:+--branch "$branch"} --json databaseId,name,conclusion,status,headBranch \
-  --jq '.[] | "\(.databaseId)\t\(.name)\t\(.status)/\(.conclusion)\t\(.headBranch)"')"
+runs="$(gh run list -R "$repo" --commit "$sha" ${branch:+--branch "$branch"} --json databaseId,name,conclusion,status,headBranch,createdAt,event \
+  --jq '.[] | "\(.databaseId)\t\(.name)\t\(.status)/\(.conclusion)\t\(.headBranch)\t\(.createdAt)\t\(.event)"')"
 [ -n "$runs" ] || { echo "  ${branch:+分支 $branch 上}这个提交没有 run（工作分支还没开 PR、路径过滤没触发，或一次推多个提交时只有最新那个有 run）"; exit 0; }
 [ -z "$branch" ] || echo "  只取分支 $branch 的 run"
 printf '%s\n' "$runs" | awk -F'\t' '{printf "  %s  %s  %s  [%s]\n", $1, $2, $3, $4}'
@@ -27,7 +27,118 @@ if [ -z "$branch" ] && [ "$(printf '%s\n' "$runs" | cut -f4 | sort -u | wc -l)" 
   echo "  注意：这个提交在多个分支都有 run（见方括号里的 headBranch），别把别的分支的红算到当前分支上；用第三个参数指定分支重跑"
 fi
 
-printf '%s\n' "$runs" | while IFS=$'\t' read -r id name state _; do
+# 红了先分清是谁先弄红的。发版绿灯闸按 workflow 取提交顺序上最新的一次 push run（.github/scripts/release-gate.sh），
+# 所以同一个 workflow 在这次推送之前最近的那次已经红着，这次就是接着它的红：往回找到最早红的那次，报出提交与跟进线程，
+# 比两边的失败步骤，再看之后转绿了没有。查不到历史、紧挨着的前一次还没跑完时照实说，不下结论。
+# PR 的 run 测的是分支合进 dev 之后的样子：它开跑时 dev 上这个 workflow 已经红着，PR 上多半跟着红，同样报出来；
+# dev 在它开跑之后才红的不算（测的不是那个 dev）。手动、定时触发的 run 不判。
+failed_steps() { # <run id>：失败的「job › 步骤」，排好序拼成一行
+  gh api "repos/$repo/actions/runs/$1/jobs?filter=latest&per_page=100" --jq '
+    [.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")
+      | .name + " › " + ([.steps[]? | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name] | join(" / "))]
+    | sort | join("；")' 2>/dev/null || true
+}
+lineage() { # <workflow 名> <这次的 run id> <这次 run 的创建时间> <dev 或 pr>
+  local wf=$1 id=$2 at=$3 mode=$4 hist rows verdict kind a b c d e mine theirs tid tail_note before_me="这次推送之前"
+  local first_id="" first_sha="" n=0 green="-" unsure="-" waiting=0 now="" now_sha=""
+  local fields='.[] | [.databaseId, .headSha, .status, (.conclusion // "-"), $side] | @tsv'
+  echo "-- 是不是接着别人的红"
+  hist="$(git rev-list --first-parent -n 600 origin/dev 2>/dev/null)" || hist=""
+  if [ "$mode" = dev ] && ! grep -qx "$sha" <<<"$hist"; then echo "  不判：提交不在 origin/dev 最近 600 个提交里"; return 0; fi
+  # 按这次 run 的创建时间分两头取（不是「最近 N 次」：排查隔了一阵的提交时，最近的 run 里没有它前后的那几次）
+  if ! rows="$(gh run list -R "$repo" --workflow "$wf" --branch dev --event push --created "<=$at" --limit 40 \
+      --json databaseId,headSha,status,conclusion --jq "\"before\" as \$side | $fields" &&
+    gh run list -R "$repo" --workflow "$wf" --branch dev --event push --created ">=$at" --limit 100 \
+      --json databaseId,headSha,status,conclusion --jq "\"after\" as \$side | $fields")"; then
+    echo "  不判：查不到这个 workflow 在 dev 上的历史"; return 0
+  fi
+  verdict="$(printf '%s\n--\n%s\n' "$hist" "$rows" | python3 -c '
+import sys
+sha, mode, self_id = sys.argv[1:4]
+hist, rows = sys.stdin.read().split("\n--\n", 1)
+order = {s: i for i, s in enumerate(hist.split())}  # 0 是最新的提交
+ok = {"success", "skipped", "neutral"}  # 同发版绿灯闸：被取消的不算通过
+runs = {}
+for line in rows.splitlines():
+    p = line.split("\t")
+    if len(p) == 5 and p[1] in order and p[0] != self_id:
+        # 两头的查询都含创建时间正好相同的 run：先查到的（before）为准
+        runs.setdefault(p[0], {"id": p[0], "sha": p[1], "done": p[2] == "completed", "ok": p[3] in ok, "idx": order[p[1]], "side": p[4]})
+runs = list(runs.values())
+if mode == "dev":  # 按提交先后分：这次推送之前的、之后的
+    me = order[sha]
+    before = [r for r in runs if r["idx"] > me]
+    after = [r for r in runs if r["idx"] < me]
+else:  # PR 的头不在 dev 上，按这次 run 开跑的时刻分
+    before = [r for r in runs if r["side"] == "before"]
+    after = [r for r in runs if r["side"] == "after"]
+chain, green, unsure, waiting = [], None, None, 0
+for r in sorted(before, key=lambda r: r["idx"]):  # 离得近的在前
+    if not r["done"]:
+        if chain:  # 往回数到一次没跑完的：最早红的是哪次说不准，链先停在这
+            unsure = r
+            break
+        waiting += 1
+    elif r["ok"]:
+        green = r
+        break
+    else:
+        chain.append(r)
+if waiting:  # 紧挨着的前一次没跑完：它绿了这次就是新弄红的，它红了这次才是接着的，现在判不了
+    print("waiting", waiting, sep="\t")
+elif chain:
+    print("inherited", chain[-1]["id"], chain[-1]["sha"], len(chain), green["sha"] if green else "-", unsure["sha"] if unsure else "-", sep="\t")
+else:
+    print("new", green["sha"] if green else "-", sep="\t")
+state = ("latest", sha)
+for r in sorted(after, key=lambda r: -r["idx"]):  # 离得近的在前
+    if not r["done"]:
+        state = ("pending", r["sha"])
+    elif r["ok"]:
+        state = ("green", r["sha"])
+        break
+    else:
+        state = ("red", r["sha"])
+print("now", *state, sep="\t")
+' "$sha" "$mode" "$id")" || { echo "  不判：算不出这个 workflow 的先后"; return 0; }
+  while IFS=$'\t' read -r kind a b c d e; do
+    case "$kind" in
+      inherited) first_id=$a; first_sha=$b; n=$c; green=$d; unsure=$e ;;
+      new) green=$a ;;
+      waiting) waiting=$a ;;
+      now) now=$a; now_sha=$b ;;
+    esac
+  done <<<"$verdict"
+  [ "$mode" = dev ] || before_me="这次 run 开跑之前 dev 上"
+  if [ "$waiting" -gt 0 ]; then
+    echo "  暂时不判：${before_me}还有 ${waiting} 次推送的 run 没跑完，等它们出结果后重跑本脚本。"
+  elif [ -n "$first_sha" ]; then
+    tail_note=""
+    [ "$green" = - ] || tail_note="，再往前 ${green:0:9} 是绿的"
+    [ "$unsure" = - ] || tail_note="，再往前 ${unsure:0:9} 的 run 还没跑完"
+    if [ "$mode" = dev ]; then echo "  接着 ${first_sha:0:9} 的红：dev 上这个 workflow 从它起已经连着红了 ${n} 次推送${tail_note}。"
+    else echo "  这次 run 开跑时 dev 上这个 workflow 就红着：从 ${first_sha:0:9} 起连着红了 ${n} 次推送${tail_note}。"; fi
+    tid="$(git log -1 --format=%B "$first_sha" | grep -oE 'Amp-Thread-ID: .*T-[0-9a-f-]{36}' | grep -oE 'T-[0-9a-f-]{36}' | head -n 1 || true)"
+    echo "  先红的提交：$(git log -1 --format=%s "$first_sha")；跟进线程 ${tid:-没有尾注}"
+    mine="$(failed_steps "$id")"; theirs="$(failed_steps "$first_id")"
+    if [ -z "$mine" ] || [ -z "$theirs" ]; then echo "  失败步骤没查到，自己对一下两边的 run：$id 与 $first_id"
+    elif [ "$mine" = "$theirs" ]; then echo "  失败步骤和它相同：$mine"
+    else echo "  失败步骤和它不同（这次可能另有问题，照下面查）：这次「$mine」，它「$theirs」"; fi
+  elif [ "$mode" = dev ]; then
+    echo "  这次推送新弄红的：$([ "$green" = - ] && echo "dev 上这个 workflow 之前没查到 run" || echo "之前最近一次（${green:0:9}）是绿的")。"
+  else
+    echo "  这条分支自己的红：$([ "$green" = - ] && echo "这次 run 开跑之前 dev 上这个 workflow 没查到 run" || echo "这次 run 开跑时 dev 上这个 workflow 最近一次（${green:0:9}）是绿的")。"
+    return 0
+  fi
+  case "$now" in
+    green) echo "  之后：dev 上这个 workflow 在 ${now_sha:0:9} 转绿了。" ;;
+    red) echo "  之后：dev 上这个 workflow 还红着（最新一次在 ${now_sha:0:9}）。" ;;
+    pending) echo "  之后：dev 上这个 workflow 最新一次（${now_sha:0:9}）还在跑。" ;;
+    *) echo "  之后：dev 上这个 workflow 还没有新的 run$([ "$mode" != dev ] || echo "，这次就是最新的一次")。" ;;
+  esac
+}
+
+printf '%s\n' "$runs" | while IFS=$'\t' read -r id name state head_branch created event; do
   case "$state" in */failure|*/cancelled|*/timed_out) ;; *) continue ;; esac
   log="$out/$id.log"
   gh run view "$id" -R "$repo" --log-failed > "$log" 2>&1 || true
@@ -37,6 +148,10 @@ printf '%s\n' "$runs" | while IFS=$'\t' read -r id name state _; do
   perl -pe 's/^[^\t]*\t[^\t]*\t\x{FEFF}?[0-9TZ:.-]+ //; s/\e\[[0-9;]*m//g; s/\^\[\[[0-9;]*m//g' "$log" > "$clean"
   echo
   echo "== 失败 run $id「$name」（$state）"
+  case "$event/$head_branch" in
+    push/dev) lineage "$name" "$id" "$created" dev ;;
+    pull_request/*) lineage "$name" "$id" "$created" pr ;;
+  esac
   echo "-- 失败步骤"
   grep -E '^##\[error\]' "$clean" | sort -u | head -8 | sed 's/^/  /' || true
   echo "-- Go 失败测试（含首条报错）"

@@ -47,6 +47,7 @@ on:
       - ".agents/skills/prod-ops/check*.sh"
       - ".agents/skills/prod-ops/patrol*.sh"
       - ".agents/skills/verify/verify-release*.sh"
+      - ".agents/skills/ci-triage/scripts/**"
       - ".github/scripts/migrations-frozen.sh"
       - ".github/scripts/migrations-frozen_test.sh"
       - ".github/scripts/release-gate*.sh"
@@ -90,6 +91,7 @@ on:
       - ".agents/skills/prod-ops/check*.sh"
       - ".agents/skills/prod-ops/patrol*.sh"
       - ".agents/skills/verify/verify-release*.sh"
+      - ".agents/skills/ci-triage/scripts/**"
       - ".github/scripts/migrations-frozen.sh"
       - ".github/scripts/migrations-frozen_test.sh"
       - ".github/scripts/release-gate*.sh"
@@ -311,6 +313,9 @@ jobs:
         run: bash .agents/skills/prod-ops/patrol_test.sh
       - name: Run verify-release_test.sh
         run: bash .agents/skills/verify/verify-release_test.sh
+      # CI 排查脚本：红是这次改动新弄的，还是接着别人的（一次性 git 仓库与假 gh）
+      - name: Run triage_test.sh
+        run: bash .agents/skills/ci-triage/scripts/triage_test.sh
 
   # 真 PG18（apt.postgresql.org 的 postgresql-18，与 install.sh 装的同源）上走一遍安装器的数据库三步，
   # 再以运行角色起 production 的 pandora：证明迁移不需要超级用户、configure-app-role.sql 收敛后
