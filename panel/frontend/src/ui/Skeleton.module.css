@@ -46,16 +46,14 @@
   padding: var(--space-16);
 }
 
-.row,
-.setting {
+.row {
   display: flex;
   align-items: center;
   gap: var(--space-12);
 }
 
 .row > :first-child,
-.row > :last-child,
-.setting > :last-child {
+.row > :last-child {
   flex: none;
 }
 
@@ -81,8 +79,7 @@
   min-height: 36px;
 }
 
-.detail,
-.settings {
+.detail {
   gap: var(--space-24);
   padding: var(--space-16);
 }
@@ -105,15 +102,26 @@
   gap: var(--space-8);
 }
 
+/* 列宽、间距、行高照 components/ui/setting-line.tsx；内边距由外面的卡片给，左缘才和加载完的名称对得上 */
 .settings {
-  gap: var(--space-16);
+  max-width: calc(47rem + var(--space-24));
 }
 
 .setting {
-  justify-content: space-between;
-  min-height: 56px;
-  padding-bottom: var(--space-16);
-  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 19rem minmax(0, 28rem);
+  gap: var(--space-8) var(--space-24);
+  padding-block: var(--space-12);
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 639px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .bubble {

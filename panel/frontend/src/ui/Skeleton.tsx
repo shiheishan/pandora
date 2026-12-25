@@ -16,7 +16,7 @@ export function Skeleton({ width = '100%', height = 12, radius, className }: Ske
 /**
  * 加载占位的形状：照加载完会出现的内容选，数据回来时页面不跳。
  * rows 列表行（图标 + 两行字 + 行尾）；table 表格（表头 + 几列）；detail 详情页（标题 + 两栏事实）；
- * settings 设置页（分组标题 + 左字右控件）；thread 对话（左右气泡）
+ * settings 设置页（名称列 + 控件列，和 components/ui/setting-line 同宽）；thread 对话（左右气泡）
  */
 export type SkeletonShape = 'rows' | 'table' | 'detail' | 'settings' | 'thread'
 
@@ -81,20 +81,16 @@ export function SkeletonView({ shape = 'rows', rows = 3, label = '加载中', cl
           </div>
         </>
       )}
-      {shape === 'settings' && (
-        <>
-          <Skeleton width={96} height={12} />
-          {each(rows, (i) => (
-            <div key={i} className={css.setting}>
-              <span className={css.lines}>
-                <Skeleton width={width(i, 1)} height={14} />
-                <Skeleton width={width(i, 4)} height={10} />
-              </span>
-              <Skeleton width={i % 2 === 0 ? 40 : 160} height={i % 2 === 0 ? 22 : 32} radius={i % 2 === 0 ? 'var(--radius-pill)' : 'var(--radius-control)'} />
-            </div>
-          ))}
-        </>
-      )}
+      {shape === 'settings' &&
+        each(rows, (i) => (
+          <div key={i} className={css.setting}>
+            <span className={css.lines}>
+              <Skeleton width={width(i, 1)} height={14} />
+              <Skeleton width={width(i, 4)} height={10} />
+            </span>
+            <Skeleton height="var(--h-control)" radius="var(--radius-control)" />
+          </div>
+        ))}
       {shape === 'thread' &&
         each(rows, (i) => (
           <div key={i} className={cx(css.bubble, i % 2 === 1 && css.mine)}>
