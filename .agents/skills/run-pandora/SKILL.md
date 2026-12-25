@@ -136,17 +136,11 @@ amp orb portal 9001 --title '管理后台（真面板）'
 
 ### 进库
 
-orb 里没有 `psql` 客户端，用数据基座容器里的。口令在容器自己的环境变量里，SQL 从标准输入给，都不上命令行。在 `panel/` 下（docker 不报 permission denied 时可以去掉外层的 `sg docker -c`）：
-
-```bash
-sg docker -c "docker compose -f dev/docker-compose.yml --env-file dev/.env exec -T postgres sh -c 'PGPASSWORD=\"\$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U postgres -d \"\$PANDORA_DB\" -v ON_ERROR_STOP=1 -X -At'" <<'SQL'
-SELECT current_database();
-SQL
-```
+orb 里没有 `psql` 客户端，用 `bash .agents/skills/dev-server/devsql.sh "SELECT …"`（或 SQL 从标准输入给）：它进数据基座容器里的 psql，口令在容器自己的环境变量里，不上命令行。
 
 ### 让套餐能上架
 
-套餐上架（新建时「创建后立即上架」默认打开）要求它绑的权限组里至少有一个可服务节点：节点在役（`serving_status = 'active'`），所在服务器 `status = 'ready'` 且有过心跳。真节点接入后由节点端完成这些；orb 里没有节点端，照 `panel/tests/e2e.sh` 第 3 节用 SQL 标上：
+套餐上架（新建时「创建后立即上架」默认打开）要求它绑的权限组里至少有一个可服务节点：节点在役（`serving_status = 'active'`），所在服务器 `status = 'ready'` 且有过心跳。真节点接入后由节点端完成这些；ensure-dev-server 起的真面板上，种子的「开发线路」已有本机真节点端（dev-server skill「本机节点端」），选它就能上架。自己新建的线路没有节点端，照 `panel/tests/e2e.sh` 第 3 节用 SQL 标上：
 
 1. 后台建权限组：「节点 › 权限组」（`#/nodes/pools`）点「新建权限组」。
 2. 后台建服务器：`#/servers` 点「添加服务器」（要先配好上面的 `PANDORA_GRPC_NODE_PUBLIC_HOST`，否则签令牌那一步报错，服务器照样建成草稿）。安装命令不用执行。

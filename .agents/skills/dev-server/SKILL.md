@@ -1,6 +1,6 @@
 ---
 name: dev-server
-description: 在 Amp orb 里把真面板（serve、worker 加两个前端 vite）起到能用并保持住，带一键登录、自检和统一日志。要起真面板、用种子账号登录看页面、查连不上或登不进去、看服务端或浏览器日志时使用；只看页面样子用 run-pandora 的假后端。
+description: 在 Amp orb 里把真面板（serve、worker、两个前端 vite，加接在面板上的本机真节点端 pdnd）起到能用并保持住，带一键登录、自检、调接口与进库的入口、统一日志，和一个真客户端经节点上网的探针。要起真面板、像用户一样端到端验证改动、用种子账号登录看页面、查连不上或登不进去、看服务端或浏览器日志、查开发库时使用；只看页面样子用 run-pandora 的假后端。
 ---
 
 # 真面板开发服务
@@ -19,7 +19,8 @@ bash .agents/skills/dev-server/ensure-dev-server.sh stop     # 全停（数据�
   - 端口在监听但健康检查不过（3 秒超时或非 2xx），隔 2 秒再试仍不行 → 卡死，杀掉重起（前端在跑但 `/__dev` 没代理到真面板也算：rebase、切分支时 vite 会按半途的配置自行重启）（含被 SIGSTOP 冻住的进程）。只杀这个受管服务自己的进程（cgroup 是 `amp-svc-<名>.service`）；端口被别的进程占着就报冲突退出、不动它，停掉那个进程或换端口再跑；
   - 没在监听 → 起；
   - serve、worker 健康但开发构建的二进制变了 → 重起（改了 Go 代码重跑 ensure 就生效）。
-- 四个服务都是 orb 受管服务（`amp orb service list`），orb 睡醒后由 Amp 拉起；`.agents/resume` 只负责数据基座。
+- 最后跑 `dev-node.sh start`（见「本机节点端」）。
+- 五个服务都是 orb 受管服务（`amp orb service list`），orb 睡醒后由 Amp 拉起；`.agents/resume` 只负责数据基座。
 
 | 服务 | 是什么 | 健康检查 |
 |---|---|---|
@@ -27,6 +28,7 @@ bash .agents/skills/dev-server/ensure-dev-server.sh stop     # 全停（数据�
 | `pandora-worker` | `bin/pandora-dev worker`：队列与定时任务 | `worker_metrics` 端口的 `/metrics` |
 | `customer-web` | vite 用户端，`PANDORA_API` 指向 `public`：`/v1`、`/__dev` 代理到真面板；有 Amp portal | `/`，加上要 JSON 的 `/__dev`（经代理到真面板） |
 | `admin-web` | vite 后台，`PANDORA_API` 指向 `admin`；有 Amp portal | 同上 |
+| `pandora-node` | 本机真节点端 `pdnd/bin/pdnd-dev`，接在 `grpc` 端口上，顶替种子的「开发服务器 1」 | 节点端口 22101 在监听、面板上心跳在线 |
 
 ## 端口
 
@@ -73,9 +75,33 @@ DEVAPI_EMAIL=reseller@example.test bash .agents/skills/dev-server/devapi.sh cust
 
 第一行是状态码与 `req_id`，拿去 `grep <req_id> .amp/in/dev.log` 看这次请求的服务端日志；后面是 JSON 正文。令牌缓存在 `.amp/in/devapi-<端>.token`（被 git 忽略，10 分钟内复用）。只连开发库，不要拿它碰别的环境。
 
+## 本机节点端：dev-node.sh
+
+种子只替「开发服务器 1」做了一次接入、写了一拍心跳，背后没有节点端。`dev-node.sh start`（ensure 每次都调）构建本仓库的 pdnd，第一次签安装令牌、`enroll` 重新接入这台服务器（身份、配置、缓存在 `.amp/in/dev-node/`，开发库重建过就自动重接），起受管服务 `pandora-node`。之后节点「开发 · 东京 01」（shadowsocks，端口 22101）真的在本机监听、心跳、上报流量，日志带 `[pandora-node]` 进统一日志。
+
+```bash
+bash .agents/skills/dev-server/dev-node.sh status   # 服务、端口、面板上看到的心跳
+bash .agents/skills/dev-server/dev-node.sh probe    # 像用户一样用一次
+```
+
+`probe` 取种子用户「开发 · 标准」的订阅（sing-box 格式），用钉住版本、核过 SHA-256 的官方 sing-box（版本只钉在 `panel/tests/node_kick_e2e.sh`）经本机节点下载 2 MiB、核对内容，再等面板上这一份的已用流量涨上去（约 40 秒）。全过退出 0，节点停着、订阅里没有节点、流量没入账都退出 1。改了订阅渲染、节点下发、流量入账、到期与停用（停了的那份应当连不上）时跑它。
+
+- 面板的节点通道对外地址缺省是 127.0.0.1（ensure 给 serve 设 `PANDORA_GRPC_NODE_PUBLIC_HOST`，`dev/.env` 写了就用它的），所以后台签安装令牌也能用。
+- 节点放开了私网目标（`allow_private_destinations`），probe 的下载源在 127.0.0.1；这只是开发配置。
+- 自己在后台新加的服务器没有节点端；要测别的协议或多节点用 subscription-e2e skill 或 `panel/tests/node_*_e2e.sh`。
+
+## 进库：devsql.sh
+
+orb 里没有 `psql`，用数据基座容器里的，一条命令（口令不上命令行；输出 `-At`，出错即停）：
+
+```bash
+bash .agents/skills/dev-server/devsql.sh "SELECT status, last_heartbeat_at FROM servers"
+bash .agents/skills/dev-server/devsql.sh < 查询.sql
+```
+
 ## 种子数据
 
-`pandora-dev dev seed`（`panel/internal/app/dev_seed.go`）在一个事务里经各模块 service 灌：管理员、普通用户、分销商（口令都是 `pandora-dev-pass1`）；一个权限组、一台经真 Enroll 的服务器和一个在役节点；开发·标准、开发·进阶、开发·流量包（一次性）与一个草稿套餐；普通用户的生效、已过期、一次性、待付订单，余额 20 元；分销商审核通过、余额 100 元。钱都经开单、线下收款、调账进账本。灌完跑巡检应全为 0：
+`pandora-dev dev seed`（`panel/internal/app/dev_seed.go`）在一个事务里经各模块 service 灌：管理员、普通用户、分销商（口令都是 `pandora-dev-pass1`）；一个权限组、一台经真 Enroll 的服务器和一个在役节点；开发·标准、开发·进阶、开发·流量包（一次性）与一个草稿套餐；普通用户的生效、已过期、一次性、待付订单，余额 20 元；分销商审核通过、余额 100 元。钱都经开单、线下收款、调账进账本。灌完、节点端接上之后跑巡检应全为 0（没有节点端时，过一天种子服务器会记成 `server_offline_long`）：
 
 ```bash
 (cd panel && set -a && . ./dev/.env && set +a && ./bin/pandora-dev dev integrity)   # 有违例退出码 1
@@ -110,6 +136,6 @@ grep -F '[pandora-serve]' .amp/in/dev.log | grep -E '"status": 5|error' | tail
 ## 坑
 
 - ensure 报「60 秒内没变健康」：它会贴出那个服务最后 20 行日志。serve 起来就退多半是连不上库或 Redis（先看 preflight 或 `… status`），vite 起不来多半是 `node_modules` 缺（没有项目 secret `HUGEICONS_NPM_TOKEN`）。
-- 节点 gRPC 只在配了 `PANDORA_GRPC_NODE_PUBLIC_HOST` 时监听；要走后台加服务器流程时把 `PANDORA_GRPC_NODE_PUBLIC_HOST=127.0.0.1` 加进 `panel/dev/.env` 再跑 ensure（serve 会因构建没变而复用，先 `amp orb service restart pandora-serve` 或 `… stop`）。
+- serve、worker 的二进制或启动环境（端口、`PANDORA_GRPC_NODE_PUBLIC_HOST`）变了，ensure 都会重起它们；改了 `dev/.env` 要先 `… stop` 再 ensure（ensure 看不出文件内容变了）。
 - 不要和 `npm ci` 同时跑 ensure（它会 `go build`，见根 `AGENTS.md`「开发环境」）。
 - docker 报 permission denied：脚本会自动退到 `sudo docker`；手动敲时同样加 `sudo`。

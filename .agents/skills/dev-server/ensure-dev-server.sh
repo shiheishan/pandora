@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 把真面板的开发环境带到「能用」：数据基座（PG 18 + Redis）、开发构建 bin/pandora-dev、迁移与种子数据，
-# 以及四个 orb 受管服务：pandora-serve、pandora-worker、customer-web、admin-web（vite，/v1 与 /__dev 代理到真面板）。
+# 以及五个 orb 受管服务：pandora-serve、pandora-worker、customer-web、admin-web（vite，/v1 与 /__dev 代理到真面板），
+# 外加接在面板上的本机真节点端 pandora-node（dev-node.sh）。
 # 每个服务：健康就复用；端口在监听但不响应（卡死）就杀掉重起；没起就起；开发构建换了就重起 serve 与 worker。
 # 端口写进 .amp/dev-ports.json，日志（含浏览器控制台，带 [browser]）都追加进 .amp/in/dev.log。说明见同目录 SKILL.md。
 #
@@ -73,9 +74,11 @@ main_port() {
     admin-web) echo "$admin_web" ;;
   esac
 }
-# 面板各进程的端口经环境变量给（viper 读 PANDORA_ 前缀），与 dev-ports.json 一致
+# 面板各进程的端口经环境变量给（viper 读 PANDORA_ 前缀），与 dev-ports.json 一致。
+# 节点通道的对外地址缺省 127.0.0.1：本机节点端（dev-node.sh）就从这里接入；dev/.env 里写了就用它的
 panel_env="set -a && . ./dev/.env && set +a && export PANDORA_HTTP_PUBLIC_ADDR=127.0.0.1:$public PANDORA_HTTP_ADMIN_ADDR=127.0.0.1:$admin \
-PANDORA_GRPC_NODE_ADDR=:$grpc PANDORA_GRPC_NODE_CHANNEL_ADDR=:$channel PANDORA_WORKER_METRICS_ADDR=127.0.0.1:$worker_metrics"
+PANDORA_GRPC_NODE_ADDR=:$grpc PANDORA_GRPC_NODE_CHANNEL_ADDR=:$channel PANDORA_WORKER_METRICS_ADDR=127.0.0.1:$worker_metrics \
+PANDORA_GRPC_NODE_PUBLIC_HOST=\${PANDORA_GRPC_NODE_PUBLIC_HOST:-127.0.0.1}"
 start_cmd() {
   # 去掉颜色码、每行加 [服务名] 前缀后追加进统一日志；sed -u 逐行刷出，grep 时不缺尾巴
   local tag="sed -u -e 's/\\x1b\\[[0-9;]*m//g' -e 's/^/[$1] /' >>'$log'"
@@ -157,10 +160,12 @@ probe() {
 
 if [ "$action" = status ]; then
   for name in "${names[@]}"; do printf '%-15s %s\n' "$name" "$(probe "$name")"; done
+  [ "$(probe pandora-serve)" = healthy ] && bash .agents/skills/dev-server/dev-node.sh status
   echo "端口：$ports_file；日志：$log"
   exit 0
 fi
 if [ "$action" = stop ]; then
+  bash .agents/skills/dev-server/dev-node.sh stop
   for name in "${names[@]}"; do stop_service "$name"; echo "$name：已停"; done
   exit 0
 fi
@@ -176,7 +181,8 @@ dev_compose_args
 # ---- 2. 开发构建（-tags dev 才有 /__dev 与 pandora dev 子命令），再迁移、灌种子（都可重复执行）
 (cd panel && go build -tags dev -o bin/pandora-dev ./cmd/pandora)
 (cd panel && set -a && . ./dev/.env && set +a && export PANDORA_LOG_LEVEL=warn && ./bin/pandora-dev migrate up >/dev/null && ./bin/pandora-dev dev seed)
-bin_sum=$(sha256sum panel/bin/pandora-dev | cut -d' ' -f1)
+# 二进制或启动环境变了都要重起 serve、worker
+bin_sum=$({ sha256sum panel/bin/pandora-dev; printf '%s' "$panel_env"; } | sha256sum | cut -d' ' -f1)
 
 # ---- 3. 四个服务
 if [ ! -d panel/frontend/node_modules ]; then
@@ -201,6 +207,9 @@ for name in "${names[@]}"; do
     [[ $name == pandora-* ]] && echo "$bin_sum" >"$state/$name.sha"
   fi
 done
+
+# ---- 4. 本机真节点端（种子里的「开发服务器 1」），见 dev-node.sh
+bash .agents/skills/dev-server/dev-node.sh start
 
 echo
 echo "就绪。端口：.amp/dev-ports.json；统一日志：.amp/in/dev.log（grep '\[pandora-serve\]'、'\[browser\]'）"
