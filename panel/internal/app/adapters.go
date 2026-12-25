@@ -56,19 +56,6 @@ func (a promoCatalog) MissingPlans(ctx context.Context, ids []uuid.UUID) ([]uuid
 	return missing, nil
 }
 
-// identityOwnerAdapter 把 identity 的用户视图适配成 subscription 拉取所需的 Owner 契约。
-type identityOwnerAdapter struct{ s *identitysvc.Service }
-
-var _ subsvc.Owners = identityOwnerAdapter{}
-
-func (a identityOwnerAdapter) Get(ctx context.Context, id uuid.UUID) (contract.Owner, error) {
-	u, err := a.s.Get(ctx, id)
-	if err != nil {
-		return contract.Owner{}, err
-	}
-	return contract.Owner{ID: u.ID, Email: u.Email, Status: u.Status, CreatedAt: u.CreatedAt, UserGroupID: u.UserGroupID}, nil
-}
-
 // opsOrderAdapter 把 order 的订单统计适配成 identity 要的 OpsOrders。
 type opsOrderAdapter struct{ s *ordersvc.Service }
 
