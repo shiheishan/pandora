@@ -59,7 +59,7 @@ export function ChangePick({ id }: { id: string }) {
   const current = plans.data!.find((p) => p.id === sub.plan_id)
   const price = sub.renewal_price
   return (
-    <div data-slot="change-pick" className="flex w-full max-w-[720px] flex-col gap-4">
+    <div data-slot="change-pick" className="flex w-full flex-col gap-4">
       <p className="m-0 px-1 text-body text-muted-foreground">
         {h.naming.multi && `「${h.naming.dn(sub)}」`}现在是 <b className="font-semibold text-foreground">{sub.plan_name}</b>
         {current && ` · ${planTraffic(current)} · ${devicesText(current.max_devices)}`}
@@ -133,7 +133,7 @@ function OptionRow({ name, tag, facts, result, until, action }: { name: string; 
 
 function OptionsSkeleton() {
   return (
-    <SkeletonOf label="可换的套餐加载中" className="w-full max-w-[720px]">
+    <SkeletonOf label="可换的套餐加载中" className="w-full">
       <Rows>
         {[0, 1, 2].map((i) => (
           <OptionRow

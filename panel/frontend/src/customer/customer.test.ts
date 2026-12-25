@@ -19,7 +19,7 @@ import {
 } from './entry-links'
 import { LANDING_STORAGE_KEY, clearLanding, readLanding, recordLanding } from './landing'
 import { hasServerHome, homeOS, landingUrl, setHomeHidden, HOME_ATTR } from './home'
-import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner } from './pages'
+import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, resolvePage, sideOwner, tabLabel, tabOwner } from './pages'
 import { displayName } from './queries'
 
 describe('pages', () => {
@@ -83,10 +83,7 @@ describe('pages', () => {
     expect(tabOwner('account')).toBe('me')
   })
 
-  it('列宽与隐藏标题', () => {
-    expect(WIDE_PAGES.has('plans')).toBe(true)
-    expect(WIDE_PAGES.has('checkout')).toBe(true)
-    expect(WIDE_PAGES.has('subs')).toBe(false)
+  it('隐藏标题', () => {
     expect(HIDDEN_TITLE_PAGES.has('me')).toBe(true)
   })
 })

@@ -1,11 +1,10 @@
-/* 单列，最宽 680（展示稿 .col.subs） */
+/* 单列，铺满内容列 */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
   min-width: 0;
   width: 100%;
-  max-width: 680px;
 }
 
 /* ===========================================================================

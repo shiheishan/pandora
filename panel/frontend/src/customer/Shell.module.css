@@ -302,14 +302,11 @@ button.amItem:hover,
 }
 
 .col {
-  max-width: 720px;
+  /* 所有页面同一个宽度：换页时标题和内容的左右边缘不动 */
+  max-width: 960px;
   margin: 0 auto;
   /* 换页只淡入内容列，不整列上浮（侧栏、标签栏一动不动） */
   animation: colIn 0.22s var(--motion-ease-out) both;
-}
-
-.wide {
-  max-width: 1040px;
 }
 
 @keyframes colIn {

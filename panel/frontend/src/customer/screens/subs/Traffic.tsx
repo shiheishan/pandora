@@ -51,7 +51,7 @@ function TrafficBody({ sub, naming }: { sub: Subscription; naming: ReturnType<ty
       : `${day(sub.next_reset_at)}续上后`
     : null
   return (
-    <div data-slot="traffic" className="flex w-full max-w-[720px] flex-col gap-4">
+    <div data-slot="traffic" className="flex w-full flex-col gap-4">
       <Hero>
         {naming.multi && <Meta>{naming.dn(sub)}</Meta>}
         {/* 没有名字那行时去掉流量块自带的上边距 */}

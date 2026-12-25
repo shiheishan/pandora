@@ -1,5 +1,5 @@
 /* 用户端首帧占位的形状（机制见 styles/boot.css），照用户端外框（Shell.module.css）：
-   ≥ 960 左侧导航 232 宽、内容列 720 居中；< 960 没有侧栏，顶上一个字标、底部悬浮标签栏。
+   ≥ 960 左侧导航 232 宽、内容列 960 居中；< 960 没有侧栏，顶上一个字标、底部悬浮标签栏。
    内容列画「页标题 + 一张主卡 + 小标题 + 一张次卡」：我的套餐、钱包、邀请返利都是这个骨架，换成真页面时位置不跳。
    没有登录标志（要看首页或登录页）不画。 */
 html[data-app='customer'][data-boot] .boot-skel,
@@ -50,7 +50,7 @@ html[data-app='customer'] .boot-skel[data-on] {
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
-  max-width: 720px;
+  max-width: 960px;
   margin: 0 auto;
 }
 

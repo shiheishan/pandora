@@ -75,7 +75,7 @@ function Apply({ me }: { me: ResellerMe }) {
 
   if (app?.status === 'pending') {
     return (
-      <section className={`${css.card} max-w-[720px]`} aria-label="申请进度">
+      <section className={css.card} aria-label="申请进度">
         <Tag tone="neutral">审核中</Tag>
         <h2 className={css.h}>申请已提交</h2>
         <Meta>
@@ -104,7 +104,7 @@ function Apply({ me }: { me: ResellerMe }) {
   }
 
   return (
-    <section className={`${css.card} max-w-[720px]`} aria-label="申请成为分销商">
+    <section className={css.card} aria-label="申请成为分销商">
       <h2 className={css.h}>成为分销商</h2>
       <Meta size="sm" className={css.terms}>
         <b>{discountText(me.discount_bp)}</b> · 每天最多开 {me.daily_limit} 份 · 人工审核

@@ -15,7 +15,7 @@ kit 是用户端旧的一套组件（CSS Modules，照样稿 `panel/frontend/dev
 
 ## 什么时候用 kit、什么时候用 ui/
 
-- 外框（`Shell.tsx`）已经画好：左侧窄导航 / 手机底部标签栏、顶部 Logo、内容列（720，`pages.ts` 的 `WIDE_PAGES` 是 1040）、页标题 h1、「‹ 返回」、进场动效、页面底色。页面**不要**再包 `.col`、不画 h1、不画 Logo。
+- 外框（`Shell.tsx`）已经画好：左侧窄导航 / 手机底部标签栏、顶部 Logo、内容列（960，所有页面一样）、页标题 h1、「‹ 返回」、进场动效、页面底色。页面**不要**再包 `.col`、不画 h1、不画 Logo。
   - 标题与返回：`usePageHead(标题, 返回落点)`（`customer/head.tsx`）。
   - 标题行右侧的控件（样稿 `.h-row`，如选购页的「按时间 / 一次性」）：`<PageHeadAside>…</PageHeadAside>`（`customer/head.tsx`，经 createPortal 放进外框的插槽）；不要经 usePageHead 传 ReactNode。
 - 按钮：页面一律用 kit 的 `Btn`（能渲染成链接）。`ui/Button` 经角色令牌在用户端里与 `Btn` 同样外观，只在 ui 组件内部出现（`ConfirmModal`、`QueryView` 的重试、`Pager`）或必须用 ui 组件的地方。
