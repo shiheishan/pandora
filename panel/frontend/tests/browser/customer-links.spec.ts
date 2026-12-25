@@ -1,13 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
 import { expireOrderSql, grant, newUser, sql } from './api.ts'
-import { backToSubs, card, expect, happened, openCard, nav, narrowShot, openCustomer, payByCashier, planCard, seen, step, tailOf, test, text, submit } from './fixtures.ts'
+import { backToSubs, card, expect, happened, isWriteResponse, openCard, nav, narrowShot, openCustomer, payByCashier, planCard, seen, step, tailOf, test, text, submit } from './fixtures.ts'
 
 /**
  * 长按确认（ui/HoldButton，design-spec-customer 第 9 节）：按住直到这次写请求的响应回来再松开。
  * 与 fixtures 的 submit 同一口径，只认按下之后发出的第一个写请求
  */
 async function hold(page: Page, target: Locator): Promise<void> {
-  const done = page.waitForResponse((r) => r.request().method() !== 'GET' && /\/v1\//.test(r.url()), { timeout: 20_000 })
+  const done = page.waitForResponse(isWriteResponse, { timeout: 20_000 })
   await target.hover()
   await page.mouse.down()
   await done

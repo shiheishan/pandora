@@ -1,4 +1,4 @@
-import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page, type Response } from '@playwright/test'
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { epayNotify, freshIp, type User } from './api.ts'
@@ -202,11 +202,19 @@ export async function happened(page: Page): Promise<string[]> {
 }
 
 /**
+ * 是不是「这一下操作」引出的写请求的响应：非 GET 的 /v1/ 请求里，页面自己在后台发的不算。
+ * 报价、预览、查单跟着输入走；站内行为上报（customer/track）跟着时钟走，打开页面两秒后发头一批、之后约十秒一批，
+ * 正好落在操作中间时会被当成这次操作的响应（长按因此按下就松手，请求没发出去：12-25 的 C8b）
+ */
+export const isWriteResponse = (r: Response): boolean =>
+  r.request().method() !== 'GET' && /\/v1\//.test(r.url()) && !/checkout\/quote|\/preview$|\/query$|\/v1\/behavior$/.test(r.url())
+
+/**
  * 会建单、改账或写审计的那一下点击：点完等到这次写请求的响应回来。
- * 只认点击之后发出的第一个写请求（报价、预览、查单不算）
+ * 只认点击之后发出的第一个写请求（isWriteResponse）
  */
 export async function submit(page: Page, target: Locator): Promise<void> {
-  const done = page.waitForResponse((r) => r.request().method() !== 'GET' && /\/v1\//.test(r.url()) && !/checkout\/quote|\/preview$|\/query$/.test(r.url()), { timeout: 20_000 })
+  const done = page.waitForResponse(isWriteResponse, { timeout: 20_000 })
   await target.click()
   await done
 }
