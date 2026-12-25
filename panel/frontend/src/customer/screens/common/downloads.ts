@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
+import { officialDownload } from './apps'
 import { DEVICES, type Device } from './clients'
 
 // ---------------------------------------------------------------------------
@@ -54,6 +55,11 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 /** 这台设备上某个 App 的下载地址；没配返回 null */
 export function downloadFor(list: readonly AppDownload[], device: Device, app: string): string | null {
   return list.find((d) => d.platform === device && sameName(d.name, app))?.url ?? null
+}
+
+/** 页面上「下载」的地址（添加到 App、帮助中心教程同一个取法）：后台填了用后台的（店家可能放了国内能下的镜像），没填用 apps.ts 的官方地址 */
+export function appDownload(list: readonly AppDownload[], device: Device, app: string): string | null {
+  return downloadFor(list, device, app) ?? officialDownload(device, app)
 }
 
 /** 后台填了、但不在推荐名单里的 App（别的客户端、自家打包版）：列在「其他 App」里，只给下载入口 */

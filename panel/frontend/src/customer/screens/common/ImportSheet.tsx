@@ -5,9 +5,9 @@ import { Reveal, useToast } from '../../../ui'
 import { Btn, LinkChip, Sheet } from '../../kit'
 import { copyText } from '../../../core/clipboard'
 import { AppRow, AppRows, appActionClass } from '../../import/AppRow'
-import { downloadUrl } from '../../import/downloads'
-import { appLink, CLIENTS, DEVICE_LABEL, DEVICES, detectDevice, guessDeviceFromName, shareMessage, type Device } from './clients'
-import { downloadFor, extraDownloads, useClientDownloads } from './downloads'
+import { appLink } from './apps'
+import { CLIENTS, DEVICE_LABEL, DEVICES, detectDevice, guessDeviceFromName, shareMessage, type Device } from './clients'
+import { appDownload, downloadFor, extraDownloads, useClientDownloads } from './downloads'
 import { More } from './Flow'
 import { LinkBox } from './LinkBox'
 import { SHEET_END } from './PayMethodPicker'
@@ -118,8 +118,6 @@ function Here({ sub, url, tail, onAdded }: { sub: Subscription; url: string; tai
 
   const list = (dev: Device) => {
     const apps = [...CLIENTS[dev].top, ...CLIENTS[dev].rest]
-    // 后台「客户端下载」填了的用它，没填用订阅导入页那份官方地址（帮助中心的上手教程同一个口径）
-    const download = (name: string) => downloadFor(configured, dev, name) ?? downloadUrl(dev, name)
     const extras = extraDownloads(configured, dev, apps.map((a) => a.name))
     const copyBtn = (name: string) => (
       <Btn size="sm" tone="soft" className={appActionClass} aria-label={`复制链接，到 ${name} 里粘贴`} onClick={() => void copy(name)}>
@@ -135,7 +133,7 @@ function Here({ sub, url, tail, onAdded }: { sub: Subscription; url: string; tai
               key={app.name}
               app={app}
               device={dev}
-              download={download(app.name)}
+              download={appDownload(configured, dev, app.name)}
               action={
                 link ? (
                   <Btn

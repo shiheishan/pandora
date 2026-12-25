@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { actionRateText, dayTotals, IMPORT_APP_LABEL, shareRows, type ImportStats } from './import-stats-model'
 
@@ -7,6 +8,12 @@ const days: ImportStats['days'] = [
 ]
 
 describe('导入页统计', () => {
+  it('每个统计代号都有显示名，和 Go 的 ImportApps 一一对上（名字同用户端 apps.ts 的 APPS）', () => {
+    const go = readFileSync(new URL('../../../../../internal/module/subscription/service/import_stats.go', import.meta.url), 'utf8')
+    const apps = [.../ImportApps\s*=\s*\[\]string\{([^}]*)\}/.exec(go)![1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!)
+    expect(Object.keys(IMPORT_APP_LABEL).sort()).toEqual(apps.sort())
+  })
+
   it('某天合计', () => {
     expect(dayTotals(days[0]!)).toEqual({ views: 10, copies: 2, opens: 4 })
   })

@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { Btn } from '../kit/Btn'
 import { Icon } from '../kit/Icon'
 import { Row, Rows } from '../kit/List'
+import { appInfo, intelMacUrl } from '../screens/common/apps'
 import type { ClientApp, Device } from '../screens/common/clients'
-import { intelMacUrl } from './downloads'
-import { iconKey, isPhone } from './logic'
+import { isPhone } from './logic'
 import css from './AppRow.module.css'
 
 // ---------------------------------------------------------------------------
@@ -14,10 +14,10 @@ import css from './AppRow.module.css'
 // ---------------------------------------------------------------------------
 const ICONS = import.meta.glob<string>('./icons/*.webp', { eager: true, query: '?url', import: 'default' })
 
-/** App 的官方图标地址（icons/<iconKey>.webp）；没有的返回 null */
+/** App 的官方图标地址（icons/<代号>.webp，代号在 apps.ts）；后台自己加的 App 没有，返回 null */
 export function appIcon(app: string): string | null {
-  const key = iconKey(app)
-  return key ? (ICONS[`./icons/${key}.webp`] ?? null) : null
+  const code = appInfo(app)?.code
+  return code ? (ICONS[`./icons/${code}.webp`] ?? null) : null
 }
 
 /** 行尾按钮的样子：一样宽，「复制」变「已复制」时不变宽、旁边的「下载」不挪 */

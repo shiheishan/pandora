@@ -1,6 +1,8 @@
+import type { AppName } from './apps'
+
 // ---------------------------------------------------------------------------
-// 添加到 App（原型第 6 节、CLIENTS）：链接本身按 UA 自动出格式（subscription/render.go），深链只带原链接
-// 与配置名（服务端 client_name：有备注只显示备注，没有是「站点名 · 套餐名」）。没有可靠 scheme 的 App 点了复制链接、手动粘贴。
+// 添加到 App（原型第 6 节）：设备、各设备推荐哪几个 App（CLIENTS）、转发给别人的说明。链接本身按 UA 自动出格式（subscription/render.go）。
+// 每个 App 的图标代号、下载、唤起链接在 apps.ts 的 APPS（一张表）。
 // ---------------------------------------------------------------------------
 export type Device = 'ios' | 'android' | 'mac' | 'windows'
 export const DEVICES: readonly Device[] = ['ios', 'android', 'mac', 'windows']
@@ -13,27 +15,14 @@ export const DEVICE_SAY: Readonly<Record<Device, string>> = { ios: 'iPhone / iPa
 const OTHER_SAY: Readonly<Record<Device, string>> = { ios: ' iPhone 或 iPad ', android: '安卓手机', mac: ' Mac ', windows: ' Windows 电脑' }
 const STORE: Readonly<Record<Device, string>> = { ios: 'App Store 搜索', android: '应用商店或官网下载', mac: '官网下载', windows: '官网下载' }
 
-type LinkMaker = (url: string, name: string) => string
-const enc = encodeURIComponent
-const LINKS: Readonly<Record<string, LinkMaker>> = {
-  'Clash Verge': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
-  'Clash Meta for Android': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
-  'Clash Mi': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
-  Shadowrocket: (u, n) => `shadowrocket://add/sub://${btoa(u)}?remark=${enc(n)}`,
-  Stash: (u, n) => `stash://install-config?url=${enc(u)}&name=${enc(n)}`,
-  // nextin.wiki「Deep Link」：只认 url（编码后的 http(s) 链接），没有名字参数，配置名由 App 自己取
-  '星拓 Nextin': (u) => `nextin://install-config?url=${enc(u)}`,
-  Hiddify: (u, n) => `hiddify://import/${u}#${enc(n)}`,
-  'sing-box': (u, n) => `sing-box://import-remote-profile?url=${enc(u)}#${enc(n)}`,
-}
-
 export interface ClientApp {
+  /** 表里的 App 是 AppName；后台「客户端下载」另加的 App 不在表里 */
   name: string
   /** 名字下面的一句：只写不说就会装错的（设计规范第 8 节）。首推靠排第一、实心按钮，能不能一键添加看按钮，都不再写字 */
   note: string
 }
 
-const app = (name: string, note = ''): ClientApp => ({ name, note })
+const app = (name: AppName, note = ''): ClientApp => ({ name, note })
 
 /** 按设备推荐：top[0] 是首推（实心按钮），页面上 top 与 rest 连着全部列出、不折叠 */
 export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest: readonly ClientApp[] }>> = {
@@ -54,13 +43,6 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
     top: [app('Clash Verge')],
     rest: [app('Clash Mi'), app('Hiddify'), app('v2rayN'), app('sing-box')],
   },
-}
-
-/** 深链；null = 这个 App 不支持唤起，点了复制链接 */
-export const appLink = (app: string, url: string, profileName: string, device?: Device): string | null => {
-  // iOS 上星拓、Stash 等也登记了 clash://，装了的人点 Clash Mi 会被它们抢走；Clash Mi 另登记了 clashmi://，只有它认
-  if (app === 'Clash Mi' && device === 'ios') return `clashmi://install-config?url=${enc(url)}&name=${enc(profileName)}`
-  return LINKS[app]?.(url, profileName) ?? null
 }
 
 /** 按 UA 猜这台设备（iPadOS 的桌面 UA 靠触点数认出来） */

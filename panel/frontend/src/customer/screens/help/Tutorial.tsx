@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Btn } from '../../kit'
-import { downloadUrl, intelMacUrl } from '../../import/downloads'
 import { appIcon } from '../../import/AppRow'
+import { appInfo, intelMacUrl } from '../common/apps'
 import { thisDevice } from '../common/app-update'
 import { DEVICE_LABEL, type Device } from '../common/clients'
-import { downloadFor, useClientDownloads } from '../common/downloads'
+import { appDownload, useClientDownloads } from '../common/downloads'
 import { Glyph, MockProvider } from './mocks/frame'
 import { FlClashMock } from './mocks/FlClashMock'
 import { StashMock } from './mocks/StashMock'
@@ -138,18 +138,16 @@ function Mock({ tutorial, screen }: { tutorial: Tutorial; screen: string }) {
   return <VergeMock screen={screen} mac={thisDevice() === 'mac'} />
 }
 
-/**
- * 下载：每个系统一个按钮，这台设备排第一个。地址先用后台「客户端下载」填的（店家可能放了国内能下的镜像），
- * 没填用导入页那份官方地址；Mac 另给 Intel 芯片的包
- */
+/** 下载：每个系统一个按钮，这台设备排第一个，地址照 downloads.ts 的 appDownload 取；Mac 另给 Intel 芯片的包，有发布页的另给发布页 */
 function Downloads({ tutorial: t }: { tutorial: Tutorial }) {
   const configured = useClientDownloads().data ?? []
   const here = thisDevice()
   const devices = [...t.devices].sort((a, b) => Number(b === here) - Number(a === here))
   const links = devices.flatMap((d: Device) => {
-    const url = downloadFor(configured, d, t.app) ?? downloadUrl(d, t.app)
+    const url = appDownload(configured, d, t.app)
     return url ? [{ device: d, url, intel: intelMacUrl(d, t.app) }] : []
   })
+  const releases = appInfo(t.app)?.releases
   if (links.length === 0) return null
   return (
     <section aria-label={`下载 ${t.name}`} className="mt-6 rounded-2xl bg-foreground/[0.04] p-4">
@@ -167,8 +165,8 @@ function Downloads({ tutorial: t }: { tutorial: Tutorial }) {
               </a>
             ),
         )}
-        {t.releases && (
-          <a href={t.releases} target="_blank" rel="noopener noreferrer" className="px-1 text-label font-semibold text-brand-ink no-underline">
+        {releases && (
+          <a href={releases} target="_blank" rel="noopener noreferrer" className="px-1 text-label font-semibold text-brand-ink no-underline">
             发布页 ›
           </a>
         )}

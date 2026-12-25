@@ -1,3 +1,4 @@
+import type { AppName } from '../common/apps'
 import type { Device } from '../common/clients'
 import type { GuideText } from '../common/app-update'
 
@@ -11,7 +12,7 @@ import type { GuideText } from '../common/app-update'
 // - FlClash v0.9.7 源码 arb/intl_zh_CN.arb、lib/views/profiles/add.dart（添加配置 → 链接 → 从链接导入 → 提交）
 // - Clash Verge Rev 源码 src/locales/zh/*.json（订阅文件链接、导入、系统代理、虚拟网卡模式、统一延迟）
 // - stash.wiki「快速上手」与多篇带截图的教程（设置 → 配置文件 → 从 URL 下载 → 下载；策略组；首页「启动」）
-// 下载地址与图标和订阅导入页共用一份：import/downloads.ts、import/icons/（用 import/logic.ts 的 iconKey 取）。
+// 下载地址、发布页与图标和「添加到 App」、订阅导入页共用一份：screens/common/apps.ts 的 APPS。
 // ---------------------------------------------------------------------------
 
 export const TUTORIAL_PARAM = 'tutorial'
@@ -28,8 +29,8 @@ export interface TutorialStep {
 
 export interface Tutorial {
   id: TutorialId
-  /** downloads.ts 与 iconKey 认的 App 名 */
-  app: string
+  /** apps.ts 的 APPS 里的名字 */
+  app: AppName
   /** 页面上叫它什么（Clash Verge Rev 在导入页叫 Clash Verge） */
   name: string
   /** 目录里的一行 */
@@ -40,8 +41,6 @@ export interface Tutorial {
   intro: string
   /** 下载区下面的一句：付费、芯片、装不上怎么办 */
   installNote: string
-  /** 下载按钮之外再给一个官方发布页（按芯片分包、默认包装不上时自己挑） */
-  releases?: string
   /** 「添加到 App」里有它时，一键添加后从第几步接着看（跳过粘贴那几步）；没有它为 null */
   oneTapResume: number | null
   steps: readonly TutorialStep[]
@@ -64,7 +63,6 @@ const FLCLASH: Tutorial = {
   frame: 'phone',
   intro: '安卓手机首推：免费、开源、没有广告。',
   installNote: '装不上、提示解析出错的老手机，到发布页下 armv7 版。',
-  releases: 'https://github.com/chen08209/FlClash/releases/latest',
   oneTapResume: null,
   steps: [
     COPY_STEP,

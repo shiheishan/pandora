@@ -23,7 +23,7 @@ globs:
 - 保留规则 3：可用节点只有名称 / 协议 / 倍率，删去设计稿的国家徽标与负载列。节点标签只在后台用（筛选、批量修改），用户端不显示（用户 10-14 定）。节点接口对不在生效中的订阅回 404，显示「当前没有可用节点」而不是报错。
 - 换新链接（`subs/RotateSheet.tsx`）接口不幂等：弹层只写后果（多份时先说「只换「…」这一份」）和「换了就不能换回旧链接」，限频不预先说，请求期间禁用按钮；按份限频（每份 10 分钟 1 次、每天 5 次），429 把服务端的剩余分钟写进按钮「刚换过，N 分钟后才能再换」。换好去 `#/subs/<id>/rotated`，新链接与「添加到 App」放最上面
 - 改名（`subs/RenameSheet.tsx`，`PATCH v1/me/subscriptions/{id}`）：候选名排除别的份已用的、不排除自己；撞名 409、不合规 422 落到输入框
-- 添加到 App（`common/ImportSheet.tsx`）：缺省直接列这台设备的 App，分段可切「别的设备」（完成页上的同一份见 screens-customer-payment.md）；深链只带链接与服务端的 `client_name`，没有可靠 scheme 的 App 复制链接手动粘贴；二维码是自写编码器（`common/qr.ts`，字节模式 M 级、1–40 版、SVG 无内联样式）
+- 添加到 App（`common/ImportSheet.tsx`）：缺省直接列这台设备（按 UA 猜，设备分段里能改）的全部 App，不折叠，一行一个，和订阅导入页同一种行（`import/AppRow.tsx`：官方图标、名字、「下载」、「添加」或「复制」）；分段可切「别的设备」（完成页上的同一份见 screens-customer-payment.md）。弹层在手机上定高 90dvh，里面怎么变都不挪弹层（设计规范第 16 节）；深链只带链接与服务端的 `client_name`，没有可靠 scheme 的 App 复制链接手动粘贴；二维码是自写编码器（`common/qr.ts`，字节模式 M 级、1–40 版、SVG 无内联样式）
 - 在线设备、设备上限、重置日必回：设备上限 null 写「不限台数」，重置日为 null 时退回额度行或按日用量接口的周期末（`common/traffic.ts` 的 `resetAtOf`）。
 - 样稿 v5 之外必须保留的：泄露红条（近 24 小时来源数超过设备上限，给「换新链接」）、不再续费的说明、不限流量、多份没起名时「起个名字，好分清是谁的」+「起名字」、订阅域名探测、「之前的套餐已经停用了」。
 - 订阅只有 `active` / `expired` 两态（`subscription-schema.ts`）：「还在用」只认 `queries.ts` 的 `isLive`（`status === 'active'`），过期还能救回的看服务端的 `renewable`。

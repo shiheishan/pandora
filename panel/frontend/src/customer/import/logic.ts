@@ -3,7 +3,7 @@ import type { Device } from '../screens/common/clients'
 // ---------------------------------------------------------------------------
 // 订阅导入页（浏览器打开订阅链接时，Go 的 subscription/handler/import_page.go 下发）：页面数据由服务端写进
 // <script type="application/json" id="import-data">，键名照 Go 的 importPageData。这里只放纯函数，组件在 ImportPage.tsx。
-// 深链与各设备的 App 名单直接用用户端「添加到 App」的 clients.ts，两边只有一份。
+// App 的图标代号、下载、深链在用户端的 screens/common/apps.ts，各设备推荐哪几个在 clients.ts，两边只有一份。
 // ---------------------------------------------------------------------------
 export interface ImportData {
   /** 页面标题：订阅备注，没有用站点名（分销订阅是品牌名） */
@@ -71,25 +71,6 @@ export const usageRatio = (d: Pick<ImportData, 'used' | 'total'>): number | null
 /** 到期一行：日期写「… 到期」，长期有效、待激活的说法原样写 */
 export const expiryText = (d: Pick<ImportData, 'expire_text' | 'pending'>) =>
   d.pending || !/^\d{4}-\d{2}-\d{2}$/.test(d.expire_text) ? d.expire_text : `${d.expire_text} 到期`
-
-// 统计里认的 App 代号（Go service.ImportApps），也是官方图标的文件名（icons/<代号>.webp）
-const APP_KEYS: Readonly<Record<string, string>> = {
-  'Clash Verge': 'clash-verge',
-  'Clash Meta for Android': 'clash-meta-android',
-  'Clash Mi': 'clash-mi',
-  Shadowrocket: 'shadowrocket',
-  Stash: 'stash',
-  '星拓 Nextin': 'nextin',
-  Hiddify: 'hiddify',
-  'sing-box': 'sing-box',
-}
-
-export const appKey = (app: string): string | null => APP_KEYS[app] ?? null
-
-// 不进「点了导入」统计的 App 只有图标：只能复制链接的几个，和只在帮助中心教程里出现的 FlClash
-const COPY_ONLY_ICONS: Readonly<Record<string, string>> = { v2rayNG: 'v2rayng', v2rayN: 'v2rayn', 'Quantumult X': 'quantumult-x', Loon: 'loon', FlClash: 'flclash' }
-
-export const iconKey = (app: string): string | null => appKey(app) ?? COPY_ONLY_ICONS[app] ?? null
 
 /** 手机上点了「添加」、App 没被拉起来：iOS Safari 会弹「网址无效」，安卓什么都不发生 */
 export const isPhone = (d: Device) => d === 'ios' || d === 'android'

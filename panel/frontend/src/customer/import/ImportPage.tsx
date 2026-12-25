@@ -6,12 +6,12 @@ import { Icon } from '../kit/Icon'
 import { Bar, Meta } from '../kit/Hero'
 import { Row, Rows, SectionTitle } from '../kit/List'
 import { copyText } from '../../core/clipboard'
-import { appLink, CLIENTS, type ClientApp, DEVICE_LABEL, DEVICES, type Device } from '../screens/common/clients'
+import { appLink, importCode, officialDownload } from '../screens/common/apps'
+import { CLIENTS, type ClientApp, DEVICE_LABEL, DEVICES, type Device } from '../screens/common/clients'
 import css from './ImportPage.module.css'
 import { compactBytes as bytes } from '../screens/common/traffic'
 import { AppRow, AppRows, appActionClass } from './AppRow'
-import { downloadUrl } from './downloads'
-import { appKey, expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
+import { expiryText, isPhone, linkHost, linkTail, missHint, usageRatio, type ImportData } from './logic'
 
 // ---------------------------------------------------------------------------
 // 订阅导入页，一屏看完：套餐与用量（一张卡）→ 订阅链接与复制 → 加群 → 选设备、每个 App 一行「下载」「导入」。
@@ -58,7 +58,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
   }, [])
 
   const opened = (app: string) => {
-    const key = appKey(app)
+    const key = importCode(app)
     if (key) report(`open:${key}`)
     unwatch()
     setMiss(null)
@@ -77,7 +77,7 @@ export function ImportPage({ data, here }: { data: ImportData; here: Device }) {
         key={app.name}
         app={app}
         device={device}
-        download={downloadUrl(device, app.name)}
+        download={officialDownload(device, app.name)}
         action={
           link ? (
             <Btn size="sm" className={appActionClass} tone={first && !data.expired ? 'primary' : 'soft'} href={link} onClick={() => opened(app.name)} aria-label={`导入到 ${app.name}`}>
