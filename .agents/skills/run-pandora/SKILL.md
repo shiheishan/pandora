@@ -43,6 +43,18 @@ amp orb services ensure      # 起 .amp/services.yaml 声明的 customer-mock（
 - 怎么选「直接改 + 热更新」还是「先出原型」，见 `panel/frontend/AGENTS.md`「UI 改动怎么做」。
 - 同一入口要第二个 vite 实例（并行测试、冻结时钟的一份）时加 `--bypass-lock`：vite 8 发现同一工程已有 dev 进程就拒绝启动。
 
+### 给用户一条登录好的预览链接
+
+用户要「直接给我一个登录好的」时，不让他自己填口令：
+
+```bash
+bash .agents/skills/run-pandora/scripts/login-link.sh            # 缺省 user@example.test，可传别的假后端账号
+```
+
+- 打印 `<用户端预览地址>/#/mail-login/<令牌>`：走假后端的邮件链接登录，打开就登录好、停在「我的套餐」，之后刷新一直在登录状态。把它当 portal 链接发给用户，并说清楚 15 分钟内有效、只能用一次。
+- 同一账号只有最新那条有效（再签一条，上一条就作废），15 分钟最多签 3 条。自己要先点一遍验证的话，验完再签一条新的发给用户。
+- 只管用户端假后端；后台假后端没有这种登录，真面板用 dev-server skill 的 `/__dev/login`。
+
 ### 一条命令截一组状态
 
 ```bash
