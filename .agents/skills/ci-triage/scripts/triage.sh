@@ -32,10 +32,12 @@ fi
 # 比两边的失败步骤，再看之后转绿了没有。查不到历史、紧挨着的前一次还没跑完时照实说，不下结论。
 # PR 的 run 测的是分支合进 dev 之后的样子：它开跑时 dev 上这个 workflow 已经红着，PR 上多半跟着红，同样报出来；
 # dev 在它开跑之后才红的不算（测的不是那个 dev）。手动、定时触发的 run 不判。
-failed_steps() { # <run id>：失败的「job › 步骤」，排好序拼成一行
+failed_steps() { # <run id>：失败的 job 与它最先失败的那一步，排好序拼成一行
+  # 只取最先失败的：后面带 always() 的收尾步骤（写 job summary、传产物）常跟着红，同一个原因在两次 run 里跟着红的收尾步骤不一样
+  # （12-24 界面守卫超时：第一次红在 head 比截图，之后几次红在 base 写快照，summary.md 没写出来，Job summary 一步才跟着红）
   gh api "repos/$repo/actions/runs/$1/jobs?filter=latest&per_page=100" --jq '
     [.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")
-      | .name + " › " + ([.steps[]? | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name] | join(" / "))]
+      | .name + " › " + ([.steps[]? | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name] | first // "-")]
     | sort | join("；")' 2>/dev/null || true
 }
 lineage() { # <workflow 名> <这次的 run id> <这次 run 的创建时间> <dev 或 pr>

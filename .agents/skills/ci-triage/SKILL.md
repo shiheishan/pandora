@@ -17,7 +17,7 @@ bash .agents/skills/ci-triage/scripts/triage.sh <sha 或分支> [输出目录]
 
 - 查某一次推送就传那次的 sha 和分支：`triage.sh <sha> <输出目录> dev`。只传 `dev` 取的是 `origin/dev` 现在的头，可能已经不是红的那个提交。
 - 只读（开头会 `git fetch origin`）。完整失败日志按 run id 存进输出目录（`<id>.log` 原文、`<id>.txt` 去掉前缀与颜色码），默认 `$TMPDIR/ci-triage-<sha>`。
-- 每个失败 run 打印：是不是接着别人的红（分流第 1 条）、失败步骤、Go `--- FAIL` 与它上方最近一条 `_test.go:行号:` 报错、SQLSTATE 汇总、vitest 失败与接口状态码、e2e 脚本的首个失败段、浏览器购买路径的失败步骤（下一节）、命中的已知偶发项。
+- 每个失败 run 打印：是不是接着别人的红（分流第 1 条；比的是每个失败 job 最先红的那一步）、失败步骤、Go `--- FAIL` 与它上方最近一条 `_test.go:行号:` 报错、SQLSTATE 汇总、vitest 失败与接口状态码、e2e 脚本的首个失败段、浏览器购买路径的失败步骤（下一节）、命中的已知偶发项。
 - 要查某个测试的上下文：`grep -n -B30 -- '--- FAIL: <测试名>' <输出目录>/<id>.txt`。
 
 ## 分流

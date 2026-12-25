@@ -3,7 +3,7 @@
 # dev 上的推送（按提交先后判）：
 #   a 之前最近一次是绿的：这次推送新弄红的
 #   b 之前已经红着、失败步骤相同：接着最早红的那次，报出它的提交、跟进线程和连着红了几次；之后转绿了没有
-#   c 之前已经红着、失败步骤不同：提示这次可能另有问题
+#   c 之前已经红着、失败步骤不同：提示这次可能另有问题；只是多了跟着红的收尾步骤不算不同
 #   d 紧挨着的前一次还没跑完：暂时不判（不当成新弄红的；再往前是红的也不当成接着别人的）
 #   e 往回数到一次没跑完的：照样算接着别人的，说明最早红的那次还说不准
 #   f 查不到 workflow 的历史、提交不在 dev 上：不判
@@ -143,6 +143,11 @@ history "$(run 1 "$C1" completed success)" "$(run 2 "$C2" completed failure)" "$
 steps 4 'Unit tests'
 out="$(triage)"
 check 'c 失败步骤不同' "$out" "接着 ${C2:0:9} 的红" '失败步骤和它不同（这次可能另有问题，照下面查）：这次「job › Unit tests」，它「job › Browser paths」'
+# 最先失败的一步相同，这次只是多了一个跟着红的收尾步骤（always() 的 Job summary）：算相同
+jq -cn '{jobs: [{name: "job", conclusion: "failure", steps: [{name: "Browser paths", conclusion: "failure"}, {name: "Job summary", conclusion: "failure"}]}]}' >"$S/jobs-4.json"
+out="$(triage)"
+check 'c 收尾步骤跟着红算相同' "$out" '失败步骤和它相同：job › Browser paths'
+absent 'c 不把收尾步骤算进去' "$out" 'Job summary' '失败步骤和它不同'
 steps 4 'Browser paths'
 
 # d 紧挨着的前一次（C3）还没跑完，再往前是绿的；之后的（C5）还红着
