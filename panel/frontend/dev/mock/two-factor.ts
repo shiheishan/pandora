@@ -145,7 +145,7 @@ export function twoFactorStatus(userId: string) {
  */
 export function beginTwoFactor(userId: string, email: string, issuer: string) {
   if (twoFactorEnabled(userId)) return null
-  const secret = base32(randomBytes(20))
+  const secret = base32(createHash('sha1').update(`two-factor:${userId}`).digest())
   states.set(userId, { secret, enabledAt: null, lastStep: 0, recovery: new Map() })
   const label = encodeURIComponent(`${issuer}:${email}`)
   const url = `otpauth://totp/${label}?algorithm=SHA1&digits=6&issuer=${encodeURIComponent(issuer)}&period=30&secret=${secret}`
