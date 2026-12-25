@@ -49,18 +49,32 @@
 
 /* --- 处置区：两项之间隔 12px ---------------------------------------------- */
 /* --- 风控页：共享 IP 聚类的关联账号列表 ------------------------------------ */
-.sharedWrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  min-width: 0;
+.sharedBox {
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
-.sharedList {
+.sharedHead {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+/* 分列排：几十个账号不堆成一长列；手机上是一列 */
+.sharedList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: var(--space-4) var(--space-16);
   overflow-wrap: anywhere;
+}
+
+/* 与上面 12 个之间的行距，写在展开的那一层里 */
+.sharedRest {
+  padding-top: var(--space-4);
 }
 
 /* --- 风控页：节点防御（一个来源里叠着归类、评分、封禁、事件数） ------------- */

@@ -197,7 +197,7 @@ export const profileSchema = z.object({
 })
 
 export type ProfileRisk = z.output<typeof profileRisk>
-type UserProfile = z.output<typeof profileSchema>
+export type UserProfile = z.output<typeof profileSchema>
 /** 画像 IP 表里只用到时间与去重时的字段（测试夹具不必带 geo / network_kind / risk） */
 export type ProfileIpActivity = Pick<UserProfile['ips'][number], 'ip' | 'count' | 'first' | 'last' | 'accounts'>
 /** 用户详情里的防御块（节点侧按 IP 算的事实） */
