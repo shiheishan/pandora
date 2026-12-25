@@ -1,6 +1,6 @@
 # 后台操作配方
 
-prod-admin skill 的配方：7 种常见的后台操作各一份可照抄的步骤文件。`<…>` 是占位符，换成 `get` 读到的真值（id、`row_version`、现在的值）；`reason` 换成这次 xiaobai 的原话出处。金额是整数分。流程、三类与字段说明见同目录 `SKILL.md`。
+prod-admin skill 的配方：8 种常见的后台操作各一份可照抄的步骤文件。`<…>` 是占位符，换成 `get` 读到的真值（id、`row_version`、现在的值）；`reason` 换成这次 xiaobai 的原话出处。金额是整数分。流程、三类与字段说明见同目录 `SKILL.md`。
 
 先把要用到的现状存成文件（只读），后面的 jq 从这些文件拼请求体：
 
@@ -202,4 +202,22 @@ jq --arg f "$F" --arg code <渠道代码> --arg reason '<来由>' '(.providers[]
   may_change: ["providers.\($p.id).methods", "providers.\($p.id).default_method", "providers.\($p.id).routes",
     "providers.*.today", "providers.*.success_rate_24h", "providers.*.last_callback_at"],
   undo: "同一个 PUT，methods 改回 \($p.methods | tojson)、default_method 改回 \($p.default_method)，key 照旧留空"}]}' providers.json > pay-order.json
+```
+
+## 8. 拨降级开关（白名单里的直接做）
+
+前端：后台「安全 → 开关」，`POST v1/switches/<开关代码>`（`enabled`、`reason`；关掉必须写原因）。哪几个开关直接做见 `SKILL.md`「三类」，其余要本人点。
+
+```json
+{
+  "reason": "xiaobai <日期> 在 <线程或消息> 里要的：<原话>",
+  "steps": [{
+    "title": "打开 <开关代码>",
+    "summary": "<开关代码>：关 → 开（<一句开了以后会怎样>）",
+    "method": "POST", "path": "/switches/<开关代码>", "body": { "enabled": true },
+    "read": { "method": "GET", "path": "/switches", "pick": ".switches[] | select(.code == \"<开关代码>\") | .enabled" },
+    "before": ". == false", "after": ". == true",
+    "undo": "同一步 enabled 改成 false，reason 写原因"
+  }]
+}
 ```

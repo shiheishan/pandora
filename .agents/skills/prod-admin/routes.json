@@ -28,6 +28,12 @@
     },
     {
       "method": "POST",
+      "route": "/switches/:code",
+      "why": "降级开关：开关一次、随时能拨回，只看表里这几个。behavior.tracking（站内行为记录）、notify.defense_telegram（防御告警发不发群）、node.geosite_fetch（下载域名表）开关两个方向都直接做；security.access_evidence、security.device_probe、security.ip_intel_fetch 只有打开直接做，关掉等于关掉一层防护要本人点。注册、下单、礼品卡兑换、邮件、只读模式、release.*（售卖入口、内鬼组观察组、旧版订阅地址）都动钱、动客户或动防护，要本人点；名单（/switches/:code/accounts）不在这条里",
+      "when": "($path | split(\"/\") | .[2]) as $code | (($body | type) == \"object\") and ((($body | keys) - [\"enabled\", \"reason\"]) | length) == 0 and (($body.enabled | type) == \"boolean\") and (($code | IN(\"behavior.tracking\", \"notify.defense_telegram\", \"node.geosite_fetch\")) or (($code | IN(\"security.access_evidence\", \"security.device_probe\", \"security.ip_intel_fetch\")) and $body.enabled == true))"
+    },
+    {
+      "method": "POST",
       "route": "/mail/templates/test",
       "why": "模板试发只发给登录的管理员自己才算；收件地址是别人的就等于单发邮件",
       "when": "(($body.to // \"\") | ascii_downcase | ltrimstr(\" \") | rtrimstr(\" \")) as $to | $self != \"\" and $to == $self"
