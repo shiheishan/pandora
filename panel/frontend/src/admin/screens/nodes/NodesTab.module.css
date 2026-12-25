@@ -173,6 +173,30 @@
   justify-content: flex-end;
 }
 
+/* 排序时：原来的内容占位、看不见，上下箭头叠在上面 */
+.sorting :is(.switchCell, .statusCell, .menuCell) > :not(.move) {
+  visibility: hidden;
+}
+
+.sorting :is(.switchCell, .statusCell) {
+  position: relative;
+}
+
+.move {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.moveUp {
+  left: 50%;
+  translate: -50% -50%;
+}
+
+.moveDown {
+  left: 0;
+}
+
 .diag_danger {
   color: var(--danger);
 }
@@ -298,6 +322,30 @@
     flex-direction: column;
     align-items: flex-end;
     gap: var(--space-4);
+  }
+
+  /* 手机上三格叠成一列，箭头改按整格定位：一个在右上、一个在右下 */
+  .sorting .stateCell {
+    position: relative;
+  }
+
+  .sorting :is(.switchCell, .statusCell) {
+    position: static;
+  }
+
+  .move {
+    top: auto;
+    right: 0;
+    left: auto;
+    translate: none;
+  }
+
+  .moveUp {
+    top: 0;
+  }
+
+  .moveDown {
+    bottom: 0;
   }
 
   /* 隐藏的节点这一格是空的，也占一行：拨开关时行高不变 */
