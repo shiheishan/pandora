@@ -34,6 +34,8 @@
   // country-flag-icons 只被 tests/flag-sprite.ts 按文件路径读 3x2/*.svg 生成雪碧图，不经 import，knip 看不到；
   // tw-animate-css 只被 src/styles/tailwind.css 用 CSS 的 @import 引（shadcn 组件的进出场动画类），knip 不跟 CSS 里的引用
   "ignoreDependencies": ["country-flag-icons", "tw-animate-css"],
+  // 录教程视频（dev/tutorial/record.ts）用系统装的 ffmpeg，不是 npm 包
+  "ignoreBinaries": ["ffmpeg"],
   // 同一文件里在用的导出不报：只报整个工程里都没人用的
   "ignoreExportsUsedInFile": true,
   // knip 6.46 起的误报：文件里 `export { users_ as users }` 的导出名和本地数组 `users` 同名，

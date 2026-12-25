@@ -31,6 +31,8 @@ export default defineConfig(
   // story 文件的写法检查（不用 renderer 包直接 import、meta 要默认导出等）
   ...storybook.configs['flat/recommended'],
   // story 名直接写中文（侧栏显示的就是它），大小写规则对中文没有意义
+  // 教程视频的画面，只在录制用的浏览器里跑
+  { files: ['dev/tutorial/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['src/**/*.stories.tsx'], rules: { 'storybook/prefer-pascal-case': 'off' } },
   // 依赖方向 core → ui → shell → 两端，两端互不 import；页面只经 kit/index.ts 引套件（docs/style/frontend.md 第 1 节）。
   // shadcn 装进来的 src/components、src/hooks、src/lib 算 ui 这一层：上面几层都能引，它们不引 shell 与两端；core 不引 components、hooks。

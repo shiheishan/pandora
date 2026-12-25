@@ -44,21 +44,6 @@
 }
 
 /* 各 App 自己的颜色（照它的默认主题取，不随我们的主题变） */
-.flclash {
-  --m-primary: #c0393a; /* 固定色 */
-  --m-on-primary: #ffffff; /* 固定色 */
-  --m-container: #ffdad6; /* 固定色 */
-  --m-on-container: #410004; /* 固定色 */
-  --m-surface: #fff8f7; /* 固定色 */
-  --m-surface-2: #fceae7; /* 固定色 */
-  --m-surface-3: #f6ddd9; /* 固定色 */
-  --m-text: #231918; /* 固定色 */
-  --m-text-2: #534341; /* 固定色 */
-  --m-line: #d8c2bf; /* 固定色 */
-  --m-ok: #1e7d3a; /* 固定色 */
-  --m-scrim: rgb(0 0 0 / 0.32); /* 固定色 */
-}
-
 .verge {
   --m-primary: #1976d2; /* 固定色 */
   --m-on-primary: #ffffff; /* 固定色 */
