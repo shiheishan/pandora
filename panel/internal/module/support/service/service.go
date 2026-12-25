@@ -80,8 +80,8 @@ type store interface {
 	UpdateMacro(ctx context.Context, id uuid.UUID, title, body string, sortOrder int) (bool, error)
 	// DeleteMacro 删除并返回原标题；不存在回 false。
 	DeleteMacro(ctx context.Context, id uuid.UUID) (string, bool, error)
-	// LastPublicAuthorKind 一张工单最后一条非系统消息的作者类型；没有这样的消息 ok 为 false。
-	LastPublicAuthorKind(ctx context.Context, ticketID uuid.UUID) (kind string, ok bool, err error)
+	// LastReplyKind 一张工单最后一条非系统消息或自动回复（正文以 autoPrefix 开头的系统消息）的作者类型；没有这样的消息 ok 为 false。
+	LastReplyKind(ctx context.Context, ticketID uuid.UUID, autoPrefix string) (kind string, ok bool, err error)
 	// LockAutoCloseCandidates 取 status = open 且 updated_at <= before 的工单（最多 limit 张，按 updated_at、id，FOR UPDATE SKIP LOCKED）。
 	LockAutoCloseCandidates(ctx context.Context, before time.Time, limit int) ([]repo.AutoCloseRow, error)
 

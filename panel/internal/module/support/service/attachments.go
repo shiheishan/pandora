@@ -247,7 +247,7 @@ func (s *Service) checkWaitForAgent(ctx context.Context, ticketID uuid.UUID) err
 	if !rules.WaitForReply {
 		return nil
 	}
-	kind, ok, err := s.repo.LastPublicAuthorKind(ctx, ticketID)
+	kind, ok, err := s.repo.LastReplyKind(ctx, ticketID, AutoReplyPrefix)
 	if err != nil {
 		return err
 	}

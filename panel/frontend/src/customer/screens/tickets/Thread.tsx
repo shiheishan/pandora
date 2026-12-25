@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api-error'
-import { systemText } from '../../../core/ticket-text'
+import { autoReplyText, systemText } from '../../../core/ticket-text'
 import { href } from '../../../core/router'
 import { ConfirmModal, ImageDraftStrip, QueryView, Tag, TextArea, imageDropHandlers, useImageDrafts, useToast } from '../../../ui'
 import { Btn, Icon } from '../../kit'
@@ -126,6 +126,11 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
           it.kind === 'day' ? (
             <li key={it.key} className={threadCss.day} aria-hidden="true">
               <span>{it.label}</span>
+            </li>
+          ) : it.kind === 'system' && autoReplyText(it.m) !== null ? (
+            <li key={it.key} className={css.m} data-head>
+              <span className={threadCss.who}>自动回复 · {clockTime(it.m.created_at)}</span>
+              <p className={css.body}>{autoReplyText(it.m)}</p>
             </li>
           ) : it.kind === 'system' ? (
             <li key={it.key} className={threadCss.system}>

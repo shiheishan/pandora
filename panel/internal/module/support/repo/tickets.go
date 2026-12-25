@@ -248,12 +248,12 @@ SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_a
 	return rows, nil
 }
 
-// LastPublicAuthorKind 一张工单最后一条非系统消息的作者类型；没有这样的消息 ok 为 false。
-func (r *Repo) LastPublicAuthorKind(ctx context.Context, ticketID uuid.UUID) (string, bool, error) {
+// LastReplyKind 一张工单最后一条非系统消息或自动回复（正文以 autoPrefix 开头的系统消息）的作者类型；没有这样的消息 ok 为 false。
+func (r *Repo) LastReplyKind(ctx context.Context, ticketID uuid.UUID, autoPrefix string) (string, bool, error) {
 	var authorKind string
 	res := r.d.Conn(ctx).Raw(
-		"SELECT author_kind FROM ticket_messages WHERE ticket_id = ? AND author_kind <> 'system' ORDER BY created_at DESC, id DESC LIMIT 1",
-		ticketID,
+		"SELECT author_kind FROM ticket_messages WHERE ticket_id = ? AND (author_kind <> 'system' OR starts_with(body, ?)) ORDER BY created_at DESC, id DESC LIMIT 1",
+		ticketID, autoPrefix,
 	).Scan(&authorKind)
 	if res.Error != nil {
 		return "", false, mapErr(res.Error)

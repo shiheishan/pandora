@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,10 +126,10 @@ func (s *rtStore) DeleteMacro(context.Context, uuid.UUID) (string, bool, error) 
 	return "", false, nil
 }
 
-func (s *rtStore) LastPublicAuthorKind(_ context.Context, ticketID uuid.UUID) (string, bool, error) {
+func (s *rtStore) LastReplyKind(_ context.Context, ticketID uuid.UUID, autoPrefix string) (string, bool, error) {
 	for i := len(s.msgs) - 1; i >= 0; i-- {
 		m := s.msgs[i]
-		if m.TicketID == ticketID && m.AuthorKind != AuthorSystem {
+		if m.TicketID == ticketID && (m.AuthorKind != AuthorSystem || strings.HasPrefix(m.Body, autoPrefix)) {
 			return m.AuthorKind, true, nil
 		}
 	}

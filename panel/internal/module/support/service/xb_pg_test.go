@@ -88,6 +88,60 @@ func TestWaitForReply(t *testing.T) {
 	}
 }
 
+// 自动回复：每张新单跟一条系统消息，工单仍算没人回（不停首次响应计时、列表仍是用户在等）；
+// 「须等客服回复」开着时放行一条补充，补完照旧要等。
+func TestAutoReplyOnCreate(t *testing.T) {
+	e, ctx := newEnv(t)
+	rules := &fakeRules{rules: settingssvc.SupportRules{WaitForReply: true, AutoReply: "请写清哪里出错\n并附上截图"}}
+	e.svc.UseSettings(rules)
+	n := &fakeAdminNotifier{}
+	e.svc.UseAdminNotifier(n)
+	uctx := asUser(ctx, e.mkUser(t, ctx, nil))
+
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "connect", Body: createBody("auto")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk.MessageCount != 2 {
+		t.Fatalf("建单响应的消息数 %d", tk.MessageCount)
+	}
+	if len(n.notices) != 1 {
+		t.Fatalf("自动回复不该多发管理员提醒，得到 %d", len(n.notices))
+	}
+	d, err := e.svc.MyTicket(uctx, tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Messages) != 2 || d.Messages[0].AuthorKind != AuthorUser || d.Messages[1].AuthorKind != AuthorSystem ||
+		d.Messages[1].Body != "自动回复：请写清哪里出错\n并附上截图" {
+		t.Fatalf("消息 %+v", d.Messages)
+	}
+	if d.FirstRespondedAt != nil || d.Status != StatusOpen {
+		t.Fatalf("自动回复不算客服响应：%v %s", d.FirstRespondedAt, d.Status)
+	}
+	list, err := e.svc.MyTickets(uctx)
+	if err != nil || len(list) != 1 || list[0].LastMessageAuthorKind != AuthorUser {
+		t.Fatalf("列表 %+v err %v", list, err)
+	}
+
+	if d.ReplyBlocked {
+		t.Fatal("自动回复后应能补充一条")
+	}
+	if err := e.svc.UserReply(uctx, tk.ID, "补充：报错截图如下", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	mustCode(t, e.svc.UserReply(uctx, tk.ID, "再补一句", nil, nil), errs.Conflict)
+	if d, err = e.svc.MyTicket(uctx, tk.ID); err != nil || !d.ReplyBlocked {
+		t.Fatalf("补过一条后应等客服，blocked %v err %v", d.ReplyBlocked, err)
+	}
+
+	// 清空后新单不再自动回
+	rules.rules.AutoReply = ""
+	if tk, err = e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("off")}); err != nil || tk.MessageCount != 1 {
+		t.Fatalf("关掉后 %+v err %v", tk, err)
+	}
+}
+
 func TestAdminTicketNotifier(t *testing.T) {
 	e, ctx := newEnv(t)
 	n := &fakeAdminNotifier{}

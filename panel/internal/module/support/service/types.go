@@ -46,6 +46,10 @@ const (
 	AuthorSystem = "system"
 )
 
+// AutoReplyPrefix 是新工单自动回复的正文开头。自动回复是系统消息（不算客服回复：不停首次响应计时、不改「待处理」），
+// 靠这个开头与别的系统消息区分；两端前端按它画成一条完整的消息，改这里要同步 screens/tickets/logic.ts。
+const AutoReplyPrefix = "自动回复："
+
 // 审计动作与资源类型。
 const (
 	ActionCreate          = "ticket.create"

@@ -11,6 +11,7 @@ type supportRulesResponse struct {
 	WaitForReply   bool   `json:"wait_for_reply"`
 	MaxOpenTickets int    `json:"max_open_tickets"`
 	FormNotice     string `json:"form_notice"`
+	AutoReply      string `json:"auto_reply"`
 }
 
 type setSupportRulesRequest struct {
@@ -18,6 +19,8 @@ type setSupportRulesRequest struct {
 	MaxOpenTickets *int  `json:"max_open_tickets"`
 	// FormNotice 选填：不传保留原值（旧版后台页面不认识这个字段，保存时不能把它清掉）；传空串表示不显示。
 	FormNotice *string `json:"form_notice"`
+	// AutoReply 选填，口径同 FormNotice；传空串表示不自动回复。
+	AutoReply *string `json:"auto_reply"`
 }
 
 func supportRulesFrom(r service.SupportRules) supportRulesResponse {
@@ -25,6 +28,7 @@ func supportRulesFrom(r service.SupportRules) supportRulesResponse {
 		WaitForReply:   r.WaitForReply,
 		MaxOpenTickets: r.MaxOpenTickets,
 		FormNotice:     r.FormNotice,
+		AutoReply:      r.AutoReply,
 	}
 }
 
@@ -56,11 +60,12 @@ func (h *Handler) setSupportRules(c *gin.Context) {
 		httpx.Fail(c, errs.Invalid(fields))
 		return
 	}
-	// form_notice 不传时由 service 在同一事务里保留原值
+	// form_notice、auto_reply 不传时由 service 在同一事务里保留原值
 	u := service.SupportRulesUpdate{
 		WaitForReply:   *req.WaitForReply,
 		MaxOpenTickets: *req.MaxOpenTickets,
 		FormNotice:     req.FormNotice,
+		AutoReply:      req.AutoReply,
 	}
 	if err := h.svc.SetSupportRules(ctx, u); err != nil {
 		httpx.Fail(c, err)

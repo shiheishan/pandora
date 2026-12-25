@@ -228,7 +228,7 @@ export function dayLabel(at: string, now: Date): string {
   return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`
 }
 
-export { systemText } from '../../../core/ticket-text'
+export { autoReplyText, systemText } from '../../../core/ticket-text'
 
 type BubbleKind = 'user' | 'agent' | 'system'
 

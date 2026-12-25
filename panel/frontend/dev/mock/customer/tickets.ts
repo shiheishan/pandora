@@ -8,6 +8,8 @@ import { mockNow, mockDate } from '../clock.ts'
 const DAY_MS = 86_400_000
 const ZERO_TIME = '0001-01-01T00:00:00Z'
 /** 后台「须等客服回复」开关：multi 场景当作开着，页面上能看到回复框换成那句话；其余场景关着 */
+/** 新工单自动回复（后台「工单设置」里填的示例文字）；存法同 Go：系统消息加固定开头 */
+const AUTO_REPLY = '自动回复：请先检查是哪里出的问题，再补充：\n1. 完整的报错截图；\n2. 用的设备和客户端；\n3. 什么时候开始的，做过哪些操作。'
 const waitForReply = () => scenario() === 'multi'
 
 // support/service Categories 的固定顺序
@@ -201,7 +203,8 @@ function lastPublicAuthorKind(messages: MessageFixture[]): MessageFixture['autho
 }
 
 function replyBlocked(t: TicketFixture): boolean {
-  return waitForReply() && lastPublicAuthorKind(t.messages) === 'user'
+  // 自动回复之后放行一条补充（同 Go 的 LastReplyKind）
+  return waitForReply() && t.messages.filter((m) => m.author_kind !== 'system' || m.body.startsWith('自动回复：')).at(-1)?.author_kind === 'user'
 }
 
 function detailView(t: TicketFixture, displayName: string | null) {
@@ -333,7 +336,7 @@ export const tickets: MockModule = {
           order = { id: o.id, order_no: o.order_no }
         }
         const now = mockDate().toISOString()
-        const t: TicketFixture = { id: randomUUID(), ticket_no: ticketNo(), subject, category, priority: priorityOf(category), status: 'open', created_at: now, updated_at: now, resolved_at: null, closed_reason: null, order, messages: [msg('user', text, now)] }
+        const t: TicketFixture = { id: randomUUID(), ticket_no: ticketNo(), subject, category, priority: priorityOf(category), status: 'open', created_at: now, updated_at: now, resolved_at: null, closed_reason: null, order, messages: [msg('user', text, now), msg('system', AUTO_REPLY, now)] }
         attachTo(ids, t.id, t.messages[0]!.id)
         list.unshift(t)
         return { status: 201, body: rowView(t) }

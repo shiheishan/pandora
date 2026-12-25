@@ -379,23 +379,25 @@ async function reviseMessage(ctx: MockContext, withdraw: boolean) {
 }
 
 // 自动关闭固定 3 天，不再可设
-const supportSettings = { wait_for_reply: false, max_open_tickets: 5, form_notice: '' }
+const supportSettings = { wait_for_reply: false, max_open_tickets: 5, form_notice: '', auto_reply: '' }
 
 async function saveSupportSettings(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return { status: 400, body: envelope('bad_request', '请求体不是合法的 JSON') }
-  const unknown = Object.keys(body).filter((k) => !['wait_for_reply', 'max_open_tickets', 'form_notice'].includes(k))
+  const unknown = Object.keys(body).filter((k) => !['wait_for_reply', 'max_open_tickets', 'form_notice', 'auto_reply'].includes(k))
   if (unknown.length) return { status: 400, body: envelope('bad_request', `未知字段：${unknown.join(', ')}`) }
   const fields: Record<string, string> = {}
   if (typeof body.wait_for_reply !== 'boolean') fields.wait_for_reply = '必填'
   if (typeof body.max_open_tickets !== 'number' || !Number.isInteger(body.max_open_tickets)) fields.max_open_tickets = '必填'
   else if (body.max_open_tickets < 1 || body.max_open_tickets > 50) fields.max_open_tickets = '同时打开的工单上限要在 1 到 50 之间'
+  if (typeof body.auto_reply === 'string' && [...body.auto_reply.trim()].length > 1000) fields.auto_reply = '自动回复最多 1000 个字'
   if (Object.keys(fields).length) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', fields) }
   Object.assign(supportSettings, {
     wait_for_reply: body.wait_for_reply === true,
     max_open_tickets: body.max_open_tickets as number,
     // 不传保留原值，与后端一致
     ...(typeof body.form_notice === 'string' ? { form_notice: body.form_notice.replaceAll('\r\n', '\n').trim() } : {}),
+    ...(typeof body.auto_reply === 'string' ? { auto_reply: body.auto_reply.replaceAll('\r\n', '\n').trim() } : {}),
   })
   return { status: 200, body: { ...supportSettings } }
 }

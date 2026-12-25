@@ -8,7 +8,7 @@ import { Empty, useToast } from '../../../ui'
 import { AttachmentView } from './AttachmentView'
 import { canRevise, useMessageActions } from './MessageActions'
 import type { Message, TicketDetail } from './queries'
-import { messageView, systemText, threadDays } from './logic'
+import { autoReplyText, messageView, systemText, threadDays } from './logic'
 
 /** 离底部这么近就算「正在看最新的」：来了新消息跟着走，再远就不动，只提示有新消息 */
 const NEAR_BOTTOM = 80
@@ -195,6 +195,16 @@ const Bubble = memo(
     ticketId: string
   }) {
     const v = messageView(m, userEmail)
+    const auto = autoReplyText(m)
+    if (auto !== null) {
+      return (
+        <div role="group" aria-label={`自动回复 ${v.at}`} className="mt-2 max-w-[min(80%,44rem)] self-end rounded-xl border border-border-strong px-3 py-2 text-body whitespace-pre-wrap [overflow-wrap:anywhere] max-sm:max-w-[88%]">
+          <span className="block text-label font-semibold text-muted-foreground">自动回复</span>
+          {auto}
+          <span className="float-right mt-1 ml-3 text-label tabular-nums text-muted-foreground select-none">{v.at}</span>
+        </div>
+      )
+    }
     if (v.kind === 'system') {
       return (
         <p className="m-0 max-w-[88%] self-center py-2 text-center text-label text-muted-foreground">

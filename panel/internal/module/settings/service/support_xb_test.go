@@ -163,3 +163,27 @@ func TestSupportFormNoticeInvalidStoredFallsBack(t *testing.T) {
 		t.Fatalf("notice %q err %v", rules.FormNotice, err)
 	}
 }
+
+func TestSupportAutoReply(t *testing.T) {
+	ctx := context.Background()
+	st := &kvStore{kv: map[string]json.RawMessage{}}
+	s := newSupportService(st, &auditLog{})
+
+	if rules, err := s.SupportRules(ctx); err != nil || rules.AutoReply != "" {
+		t.Fatalf("缺省应不自动回复：%q err %v", rules.AutoReply, err)
+	}
+	in := "  请写清哪里出错\r\n并附上截图 "
+	if err := s.SetSupportRules(ctx, SupportRulesUpdate{MaxOpenTickets: 5, AutoReply: &in}); err != nil {
+		t.Fatal(err)
+	}
+	// 旧版后台页面不带 auto_reply：保留原值
+	if err := s.SetSupportRules(ctx, SupportRulesUpdate{MaxOpenTickets: 6}); err != nil {
+		t.Fatal(err)
+	}
+	if rules, err := s.SupportRules(ctx); err != nil || rules.AutoReply != "请写清哪里出错\n并附上截图" {
+		t.Fatalf("auto_reply %q err %v", rules.AutoReply, err)
+	}
+	for _, bad := range []string{strings.Repeat("字", SupportAutoReplyMax+1), "a\x00b"} {
+		assertFieldValidation(t, s.SetSupportRules(ctx, SupportRulesUpdate{MaxOpenTickets: 5, AutoReply: &bad}), "auto_reply")
+	}
+}

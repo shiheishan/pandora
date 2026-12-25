@@ -15,3 +15,10 @@ const LEGACY_STATUS_TEXT = {
 export function systemText(body: string): string {
   return body.replace(/改为 (open|pending_user|pending_agent|escalated|resolved|closed)(?=：|$)/, (_, code: keyof typeof LEGACY_STATUS_TEXT) => `改为「${LEGACY_STATUS_TEXT[code]}」`)
 }
+
+/** 新工单自动回复的正文开头，与后端 support 的 AutoReplyPrefix 一致 */
+const AUTO_REPLY_PREFIX = '自动回复：'
+
+/** 自动回复存成系统消息：是的话给出去掉开头的文字，画成一条完整的消息；别的系统消息回 null */
+export const autoReplyText = (m: { author_kind: string; body: string }): string | null =>
+  m.author_kind === 'system' && m.body.startsWith(AUTO_REPLY_PREFIX) ? m.body.slice(AUTO_REPLY_PREFIX.length) : null

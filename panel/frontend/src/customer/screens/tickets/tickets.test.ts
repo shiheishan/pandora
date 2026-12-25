@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ticketDetailSchema, ticketRowSchema, type TicketDetail } from './queries'
 import { pickEncoding, type Encode } from '../../../ui/image-canvas'
 import { fitSize, SHRINK_MAX_BYTES } from '../../../ui/image-plan'
-import { systemText } from '../../../core/ticket-text'
+import { autoReplyText, systemText } from '../../../core/ticket-text'
 import { agentSpokeLast, authorLabel, canClose, canWithdraw, dayLabel, listTime, lostMessage, messageText, messageTime, threadItems, ticketRoute, ticketStatus, validateTicket } from './logic'
 
 const ROW = {
@@ -289,5 +289,9 @@ describe('会话排版', () => {
     expect(systemText('客服将工单状态改为 resolved')).toBe('客服将工单状态改为「已解决」')
     expect(systemText('客服将工单状态改为 closed：用户确认')).toBe('客服将工单状态改为「已关闭」：用户确认')
     expect(systemText('用户已撤回此工单')).toBe('用户已撤回此工单')
+    // 自动回复只认系统消息：用户自己写同样的开头不算
+    expect(autoReplyText({ author_kind: 'system', body: '自动回复：请附截图\n谢谢' })).toBe('请附截图\n谢谢')
+    expect(autoReplyText({ author_kind: 'user', body: '自动回复：请附截图' })).toBeNull()
+    expect(autoReplyText({ author_kind: 'system', body: '用户已撤回此工单' })).toBeNull()
   })
 })

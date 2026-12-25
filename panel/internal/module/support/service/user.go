@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -97,6 +98,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 			AuthorKind: AuthorUser,
 			Body:       in.Body,
 		}}
+		if rules.AutoReply != "" {
+			msgs = append(msgs, &model.Message{TicketID: t.ID, AuthorKind: AuthorSystem, Body: AutoReplyPrefix + rules.AutoReply})
+		}
 		if err := s.repo.InsertMessages(ctx, msgs); err != nil {
 			return err
 		}
@@ -134,7 +138,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 		}
 
 		view = ticketFrom(*t, now)
-		view.MessageCount = 1
+		view.MessageCount = len(msgs)
 		view.LastReplyAt = view.CreatedAt
 		view.RelatedOrder = nil
 
@@ -205,7 +209,8 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	}
 	if rules.WaitForReply {
 		for i := len(ms) - 1; i >= 0; i-- {
-			if ms[i].AuthorKind != AuthorSystem {
+			// 自动回复请用户补充信息，回过之后放行一条（同 repo.LastReplyKind 的口径）
+			if ms[i].AuthorKind != AuthorSystem || strings.HasPrefix(ms[i].Body, AutoReplyPrefix) {
 				if ms[i].AuthorKind == AuthorUser {
 					detail.ReplyBlocked = true
 				}
@@ -245,7 +250,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 		}
 		// 已解决的单用户再回复就重新打开成未解决（用户 2026-11-20 定），不再有「已关闭不能回复」
 		if rules.WaitForReply {
-			kind, ok, err := s.repo.LastPublicAuthorKind(ctx, t.ID)
+			kind, ok, err := s.repo.LastReplyKind(ctx, t.ID, AutoReplyPrefix)
 			if err != nil {
 				return err
 			}
