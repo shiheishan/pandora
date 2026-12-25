@@ -95,7 +95,9 @@ mig 00002_s; release vs3 vs2
 git checkout -q dev
 check i v1 vs3 '迁移升级：按顺序先升 vs1'
 check i2 vs1 vs3 '迁移升级：按顺序先升 vs2'
-git tag prod-failed/vs1 vs1
+# 失败标签要是附注标签（建立时间是此刻，和真的一样晚于 vs2 出包）：轻量标签的时间是 vs1 那个提交的时间，vs2 的提交
+# 和它不在同一秒时就成了「失败之后才出的包」、被当成修好了的，这条用例跟着秒数偶发变红（2026-12-25 在跑得慢的机器上撞到）
+git tag -a -m rollback prod-failed/vs1 vs1
 check j v1 vs3 '迁移升级：直接升，回滚要退迁移'
 git tag -d prod-failed/vs1 vs1 vs2 vs3 >/dev/null; git branch -q -D skip; rm "$W/pkg"/vs*.tar.gz
 # 12-21 生产：1102 在跑，1243、1333 相继发布、中间没有新迁移，1333 的恢复程序与回滚基准都是 1243 的。直接交 1333
