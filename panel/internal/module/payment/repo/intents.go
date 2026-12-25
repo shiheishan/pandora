@@ -220,22 +220,30 @@ func (r *Repo) QueryRefs(ctx context.Context, orderID uuid.UUID) ([]QueryRef, er
 	return out, nil
 }
 
-// ClaimDueIntent 认领一条到期的在途意图（只锁意图行）。
-func (r *Repo) ClaimDueIntent(ctx context.Context, maxAttempts int, firstDelay time.Duration) (DueIntent, bool, error) {
+// ClaimDueIntent 认领一条到期的意图（只锁意图行）：在途的（没过期），或换线路时被换掉的旧意图
+// （已取消、建过收银台、同单有更新的意图、建了不到 replacedWindow；xiaobai 12-25 定，旧线路收了钱又丢了回调时靠它补进挂账）。
+// 两种共用 maxAttempts 与退避，查满即停；旧意图的钱补记之后也照样查到满，重复查到的按（渠道, 流水号）去重成已入账，
+// 不在这里排除（排除要连 payments，量大时会被规划成整表哈希）。
+// 被换掉的那一支走 payment_intents_replaced_patrol_idx（迁移 00253）。
+func (r *Repo) ClaimDueIntent(ctx context.Context, maxAttempts int, firstDelay, replacedWindow time.Duration) (DueIntent, bool, error) {
 	delaySec := firstDelay.Seconds()
 	var rows []DueIntent
 	err := r.d.Conn(ctx).Raw(
 		`SELECT pi.id AS intent_id, pi.order_id, pi.query_attempts AS attempts, pi.expires_at, now() AS now
 		   FROM payment_intents pi
 		   JOIN payment_providers pp ON pp.id = pi.provider_id
-		  WHERE pi.status = 'requires_action'
-		    AND (pi.expires_at IS NULL OR pi.expires_at > now())
+		  WHERE ((pi.status = 'requires_action'
+		          AND (pi.expires_at IS NULL OR pi.expires_at > now()))
+		      OR (pi.status = 'cancelled' AND pi.redirect_url <> ''
+		          AND pi.created_at > now() - make_interval(secs => @window)
+		          AND EXISTS (SELECT 1 FROM payment_intents n
+		                       WHERE n.order_id = pi.order_id AND (n.created_at, n.id) > (pi.created_at, pi.id))))
 		    AND pp.enabled
 		    AND pi.query_attempts < @max
 		    AND coalesce(pi.next_query_at, pi.created_at + make_interval(secs => @delay)) <= now()
 		  ORDER BY coalesce(pi.next_query_at, pi.created_at + make_interval(secs => @delay)), pi.id
 		  LIMIT 1 FOR UPDATE OF pi SKIP LOCKED`,
-		map[string]any{"max": maxAttempts, "delay": delaySec},
+		map[string]any{"max": maxAttempts, "delay": delaySec, "window": replacedWindow.Seconds()},
 	).Scan(&rows).Error
 	if err != nil {
 		return DueIntent{}, false, err

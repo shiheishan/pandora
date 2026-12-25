@@ -326,6 +326,98 @@ func TestQueryNeverPaidAndUnsupported(t *testing.T) {
 	}
 }
 
+// 换过线路的单：新线路不支持查单、旧线路这次查单出故障时，巡检不能把旧意图停查（停查只看认领的那条自己）；
+// 旧线路恢复后下一轮补进挂账。
+func TestPatrolStopsOnlyClaimedUnsupportedIntent(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx)
+	oldCode, newCode := "fake-old-"+uuid.New().String()[:8], "fake-new-"+uuid.New().String()[:8]
+	_ = e.mkFakeProvider(t, ctx, oldCode)
+	_ = e.mkFakeProvider(t, ctx, newCode)
+	orderID, orderNo := e.mkOrder(t, ctx, user)
+	first := e.createIntent(t, ctx, oldCode, orderID, orderNo, user, "9.90")
+	total := dec("9.90")
+	second, err := e.svc.CreateIntent(ctx, CreateIntentInput{
+		OrderID: orderID, OrderNo: orderNo, UserID: user, Amount: total, ExpectedTotal: &total,
+		ProviderCode: newCode, Method: "alipay", ReplaceIntentID: first.IntentID, Title: "测试订单", ClientIP: "203.0.113.1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	newPaid, oldDown, oldPaid := true, false, false
+	e.useQueryStub(t, func(_ context.Context, otn string) (provider.QueryResult, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case otn == second.OutTradeNo && newPaid:
+			return succeededQuery("NEW-" + otn), nil
+		case otn == second.OutTradeNo:
+			return provider.QueryResult{}, provider.ErrNotSupported
+		case oldDown:
+			return provider.QueryResult{}, errors.New("渠道 500")
+		case oldPaid:
+			return succeededQuery("OLD-" + otn), nil
+		}
+		return provider.QueryResult{Found: true, Status: provider.StatusPending}, nil
+	})
+	if _, err := e.svc.Query(ctx, orderID); err != nil {
+		t.Fatal(err)
+	}
+	// 订单已由新线路结清：之后再到的那笔按「已付过」进挂账（桩在记账之前就回，不重复记 order_paid）
+	e.settler.mu.Lock()
+	e.settler.before = func(_ context.Context, in SettleInput) error {
+		if in.OrderID == orderID {
+			return NotPayable(CaseExcessCapture, "paid")
+		}
+		return nil
+	}
+	e.settler.mu.Unlock()
+	mu.Lock()
+	newPaid, oldDown = false, true
+	mu.Unlock()
+
+	due := func() {
+		if err := e.exec(ctx, `UPDATE payment_intents SET next_query_at = now() - interval '1 minute' WHERE id = ?`, first.IntentID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	attempts := func() int {
+		var n int
+		if err := e.row(ctx, `SELECT query_attempts FROM payment_intents WHERE id = ?`, first.IntentID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	due()
+	before := attempts()
+	if _, err := e.svc.ReconcileDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := attempts(); got != before+1 {
+		t.Fatalf("旧意图查单出故障只该记一次（%d → %d），不能因新线路不支持查单被停查", before, got)
+	}
+
+	mu.Lock()
+	oldDown, oldPaid = false, true
+	mu.Unlock()
+	due()
+	if _, err := e.svc.ReconcileDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var payments, cases int
+	if err := e.row(ctx, `SELECT count(*) FROM payments WHERE order_id = ?`, orderID).Scan(&payments); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.row(ctx, `SELECT count(*) FROM late_payment_cases WHERE order_id = ? AND case_kind = 'excess_capture'`, orderID).Scan(&cases); err != nil {
+		t.Fatal(err)
+	}
+	if payments != 2 || cases != 1 {
+		t.Fatalf("旧线路恢复后应补进挂账：收款 %d 笔、excess_capture %d 个，应为 2、1", payments, cases)
+	}
+}
+
 // ReconcileDue 认领到期意图；替身查单失败则停查且下轮不再认领。
 func TestReconcileDueClaimsAndStops(t *testing.T) {
 	e, ctx := newCommitEnv(t)

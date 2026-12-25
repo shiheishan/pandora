@@ -26,15 +26,18 @@ type patrolConfig struct {
 	BatchLimit   int
 	Spacing      time.Duration
 	LastCallLead time.Duration
+	// ReplacedWindow：换线路时被换掉的旧意图，建好后这么久以内照样巡检（旧线路收了钱、回调又丢了时补进挂账）
+	ReplacedWindow time.Duration
 }
 
-// defaultPatrol：5 分钟后首查，最多 6 次，一轮 20 单，间隔 500ms，过期前 90 秒最后一查。
+// defaultPatrol：5 分钟后首查，最多 6 次，一轮 20 单，间隔 500ms，过期前 90 秒最后一查；被换掉的旧意图 24 小时内照样查（次数同算）。
 var defaultPatrol = patrolConfig{
-	FirstDelay:   5 * time.Minute,
-	MaxAttempts:  6,
-	BatchLimit:   20,
-	Spacing:      500 * time.Millisecond,
-	LastCallLead: 90 * time.Second,
+	FirstDelay:     5 * time.Minute,
+	MaxAttempts:    6,
+	BatchLimit:     20,
+	Spacing:        500 * time.Millisecond,
+	LastCallLead:   90 * time.Second,
+	ReplacedWindow: 24 * time.Hour,
 }
 
 // queryMinGap 是两次巡检查单的最小间隔。
@@ -81,7 +84,7 @@ func (s *Service) Query(ctx context.Context, orderID uuid.UUID) (QueryResult, er
 		}
 	}
 
-	res, _, err := s.queryOrder(ctx, orderID, hook)
+	res, _, err := s.queryOrder(ctx, orderID, hook, uuid.Nil)
 	if admin && !audited {
 		if werr := s.tx.Do(ctx, func(ctx context.Context) error {
 			return s.audit.Write(ctx, queryAuditEvent(orderID, res, err))
@@ -92,8 +95,9 @@ func (s *Service) Query(ctx context.Context, orderID uuid.UUID) (QueryResult, er
 	return res, err
 }
 
-// queryOrder 是 Query 的本体；notSupported 为 true 表示所有失败里有「渠道不支持查单」（巡检据此停查）。
-func (s *Service) queryOrder(ctx context.Context, orderID uuid.UUID, hook recordHook) (res QueryResult, notSupported bool, err error) {
+// queryOrder 是 Query 的本体；notSupported 为 true 表示巡检认领的那条意图 claimed 自己的渠道不支持查单（巡检据此停查它）。
+// 只看 claimed 自己：同单别的线路不支持查单，不能把还能查的这条停掉（换过线路的单两条线路的渠道可以不同）。不是巡检传 uuid.Nil。
+func (s *Service) queryOrder(ctx context.Context, orderID uuid.UUID, hook recordHook, claimed uuid.UUID) (res QueryResult, notSupported bool, err error) {
 	refs, err := s.repo.QueryRefs(ctx, orderID)
 	if err != nil {
 		return QueryResult{}, false, err
@@ -104,33 +108,39 @@ func (s *Service) queryOrder(ctx context.Context, orderID uuid.UUID, hook record
 
 	// 渠道说没有这笔单（ChannelNotFound）不算不明：没建单就不可能已收款，换线路照常放行（xiaobai 12-25 定），
 	// 漏网的迟到付款照旧按回调或查单进挂账。查单出错（含状态不明）任一笔都置 Unverified。
-	var answer *QueryResult
+	// 查到已付也要查完其余意图：换过线路的单两条线路都可能收了钱，回调丢了时只有查单能把多的那笔补进挂账。
+	// 返回值优先这次新补记的那笔，其次已付的，再次最新一条查得到的。
+	var answer, paid *QueryResult
 	var firstErr error
-	var firstNS bool
 	for _, ref := range refs {
 		one, ns, qerr := s.queryRef(ctx, orderID, ref, hook)
 		if qerr != nil {
 			if firstErr == nil {
 				firstErr = qerr
-				firstNS = ns
 			}
-			if ns {
+			if ns && ref.IntentID == claimed {
 				notSupported = true
 			}
 			continue
 		}
 		if one.ChannelStatus == ChannelPaid {
-			return one, false, nil
+			if paid == nil || (one.Reconciled && !paid.Reconciled) {
+				paid = &one
+			}
+			continue
 		}
 		if answer == nil {
 			answer = &one
 		}
 	}
+	if paid != nil {
+		return *paid, false, nil
+	}
 	if answer != nil {
 		answer.Unverified = firstErr != nil
 		return *answer, false, nil
 	}
-	return QueryResult{}, notSupported || firstNS, firstErr
+	return QueryResult{}, notSupported, firstErr
 }
 
 func (s *Service) queryRef(ctx context.Context, orderID uuid.UUID, ref repo.QueryRef, hook recordHook) (QueryResult, bool, error) {
@@ -261,7 +271,7 @@ func (s *Service) ReconcileDue(ctx context.Context) (PatrolStats, error) {
 		var due repo.DueIntent
 		var claimed bool
 		err := s.tx.Do(ctx, func(ctx context.Context) error {
-			d, ok, err := s.repo.ClaimDueIntent(ctx, p.MaxAttempts, p.FirstDelay)
+			d, ok, err := s.repo.ClaimDueIntent(ctx, p.MaxAttempts, p.FirstDelay, p.ReplacedWindow)
 			if err != nil {
 				return err
 			}
@@ -290,7 +300,7 @@ func (s *Service) ReconcileDue(ctx context.Context) (PatrolStats, error) {
 		}
 		stats.Queried++
 
-		res, notSupported, qerr := s.queryOrder(ctx, due.OrderID, nil)
+		res, notSupported, qerr := s.queryOrder(ctx, due.OrderID, nil, due.IntentID)
 		if qerr != nil {
 			stats.Failed++
 			if notSupported {
