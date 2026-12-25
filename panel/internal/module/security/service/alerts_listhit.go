@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// 名单命中告警：来源 IP 命中手动拦截名单（ip_deny）时提醒管理员。名单里的来源是管理员已经知道并拉黑的，
-// 反复出现只需后台留记录，所以同一 IP 在 listHitQuiet（30 天）内只告第一次，之后照拦、只记访问日志。
+// 名单命中告警：来源 IP 命中手动拦截名单（ip_deny）却没拦下（监控模式）时提醒管理员。已经拦下的不告：
+// 名单里的来源是管理员自己拉黑的，照拦、只记访问日志。同一 IP 在 listHitQuiet（30 天）内只告第一次。
 // 一天最多逐个告 listHitDayMax 个来源，再多只发一条汇总，免得名单里的扫描段把告警中心和管理员群刷屏。
 const (
 	listHitDayMax = 50
@@ -18,7 +18,7 @@ const (
 )
 
 type listHit struct {
-	ip, scope, decision string
+	ip, scope string
 	// vendor 只给云厂商来源告警用：阿里云 / 腾讯云 / 华为云
 	vendor string
 }
@@ -91,12 +91,12 @@ func (t *listHitTally) take(now time.Time) (day int64, hits []listHit, overflow 
 	return t.day, hits, overflow
 }
 
-// noteListHit 在热路径里登记一次手动拦截名单的 IP 命中（其他命中原因不算）。
+// noteListHit 在热路径里登记一次手动拦截名单的 IP 命中（其他命中原因、已经拦下的都不算）。
 func (s *Service) noteListHit(reason, scope, ip, decision string) {
-	if reason != ReasonIPDeny || ip == "" {
+	if reason != ReasonIPDeny || ip == "" || decision != DecisionPass {
 		return
 	}
-	s.listHits.note(listHit{ip: ip, scope: scope, decision: decision}, s.clock())
+	s.listHits.note(listHit{ip: ip, scope: scope}, s.clock())
 }
 
 // quietSeen 用 Redis 跨重启去重：键还在（ttl 内告过）为真。没有 Redis 或 Redis 出错时为假（内存表已去过重）。
@@ -136,19 +136,16 @@ func (s *Service) sendListHits(ctx context.Context) {
 		if s.quietSeen(ctx, key) {
 			continue
 		}
-		where, did := "订阅拉取", "已拦截"
+		where := "订阅拉取"
 		if h.scope == ScopeSite {
 			where = "网站入口"
-		}
-		if h.decision != DecisionBlock {
-			did = "监控模式未拦（本应拦截）"
 		}
 		if !s.send(ctx, Alert{
 			Key:      "guard-listhit:" + h.ip + ":" + d,
 			Title:    "拦截名单里的来源出现了",
 			Server:   "订阅防御",
-			Detail:   "来源 " + h.ip + " 命中拦截名单（" + where + "，" + did + "）。同一来源 30 天内只提醒这一次，之后照拦、只记访问日志。",
-			Advice:   "到「安全 › 日志 › 访问日志 › 被拦截」看它拉了什么；要放行就从「安全 › 名单」删掉这条。",
+			Detail:   "来源 " + h.ip + " 命中拦截名单（" + where + "，监控模式未拦，本应拦截）。同一来源 30 天内只提醒这一次，之后只记访问日志。",
+			Advice:   "到「安全 › 日志 › 访问日志 › 被拦截」看它拉了什么；要真拦就把防御模式改成「拦截」，要放行就从「安全 › 名单」删掉这条。",
 			Severity: AlertWarn,
 			Trace:    "ip=" + h.ip,
 		}) {
@@ -164,7 +161,7 @@ func (s *Service) sendListHits(ctx context.Context) {
 			Title:    "拦截名单命中来源很多",
 			Server:   "订阅防御",
 			Detail:   "今天新出现的拦截名单来源已超过 " + strconv.Itoa(listHitDayMax) + " 个，之后不再逐个告警",
-			Advice:   "到「安全 › 日志 › 访问日志 › 被拦截」按来源看明细；若是名单里的扫描段在持续扫，属正常拦截。",
+			Advice:   "到「安全 › 日志 › 访问日志 › 被拦截」按来源看明细；现在是监控模式、没有真拦，确认名单无误后可改成「拦截」。",
 			Severity: AlertInfo,
 		})
 	}

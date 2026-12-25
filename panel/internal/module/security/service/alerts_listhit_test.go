@@ -20,28 +20,42 @@ func listHitSvc(mode string) (*Service, *fakeAlerter, *time.Time) {
 	return s, al, &now
 }
 
-// 命中拦截名单的 IP 告警一次：带来源与溯源链接；之后 30 天内再命中只记日志不再告，过了 30 天再出现再告。
+// 名单里的来源已经拦下时不告警（管理员自己拉黑的，只记访问日志），来源再多也不发汇总。
+func TestListHitBlockedStaysQuiet(t *testing.T) {
+	ctx := context.Background()
+	s, al, _ := listHitSvc(ModeEnforce)
+	for _, scope := range []string{ScopeSubscription, ScopeSite} {
+		if got := s.Check(ctx, scope, "203.0.113.7", "ua", "tok-aaaaaaaaaaaa"); got != DecisionBlock {
+			t.Fatalf("%s 应拦截，得到 %s", scope, got)
+		}
+	}
+	for i := 0; i < listHitDayMax+20; i++ {
+		s.noteListHit(ReasonIPDeny, ScopeSubscription, fmt.Sprintf("203.0.113.%d", i), DecisionBlock)
+	}
+	s.checkAlerts(ctx)
+	if len(al.got) != 0 {
+		t.Fatalf("已拦下的不应告警，得到 %d 条：%+v", len(al.got), al.got[0])
+	}
+}
+
+// 监控模式下命中拦截名单的 IP 告警一次：带来源与溯源链接；之后 30 天内再命中只记日志不再告，过了 30 天再出现再告。
 func TestListHitAlertsOncePerIPPerQuiet(t *testing.T) {
 	ctx := context.Background()
-	s, al, now := listHitSvc(ModeEnforce)
+	s, al, now := listHitSvc(ModeMonitor)
 	for i := 0; i < 3; i++ {
-		if got := s.Check(ctx, ScopeSubscription, "203.0.113.7", "ua", "tok-aaaaaaaaaaaa"); got != DecisionBlock {
-			t.Fatalf("应拦截，得到 %s", got)
-		}
+		s.Check(ctx, ScopeSubscription, "203.0.113.7", "ua", "tok-aaaaaaaaaaaa")
 	}
 	s.checkAlerts(ctx)
 	if len(al.got) != 1 {
 		t.Fatalf("同一 IP 只告一次，得到 %d", len(al.got))
 	}
 	a := al.got[0]
-	if !strings.Contains(a.Detail, "203.0.113.7") || !strings.Contains(a.Detail, "已拦截") || a.Trace != "ip=203.0.113.7" || a.Severity != AlertWarn {
+	if !strings.Contains(a.Detail, "203.0.113.7") || !strings.Contains(a.Detail, "未拦") || a.Trace != "ip=203.0.113.7" || a.Severity != AlertWarn {
 		t.Fatalf("告警内容不对：%+v", a)
 	}
 	for _, step := range []time.Duration{time.Hour, 24 * time.Hour, 20 * 24 * time.Hour} {
 		*now = now.Add(step)
-		if got := s.Check(ctx, ScopeSubscription, "203.0.113.7", "ua", "tok-aaaaaaaaaaaa"); got != DecisionBlock {
-			t.Fatalf("静默期内照拦，得到 %s", got)
-		}
+		s.Check(ctx, ScopeSubscription, "203.0.113.7", "ua", "tok-aaaaaaaaaaaa")
 		s.checkAlerts(ctx)
 		if len(al.got) != 1 {
 			t.Fatalf("30 天内再命中不应再告（过了 %v），得到 %d 条", step, len(al.got))
@@ -55,7 +69,7 @@ func TestListHitAlertsOncePerIPPerQuiet(t *testing.T) {
 	}
 }
 
-// 监控模式下命中也告，并写明没拦。
+// 监控模式的告警要写明没拦。
 func TestListHitAlertsInMonitorMode(t *testing.T) {
 	ctx := context.Background()
 	s, al, _ := listHitSvc(ModeMonitor)
@@ -71,7 +85,7 @@ func TestListHitIgnoresOtherReasons(t *testing.T) {
 	ctx := context.Background()
 	s, al, _ := listHitSvc(ModeEnforce)
 	s.Check(ctx, ScopeSubscription, "198.51.100.9", "ua", "tok-aaaaaaaaaaaa")
-	s.noteListHit(ReasonUADeny, ScopeSubscription, "198.51.100.9", DecisionBlock)
+	s.noteListHit(ReasonUADeny, ScopeSubscription, "198.51.100.9", DecisionPass)
 	s.checkAlerts(ctx)
 	if len(al.got) != 0 {
 		t.Fatalf("不应告警：%+v", al.got)
@@ -81,9 +95,9 @@ func TestListHitIgnoresOtherReasons(t *testing.T) {
 // 一天最多逐个告 listHitDayMax 个来源，超出只发一条汇总。
 func TestListHitDayCapSendsOneSummary(t *testing.T) {
 	ctx := context.Background()
-	s, al, _ := listHitSvc(ModeEnforce)
+	s, al, _ := listHitSvc(ModeMonitor)
 	for i := 0; i < listHitDayMax+20; i++ {
-		s.noteListHit(ReasonIPDeny, ScopeSubscription, fmt.Sprintf("203.0.113.%d", i), DecisionBlock)
+		s.noteListHit(ReasonIPDeny, ScopeSubscription, fmt.Sprintf("203.0.113.%d", i), DecisionPass)
 	}
 	s.checkAlerts(ctx)
 	s.checkAlerts(ctx)
