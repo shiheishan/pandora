@@ -273,11 +273,20 @@ next_release() {
   done < <(git rev-list --reverse --ancestry-path "refs/tags/${old}..refs/tags/${new}")
 }
 
+# GitHub 按 branch 查标签偶尔一直返回空，即使出包已经开始。此时从未过滤的近期运行里精确匹配标签推送。
+release_run() {
+  local t="$1" fields="$2" select_run="$3" result
+  result=$(gh run list -R "$repo" --workflow release.yml --branch "$t" --limit 1 --json "$fields" --jq ".[] | $select_run") || return 1
+  if [[ -n $result ]]; then printf '%s\n' "$result"; return; fi
+  gh run list -R "$repo" --workflow release.yml --limit 30 --json "headBranch,event,$fields" |
+    jq -r --arg tag "$t" "first(.[] | select(.event == \"push\" and .headBranch == \$tag)) | $select_run"
+}
+
 # 标签 <版本> 的 release.yml 还在出包：排队或运行中，或推上去 15 分钟内 run 还没起来，返回 0；跑完了（成功就已是
 # last_release，失败的照「发错了怎么办」往前修）返回 1；查不到 run 返回 2（不能当成跑完了）
 building() {
   local t="$1" st age
-  st="$(gh run list -R "$repo" --workflow release.yml --branch "$t" --limit 1 --json status --jq '.[0].status // ""')" || return 2
+  st=$(release_run "$t" status '.status') || return 2
   if [ -n "$st" ]; then
     [ "$st" != completed ]
     return
@@ -558,7 +567,7 @@ ship() {
   fi
   local i run=""
   for i in $(seq 1 12); do
-    run="$(gh run list --workflow release.yml --branch "$version" --limit 1 --json databaseId,url --jq '.[] | "\(.databaseId) \(.url)"' 2>/dev/null || true)"
+    run=$(release_run "$version" databaseId,url '"\(.databaseId) \(.url)"' 2>/dev/null || true)
     [ -z "$run" ] || break
     sleep 5
   done
@@ -618,7 +627,7 @@ pending_tag() {
   ! unfixed_failure "$t" "$prod_c" || return 1
   if ! gh release view "$t" -R "$repo" --json isDraft --jq 'select(.isDraft | not) | 1' 2>/dev/null | grep -qx 1; then
     [[ -n $pending ]] || return 1
-    st=$(gh run list -R "$repo" --workflow release.yml --branch "$t" --limit 1 --json status --jq '.[0].status // ""' 2>/dev/null) || return 1
+    st=$(release_run "$t" status '.status' 2>/dev/null) || return 1
     [[ $st == queued || $st == in_progress ]] || return 1
   fi
 }

@@ -27,7 +27,12 @@ case "\$1 \$2" in
     cat "$W/last-release" ;;
   "api repos/test/pandora/actions/runs/80/artifacts"*) cat "$W/artifacts" ;;
   "api repos/test/pandora/actions/runs"*) git -C "$W/origin.git" rev-parse dev; echo "\${QUEUE_HEAD:-}" ;;
-  "run list") [[ "\$*" != *databaseId* ]] || { echo "1 https://example.test/runs/1"; exit 0; }
+  "run list")
+    if [[ \$* != *--branch* ]]; then
+      cat "$W/recent" 2>/dev/null || echo '[]'; exit 0
+    fi
+    [[ ! -f "$W/recent" ]] || exit 0
+    [[ "\$*" != *databaseId* ]] || { echo "1 https://example.test/runs/1"; exit 0; }
     [ "\$(cat "$W/run-status" 2>/dev/null)" != fail ] || exit 1; cat "$W/run-status" 2>/dev/null || true ;;
   *) echo "假 gh 不认识：\$*" >&2; exit 9 ;;
 esac
@@ -637,7 +642,11 @@ got="$(bash "$RS" version "$t2" 2>&1 || true)"
 if [ "$got" = v2099.1.4 ]; then echo "PASS version：main 的绿头读到打在候选提交上的标签"; else echo "FAIL version 绿头：$got"; FAILED=1; fi
 # 之后 dev 上还有会出 Release 的改动：打印 preverify dev
 fe3="$(cm2 fe3 panel/frontend/src/c.tsx)"; t3="$(cm2 tail4 .agents/skills/x/run.sh)"; go4="$(cm2 go4 panel/internal/x/d.go)"; git push -q origin dev
-QUEUE_HEAD=$fe3 CAND=v2099.1.5 shipped '之后还有会出 Release 的改动：让 dev 头补验' "$t3" v2099.1.5 "$fe3" yes
+echo '[{"headBranch":"v2099.1.50","event":"push","databaseId":50,"url":"other"},{"headBranch":"v2099.1.5","event":"push","databaseId":5,"url":"right"}]' >"$W/recent"
+printf '#!/bin/sh\nexit 0\n' >"$W/bin/sleep"; chmod +x "$W/bin/sleep"
+QUEUE_HEAD=$fe3 CAND=v2099.1.5 shipped '按标签漏查时从最近运行找到出包，仍让 dev 头补验' "$t3" v2099.1.5 "$fe3" yes
+rm "$W/recent" "$W/bin/sleep"
+if ! grep -q 'gh run watch 5 --exit-status' "$W/ship.out"; then echo 'FAIL ship 未找到对应标签的出包任务'; FAILED=1; fi
 # 标签提交没有这一版的候选（取了新号、要完整重编）：标签打在 <提交> 自己身上，不越过改了发布输入的提交去用更早的候选；
 # 这一版的程序要等出完包才有，现在补验对不上，不打印 preverify dev
 go5="$(cm2 go5 panel/internal/x/e.go)"; git push -q origin dev
