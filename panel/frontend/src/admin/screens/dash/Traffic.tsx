@@ -53,9 +53,9 @@ export function Traffic() {
       }
     >
       <div className="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <TrafficChart query={nodes} period={period} onPeriod={setPeriod} className="p-(--space-16)" />
+        <TrafficChart query={nodes} period={period} onPeriod={setPeriod} className="px-(--dash-pad) py-(--space-16)" />
         <div className="flex min-w-0 flex-col border-border max-lg:border-t lg:border-l">
-          <div className="flex min-h-11 items-center gap-3 px-(--space-16) pt-2 text-label text-muted-foreground tabular-nums">
+          <div className="flex min-h-11 items-center gap-3 px-(--dash-pad) pt-2 text-label text-muted-foreground tabular-nums">
             <Segmented size="sm" label="排行对象" options={WHO_OPTIONS} value={who} onChange={setWho} />
             <span className="ml-auto">{rows !== null && rows.length > 0 && (who === 'nodes' ? `${rows.length} 个节点` : `前 ${rows.length} 名`)}</span>
           </div>
@@ -71,7 +71,7 @@ export function Traffic() {
             ) : rows === null ? (
               <PanelSkeleton rows={8} height={20} />
             ) : rows.length === 0 ? (
-              <p className="p-(--space-16) text-label text-muted-foreground">这段时间没有流量</p>
+              <p className="px-(--dash-pad) py-(--space-16) text-label text-muted-foreground">这段时间没有流量</p>
             ) : (
               <Rank rows={rows} total={BigInt(q.data!.total_bytes)} query={who === 'nodes' ? periodToQuery(period) : undefined} />
             )}

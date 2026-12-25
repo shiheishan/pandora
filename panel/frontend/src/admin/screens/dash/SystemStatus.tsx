@@ -87,7 +87,7 @@ export function SystemStatus() {
       ) : !view || !settled ? (
         <RowsSkeleton rows={4} />
       ) : view.shown.length === 0 ? (
-        <p className="flex items-center gap-2 px-(--space-16) py-4 text-body">
+        <p className="flex items-center gap-2 px-(--dash-pad) py-4 text-body">
           <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
           {view.rows.length} 项检查全部正常
         </p>
@@ -116,7 +116,7 @@ export function SystemStatus() {
 function SystemRowItem({ row, open }: { row: SystemRow; open: Record<'backup' | 'integrity', () => void> }) {
   // 正常的行只占一行（说明都是「正常」），要关注的第二行写原因
   const rowClass = cn(
-    'grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-border px-(--space-16) py-2 text-left text-body last:border-b-0',
+    'grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-border px-(--dash-pad) py-2 text-left text-body last:border-b-0',
     row.action && ROW_LINK,
   )
   const inner = (

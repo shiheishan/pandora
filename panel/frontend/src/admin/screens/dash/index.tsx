@@ -24,7 +24,7 @@ export default function Dash() {
   const g = greeting(new Date(), me.data)
 
   return (
-    <div data-slot="dash" className="flex flex-col gap-4">
+    <div data-slot="dash" className="flex flex-col gap-8">
       {/* 上线清单的提示晚一步才有：电脑上在问候右边；手机上排到页尾，不把待办推下去 */}
       <div className="flex flex-wrap items-end justify-between gap-3 max-sm:contents">
         <div>
@@ -38,7 +38,7 @@ export default function Dash() {
       </div>
       <Kpis overview={overview} />
       {/* 上下排时各按各的高；并排时等高 */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
         <Tasks />
         <SystemStatus />
       </div>

@@ -6,7 +6,7 @@ import { useDashboardTasks } from '../../tasks'
 import { todoBoard, type TodoCard } from './logic'
 import { CardError, Panel, ROW_LINK, RowsSkeleton, targetHref } from './parts'
 
-const ROW = cn('flex w-full items-center gap-3 border-b border-border px-(--space-16) py-2.5 text-left last:rounded-b-xl last:border-b-0', ROW_LINK)
+const ROW = cn('flex w-full items-center gap-3 border-b border-border px-(--dash-pad) py-2.5 text-left last:border-b-0', ROW_LINK)
 
 function RowBody({ card }: { card: TodoCard }) {
   return (
@@ -40,7 +40,7 @@ export function Tasks() {
       ) : isError && !data ? (
         <CardError what="待办计数" error={error} onRetry={() => void refetch()} />
       ) : board.shown.length === 0 ? (
-        <p className="flex items-center gap-2 px-(--space-16) py-4 text-body">
+        <p className="flex items-center gap-2 px-(--dash-pad) py-4 text-body">
           <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
           都处理完了
         </p>

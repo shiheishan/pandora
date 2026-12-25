@@ -11,7 +11,7 @@ export function ChurnReasons() {
     <Panel id="dash-churn" title="没续费的原因" sub="近 30 天 · 召回邮件里点的">
       <dl className="grid grid-cols-3 divide-x divide-border">
         {q.data.map((r) => (
-          <div key={r.reason} className="flex min-w-0 flex-col gap-1 px-(--space-16) py-3">
+          <div key={r.reason} className="flex min-w-0 flex-col gap-1 px-(--dash-pad) py-3">
             <dt className="text-label text-muted-foreground">{LABEL[r.reason]}</dt>
             <dd className="text-heading tabular-nums">{r.last_30d}</dd>
             <dd className="text-label text-muted-foreground tabular-nums">共 {r.total}</dd>

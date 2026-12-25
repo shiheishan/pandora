@@ -5,9 +5,10 @@ import type { Overview } from './queries'
 import { kpiTiles } from './logic'
 import { CardError, ROW_LINK, targetHref } from './parts'
 
-// 一张卡里五格，格间一条细线：线是网格的 1px 间隙露出的底色，换行后横竖都对。手机上第一格独占一行
-const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-5'
-const CELL = 'bg-card px-(--space-16) py-3 first:col-span-2 lg:first:col-span-1'
+// 一条浅底色带里五格，不画外框（xiaobai 12-25「去掉多余的线框」）；格间一条细线：线是网格的 1px 间隙露出的底色，
+// 换行后横竖都对。手机上第一格独占一行
+const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border lg:grid-cols-5'
+const CELL = 'bg-sunken px-(--space-16) py-3 first:col-span-2 lg:first:col-span-1'
 
 export function Kpis({ overview }: { overview: UseQueryResult<Overview> }) {
   const { data, isPending, isError, error, refetch } = overview
@@ -27,7 +28,7 @@ export function Kpis({ overview }: { overview: UseQueryResult<Overview> }) {
   }
   if (isError && !data) {
     return (
-      <div className="rounded-xl border border-border bg-card">
+      <div className="rounded-xl bg-sunken">
         <CardError what="今日概况" error={error} onRetry={() => void refetch()} />
       </div>
     )
@@ -37,7 +38,7 @@ export function Kpis({ overview }: { overview: UseQueryResult<Overview> }) {
   return (
     <nav className={STRIP} aria-label="今日概况">
       {kpiTiles(data).map((tile) => (
-        <a key={tile.key} href={targetHref(tile.target)} className={cn(CELL, ROW_LINK)}>
+        <a key={tile.key} href={targetHref(tile.target)} className={cn(CELL, ROW_LINK, 'hover:bg-sunken-2')}>
           <span className="block text-label text-muted-foreground">{tile.label}</span>
           <span className="mt-1 block text-figure tabular-nums">
             {tile.value}

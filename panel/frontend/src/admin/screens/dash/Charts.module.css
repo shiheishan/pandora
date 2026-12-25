@@ -6,7 +6,8 @@
   gap: var(--space-16);
   /* 总数那一行的高：加载时、切指标时都占着 */
   min-height: calc(var(--space-16) + var(--fs-figure) * 1.2);
-  padding: var(--space-16) var(--space-16) 0;
+  /* 左右取区块的边距（parts.tsx 的 Panel 定 --dash-pad），文字与区块标题左对齐 */
+  padding: var(--space-8) var(--dash-pad) 0;
   font-size: var(--fs-body-sm);
   color: var(--text-2);
 }
@@ -64,7 +65,7 @@
 }
 
 .chartWrap {
-  padding: var(--space-16);
+  padding: var(--space-16) var(--dash-pad);
 }
 
 .plotBlock {
@@ -232,7 +233,7 @@
     align-content: flex-start;
     row-gap: var(--space-8);
     min-height: 74px; /* 几何：总数与图例两行，两种图一样高 */
-    padding: var(--space-12) var(--space-12) 0;
+    padding: var(--space-8) var(--dash-pad) 0;
   }
 
   .barSpacer {
@@ -241,8 +242,8 @@
   }
 
   .chartWrap {
-    padding-left: var(--space-12);
-    padding-right: var(--space-12);
+    padding-left: var(--dash-pad);
+    padding-right: var(--dash-pad);
   }
 
   .plotBlock {
