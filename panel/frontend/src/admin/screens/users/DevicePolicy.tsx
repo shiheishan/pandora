@@ -87,8 +87,10 @@ function PolicyForm({ mode: savedMode, grace: savedGrace, window: savedWindow }:
 
   return (
     <Card data-focus="device-policy" title="全局设备数策略" subtitle="单个订阅的上限在用户详情「订阅与设备」里改">
-      <RadioCards label="超出上限时" columns={2} options={MODE_OPTIONS.map((o) => ({ ...o, disabled: f.busy }))} value={f.form.mode} onChange={(mode) => f.edit({ mode })} />
       <SettingLines>
+        <div className="pb-(--space-12)">
+          <RadioCards label="超出上限时" columns={2} options={MODE_OPTIONS.map((o) => ({ ...o, disabled: f.busy }))} value={f.form.mode} onChange={(mode) => f.edit({ mode })} />
+        </div>
         {strict && (
           <SettingLine label="宽容值" htmlFor="device-grace" hint="超过上限加宽容值才停止下发，0 到 5">
             <Input id="device-grace" size="sm" inputMode="numeric" suffix="台" {...f.text('grace')} />

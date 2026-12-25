@@ -96,8 +96,10 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
         subtitle={`第 ${saved.revision} 版 · 更新于 ${formatDateTime(saved.updated_at)}`}
         extra={preset === null ? <Tag tone="outline">自定义</Tag> : undefined}
       >
-        <RadioCards<PresetKey | 'custom'> label="防御档位" columns={2} options={PRESET_CARDS} value={preset?.key ?? 'custom'} onChange={pickPreset} />
         <SettingLines>
+          <div className="pb-(--space-12)">
+            <RadioCards<PresetKey | 'custom'> label="防御档位" columns={2} options={PRESET_CARDS} value={preset?.key ?? 'custom'} onChange={pickPreset} />
+          </div>
           <SettingLine label="修改原因" htmlFor="defense-note" hint={saved.note === '' ? '选填，和这次改动一起记进审计' : `选填 · 上次写的是：${saved.note}`}>
             <Input
               id="defense-note"
@@ -162,7 +164,7 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
 
 function ModeSwitch({ label, value, onChange }: { label: string; value: DefenseMode; onChange: (v: DefenseMode) => void }) {
   return (
-    <div className="flex sm:justify-end">
+    <div className="flex">
       <Segmented label={label} options={MODE_OPTIONS} value={value} onChange={onChange} />
     </div>
   )

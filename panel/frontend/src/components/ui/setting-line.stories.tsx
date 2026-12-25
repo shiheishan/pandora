@@ -28,7 +28,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** 左边名字、右边控件；只有名字的一行，名字和输入框竖向对齐 */
+/** 名字列定宽，控件紧跟其后；只有名字的一行，名字和输入框竖向对齐 */
 export const 默认: Story = {}
 
 /** hint：名字下面一句说明 */
@@ -41,7 +41,7 @@ export const 带说明: Story = {
   },
 }
 
-/** toggle：控件是开关时靠右，窄屏也不换行 */
+/** toggle：开关和别的控件左缘对齐；窄屏不换行，开关靠右 */
 export const 开关: Story = {
   args: {
     toggle: true,
@@ -76,7 +76,7 @@ export const 多行控件: Story = {
   },
 }
 
-/** 名字和说明字多时在左列里折行，不挤右边的控件 */
+/** 名字和说明字多时在名字列里折行，控件的位置不变 */
 export const 长文字: Story = {
   args: {
     toggle: true,
@@ -87,7 +87,7 @@ export const 长文字: Story = {
   },
 }
 
-/** 一组设置行：行与行之间一条分隔线，输入框、下拉、开关混排时名字都对齐 */
+/** 一组设置行：行与行之间一条分隔线，输入框、下拉、开关混排时控件的左缘在一条线上 */
 export const 一组设置: Story = {
   render: () => (
     <>

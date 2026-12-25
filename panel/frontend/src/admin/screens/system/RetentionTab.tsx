@@ -82,14 +82,6 @@ function RetentionCard({ saved }: { saved: Retention }) {
                   <span>{retentionLabel(it.field)}</span>
                   {hint && <span className={css.hint}>{hint}</span>}
                 </div>
-                <div className={css.size} title={bytes == null ? '和别的项共用表，占用算在那一项里' : '这一类的表现在一共占多少（含索引）'}>
-                  {bytes != null && (
-                    <span className={css.track} aria-hidden="true">
-                      <span className={css.fill} style={{ width: `${(bytes / largest) * 100}%` }} />
-                    </span>
-                  )}
-                  <span className={css.bytes}>{bytes == null ? '—' : formatBytes(bytes)}</span>
-                </div>
                 <Input
                   size="sm"
                   inputMode="numeric"
@@ -103,6 +95,14 @@ function RetentionCard({ saved }: { saved: Retention }) {
                     if (errors[`days.${it.field}`]) setErrors((prev) => ({ ...prev, [`days.${it.field}`]: '' }))
                   }}
                 />
+                <div className={css.size} title={bytes == null ? '和别的项共用表，占用算在那一项里' : '这一类的表现在一共占多少（含索引）'}>
+                  {bytes != null && (
+                    <span className={css.track} aria-hidden="true">
+                      <span className={css.fill} style={{ width: `${(bytes / largest) * 100}%` }} />
+                    </span>
+                  )}
+                  <span className={css.bytes}>{bytes == null ? '—' : formatBytes(bytes)}</span>
+                </div>
               </div>
             )
           })}

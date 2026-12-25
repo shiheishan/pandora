@@ -30,12 +30,12 @@ export function GuardSettingsTab() {
   )
 }
 
-/** 数字行：左边名字、右边小框 */
+/** 数字行：控件是小框 */
 function NumberLine({ label, suffix, hint, value, error, onChange }: { label: string; suffix: string; hint?: string; value: string; error: string | undefined; onChange: (v: string) => void }) {
   const id = useId()
   return (
     <SettingLine label={label} htmlFor={id} hint={hint}>
-      <div className="sm:ml-auto sm:w-48">
+      <div className="sm:w-48">
         <Input id={id} size="sm" inputMode="numeric" suffix={suffix} value={value} onChange={(e) => onChange(e.target.value)} error={error} />
       </div>
     </SettingLine>
@@ -110,17 +110,19 @@ function Form({ saved }: { saved: GuardSettings }) {
   return (
     <>
       <Card title="处置方式" subtitle={`上次保存 ${formatDateTime(saved.updated_at)}`}>
-        <RadioCards<GuardMode>
-          label="命中规则的请求怎么办"
-          columns={2}
-          value={form.mode}
-          onChange={(mode) => set({ mode })}
-          options={[
-            { value: 'monitor', title: MODE_LABEL.monitor, description: '照常放行，只记一笔；新规则先用这个' },
-            { value: 'enforce', title: MODE_LABEL.enforce, description: '订阅回「不存在」，网站入口回「太频繁」' },
-          ]}
-        />
         <SettingLines>
+          <div className="pb-(--space-12)">
+            <RadioCards<GuardMode>
+              label="命中规则的请求怎么办"
+              columns={2}
+              value={form.mode}
+              onChange={(mode) => set({ mode })}
+              options={[
+                { value: 'monitor', title: MODE_LABEL.monitor, description: '照常放行，只记一笔；新规则先用这个' },
+                { value: 'enforce', title: MODE_LABEL.enforce, description: '订阅回「不存在」，网站入口回「太频繁」' },
+              ]}
+            />
+          </div>
           <SettingLine label="修改原因" htmlFor="guard-reason" hint="选填，和这次改动一起记进审计">
             <Input
               id="guard-reason"
