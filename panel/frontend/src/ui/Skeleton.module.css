@@ -4,33 +4,6 @@
   border-radius: var(--radius-tag);
   background: var(--skeleton);
   opacity: 0;
-  animation:
-    appear 0s linear 0.3s forwards,
-    breathe 1.4s ease-in-out 0.3s infinite;
-}
-
-@keyframes appear {
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-/* 减少动态效果：不等、不呼吸，直接显形。不靠动画显形，哪条样式把动画关了占位也还看得见 */
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    opacity: 1;
-    animation: none;
-  }
 }
 
 /* ---- 形状（SkeletonView）：尺寸照各自的真实内容取 ---- */

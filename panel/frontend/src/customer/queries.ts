@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
+import type { ApiClient } from '../core/api'
 import { useApi } from '../shell/runtime'
 import { captchaConfigSchema } from '../ui/Captcha'
 
@@ -131,13 +132,18 @@ export const pickPrimary = (subs: readonly Subscription[]): Subscription | null 
 
 export const SUBSCRIPTIONS_KEY = ['customer', 'subscriptions'] as const
 
-export function useSubscriptions<T = Subscription[]>(select?: (subs: Subscription[]) => T) {
-  const api = useApi()
-  return useQuery({
+export function subscriptionsQuery(api: ApiClient) {
+  return queryOptions({
     queryKey: SUBSCRIPTIONS_KEY,
     queryFn: ({ signal }) => api.get('v1/me/subscriptions', subscriptionsSchema, { signal }),
-    select: (d) => (select ? select(d.subscriptions) : (d.subscriptions as T)),
     meta: { topics: ['subscriptions.changed', 'orders.changed'] },
+  })
+}
+
+export function useSubscriptions<T = Subscription[]>(select?: (subs: Subscription[]) => T) {
+  return useQuery({
+    ...subscriptionsQuery(useApi()),
+    select: (d) => (select ? select(d.subscriptions) : (d.subscriptions as T)),
   })
 }
 

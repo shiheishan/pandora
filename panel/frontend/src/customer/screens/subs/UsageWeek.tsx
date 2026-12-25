@@ -1,8 +1,10 @@
 import type { CSSProperties } from 'react'
 import { SkeletonOf } from '@/components/ui/skeleton-of'
+import { useSkeletonReveal } from '@/lib/skullet'
 import { LoadError } from '../common/Blocks'
 import { gbParts } from '../common/catalog'
 import { useSubscriptionUsage } from '../common/subscriptions'
+import { WeekSample } from './Loading'
 import { usageAmount, weekUsage } from './logic'
 import css from './UsageWeek.module.css'
 
@@ -13,19 +15,12 @@ import css from './UsageWeek.module.css'
  */
 export function UsageWeek({ subscriptionId }: { subscriptionId: string }) {
   const usage = useSubscriptionUsage(subscriptionId)
+  const content = useSkeletonReveal(usage.isPending)
 
   if (usage.isPending) {
     return (
       <SkeletonOf label="用量加载中">
-        <div className={css.week}>
-          <div className={css.head}>
-            <div>
-              <span className={css.k}>最近 7 天</span>
-              <b className={css.total}>00G</b>
-            </div>
-          </div>
-          <svg className={css.ghost} />
-        </div>
+        <WeekSample />
       </SkeletonOf>
     )
   }
@@ -44,7 +39,7 @@ export function UsageWeek({ subscriptionId }: { subscriptionId: string }) {
   const n = week.days.length
 
   return (
-    <div className={css.week}>
+    <div className={css.week} ref={content}>
       <div className={css.head}>
         <div>
           <span className={css.k}>{n < 7 ? `最近 ${n} 天` : '最近 7 天'}</span>

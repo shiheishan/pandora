@@ -5,7 +5,7 @@ import { reportCrash } from './crash-report'
 import css from './ScreenFrame.module.css'
 import { reloadForNewVersion } from './stale'
 
-/** 页面块加载中的骨架：一行工具栏 + 一块内容，300ms 内不显现（ui/Skeleton 自带延迟）。 */
+/** 页面块加载中的骨架：一行工具栏 + 一块内容，短请求不闪灰条。 */
 function ScreenFallback() {
   return (
     <div className={css.fallback} role="status" aria-label="加载中">

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { drawSkeleton } from '../lib/skullet'
 import { cx } from './cx'
 import css from './Skeleton.module.css'
 
@@ -10,7 +11,7 @@ export interface SkeletonProps {
 }
 
 export function Skeleton({ width = '100%', height = 12, radius, className }: SkeletonProps) {
-  return <span aria-hidden="true" className={cx(css.skeleton, className)} style={{ width, height, borderRadius: radius }} />
+  return <span ref={drawSkeleton} aria-hidden="true" className={cx(css.skeleton, className)} style={{ width, height, borderRadius: radius }} />
 }
 
 /**

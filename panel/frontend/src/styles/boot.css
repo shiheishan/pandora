@@ -30,15 +30,13 @@
   height: 14px;
 }
 
-/* 轻微的呼吸，不是闪烁；减少动态效果的用户不动 */
-@media (prefers-reduced-motion: no-preference) {
-  .boot-skel i {
-    animation: boot-pulse 1.4s ease-in-out infinite;
-  }
+/* 首帧与两端的页面占位共用同一套扫光色，深色下高光更淡。 */
+:root {
+  --skullet-base: var(--skeleton);
+  --skullet-highlight: color-mix(in srgb, var(--surface) 80%, transparent);
+  --skullet-speed: fast;
 }
 
-@keyframes boot-pulse {
-  50% {
-    opacity: 0.55;
-  }
+:root[data-theme='dark'] {
+  --skullet-highlight: color-mix(in srgb, var(--text) 14%, transparent);
 }

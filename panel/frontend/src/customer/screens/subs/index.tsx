@@ -1,4 +1,5 @@
 import { href, navigate, useHashLocation } from '../../../core/router'
+import { useSkeletonReveal } from '../../../lib/skullet'
 import { Empty, Skeleton } from '../../../ui'
 import { Btn, Eyebrow, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
 import { usePageHead } from '../../head'
@@ -52,13 +53,14 @@ function MySubs() {
   const order = useOrder(h.held, h.naming)
   const { query } = useHashLocation()
   const linked = useLinkedSubscription().data ?? null
+  const content = useSkeletonReveal(h.subs.isPending)
 
   if (h.subs.isPending) {
     return (
       <div className={css.page}>
         <Slot name="customer.home.banner" />
         <Slot name="customer.subscribe.notice" />
-        <SubsSkeleton />
+        <SubsSkeleton multi={query.has('c') || (h.links.data?.length ?? 0) > 1} />
         <Slot name="customer.home.aside" />
       </div>
     )
@@ -91,7 +93,7 @@ function MySubs() {
   }
 
   return (
-    <div className={css.page}>
+    <div className={css.page} ref={content}>
       <Slot name="customer.home.banner" />
       <Slot name="customer.subscribe.notice" />
       {linked && <LinkedCard sub={linked} />}

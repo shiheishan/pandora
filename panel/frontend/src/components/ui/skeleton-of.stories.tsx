@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { rectsOf } from 'skullet/internal'
 import { expect, waitFor } from 'storybook/test'
 import { Input, Switch } from '../../ui'
 import { Button } from './button'
@@ -47,13 +48,19 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** 灰条盖在每行字和每个按钮的位置上，由组件量出来 */
-const bars = (canvasElement: HTMLElement) => canvasElement.querySelectorAll('[data-slot="skeleton-of"] > [aria-hidden="true"]:last-child > span')
+const bars = (canvasElement: HTMLElement) => {
+  const layer = canvasElement.querySelector('[skullet-layer]')
+  return layer ? rectsOf(layer) : []
+}
 
 /** 卡片的框照原样留着，字按行画条，按钮画成一整块；灰条晚 0.3 秒出现 */
 export const 默认: Story = {
   play: async ({ canvasElement }) => {
     // 每张卡四行字加一个按钮
     await waitFor(() => expect(bars(canvasElement)).toHaveLength(10))
+    const button = canvasElement.querySelector('button')!
+    await expect(button).not.toBeVisible()
+    await expect(bars(canvasElement).some((bar) => Math.abs(bar.offsetWidth - button.offsetWidth) <= 1)).toBe(true)
     const status = canvasElement.querySelector('[data-slot="skeleton-of"]')!
     await expect(status).toHaveAttribute('aria-busy', 'true')
     await expect(status).toHaveAccessibleName('套餐加载中')

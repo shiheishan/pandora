@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { parseHash } from '../core/router'
 import { installCrashReporter } from '../shell/crash-report'
 import { createAppRuntime } from '../shell/runtime'
 import { installStaleGuard } from '../shell/stale'
@@ -9,6 +10,8 @@ import './home.css'
 import { App } from './App'
 import { mailLoginTokenFromHash, quickLoginTokenFromHash, takeInviteFromUrl } from './entry-links'
 import { enhanceHome } from './home'
+import { subscriptionsQuery } from './queries'
+import { preloadScreen } from './screens'
 import { preloadShell } from './ShellLoader'
 
 installCrashReporter()
@@ -32,8 +35,20 @@ void import('./track/start')
   .catch(() => {})
 enhanceHome()
 
-// 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块，不等开机恢复登录与根组件首次渲染
-if (runtime.tokens.hasSessionHint() && !urlLogin) preloadShell() // 失败由 ShellLoader 的边界显示
+// 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块与当前页的分包，不等开机恢复登录与根组件首次渲染
+if (runtime.tokens.hasSessionHint() && !urlLogin) {
+  // HTTP/1.1 的连接数少，先让外框下载，避免页面分包排满队列。
+  const protocol = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.nextHopProtocol
+  preloadShell(protocol === 'h2' || protocol === 'h3' ? preloadScreen(window.location.hash) : undefined)
+  // 只在这次恢复登录成功后取套餐，不等外框下载和渲染。页面与外框共用这笔查询。
+  const stop = runtime.session.subscribe(() => {
+    stop()
+    const { path } = parseHash(window.location.hash)
+    if (runtime.session.get() === 'signed-in' && (path === '/' || path === '/subs')) {
+      void runtime.queryClient.prefetchQuery(subscriptionsQuery(runtime.api))
+    }
+  })
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
