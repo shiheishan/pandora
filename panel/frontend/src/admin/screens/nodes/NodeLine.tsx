@@ -75,7 +75,7 @@ export const NodeLine = memo(function NodeLine({ node: n, run, now, index, picke
   }
 
   return (
-    <div className={`${s.grid} ${s.line} ${sorting ? '' : s.clickable} ${picked ? s.picked : ''} ${n.serving_status === 'retired' ? s.retired : ''}`} onClick={openRow}>
+    <div className={`${s.grid} ${s.line} ${sorting ? s.sorting : s.clickable} ${picked ? s.picked : ''} ${n.serving_status === 'retired' ? s.retired : ''}`} onClick={openRow}>
       <span>{!sorting && <Checkbox small aria-label={`选择 ${n.name}`} checked={picked} onChange={(e) => onPick(n.id, e.target.checked)} />}</span>
       <button type="button" className={s.nameCell} onClick={() => onOpen(n.id)} disabled={sorting} title={[n.name, addressLabel(n)].filter(Boolean).join('\n')}>
         {/* 行首只画旗（12-06：不带「JP 日本」），地区与城市在旗的悬停里；名称以国旗 emoji 开头的不再画 */}
@@ -107,47 +107,42 @@ export const NodeLine = memo(function NodeLine({ node: n, run, now, index, picke
         {traffic}
       </span>
       <span className={s.stateCell}>
-        {sorting ? (
-          <>
-            <span className={s.switchCell}>
-              <Button size="xs" variant="text" aria-label={`${n.name} 上移`} disabled={first} onClick={() => onMove(index, -1)}>
-                ↑
-              </Button>
-            </span>
-            <span className={s.statusCell}>
-              <Button size="xs" variant="text" aria-label={`${n.name} 下移`} disabled={last} onClick={() => onMove(index, 1)}>
-                ↓
-              </Button>
-            </span>
-            <span />
-          </>
-        ) : (
-          <>
-            <span className={s.switchCell}>
-              {toggleState && (
-                <Switch
-                  aria-label={`${toggleState.on ? '隐藏' : '显示'} ${n.name}`}
-                  title={toggleState.reason ?? (toggleState.on ? '点一下隐藏（不再下发给用户）' : '点一下显示（下发给用户）')}
-                  checked={toggleState.on}
-                  disabled={toggling || toggleState.reason !== null}
-                  onChange={() => onToggle(n.id)}
-                />
-              )}
-            </span>
-            <span className={s.statusCell}>{status && <StatusView status={status} />}</span>
-            <span className={s.menuCell}>
-              <Menu
-                label={`${n.name} 的操作`}
-                triggerLabel={`${n.name} 的操作`}
-                triggerClassName={s.menuTrigger}
-                trigger={<span aria-hidden="true">⋯</span>}
-                align="end"
-                placement={flipUp ? 'top' : 'bottom'}
-                entries={rowMenu}
-              />
-            </span>
-          </>
-        )}
+        {/* 排序时开关、状态、菜单留着占位、只是看不见，箭头叠在上面：这一格的宽高不变，行就不挪（设计规范第 16 节） */}
+        <span className={s.switchCell}>
+          {toggleState && (
+            <Switch
+              aria-label={`${toggleState.on ? '隐藏' : '显示'} ${n.name}`}
+              title={toggleState.reason ?? (toggleState.on ? '点一下隐藏（不再下发给用户）' : '点一下显示（下发给用户）')}
+              checked={toggleState.on}
+              disabled={toggling || toggleState.reason !== null}
+              onChange={() => onToggle(n.id)}
+            />
+          )}
+          {sorting && (
+            <Button size="xs" variant="text" className={`${s.move} ${s.moveUp}`} aria-label={`${n.name} 上移`} disabled={first} onClick={() => onMove(index, -1)}>
+              ↑
+            </Button>
+          )}
+        </span>
+        <span className={s.statusCell}>
+          {status && <StatusView status={status} />}
+          {sorting && (
+            <Button size="xs" variant="text" className={`${s.move} ${s.moveDown}`} aria-label={`${n.name} 下移`} disabled={last} onClick={() => onMove(index, 1)}>
+              ↓
+            </Button>
+          )}
+        </span>
+        <span className={s.menuCell}>
+          <Menu
+            label={`${n.name} 的操作`}
+            triggerLabel={`${n.name} 的操作`}
+            triggerClassName={s.menuTrigger}
+            trigger={<span aria-hidden="true">⋯</span>}
+            align="end"
+            placement={flipUp ? 'top' : 'bottom'}
+            entries={rowMenu}
+          />
+        </span>
       </span>
     </div>
   )

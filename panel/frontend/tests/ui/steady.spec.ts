@@ -378,16 +378,29 @@ test('customer：「添加到 App」里换设备、切别的设备、复制说�
 })
 
 // 进出排序时右端多出「取消」、按钮换字：12-25 之前「取消」在按钮右边，点一下「调整排序」按钮横移 23px
-test('admin：节点页点「调整排序」，按钮不挪位（1280 与 375）', async ({ browser }) => {
+// 手机上行右侧那一格少了状态、菜单，行变矮、名称少折一行，下面的行上移最多 129.5px
+test('admin：节点页点「调整排序」，按钮和各行都不挪位（1280 与 375）', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/nodes/nodes', width: 1280 })
   for (const width of [1280, 375]) {
     await visit(page, { path: '/nodes/nodes', width })
+    // 按名称格对上每一行；排序时末尾会多出平时收着的落地节点，只比原来就在的
+    const lines = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('main button[class*="nameCell"]')].map((el) => {
+      const r = el.parentElement!.getBoundingClientRect()
+      return [el.title, { y: r.y, height: r.height }]
+    })))
+    const rows = await lines()
+    expect(Object.keys(rows).length, `@${width} 有节点行`).toBeGreaterThan(5)
     const before = (await page.getByRole('button', { name: '调整排序' }).boundingBox())!
     await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2)
     const done = page.getByRole('button', { name: '完成排序' })
     await expect(done).toBeVisible()
     const after = (await done.boundingBox())!
     for (const k of ['x', 'y', 'width'] as const) expect(Math.abs(after[k] - before[k]), `@${width} 按钮的 ${k}`).toBeLessThan(1)
+    const sorted = await lines()
+    for (const [name, r] of Object.entries(rows)) {
+      expect(Math.abs(sorted[name]!.y - r.y), `@${width} ${name} 的位置`).toBeLessThan(1)
+      expect(Math.abs(sorted[name]!.height - r.height), `@${width} ${name} 的行高`).toBeLessThan(1)
+    }
     await page.getByRole('button', { name: '取消', exact: true }).click()
   }
 })
