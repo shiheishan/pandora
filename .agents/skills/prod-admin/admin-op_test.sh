@@ -218,8 +218,9 @@ steps_file "$W/a.json" \
   "$(step 订阅改写地址 POST /settings/subscription '{"host_rewrites": []}')" \
   "$(step 开行为记录 POST /switches/behavior.tracking '{"enabled": true}')" \
   "$(step 关行为记录 POST /switches/behavior.tracking '{"enabled": false, "reason": "降级"}')" \
+  "$(step 开IP情报 POST /switches/security.ip_intel_fetch '{"enabled": true}')" \
+  "$(step 关IP情报 POST /switches/security.ip_intel_fetch '{"enabled": false, "reason": "x"}')" \
   "$(step 开访问留证 POST /switches/security.access_evidence '{"enabled": true}')" \
-  "$(step 关访问留证 POST /switches/security.access_evidence '{"enabled": false, "reason": "x"}')" \
   "$(step 关下单 POST /switches/billing.checkout '{"enabled": false, "reason": "x"}')" \
   "$(step 开关名单 POST /switches/behavior.tracking/accounts '{"email": "a@example.org"}')" \
   "$(step 开关带别的字段 POST /switches/behavior.tracking '{"enabled": true, "accounts": []}')" \
@@ -227,12 +228,12 @@ steps_file "$W/a.json" \
   "$(step 试发给别人 POST /mail/templates/test '{"code": "verify", "channel": "email", "to": "someone@example.org"}')"
 run 0 "a 出计划" plan "$W/a.json"
 A="$(plan_id)"
-for c in 0:free 1:free 2:confirm 3:confirm 4:free 5:confirm 6:free 7:confirm 8:free 9:free 10:free 11:confirm 12:confirm 13:confirm 14:confirm 15:free 16:confirm; do
+for c in 0:free 1:free 2:confirm 3:confirm 4:free 5:confirm 6:free 7:confirm 8:free 9:free 10:free 11:confirm 12:confirm 13:confirm 14:confirm 15:confirm 16:free 17:confirm; do
   check "a 第 $((${c%%:*} + 1)) 步是 ${c#*:}" [ "$(class_of "${c%%:*}" "$A")" = "${c#*:}" ]
 done
 check "a 出计划不写" no_writes
 check "a 用完登出" logins_balanced
-check "a 计划给 prod-guard 的四个字段都在" jq -e '[.steps[] | .method, .path, .class, .summary | strings] | length == 68' "$PD/$A.json"
+check "a 计划给 prod-guard 的四个字段都在" jq -e '[.steps[] | .method, .path, .class, .summary | strings] | length == 72' "$PD/$A.json"
 setup
 steps_file "$W/a2.json" \
   "$(step 券 POST /coupons '{"code": "X", "type": "percent", "value": 20}' /coupons)" \
