@@ -15,7 +15,7 @@ S=.agents/skills/tutorial-video/scripts
 
 画面只画亲眼见过的。凭源码文案猜过一次，画出了 App 里不存在的按钮，还漏了首次打开的声明。
 
-版本用 `panel/frontend/src/customer/screens/common/apps.ts` 里让用户下载的那一版，官方 Linux 包从它的 Release 下。有的发布页没有 SHA256SUMS，Release 资产的 `digest` 就是官方 SHA256，对上再装：
+版本用 `panel/frontend/src/customer/screens/common/apps.ts` 里让用户下载的那一版；用户说「App 改版了」也对这一版，不跟新版（要换版本先问 xiaobai）。官方 Linux 包从它的 Release 下。有的发布页没有 SHA256SUMS，Release 资产的 `digest` 就是官方 SHA256，对上再装：
 
 ```bash
 R=clash-verge-rev/clash-verge-rev T=v2.6.0 F=Clash.Verge_2.6.0_amd64.deb   # FlClash：chen08209/FlClash v0.9.5 FlClash-0.9.5-linux-amd64.deb
@@ -33,7 +33,8 @@ bash $S/ref-app.sh stop
 - Clash Verge Rev 是 `start --fresh /usr/bin/clash-verge 'Clash Verge'`，不改窗口大小，链接是 `'clash://install-config?url=http%3A%2F%2F127.0.0.1%3A8088%2Fs%2Fdemo&name=%E6%A0%87%E5%87%86%E7%89%88'`。它先在「首页」弹「导入订阅成功」，约 3 秒内才跳到「订阅」页。
 - `install` 会把 `$HOME` 改成别人不可读（`o-rx`），App 用的独立用户读不到这台 orb 的仓库与凭据。
 - 坐标按窗口里的逻辑像素算，截图是 2 倍，图上量到的除以 2。
-- 照新用户的顺序整个走一遍：我的套餐点「添加」→ 第一次打开 → 确认添加 → 选线路 → 打开开关。每一步截点之前、点之后和过渡的样子（导入中、测速中一闪而过，点完 0.1 秒就截）。
+- 照新用户的顺序整个走一遍：我的套餐点「添加」→ 第一次打开 → 确认添加 → 选线路 → 打开开关。每一步截点之前、点之后和过渡的样子（导入中、测速中一闪而过，点完 0.1 秒就截；还截不到就在订阅地址后加 `%3Fslow%3D3`，假服务晚 3 秒才回）。
+- `ref-app.sh x type` 打中文会丢字串字，剪贴板也塞不进去。要往 App 里填中文（如 FlClash 复述声明），照用户的做法：右键（代替长按）→ 全选 → 复制，到输入框右键 → 粘贴。输入框内容一变弹框会挪，坐标重截再量。
 - 再走一遍「已经有别的订阅」的情况：有的 App 这时不会自动换到新的那份。
 - 订阅、节点和延迟由 `ref-sub/` 的本机假服务给，App 连不到外网，所以「检测失败」「检查更新失败」是断网造成的，不画。
 - 起动后几秒窗口是空白的；报 OpenGL 超时、`setlocale` 警告不影响使用。
