@@ -10,10 +10,10 @@ set -euo pipefail
 EMAIL=${1:-user@example.test}
 PORT=${PORT:-5181}
 REPO=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
-PORTAL_JSON="$REPO/.amp/portals/customer-mock.json"
+LINKS_JSON="$REPO/.amp/portals/customer-mock.json"
 
-[[ -f $PORTAL_JSON ]] || { echo "没有 $PORTAL_JSON：先在仓库根跑 amp orb services ensure" >&2; exit 1; }
-BASE=$(jq -r '.links[0].url' "$PORTAL_JSON")
+[[ -f $LINKS_JSON ]] || { echo "没有 $LINKS_JSON：先在仓库根跑 amp orb services ensure" >&2; exit 1; }
+BASE=$(jq -r '.links[0].url' "$LINKS_JSON")
 
 code=$(curl -s -o /tmp/login-link.out -w '%{http_code}' -X POST "http://localhost:$PORT/v1/auth/mail-link/start" \
   -H 'Content-Type: application/json' --data-binary "$(jq -nc --arg e "$EMAIL" '{email:$e}')")

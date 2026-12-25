@@ -51,7 +51,7 @@ amp orb services ensure      # 起 .amp/services.yaml 声明的 customer-mock（
 bash .agents/skills/run-pandora/scripts/login-link.sh            # 缺省 user@example.test，可传别的假后端账号
 ```
 
-- 打印 `<用户端预览地址>/#/mail-login/<令牌>`：走假后端的邮件链接登录，打开就登录好、停在「我的套餐」，之后刷新一直在登录状态。把它当 portal 链接发给用户，并说清楚 15 分钟内有效、只能用一次。
+- 打印 `<用户端预览地址>/#/mail-login/<令牌>`：走假后端的邮件链接登录，打开就登录好、停在「我的套餐」，之后刷新一直在登录状态。把它当预览链接发给用户，并说清楚 15 分钟内有效、只能用一次。
 - 同一账号只有最新那条有效（再签一条，上一条就作废），15 分钟最多签 3 条。自己要先点一遍验证的话，验完再签一条新的发给用户。
 - 只管用户端假后端；后台假后端没有这种登录，真面板用 dev-server skill 的 `/__dev/login`。
 
