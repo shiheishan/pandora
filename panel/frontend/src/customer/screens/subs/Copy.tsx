@@ -99,8 +99,7 @@ export function Copy(props: {
 
   return (
     <article
-      // 切到这一份时（hidden 去掉）淡入一次
-      className={cx(css.copy, 'animate-enter')}
+      className={css.copy}
       id={`copy-${sub.id}`}
       data-sub={sub.id}
       hidden={hidden}

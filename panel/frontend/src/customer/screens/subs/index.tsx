@@ -1,5 +1,5 @@
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { useSkeletonReveal } from '../../../lib/skullet'
+import { SkeletonReveal } from '@/components/ui/skeleton-reveal'
 import { Empty, Skeleton } from '../../../ui'
 import { Btn, Eyebrow, Hero, Meta, Row, Rows, SectionTitle } from '../../kit'
 import { usePageHead } from '../../head'
@@ -53,14 +53,14 @@ function MySubs() {
   const order = useOrder(h.held, h.naming)
   const { query } = useHashLocation()
   const linked = useLinkedSubscription().data ?? null
-  const content = useSkeletonReveal(h.subs.isPending)
+  const fallback = <SubsSkeleton multi={query.has('c') || (h.links.data?.length ?? 0) > 1} />
 
   if (h.subs.isPending) {
     return (
       <div className={css.page}>
         <Slot name="customer.home.banner" />
         <Slot name="customer.subscribe.notice" />
-        <SubsSkeleton multi={query.has('c') || (h.links.data?.length ?? 0) > 1} />
+        <SkeletonReveal pending fallback={fallback} />
         <Slot name="customer.home.aside" />
       </div>
     )
@@ -93,78 +93,78 @@ function MySubs() {
   }
 
   return (
-    <div className={css.page} ref={content}>
+    <div className={css.page}>
       <Slot name="customer.home.banner" />
       <Slot name="customer.subscribe.notice" />
-      {linked && <LinkedCard sub={linked} />}
-      {h.held.length === 0 && linked ? null : h.held.length === 0 ? (
-        <Hero tone="empty">
-          <Eyebrow>{h.site}</Eyebrow>
-          <h2 className={css.gone}>你还没有套餐</h2>
-          <Meta className={css.gap10}>
-            {h.subs.data && h.subs.data.length > 0 && '之前的套餐已经停用了。'}
-            选好套餐付了款，添加到 App 就能用。
-          </Meta>
-          <div className={css.heroFoot}>
-            <Btn tone="hot" grow href={href('/plans')}>
-              去选购
-            </Btn>
+      <SkeletonReveal pending={false} fallback={fallback}>
+        <div className={css.page}>
+          {linked && <LinkedCard sub={linked} />}
+          {h.held.length === 0 && linked ? null : h.held.length === 0 ? (
+            <Hero tone="empty">
+              <Eyebrow>{h.site}</Eyebrow>
+              <h2 className={css.gone}>你还没有套餐</h2>
+              <Meta className={css.gap10}>
+                {h.subs.data && h.subs.data.length > 0 && '之前的套餐已经停用了。'}
+                选好套餐付了款，添加到 App 就能用。
+              </Meta>
+              <div className={css.heroFoot}>
+                <Btn tone="hot" grow href={href('/plans')}>
+                  去选购
+                </Btn>
+              </div>
+            </Hero>
+          ) : (
+            <>
+              {multi && (
+                <Copies
+                  held={order.held}
+                  naming={h.naming}
+                  selected={selected}
+                  onPick={pick}
+                  onDrag={(ids) => {
+                    pin()
+                    order.drag(ids)
+                  }}
+                  onDrop={(ids, moved) => {
+                    pin()
+                    order.drop(ids, moved)
+                  }}
+                />
+              )}
+              {h.held.map((sub) => (
+                <Copy
+                  key={sub.id}
+                  sub={sub}
+                  naming={h.naming}
+                  link={h.linkOf(sub.id)}
+                  linkPending={h.links.isPending}
+                  site={h.site}
+                  actions={actions}
+                  hidden={multi && sub.id !== selected}
+                  tabId={multi ? `tab-${sub.id}` : undefined}
+                  onFront={multi ? () => order.toFront(sub.id) : undefined}
+                  isFront={order.held[0]?.id === sub.id}
+                  onCopied={(s) => {
+                    // 主卡片复制也上报，与 LinkBox、ImportSheet 一致
+                    reportCopied(s.id)
+                    openImport(s.id)
+                  }}
+                />
+              ))}
+            </>
+          )}
+          <NodeGrants h={h} />
+          <div>
+            <SectionTitle as="h3">更多</SectionTitle>
+            <Rows>
+              {h.held.length > 0 && (
+                <Row icon="plus" title="再买一份，分开用" href={href('/subs/new', { c: multi ? selected : undefined })} />
+              )}
+              <Row icon="card" title="有卡？去兑换" href={href('/wallet/redeem')} />
+            </Rows>
           </div>
-        </Hero>
-      ) : (
-        <>
-          {multi && (
-            <Copies
-              held={order.held}
-              naming={h.naming}
-              selected={selected}
-              onPick={pick}
-              onDrag={(ids) => {
-                pin()
-                order.drag(ids)
-              }}
-              onDrop={(ids, moved) => {
-                pin()
-                order.drop(ids, moved)
-              }}
-            />
-          )}
-          {h.held.map((sub) => (
-            <Copy
-              key={sub.id}
-              sub={sub}
-              naming={h.naming}
-              link={h.linkOf(sub.id)}
-              linkPending={h.links.isPending}
-              site={h.site}
-              actions={actions}
-              hidden={multi && sub.id !== selected}
-              tabId={multi ? `tab-${sub.id}` : undefined}
-              onFront={multi ? () => order.toFront(sub.id) : undefined}
-              isFront={order.held[0]?.id === sub.id}
-              onCopied={(s) => {
-                // 主卡片复制也上报，与 LinkBox、ImportSheet 一致
-                reportCopied(s.id)
-                openImport(s.id)
-              }}
-            />
-          ))}
-        </>
-      )}
-      <NodeGrants h={h} />
-      <div>
-        <SectionTitle as="h3">更多</SectionTitle>
-        <Rows>
-          {h.held.length > 0 && (
-            <Row
-              icon="plus"
-              title="再买一份，分开用"
-              href={href('/subs/new', { c: multi ? selected : undefined })}
-            />
-          )}
-          <Row icon="card" title="有卡？去兑换" href={href('/wallet/redeem')} />
-        </Rows>
-      </div>
+        </div>
+      </SkeletonReveal>
       <Slot name="customer.home.aside" />
       {sheets}
     </div>

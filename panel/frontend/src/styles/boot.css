@@ -9,10 +9,10 @@
 }
 
 /* :where 不加特异性：两端各自的类（一个类名）都盖得过 */
-:where(.boot-skel) i {
+:where(.boot-skel, .boot-content) i {
   display: block;
   border-radius: var(--radius-md, 10px);
-  background: var(--surface-3);
+  background: var(--skeleton);
 }
 
 .boot-line {

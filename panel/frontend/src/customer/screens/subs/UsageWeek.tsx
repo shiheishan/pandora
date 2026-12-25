@@ -1,10 +1,9 @@
 import type { CSSProperties } from 'react'
-import { SkeletonOf } from '@/components/ui/skeleton-of'
-import { useSkeletonReveal } from '@/lib/skullet'
+import { SkeletonReveal } from '@/components/ui/skeleton-reveal'
+import { Skeleton } from '@/ui'
 import { LoadError } from '../common/Blocks'
 import { gbParts } from '../common/catalog'
 import { useSubscriptionUsage } from '../common/subscriptions'
-import { WeekSample } from './Loading'
 import { usageAmount, weekUsage } from './logic'
 import css from './UsageWeek.module.css'
 
@@ -15,14 +14,21 @@ import css from './UsageWeek.module.css'
  */
 export function UsageWeek({ subscriptionId }: { subscriptionId: string }) {
   const usage = useSubscriptionUsage(subscriptionId)
-  const content = useSkeletonReveal(usage.isPending)
+  // 用量晚于主卡返回，单独扫光，不让外层把整份已就绪的套餐再判作占位。
+  const fallback = (
+    <div className={css.week} role="status" aria-label="用量加载中">
+      <span className={css.k}>
+        <Skeleton width={64} height="1lh" />
+      </span>
+      <span className={css.total}>
+        <Skeleton width={48} height="1lh" />
+      </span>
+      <Skeleton className={css.ghost} height={105} />
+    </div>
+  )
 
   if (usage.isPending) {
-    return (
-      <SkeletonOf label="用量加载中">
-        <WeekSample />
-      </SkeletonOf>
-    )
+    return <SkeletonReveal pending fallback={fallback} />
   }
   if (usage.isError) {
     return (
@@ -39,36 +45,38 @@ export function UsageWeek({ subscriptionId }: { subscriptionId: string }) {
   const n = week.days.length
 
   return (
-    <div className={css.week} ref={content}>
-      <div className={css.head}>
-        <div>
-          <span className={css.k}>{n < 7 ? `最近 ${n} 天` : '最近 7 天'}</span>
-          <b className={css.total}>
-            {week.total > 0 ? total.value : '0'}
-            <small>{week.total > 0 ? total.unit.replace('B', '') : 'G'}</small>
-          </b>
-        </div>
-        <div className={css.side}>
-          日均<b>{avg}</b>
-        </div>
-      </div>
-      <div
-        className={css.chart}
-        role="img"
-        aria-label={`最近 ${n} 天每天的用量：${week.days.map((d) => `${d.label} ${usageAmount(d.bytes)}`).join('，')}；日均 ${avg}`}
-        style={{ '--n': n } as CSSProperties}
-      >
-        {week.total > 0 && <i className={css.avg} style={{ '--a': week.avgRatio } as CSSProperties} aria-hidden="true" />}
-        {week.days.map((d, i) => (
-          <div key={d.date} className={d.today ? css.today : css.day} aria-hidden="true">
-            <span className={css.bar} style={{ '--h': d.ratio, '--i': i } as CSSProperties}>
-              <i />
-              <span className={css.v}>{usageAmount(d.bytes)}</span>
-            </span>
-            <span className={css.l}>{d.label}</span>
+    <SkeletonReveal pending={false} fallback={fallback}>
+      <div className={css.week}>
+        <div className={css.head}>
+          <div>
+            <span className={css.k}>{n < 7 ? `最近 ${n} 天` : '最近 7 天'}</span>
+            <b className={css.total}>
+              {week.total > 0 ? total.value : '0'}
+              <small>{week.total > 0 ? total.unit.replace('B', '') : 'G'}</small>
+            </b>
           </div>
-        ))}
+          <div className={css.side}>
+            日均<b>{avg}</b>
+          </div>
+        </div>
+        <div
+          className={css.chart}
+          role="img"
+          aria-label={`最近 ${n} 天每天的用量：${week.days.map((d) => `${d.label} ${usageAmount(d.bytes)}`).join('，')}；日均 ${avg}`}
+          style={{ '--n': n } as CSSProperties}
+        >
+          {week.total > 0 && <i className={css.avg} style={{ '--a': week.avgRatio } as CSSProperties} aria-hidden="true" />}
+          {week.days.map((d, i) => (
+            <div key={d.date} className={d.today ? css.today : css.day} aria-hidden="true">
+              <span className={css.bar} style={{ '--h': d.ratio, '--i': i } as CSSProperties}>
+                <i />
+                <span className={css.v}>{usageAmount(d.bytes)}</span>
+              </span>
+              <span className={css.l}>{d.label}</span>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </SkeletonReveal>
   )
 }

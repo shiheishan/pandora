@@ -305,14 +305,6 @@ button.amItem:hover,
   /* 所有页面同一个宽度：换页时标题和内容的左右边缘不动 */
   max-width: 960px;
   margin: 0 auto;
-  /* 换页只淡入内容列，不整列上浮（侧栏、标签栏一动不动） */
-  animation: colIn 0.22s var(--motion-ease-out) both;
-}
-
-@keyframes colIn {
-  from {
-    opacity: 0;
-  }
 }
 
 /* 账户菜单弹出（不是换页）保留轻微上浮 */
@@ -479,7 +471,6 @@ button.amItem:hover,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .col,
   .acctMenu {
     animation: none;
   }

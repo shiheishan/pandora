@@ -3,7 +3,6 @@
   max-width: 100%;
   border-radius: var(--radius-tag);
   background: var(--skeleton);
-  opacity: 0;
 }
 
 /* ---- 形状（SkeletonView）：尺寸照各自的真实内容取 ---- */

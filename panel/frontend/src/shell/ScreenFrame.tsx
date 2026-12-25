@@ -1,12 +1,16 @@
 import { Component, Suspense, type ReactNode } from 'react'
 import { Button, Empty, Skeleton } from '../ui'
+import { fillSkeleton } from './BootSkeleton'
 import { isChunkLoadError } from './chunk-error'
 import { reportCrash } from './crash-report'
 import css from './ScreenFrame.module.css'
 import { reloadForNewVersion } from './stale'
 
-/** 页面块加载中的骨架：一行工具栏 + 一块内容，短请求不闪灰条。 */
-function ScreenFallback() {
+/** 外框已到，首页分包还没到时沿用首帧内容。其他页面画一行工具栏和一块内容。 */
+function ScreenFallback({ path }: { path: string }) {
+  if (path === '/subs' || path === '/dash') {
+    return <div ref={fillSkeleton} className="boot-content" role="status" aria-label="加载中" />
+  }
   return (
     <div className={css.fallback} role="status" aria-label="加载中">
       <Skeleton width={220} height={28} />
@@ -67,7 +71,7 @@ class ScreenBoundary extends Component<BoundaryProps, BoundaryState> {
 export function ScreenFrame({ resetKey, children }: BoundaryProps) {
   return (
     <ScreenBoundary resetKey={resetKey}>
-      <Suspense fallback={<ScreenFallback />}>{children}</Suspense>
+      <Suspense fallback={<ScreenFallback path={resetKey} />}>{children}</Suspense>
     </ScreenBoundary>
   )
 }

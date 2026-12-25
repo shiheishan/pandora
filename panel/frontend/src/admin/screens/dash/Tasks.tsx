@@ -1,5 +1,6 @@
 import { ArrowRight01Icon, CheckmarkCircle02Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { SkeletonReveal } from '@/components/ui/skeleton-reveal'
 import { cn } from '@/lib/utils'
 import { formatCount } from '../../../core/format'
 import { useDashboardTasks } from '../../tasks'
@@ -35,24 +36,24 @@ export function Tasks() {
 
   return (
     <Panel id="dash-todo" title="要处理" sub={data && board.shown.length > 0 ? board.summary : undefined}>
-      {isPending ? (
-        <RowsSkeleton rows={5} lead />
-      ) : isError && !data ? (
-        <CardError what="待办计数" error={error} onRetry={() => void refetch()} />
-      ) : board.shown.length === 0 ? (
-        <p className="flex items-center gap-2 px-(--dash-pad) py-4 text-body">
-          <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
-          都处理完了
-        </p>
-      ) : (
-        <div>
-          {board.shown.map((card) => (
-            <a key={card.key} className={ROW} href={targetHref(card.target)}>
-              <RowBody card={card} />
-            </a>
-          ))}
-        </div>
-      )}
+      <SkeletonReveal pending={isPending} fallback={<RowsSkeleton rows={5} lead />}>
+        {isError && !data ? (
+          <CardError what="待办计数" error={error} onRetry={() => void refetch()} />
+        ) : board.shown.length === 0 ? (
+          <p className="flex items-center gap-2 px-(--dash-pad) py-4 text-body">
+            <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
+            都处理完了
+          </p>
+        ) : (
+          <div>
+            {board.shown.map((card) => (
+              <a key={card.key} className={ROW} href={targetHref(card.target)}>
+                <RowBody card={card} />
+              </a>
+            ))}
+          </div>
+        )}
+      </SkeletonReveal>
     </Panel>
   )
 }

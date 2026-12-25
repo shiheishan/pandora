@@ -1,6 +1,7 @@
 import { CheckmarkCircle02Icon } from '@hugeicons-pro/core-stroke-rounded'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useState } from 'react'
+import { SkeletonReveal } from '@/components/ui/skeleton-reveal'
 import { cn } from '@/lib/utils'
 import { agoText, relativeTime } from '../../../core/format'
 import { Reveal, Status, Tag } from '../../../ui'
@@ -74,30 +75,30 @@ export function SystemStatus() {
         </>
       }
     >
-      {q.isError && !view ? (
-        <>
-          <CardError what="系统状态" error={q.error} onRetry={() => void q.refetch()} />
-          {/* 证书与巡检是另一个接口：系统状态读不到时照样列出来 */}
-          {extra
-            .filter((r) => r.attention)
-            .map((row) => (
+      <SkeletonReveal pending={!settled && !(q.isError && !view)} fallback={<RowsSkeleton rows={4} />}>
+        {q.isError && !view ? (
+          <>
+            <CardError what="系统状态" error={q.error} onRetry={() => void q.refetch()} />
+            {/* 证书与巡检是另一个接口：系统状态读不到时照样列出来 */}
+            {extra
+              .filter((r) => r.attention)
+              .map((row) => (
+                <SystemRowItem key={row.key} row={row} open={open} />
+              ))}
+          </>
+        ) : !view ? null : view.shown.length === 0 ? (
+          <p className="flex items-center gap-2 px-(--dash-pad) py-4 text-body">
+            <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
+            {view.rows.length} 项检查全部正常
+          </p>
+        ) : (
+          <div>
+            {view.shown.map((row) => (
               <SystemRowItem key={row.key} row={row} open={open} />
             ))}
-        </>
-      ) : !view || !settled ? (
-        <RowsSkeleton rows={4} />
-      ) : view.shown.length === 0 ? (
-        <p className="flex items-center gap-2 px-(--dash-pad) py-4 text-body">
-          <HugeiconsIcon className="flex-none text-success" icon={CheckmarkCircle02Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
-          {view.rows.length} 项检查全部正常
-        </p>
-      ) : (
-        <div>
-          {view.shown.map((row) => (
-            <SystemRowItem key={row.key} row={row} open={open} />
-          ))}
-        </div>
-      )}
+          </div>
+        )}
+      </SkeletonReveal>
       <Reveal open={showAll && view !== null} className="border-t border-border">
         {view?.rows
           .filter((row) => !row.attention)

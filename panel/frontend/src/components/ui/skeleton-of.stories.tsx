@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { rectsOf } from 'skullet/internal'
-import { expect, waitFor } from 'storybook/test'
+import { expect } from 'storybook/test'
 import { Input, Switch } from '../../ui'
 import { Button } from './button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card'
@@ -53,11 +53,11 @@ const bars = (canvasElement: HTMLElement) => {
   return layer ? rectsOf(layer) : []
 }
 
-/** 卡片的框照原样留着，字按行画条，按钮画成一整块；灰条晚 0.3 秒出现 */
+/** 卡片的框照原样留着，字按行画条，按钮画成一整块 */
 export const 默认: Story = {
   play: async ({ canvasElement }) => {
-    // 每张卡四行字加一个按钮
-    await waitFor(() => expect(bars(canvasElement)).toHaveLength(10))
+    // 首帧就应有每张卡的四行字和一个按钮，不能等计时器再补画。
+    await expect(bars(canvasElement)).toHaveLength(10)
     const button = canvasElement.querySelector('button')!
     await expect(button).not.toBeVisible()
     await expect(bars(canvasElement).some((bar) => Math.abs(bar.offsetWidth - button.offsetWidth) <= 1)).toBe(true)

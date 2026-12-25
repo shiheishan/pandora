@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react'
-import { drawSkeleton } from '@/lib/skullet'
+import { Ghost } from 'skullet/internal'
 import 'skullet/styles.css'
+
+function measure(node: HTMLDivElement) {
+  for (const button of node.querySelectorAll('button, [data-slot="button"]')) button.setAttribute('skullet-block', '')
+  const ghost = new Ghost(node, { exact: true })
+  return () => ghost.destroy()
+}
 
 export interface SkeletonOfProps {
   children: ReactNode
@@ -13,7 +19,7 @@ export interface SkeletonOfProps {
 export function SkeletonOf({ children, label = '加载中', className }: SkeletonOfProps) {
   return (
     <div data-slot="skeleton-of" role="status" aria-busy="true" aria-label={label} className={className}>
-      <div ref={drawSkeleton} skullet-loading="" inert aria-hidden="true">
+      <div ref={measure} skullet-loading="" inert aria-hidden="true">
         <div skullet-ghost="" className="**:text-transparent! **:data-[slot=button]:invisible! [&_button]:invisible!">{children}</div>
       </div>
     </div>

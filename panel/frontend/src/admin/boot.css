@@ -1,9 +1,9 @@
-/* 后台首帧占位的形状：侧栏（品牌、搜索、导航行）+ 顶栏 + 标题、五格指标、趋势与列表卡。机制见 styles/boot.css。 */
+/* 照仪表盘排：问候、五格指标、两列待办与状态、趋势。只有窄屏有顶栏。 */
 html[data-app='admin'][data-boot] .boot-skel,
 html[data-app='admin'] .boot-skel[data-on] {
   display: flex;
-  min-height: 100vh;
-  background: var(--page-bg);
+  height: calc(100vh / var(--ui-zoom, 1));
+  background: var(--bg);
 }
 
 .boot-side {
@@ -11,10 +11,8 @@ html[data-app='admin'] .boot-skel[data-on] {
   flex: none;
   flex-direction: column;
   gap: var(--space-12);
-  width: 232px;
+  width: calc(232px * var(--side-zoom, 1));
   padding: var(--space-16);
-  border-right: 1px solid var(--border);
-  background: var(--surface);
   box-sizing: border-box;
 }
 
@@ -23,37 +21,71 @@ html[data-app='admin'] .boot-skel[data-on] {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  margin: var(--panel-gap) var(--panel-gap) var(--panel-gap) 0;
+  padding: var(--space-24) var(--space-24) 0 var(--space-32);
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--panel-radius);
+  background: var(--panel-bg);
 }
 
 .boot-top {
-  height: 56px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  display: none;
 }
 
-.boot-body {
+.boot-content {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-24);
+  gap: var(--space-32);
+  width: 100%;
+  max-width: clamp(1120px, calc(72vw / var(--ui-zoom, 1)), 1680px);
+  margin: 0 auto;
 }
 
 .boot-head {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+  height: 48px;
 }
 
 .boot-kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-16);
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--border);
+}
+
+.boot-kpis > div {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  background: var(--surface-2);
+}
+
+.boot-kpis i {
+  width: min(88px, 100%);
+  height: 14px;
+}
+
+.boot-kpis i:nth-child(2) {
+  width: min(104px, 100%);
+  height: 24px;
 }
 
 .boot-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-16);
+  gap: 48px;
+}
+
+.boot-pair i:not(:first-child) {
+  width: 62%;
+  height: 12px;
+  margin: 38px 0;
 }
 
 .boot-logo {
@@ -66,16 +98,8 @@ html[data-app='admin'] .boot-skel[data-on] {
   margin-bottom: var(--space-8);
 }
 
-.boot-kpi {
-  height: 92px;
-}
-
-.boot-card {
-  height: 240px;
-}
-
 .boot-wide {
-  height: 280px;
+  height: 180px;
 }
 
 @media (max-width: 959px) {
@@ -83,19 +107,35 @@ html[data-app='admin'] .boot-skel[data-on] {
     display: none;
   }
 
-  .boot-body {
-    padding: var(--space-16);
+  .boot-main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
   }
 
+  .boot-top {
+    display: block;
+    flex: none;
+    height: 52px;
+  }
+}
+
+@media (max-width: 1023px) {
   .boot-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .boot-kpis > :first-child {
+    grid-column: span 2;
   }
 
   .boot-pair {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .boot-wide {
-    height: 200px;
+@media (max-width: 639px) {
+  .boot-main {
+    padding-inline: var(--space-16);
   }
 }

@@ -46,16 +46,18 @@ html[data-app='customer'] .boot-skel[data-on] {
   padding: var(--space-32);
 }
 
-.cboot-col {
+.cboot-col,
+.boot-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
+  width: 100%;
   max-width: 960px;
   margin: 0 auto;
 }
 
 /* 页标题那一行在真页面里高 38（24 的字 × 1.6 行高）：灰条 26 高、上下各垫 6，主卡的上沿才对得上 */
-.cboot-col .boot-title {
+.cboot-col > .boot-title {
   width: 120px;
   height: 26px;
   margin: 6px 0;
@@ -78,11 +80,15 @@ html[data-app='customer'] .boot-skel[data-on] {
 }
 
 .cboot-hero {
-  height: 332px;
+  height: 392px;
 }
 
 .cboot-card {
-  height: 208px;
+  height: 252px;
+}
+
+.cboot-chart {
+  height: 105px;
 }
 
 .cboot-fig {

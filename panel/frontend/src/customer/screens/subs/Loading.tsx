@@ -9,7 +9,7 @@ const SAMPLE = { plan_kind: 'subscription', traffic_limit: 200 * GIB, traffic_us
 /** 两个页签：多份最少两份，手机上也排得下一行 */
 const SAMPLE_TABS = ['专业版 ····0000', '标准版 ····0000'] as const
 
-export function WeekSample() {
+function WeekSample() {
   return (
     <div className={week.week}>
       <div className={week.head}>
