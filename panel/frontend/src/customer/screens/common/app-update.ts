@@ -68,6 +68,13 @@ export const APP_UPDATE: Readonly<Record<string, AppUpdateSteps>> = {
     tap: ['点你的配置名，再点', { button: '更新' }],
     ok: '配置的更新时间变成刚才，就好了',
   },
+  // FlClash v0.9.5 arb/intl_zh.arb：页签 profiles「配置」、顶栏刷新图标的提示 update「更新」（更新全部配置）、
+  // 配置卡片长按菜单里的 sync「同步」；更新时间是 LastUpdateTimeText，刚更新写 justNow「刚刚」
+  FlClash: {
+    where: ['打开 FlClash，点底部的', { button: '配置' }],
+    tap: ['点右上角的刷新按钮 ↻（长按写着', { button: '更新' }, '），或者长按你的配置卡片，选', { button: '同步' }],
+    ok: '配置卡片上的时间变成「刚刚」，就好了',
+  },
   // MetaCubeX/ClashMetaForAndroid values-zh：profile「配置」、update「更新」（配置项菜单）
   'Clash Meta for Android': {
     where: ['打开 Clash Meta，点首页的', { button: '配置' }],

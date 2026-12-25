@@ -414,6 +414,8 @@ describe('clients', () => {
     expect(appLink('Clash Verge', url, name)).toBe(`clash://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`)
     expect(appLink('Shadowrocket', url, name)).toBe(`shadowrocket://add/sub://${btoa(url)}?remark=${encodeURIComponent(name)}`)
     expect(appLink('sing-box', url, name)).toBe(`sing-box://import-remote-profile?url=${encodeURIComponent(url)}#${encodeURIComponent(name)}`)
+    // FlClash 只认 url；用它自己的 flclash://，不用 clash://（会被 Clash Meta for Android 抢走）
+    expect(appLink('FlClash', url, name, 'android')).toBe(`flclash://install-config?url=${encodeURIComponent(url)}`)
     expect(appLink('v2rayN', url, name)).toBeNull()
     expect(appLink('Quantumult X', url, name)).toBeNull()
   })
@@ -429,7 +431,7 @@ describe('clients', () => {
     expect(guessDeviceFromName('工作电脑')).toBe('windows')
     expect(guessDeviceFromName(null)).toBe('ios')
     expect(shareMessage('ios', 'https://x/s/1')).toBe('在 iPhone 或 iPad 上装 Shadowrocket（App Store 搜索）→ 打开下面这条链接 → 点「添加」。\nhttps://x/s/1')
-    expect(shareMessage('android', 'u')).toContain('Clash Meta for Android')
+    expect(shareMessage('android', 'u')).toContain('装 FlClash')
   })
 
   it('协议展示名与倍率标签', () => {
