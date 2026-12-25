@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 //
 // 唯一的例外（用户 10-08 定）：帮助里引用第三方 App 自己的按钮名、页面名，照它的中文界面原样写。
 // 只放行 APP_BUTTON_FILES 里对象字面量 `button:` 属性的值，同一文件里的其余文字、别的文件里的
-// `button:` 照样报错。帮助中心 App 教程的示意图（help/mocks/）是照 App 界面画的图，里面的字是 App 自己的，整个目录放行。
+// `button:` 照样报错。
 // 订阅导入页（import/）可以写「导入」（xiaobai 12-08 定：按钮与标题照 App 里的说法写「导入」「一键导入」），
 // 别的词照样禁；用户端其他页面仍叫「添加」。
 // ---------------------------------------------------------------------------
@@ -24,13 +24,11 @@ const ROOT = fileURLToPath(new URL('../src/customer/', import.meta.url))
 const APP_BUTTON_FILES: ReadonlySet<string> = new Set(['screens/common/app-update.ts', 'screens/help/tutorials.ts'])
 /** 可以写「导入」的目录（订阅导入页） */
 const IMPORT_PAGE_DIR = 'import/'
-/** 照第三方 App 界面画的示意图：字是 App 自己的，不扫 */
-const APP_MOCKS_DIR = 'screens/help/mocks/'
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = join(dir, e.name)
-    if (e.isDirectory()) return relative(ROOT, p).replaceAll('\\', '/') + '/' === APP_MOCKS_DIR ? [] : files(p)
+    if (e.isDirectory()) return files(p)
     if (!/\.(ts|tsx)$/.test(e.name) || /\.test\.ts$/.test(e.name) || e.name === 'testing.ts') return []
     return [p]
   })

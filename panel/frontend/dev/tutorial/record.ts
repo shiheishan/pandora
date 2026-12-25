@@ -1,5 +1,5 @@
 // 录教程视频：npm run tutorial:record -- flclash
-// 打开同目录的 <名字>.html，按 30 帧逐帧 seek、截图、交给 ffmpeg 编成 H.264，连同封面和各步起点写进
+// 打开同目录的 <名字>.html，按 30 帧逐帧 seek、截图、交给 ffmpeg 编成 H.264，连同封面、画面尺寸和各步起点写进
 // src/customer/screens/help/videos/。画面只由时间决定，同一份源码每次录出来一样。要 ffmpeg 和
 // playwright 的 chromium（orb 里都有；第一次用先 npx playwright install chromium）。
 import { spawn } from 'node:child_process'
@@ -9,9 +9,10 @@ import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
 
 const FPS = 30
-const SIZE = { width: 412, height: 892 }
 
 interface Scene {
+  /** 画面尺寸：手机竖着，电脑横着 */
+  size: { width: number; height: number }
   duration: number
   chapters: { id: string; start: number }[]
   seek: (ms: number) => void
@@ -30,10 +31,11 @@ mkdirSync(out, { recursive: true })
 const server = await createServer({ configFile: false, root: fileURLToPath(new URL('.', import.meta.url)), server: { port: 0, hmr: false }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2, locale: 'zh-CN' })
+const page = await browser.newPage({ deviceScaleFactor: 2, locale: 'zh-CN' })
 await page.goto(`${server.resolvedUrls!.local[0]}${name}.html`, { waitUntil: 'networkidle' })
 await page.waitForFunction(() => 'tutorial' in window)
-const scene = await page.evaluate(() => ({ duration: window.tutorial.duration, chapters: window.tutorial.chapters }))
+const scene = await page.evaluate(() => ({ size: window.tutorial.size, duration: window.tutorial.duration, chapters: window.tutorial.chapters }))
+await page.setViewportSize(scene.size)
 
 /** 跑一个 ffmpeg，stdin 留给调用方写 */
 function ffmpeg(args: string[]) {
@@ -69,7 +71,7 @@ await poster.done
 // 起点往后取到关键帧那一帧里（两位小数）：早一点点，浏览器就要从上一个关键帧解码
 const onFrame = (ms: number) => Math.ceil((Math.ceil((ms * FPS) / 1000) / FPS) * 100) / 100
 const steps = Object.fromEntries(scene.chapters.map((c) => [c.id, onFrame(c.start)]))
-writeFileSync(`${out}${name}.json`, `${JSON.stringify({ duration: frames / FPS, steps }, null, 2)}\n`)
+writeFileSync(`${out}${name}.json`, `${JSON.stringify({ ...scene.size, duration: frames / FPS, steps }, null, 2)}\n`)
 await browser.close()
 await server.close()
 console.log(`写好 ${out}${name}.{mp4,webp,json}`)
