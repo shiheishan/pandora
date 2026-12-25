@@ -2,9 +2,10 @@
 // 界面照 v0.9.5 真 App 走一遍的截图与源码还原（下载地址停在这一版；换版本先对着新版改这里，再跑 npm run tutorial:record）。
 // 没过声明时点「添加」，链接会留到声明过完才弹确认框（真 App 上试过），所以第一次用也能从一键添加开始。
 // 每一章的 id 要和 src/customer/screens/help/tutorials.ts 里这一篇的步骤一一对应。
-import { createTimeline } from './timeline.js'
+import { createScene } from './scene.js'
 
-const { to, cls, text, seek: seekTracks, $, end } = createTimeline()
+const scene = createScene()
+const { to, cls, text, seekTracks, $, end, chapter, wait, tap, hideFinger, show, hide, centerOf, publish } = scene
 
 // ---------------------------------------------------------------------------
 // 静态内容：线路卡片与键盘
@@ -66,38 +67,6 @@ to('#finger', { x: 206, y: 940, s: 1 }, 0)
 to('#ripple', { x: 0, y: 0, s: 1 }, 0)
 to('#start', { '--run': 0 }, 0)
 
-// ---------------------------------------------------------------------------
-// 手势
-// ---------------------------------------------------------------------------
-let t = 0
-const chapters = []
-const chapter = (id) => chapters.push({ id, start: Math.round(t) })
-const wait = (ms) => (t += ms)
-
-/** 目标此刻的中心（前面的动画都已登记，摆到这一刻再量） */
-const centerOf = (sel) => {
-  seekTracks(t + 700)
-  const r = $(sel).getBoundingClientRect()
-  return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-}
-/** 手指移过去点一下；hold 是按住的时长（长按） */
-function tap(sel, { hold = 130, dx = 0, dy = 0 } = {}) {
-  const c = centerOf(sel)
-  const at = { x: c.x + dx, y: c.y + dy }
-  to('#finger', { o: 1 }, t, 180)
-  to('#finger', at, t, 620, 'inOut')
-  wait(720)
-  to('#finger', { s: 0.74 }, t, 110)
-  to('#ripple', { ...at, s: 0.7 }, t)
-  to('#ripple', { o: 0.9 }, t)
-  to('#ripple', { s: hold > 400 ? 1.5 : 1.9, o: 0 }, t + 60, Math.max(420, hold))
-  wait(110 + hold)
-  to('#finger', { s: 1 }, t, 180)
-  wait(60)
-}
-const hideFinger = () => to('#finger', { o: 0 }, t, 220)
-const show = (sel, ms = 180) => to(sel, { o: 1 }, t, ms)
-const hide = (sel, ms = 140) => to(sel, { o: 0 }, t, ms)
 /** 把编辑菜单放到目标上方正中 */
 function placeEdit(sel, target, dy = -52) {
   const c = centerOf(target)
@@ -113,12 +82,12 @@ const PILL = { dash: 0, prox: 1, prof: 2 }
 /** 换页：横向滑过去 */
 function slideTo(name) {
   const dir = PAGES.indexOf(name) > PAGES.indexOf(page) ? 1 : -1
-  to(`#p-${name}`, { x: dir * 412 }, t)
-  to(`#p-${name}`, { x: 0 }, t, 300)
-  to(`#p-${page}`, { x: -dir * 412 }, t, 300)
-  cls(`#t-${page}`, 'on', t, false)
-  cls(`#t-${name}`, 'on', t)
-  to('#pill', { x: 85 * (tabs === 3 && name === 'prof' ? 1 : PILL[name]) }, t, 300)
+  to(`#p-${name}`, { x: dir * 412 }, scene.t)
+  to(`#p-${name}`, { x: 0 }, scene.t, 300)
+  to(`#p-${page}`, { x: -dir * 412 }, scene.t, 300)
+  cls(`#t-${page}`, 'on', scene.t, false)
+  cls(`#t-${name}`, 'on', scene.t)
+  to('#pill', { x: 85 * (tabs === 3 && name === 'prof' ? 1 : PILL[name]) }, scene.t, 300)
   page = name
   wait(420)
 }
@@ -134,12 +103,12 @@ chapter('import')
 wait(1000)
 tap('#web-add')
 show('#web-dim', 260)
-to('#web-sheet', { y: 0 }, t, 380)
+to('#web-sheet', { y: 0 }, scene.t, 380)
 wait(1300)
 tap('#web-flclash')
 show('#web-toast')
 hide('#web-dim', 240)
-to('#web-sheet', { y: 728 }, t, 280, 'inOut')
+to('#web-sheet', { y: 728 }, scene.t, 280, 'inOut')
 wait(900)
 
 // ---------------------------------------------------------------------------
@@ -147,23 +116,23 @@ wait(900)
 // ---------------------------------------------------------------------------
 chapter('agree')
 hideFinger()
-to('#web', { s: 0.86, o: 0 }, t, 300, 'inOut')
+to('#web', { s: 0.86, o: 0 }, scene.t, 300, 'inOut')
 wait(220)
-to('#app', { s: 1.08 }, t)
-to('#app', { s: 1, o: 1 }, t, 300)
+to('#app', { s: 1.08 }, scene.t)
+to('#app', { s: 1, o: 1 }, scene.t, 300)
 wait(1300)
 tap('#agree')
 show('#scrim')
-to('#dlg', { o: 1, s: 1 }, t, 240)
+to('#dlg', { o: 1, s: 1 }, scene.t, 240)
 wait(1300)
 tap('#st-word', { hold: 620 })
-cls('#st-word', 'sel', t - 200)
+cls('#st-word', 'sel', scene.t - 200)
 placeEdit('#ed-copy1', '#st-word', -50)
 show('#ed-copy1')
 wait(550)
 tap('#ed-all')
 hide('#ed-copy1')
-cls('#st-rest', 'sel', t)
+cls('#st-rest', 'sel', scene.t)
 wait(260)
 placeEdit('#ed-copy2', '#statement', -50)
 show('#ed-copy2')
@@ -171,13 +140,13 @@ wait(400)
 tap('#ed-copy')
 hide('#ed-copy2')
 wait(120)
-cls('#st-word', 'sel', t, false)
-cls('#st-rest', 'sel', t, false)
+cls('#st-word', 'sel', scene.t, false)
+cls('#st-rest', 'sel', scene.t, false)
 wait(250)
 tap('#restate-in', { hold: 620, dy: -20 })
-cls('#restate-in', 'focus', t)
-to('#kbd', { y: -278 }, t, 280)
-to('#dlg', { y: -130 }, t, 280)
+cls('#restate-in', 'focus', scene.t)
+to('#kbd', { y: -278 }, scene.t, 280)
+to('#dlg', { y: -130 }, scene.t, 280)
 wait(320)
 placeEdit('#ed-paste1', '#restate-in', -30)
 show('#ed-paste1')
@@ -186,13 +155,13 @@ tap('#ed-paste1')
 hide('#ed-paste1')
 hide('#restate-hint', 0)
 show('#restate-val', 0)
-cls('#restate-ok', 'ready', t + 80)
+cls('#restate-ok', 'ready', scene.t + 80)
 wait(900)
 tap('#restate-ok')
 hide('#dlg', 180)
 hide('#scrim', 180)
-to('#kbd', { y: 0 }, t, 240)
-to('#disc', { o: 0, y: 24 }, t + 160, 260)
+to('#kbd', { y: 0 }, scene.t, 240)
+to('#disc', { o: 0, y: 24 }, scene.t + 160, 260)
 wait(500)
 
 // ---------------------------------------------------------------------------
@@ -202,32 +171,32 @@ chapter('confirm')
 hideFinger()
 wait(300)
 show('#scrim', 220)
-to('#dlg-add', { o: 1, s: 1 }, t, 240)
+to('#dlg-add', { o: 1, s: 1 }, scene.t, 240)
 wait(1700)
 tap('#add-ok')
 hideFinger()
 hide('#scrim', 180)
 hide('#dlg-add', 160)
 wait(200)
-to('#load', { o: 1 }, t)
-to('#load-bar', { w: 412 }, t, 1500)
+to('#load', { o: 1 }, scene.t)
+to('#load-bar', { w: 412 }, scene.t, 1500)
 slideTo('prof')
 wait(1000)
 hide('#load')
-to('#empty', { o: 0 }, t, 220)
+to('#empty', { o: 0 }, scene.t, 220)
 show('#prof-tools', 240)
-to('#prof-card', { o: 1, y: 0 }, t + 120, 320)
-to('#prof-check', { s: 0 }, t + 120)
-to('#prof-check', { s: 1 }, t + 320, 380, 'back')
+to('#prof-card', { o: 1, y: 0 }, scene.t + 120, 320)
+to('#prof-check', { s: 0 }, scene.t + 120)
+to('#prof-check', { s: 1 }, scene.t + 320, 380, 'back')
 // 有了配置，底栏才多出「代理」，启动按钮才能点
-to('#dock', { '--n': 4 }, t + 120, 320)
-to('#t-prof', { '--i': 2 }, t + 120, 320)
-to('#t-tool', { '--i': 3 }, t + 120, 320)
-to('#pill', { x: 170 }, t + 120, 320)
-to('#t-prox', { o: 1 }, t + 200, 240)
-to('#dash-add', { o: 0 }, t)
-to('#dash-prof', { o: 1 }, t)
-cls('#start', 'off', t, false)
+to('#dock', { '--n': 4 }, scene.t + 120, 320)
+to('#t-prof', { '--i': 2 }, scene.t + 120, 320)
+to('#t-tool', { '--i': 3 }, scene.t + 120, 320)
+to('#pill', { x: 170 }, scene.t + 120, 320)
+to('#t-prox', { o: 1 }, scene.t + 200, 240)
+to('#dash-add', { o: 0 }, scene.t)
+to('#dash-prof', { o: 1 }, scene.t)
+cls('#start', 'off', scene.t, false)
 tabs = 4
 wait(2100)
 
@@ -238,8 +207,8 @@ chapter('node')
 openTab('prox')
 wait(350)
 tap('#g1 > b', { dx: 40, dy: 8 })
-to('#g1', { h: 353 }, t, 320)
-to('#g2', { y: 361 }, t, 320)
+to('#g1', { h: 353 }, scene.t, 320)
+to('#g2', { y: 361 }, scene.t, 320)
 hide('#g1-type')
 show('#g1-tools', 240)
 hide('#g1-right')
@@ -250,16 +219,16 @@ NODES.forEach((_, i) => {
   hide(`#n${i}-bolt`, 80)
   show(`#n${i}-spin`, 80)
   const done = 700 + [260, 420, 0, 640, 900, 520][i]
-  to(`#n${i}-spin`, { r: (done / 800) * 360 }, t, done, 'linear')
-  to(`#n${i}-spin`, { o: 0 }, t + done)
-  to(`#n${i}-ms`, { o: 1 }, t + done, 160)
+  to(`#n${i}-spin`, { r: (done / 800) * 360 }, scene.t, done, 'linear')
+  to(`#n${i}-spin`, { o: 0 }, scene.t + done)
+  to(`#n${i}-ms`, { o: 1 }, scene.t + done, 160)
 })
 wait(2300)
 tap('#n2', { dx: -20 })
-to('#n0-check', { o: 0, s: 0.4 }, t, 160)
-to('#n2-check', { s: 0.3 }, t)
-to('#n2-check', { o: 1, s: 1 }, t, 320, 'back')
-text('#g1-now', '日本 01', t)
+to('#n0-check', { o: 0, s: 0.4 }, scene.t, 160)
+to('#n2-check', { s: 0.3 }, scene.t)
+to('#n2-check', { o: 1, s: 1 }, scene.t, 320, 'back')
+text('#g1-now', '日本 01', scene.t)
 wait(1300)
 
 // ---------------------------------------------------------------------------
@@ -271,30 +240,30 @@ wait(450)
 tap('#start')
 wait(150)
 show('#sys-scrim')
-to('#notif', { o: 1, s: 1 }, t, 220)
+to('#notif', { o: 1, s: 1 }, scene.t, 220)
 wait(900)
 tap('#notif-ok')
 hide('#notif')
 wait(260)
-to('#vpn', { o: 1, s: 1 }, t, 220)
+to('#vpn', { o: 1, s: 1 }, scene.t, 220)
 wait(1300)
 tap('#vpn-ok')
 hide('#vpn')
 hide('#sys-scrim', 220)
 hideFinger()
 wait(250)
-to('#start', { '--run': 1 }, t, 700)
-to('#st-key', { o: 1 }, t + 200, 200)
-cls('#run-chip', 'on', t + 150)
-text('#run-chip', '运行中', t + 150)
-to('#org', { x: 0 }, t + 150, 200)
-to('#exit-flag', { o: 0 }, t + 700, 200)
-to('#exit-cc', { o: 1 }, t + 700, 200)
-text('#exit-ip', '198.51.100.24', t + 700)
-text('#run-org', 'Example Net', t + 700)
-const runningAt = t + 150
+to('#start', { '--run': 1 }, scene.t, 700)
+to('#st-key', { o: 1 }, scene.t + 200, 200)
+cls('#run-chip', 'on', scene.t + 150)
+text('#run-chip', '运行中', scene.t + 150)
+to('#org', { x: 0 }, scene.t + 150, 200)
+to('#exit-flag', { o: 0 }, scene.t + 700, 200)
+to('#exit-cc', { o: 1 }, scene.t + 700, 200)
+text('#exit-ip', '198.51.100.24', scene.t + 700)
+text('#run-org', 'Example Net', scene.t + 700)
+const runningAt = scene.t + 150
 wait(4600)
-const duration = Math.max(end(), t)
+const duration = Math.max(end(), scene.t)
 
 // ---------------------------------------------------------------------------
 // 逐帧算的形状：启动按钮从圆变成花边、背后的光、网速曲线
@@ -330,7 +299,7 @@ function spark(el, sec, peak) {
   el.setAttribute('d', `M${pts.join('L')}`)
 }
 
-export function seek(ms) {
+function seek(ms) {
   seekTracks(ms)
   const run = Number($('#start').style.getPropertyValue('--run') || 0)
   $('#start-shape').setAttribute('d', cookie(0, 0, 44 - run, 9, 0.047 * run))
@@ -363,17 +332,4 @@ export function seek(ms) {
   }
 }
 
-seek(0)
-/** 录制脚本从这里取：总时长、各章起点、摆到某一刻 */
-window.tutorial = { duration, chapters, seek }
-// 直接在浏览器里打开时循环播，便于调；?t=12000 停在某一刻
-const at = new URLSearchParams(location.search).get('t')
-if (at !== null) seek(Number(at))
-else if (!navigator.webdriver) {
-  const t0 = performance.now()
-  const loop = () => {
-    seek((performance.now() - t0) % duration)
-    requestAnimationFrame(loop)
-  }
-  loop()
-}
+publish({ duration, seek, size: { width: 412, height: 892 } })

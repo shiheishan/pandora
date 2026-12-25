@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=960" />
+    <title>Clash Verge Rev 教程视频的画面</title>
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./clash-verge.css" />
+  </head>
+  <body>
+    <!-- 图标自己画的简单形状，不抄 App 的图标文件 -->
+    <svg style="display: none">
+      <symbol id="i-cat" viewBox="0 0 24 24"><path class="f" d="M3.4 2.6c.5-1 1.8-.7 2.6 0L9 5.4a12 12 0 0 1 6 0l3-2.8c.8-.7 2.1-1 2.6 0 .6 2.6.6 5.6.3 8 1 1.7 1.4 3.2.9 4.8-1.3 3.8-5.2 6.4-9.8 6.4s-8.500-2.6-9.8-6.4c-.5-1.6-.1-3.1.9-4.800-.3-2.4-.3-5.400.3-8Z" /><path d="m6.800 13.200 3 1.600M17.200 13.200l-3 1.600" stroke="var(--bar)" stroke-width="2.200" /></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M2.5 12 12 3.5 21.5 12M5.5 10v10H10v-5.5h4V20h4.5V10" /></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 9a14.5 14.5 0 0 1 20 0M5.5 12.8a9.5 9.5 0 0 1 13 0" /><path class="f" d="m12 19.5-3.4-3.7a4.8 4.8 0 0 1 6.8 0Z" /></symbol>
+      <symbol id="i-dns" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6.5" rx="1" /><rect x="3" y="13.5" width="18" height="6.5" rx="1" /><path d="M7 7.2h.1M7 16.7h.1" stroke-width="3" /></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3.5 9h17M3.5 15h17" /></symbol>
+      <symbol id="i-fork" viewBox="0 0 24 24"><path d="M10 21V4M6.5 7.5 10 4l3.5 3.500M10 17c0-4 3-4.5 8.5-4.5M15.5 9l3.500 3.500-3.500 3.500" /></symbol>
+      <symbol id="i-lines" viewBox="0 0 24 24"><path d="M3 5.5h18M3 10h18M3 14.5h18M3 19h12" stroke-linecap="butt" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="9.5" width="16" height="11.5" rx="1.5" /><path d="M8 9.500v-3a4 4 0 0 1 7.800-1.200" /><circle class="f" cx="12" cy="15.2" r="1.9" /></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M10.2 3h3.6l.6 2.6 1.900 1.100 2.500-.8 1.800 3.100-1.900 1.800v2.400l1.900 1.800-1.800 3.100-2.500-.8-1.900 1.100-.6 2.600h-3.600l-.6-2.600-1.900-1.100-2.500.8L3.400 15l1.900-1.800v-2.400L3.400 9l1.800-3.100 2.500.8 1.900-1.100Z" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7" /></symbol>
+      <symbol id="i-dn" viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7" /></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" /><rect x="9.5" y="9.5" width="5" height="5" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></symbol>
+      <symbol id="i-min" viewBox="0 0 24 24"><path d="M3 12h18" /></symbol>
+      <symbol id="i-max" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="m4 4 16 16M20 4 4 20" /></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6.5 19a5 5 0 0 1-.6-9.9A6.3 6.3 0 0 1 18 10.5a4.3 4.3 0 0 1 .3 8.5Z" /><path d="M12 16.500v-5M9.500 13.500 12 11l2.500 2.500" /></symbol>
+      <symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13.5" width="18" height="6.5" rx="1.5" /><path d="M7 16.7h.1M10.5 16.7h.1M16.5 13.5v-4M13.800 7.500a4 4 0 0 1 5.400 0M12 5a7 7 0 0 1 9 0" /></symbol>
+      <symbol id="i-signal" viewBox="0 0 24 24"><path class="f" d="M1.5 8.5a15 15 0 0 1 21 0L12 20.5Z" /></symbol>
+      <symbol id="i-test" viewBox="0 0 24 24"><path d="M2 9.500a14.500 14.500 0 0 1 12-4M18.500 7c1.300.6 2.500 1.500 3.500 2.500M5.500 13.500a9.500 9.500 0 0 1 6-2.800M17 12.200l1.500 1.300" stroke-width="2.8" stroke-linecap="butt" /><path class="f" d="m17 4-3.200 14.500a2 2 0 0 1-3.900-.8Z" /></symbol>
+      <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h12M3 17.5h6" stroke-linecap="butt" /></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" /><circle class="f" cx="12" cy="12" r="3.6" /><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" /></symbol>
+      <symbol id="i-cast" viewBox="0 0 24 24"><path d="M6 19a9.5 9.5 0 1 1 12 0M9 15.5a5 5 0 1 1 6 0M12 12.5V21" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path class="f" d="M12 4.5c5 0 9.300 3.100 11 7.500-1.700 4.400-6 7.500-11 7.500S2.700 16.400 1 12c1.700-4.400 6-7.500 11-7.500Z" /><circle cx="12" cy="12" r="3.6" stroke="#fff" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="9.5" cy="9.5" r="6" /><path d="m14 14 6.5 6.5" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 8.500 7 7 7-7" /></symbol>
+      <symbol id="i-tri" viewBox="0 0 24 24"><path class="f" d="m6.500 9.500 5.500 6 5.500-6Z" /></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M19.500 8.500A8.500 8.500 0 1 0 20.500 13M20.500 3v6h-6" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 6.500V12l4 2.500" /></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M5 19a10 10 0 1 1 14 0ZM11.500 14.500 16 9" /></symbol>
+      <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="1.5" /><path d="M4 10h16M8 2.500V5M16 2.500V5M13 15h3" /></symbol>
+      <symbol id="i-pc" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="1.5" /><path d="M2 19.2h20" /></symbol>
+      <symbol id="i-tun" viewBox="0 0 24 24"><path d="M17.500 13.200a7 7 0 1 0-4.500 4.300M15.500 15.500 21 21M6 11h2l1.500-3 2 5.500 1.500-2.500h2" /></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M10 8h10M17 5l3 3-3 3M14 16H4M7 13l-3 3 3 3M4 8h2M18 16h2" /></symbol>
+      <symbol id="i-direct" viewBox="0 0 24 24"><path class="f" d="M12 1.500 22.500 12 12 22.500 1.500 12Z" /><path d="M9 15.500v-4h6M13 8.500l2.500 3-2.500 3" stroke="#f5f5f5" stroke-width="1.8" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" /><path class="f" d="M10 8v8l6-4Z" /></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" /><path d="M10 8.500v7M14 8.500v7" /></symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24"><path d="M20.500 10.500A9 9 0 1 1 16 4M8 11l4 4 9.500-9.500" /></symbol>
+      <symbol id="i-chain" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" /><rect x="3" y="16" width="6" height="5" /><rect x="15" y="16" width="6" height="5" /><path d="M12 8v4M6 16v-4h12v4" /></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17" rx="1.5" /><path d="M9 4V2.500h6V4M8 7.500h8" /></symbol>
+      <symbol id="i-drag" viewBox="0 0 24 24"><path d="M9 5h.1M9 12h.1M9 19h.1M16 5h.1M16 12h.1M16 19h.1" stroke-width="4.5" /></symbol>
+      <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M1 1v17.500l4.700-4.300 2.900 6.600 3-1.300-2.900-6.500 6.300-.5Z" fill="#111" stroke="#fff" stroke-width="1.5" /></symbol>
+    </svg>
+
+    <div id="app" class="layer">
+      <div id="titlebar" class="abs"><svg style="width: 16px; height: 16px; --bar: #fff"><use href="#i-cat" /></svg>Clash Verge<span class="win"><svg><use href="#i-min" /></svg><svg><use href="#i-max" /></svg><svg><use href="#i-x" /></svg></span></div>
+      <div id="side" class="abs">
+        <div class="logo abs"><svg style="width: 31px; height: 31px"><use href="#i-cat" /></svg>Clash Verge</div>
+        <div id="navs"></div>
+        <svg class="abs" viewBox="0 0 159 44" style="left: 20px; top: 518px; width: 159px; height: 44px"><path d="M0 1h159M0 22h159" stroke="#dedede" stroke-width="1" /><path id="spark-up" d="" stroke="#ff9d7a" stroke-width="1.5" /><path id="spark-dn" d="" stroke="#007aff" stroke-width="1.5" /></svg>
+        <div class="net abs" style="top: 573px"><svg><use href="#i-up" /></svg><b id="up" style="color: #ff9470">0.00</b><i id="up-u">B/s</i></div>
+        <div class="net abs" style="top: 603px"><svg><use href="#i-dn" /></svg><b id="dn" style="color: var(--primary)">0.00</b><i id="dn-u">B/s</i></div>
+        <div class="net abs" style="top: 633px"><svg style="color: #000"><use href="#i-chip" /></svg><b>42.1</b><i>MB</i></div>
+      </div>
+
+      <div id="p-prof" class="page">
+        <div class="head"><h2>订阅</h2><div class="icons"><svg><use href="#i-max" /></svg><svg><use href="#i-sync" /></svg><svg><use href="#i-lines" /></svg></div></div>
+        <div class="abs" style="left: 10px; top: 72px; width: 596px; height: 34px; border: 1px solid #bdbdbd; border-radius: 4px; background: #fff; padding: 6px 12px; color: #9a9a9a">订阅文件链接<svg class="abs" style="right: 10px; top: 7px; width: 18px; height: 18px; color: #757575"><use href="#i-paste" /></svg></div>
+        <div class="abs" style="left: 614px; top: 74px; width: 62px; height: 31px; border-radius: 5px; background: #cfcfcf; color: #9d9d9d; font-size: 13px; line-height: 31px; text-align: center">导入</div>
+        <div class="abs" style="left: 685px; top: 74px; width: 62px; height: 31px; border-radius: 5px; background: var(--primary); color: #fff; font-size: 13px; line-height: 31px; text-align: center">新建</div>
+        <div id="prof-card" class="card" style="left: 10px; top: 111px; width: 364px; height: 98px; border-left: 3px solid var(--primary)">
+          <svg class="abs" style="left: 14px; top: 13px; width: 19px; height: 19px"><use href="#i-drag" /></svg>
+          <b class="abs" style="left: 37px; top: 9px; color: var(--primary); font-size: 18px">Pandora · 专业版</b>
+          <svg class="abs" style="right: 15px; top: 13px; width: 20px; height: 20px; color: #757575"><use href="#i-sync" /></svg>
+          <span class="abs" style="left: 17px; top: 38px; color: #757575">sub.example.com</span><span class="abs" style="right: 16px; top: 38px; color: #757575">几秒前</span>
+          <span class="abs" style="left: 17px; top: 63px; color: #757575; font-size: 14px">312GB / 520GB</span><span class="abs" style="right: 16px; top: 63px; color: #757575; font-size: 14px">2027-02-05</span>
+          <div class="track" style="left: 17px; right: 16px; top: 87px; height: 4px"></div>
+        </div>
+        <div id="prof-rest" class="abs" style="left: 0; right: 0; top: 0">
+          <hr class="abs" style="left: 26px; right: 26px; top: 0; border: 0; border-top: 1px solid var(--line)" />
+          <div class="card" style="left: 10px; top: 14px; width: 364px; height: 78px"><span class="abs" style="left: 16px; top: 12px; font-size: 18px">全局扩展覆写配置</span><span class="out badge">Merge</span></div>
+          <div class="card" style="left: 382px; top: 14px; width: 364px; height: 78px"><span class="abs" style="left: 16px; top: 12px; font-size: 18px">全局扩展脚本</span><span class="out badge">Script</span></div>
+        </div>
+      </div>
+
+      <div id="p-prox" class="page">
+        <div class="head"><h2>代理组</h2>
+          <div class="out" style="right: 21px; top: 18px"><svg><use href="#i-chain" /></svg>链式代理</div>
+          <div class="abs" style="right: 135px; top: 18px; display: flex; height: 31px; border: 1px solid rgb(0 122 255 / 0.5); border-radius: 5px; overflow: hidden; color: var(--primary); font-size: 13.5px; line-height: 29px; text-align: center"><span style="width: 46px; background: var(--primary); color: #fff">规则</span><span style="width: 45px; border-right: 1px solid rgb(0 122 255 / 0.5)">全局</span><span style="width: 45px">直连</span></div>
+        </div>
+        <div id="g1" class="group" style="top: 67px"><b>节点选择</b><small><em>Selector</em><span id="g1-now">香港 01</span></small><div class="tools"><svg><use href="#i-target" /></svg><svg id="test"><use href="#i-test" /></svg><svg><use href="#i-sort" /></svg><svg><use href="#i-cast" /></svg><svg><use href="#i-eye" /></svg><svg><use href="#i-search" /></svg><i>6</i><svg id="g1-open"><use href="#i-down" /></svg></div></div>
+        <div id="nodes" class="abs" style="left: 0; top: 143px"></div>
+        <div id="g2" class="group" style="top: 143px"><b>流媒体</b><small><em>Selector</em>节点选择</small><div class="tools"><svg><use href="#i-target" /></svg><svg><use href="#i-test" /></svg><svg><use href="#i-sort" /></svg><svg><use href="#i-cast" /></svg><svg><use href="#i-eye" /></svg><svg><use href="#i-search" /></svg><i>7</i><svg><use href="#i-down" /></svg></div></div>
+        <div id="tip" class="abs">延迟测试</div>
+      </div>
+
+      <div id="p-home" class="page">
+        <div class="head"><h2>首页</h2><div class="icons"><svg><use href="#i-lines" /></svg><svg><use href="#i-clock" /></svg><svg><use href="#i-gear" /></svg></div></div>
+        <div class="card" style="left: 10px; top: 75px; width: 362px; height: 267px">
+          <span class="tile"><svg><use href="#i-cloud" /></svg></span><hr />
+          <div id="sub-none" class="layer"><h3>订阅</h3><svg class="abs" style="left: 149px; top: 91px; width: 64px; height: 64px; color: var(--primary)"><use href="#i-cloud" /></svg><div class="abs" style="left: 0; right: 0; top: 168px; font-size: 20px; text-align: center">导入 订阅</div><div class="abs" style="left: 0; right: 0; top: 206px; font-size: 14px; text-align: center">点击导入订阅</div></div>
+          <div id="sub-has" class="layer"><h3>Pandora · 专业版</h3><span class="out" style="right: 16px; top: 12px">订 阅<svg><use href="#i-dns" /></svg></span>
+            <div class="fact" style="top: 74px"><svg><use href="#i-dns" /></svg>来自: sub.example.com</div>
+            <div class="fact" style="top: 111px"><svg><use href="#i-clock" /></svg>更新时间: 2026-12-25 09:41</div>
+            <div class="fact" style="top: 147px"><svg><use href="#i-gauge" /></svg>已使用 / 总量: 312GB / 520GB</div>
+            <div class="fact" style="top: 183px"><svg><use href="#i-cal" /></svg>到期时间: 2027-02-05</div>
+            <span class="abs" style="left: 16px; top: 221px; font-size: 12px">60%</span><div class="track" style="left: 16px; right: 16px; top: 243px"></div></div>
+        </div>
+        <div class="card" style="left: 384px; top: 75px; width: 362px; height: 267px">
+          <span class="tile" id="now-tile"><svg style="width: 28px; height: 28px; color: var(--ok)"><use href="#i-signal" /></svg></span><h3>当前节点</h3><hr />
+          <svg class="abs" style="right: 135px; top: 17px; width: 21px; height: 21px"><use href="#i-test" /></svg><svg class="abs" style="right: 98px; top: 17px; width: 21px; height: 21px"><use href="#i-sort" /></svg><span class="out" style="right: 16px; top: 12px; padding: 0 5px 0 11px; gap: 3px">代 理<svg><use href="#i-next" /></svg></span>
+          <div id="now-none" class="abs" style="left: 0; right: 0; top: 106px; font-size: 16px; text-align: center">暂无激活的代理节点</div>
+          <div id="now-has" class="layer">
+            <div class="abs" style="left: 16px; right: 16px; top: 71px; height: 62px; border: 1px solid #dbeafc; border-radius: 4px; background: #f0f7ff; padding: 9px 9px"><span>日本 01</span><br /><small style="font-size: 12.5px">Vless</small><span class="ms" style="right: 8px; top: 18px">58</span></div>
+            <div class="select" style="top: 149px"><small>规则入口</small>节点选择<svg><use href="#i-tri" /></svg></div>
+            <div class="select" style="top: 201px"><small>节点</small>日本 01<span class="ms" style="right: 45px; top: 7px">58</span><svg><use href="#i-tri" /></svg></div>
+          </div>
+        </div>
+        <div class="card" style="left: 10px; top: 354px; width: 362px; height: 233px">
+          <span class="tile"><svg><use href="#i-dns" /></svg></span><h3>网络设置</h3><hr />
+          <div class="seg on" style="left: 16px; top: 71px; width: 160px"><svg><use href="#i-pc" /></svg>系统代理<span id="sys-dot" class="abs" style="right: 8px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #fff"></span></div>
+          <div class="seg" style="left: 184px; top: 71px; width: 162px"><svg><use href="#i-tun" /></svg>虚拟网卡模式</div>
+          <div id="sys-tell" class="tell" style="top: 116px">系统代理已关闭，建议大多数用户打开此选项</div>
+          <div class="abs" style="left: 16px; right: 16px; top: 159px; height: 60px; border-radius: 7px; background: #f4f9ff">
+            <div id="sys-tint" class="abs" style="inset: 7px 8px; border-radius: 6px; background: #e3f0ef"></div>
+            <svg id="sys-off" class="abs" style="left: 17px; top: 19px; width: 22px; height: 22px; color: #9a9a9a"><use href="#i-pause" /></svg><svg id="sys-on" class="abs" style="left: 17px; top: 19px; width: 22px; height: 22px; color: var(--ok)"><use href="#i-play" /></svg>
+            <span class="abs" style="left: 48px; top: 20px">系统代理</span><svg class="abs" style="left: 120px; top: 20px; width: 19px; height: 19px; color: #444"><use href="#i-gear" /></svg>
+            <div id="sys-switch" class="switch" style="right: 24px; top: 17px"></div>
+          </div>
+        </div>
+        <div class="card" style="left: 384px; top: 354px; width: 362px; height: 233px">
+          <span class="tile"><svg><use href="#i-router" /></svg></span><h3>代理模式</h3><hr />
+          <div class="seg on" style="left: 40px; top: 79px; width: 88px"><svg><use href="#i-swap" /></svg>规则</div><div class="seg" style="left: 137px; top: 79px; width: 88px"><svg><use href="#i-globe" /></svg>全局</div><div class="seg" style="left: 234px; top: 79px; width: 88px"><svg><use href="#i-direct" /></svg>直连</div>
+          <div class="tell" style="top: 124px">基于预设规则智能判断流量走向，提供灵活的代理策略</div>
+        </div>
+        <div class="card" style="left: 10px; top: 599px; width: 736px; height: 200px"><span class="tile" style="background: #ffeee8; color: #ff8a65"><svg><use href="#i-gauge" /></svg></span><h3>流量统计</h3><hr /></div>
+      </div>
+
+      <div id="notice" class="abs"><svg><use href="#i-ok" /></svg>导入订阅成功<svg style="width: 14px; height: 14px; margin-left: 4px"><use href="#i-x" /></svg></div>
+    </div>
+
+    <div id="web" class="layer">
+      <div class="abs bar"><b>我的套餐</b><p><span>pandora.example.com</span></p><span class="win"><svg><use href="#i-min" /></svg><svg><use href="#i-max" /></svg><svg><use href="#i-x" /></svg></span></div>
+      <img src="./ours-subs-pc.webp" alt="" />
+      <div id="web-add" class="abs" style="left: 296px; top: 489px; width: 350px; height: 50px"></div>
+      <div id="web-dim"></div>
+      <div id="web-sheet"><div id="web-verge" class="abs" style="left: 343.5px; top: 260px; width: 72px; height: 44px"></div></div>
+      <div id="ask" class="abs"><h3 style="font-size: 16px">要打开 Clash Verge 吗？</h3><p>https://pandora.example.com 想打开此应用。</p><footer><div id="ask-ok">打开 Clash Verge</div><div>取消</div></footer></div>
+    </div>
+
+    <div id="ripple" class="abs"></div>
+    <div id="finger" class="abs"><svg><use href="#i-cursor" /></svg></div>
+    <script type="module" src="./clash-verge.js"></script>
+  </body>
+</html>

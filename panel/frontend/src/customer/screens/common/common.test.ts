@@ -430,7 +430,7 @@ describe('clients', () => {
     expect(guessDeviceFromName('爸爸的华为')).toBe('android')
     expect(guessDeviceFromName('工作电脑')).toBe('windows')
     expect(guessDeviceFromName(null)).toBe('ios')
-    expect(shareMessage('ios', 'https://x/s/1')).toBe('在 iPhone 或 iPad 上装 Shadowrocket（App Store 搜索）→ 打开下面这条链接 → 点「添加」。\nhttps://x/s/1')
+    expect(shareMessage('ios', 'https://x/s/1')).toBe('在 iPhone 或 iPad 上装 星拓 Nextin（App Store 搜索）→ 打开下面这条链接 → 点「添加」。\nhttps://x/s/1')
     expect(shareMessage('android', 'u')).toContain('装 FlClash')
   })
 
@@ -541,7 +541,7 @@ describe('在 App 里点一次更新（按 App 的帮助）', () => {
       expect([s!.where, s!.tap, s!.ok].every((x) => x.length > 0), app).toBe(true)
     }
     // 先常用的，再「其他 App」
-    expect(guideApps('ios')).toEqual(['Shadowrocket', 'Stash', 'Clash Mi', '星拓 Nextin', 'Quantumult X', 'Loon', 'sing-box'])
+    expect(guideApps('ios')).toEqual(['星拓 Nextin', 'Shadowrocket', 'Stash', 'Clash Mi', 'Quantumult X', 'Loon', 'sing-box'])
   })
 
   it('地址里的设备：认识的照用，不认识的按这台算', () => {

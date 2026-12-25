@@ -26,11 +26,11 @@ globs:
 - 知识库只做中文：没有平台、语言、客户端版本与「这篇文章有帮助吗」，列表与正文只带 `kind` / `q`，不要加回。文章与指南文末同一行文字链接「仍未解决？提交工单 ›」（`UpdateGuide.tsx` 的 `StillStuck`）。
 - 正文是纯文本 / Markdown 源码，只认「## 」行作小标题、空行分段，全部渲染成文本节点，不用 innerHTML。
 - 内置一篇「在 App 里点一次更新」（不是后台文章）：`#/help?update=<ios|android|mac|windows>`，走查询参数不占文章 slug；目录最上面置顶一行「节点不对？在 App 里更新 ›」，链到这台设备（`thisDevice()`）那一篇，指南页里先选设备、再选 App（两组胶囊，手机上折行、全部露出），只显示选中 App 的三步（编号 1、2，成功标志打勾）；App 写在地址的 `app=`，没有就用推荐的第一个（`guideApp`）；配置名是哪个、找不到按钮怎么办是文末两行小注。内容在 `common/app-update.ts` 的 `APP_UPDATE`，`common/clients.ts` 推荐的每个 App 一段：在哪个页面、点哪个按钮、看到什么算成功，末尾给「删掉再添加一次」的退路；中文界面按钮带禁用词的写英文界面的名字。给 `clients.ts` 加 App 要同时加一段（守卫 `common.test.ts`「clients.ts 推荐的每个 App 都有一段」）
-- 内置的「上手教程」（xiaobai 12-25 定：每个平台只做首推的一个 App，安卓 FlClash、电脑 Clash Verge Rev、苹果 Stash）：`#/help?tutorial=<flclash|clash-verge|stash>`，目录里「节点不对？」下面一组「上手教程」三行；宽屏什么都没点（也没在搜索）时右列放这台设备首推的那一篇，不再默认打开后台的第一篇文章。一篇自上而下：图标与一句话、下载（每个系统一个按钮，地址照 `common/downloads.ts` 的 `appDownload` 取（后台「客户端下载」填的优先，没填用 `common/apps.ts` 的官方地址），图标与发布页也取自 `apps.ts` 的 `APPS`，不另存一份）、演示与每一步的文字、「用顺手以后」两条。演示有两种（xiaobai 12-25 要的形式：照开源 App 的前端用 HTML 还原，录成整个操作过程的视频）：
-  - 视频（`VideoGuide.tsx`，现在是 FlClash）：左视频右步骤，步骤跟着视频走，点哪步从哪步放起，手机上视频在上；按钮名只加粗，不画成按钮。文字只留照着点的那几下，每步一句，解释交给画面，不写「用顺手以后」（xiaobai 12-25）。视频、封面、各步起点在 `help/videos/`，由 `npm run tutorial:record -- flclash` 从 `panel/frontend/dev/tutorial/` 的还原页逐帧录出来，三个文件一起提交，不手改
-  - 示意图（`help/mocks/`，还没换的 Clash Verge Rev 与 Stash）：每步圈出要点的地方，「播放演示」每 3.8 秒自动走一步。整块 `aria-hidden`
-  - 步骤与按钮名在 `help/tutorials.ts`，按钮名照 App 原文登记成 `{ button }`（禁用词守卫放行它和 `help/mocks/` 目录），步骤文字把每一步写全
-  - 画面照真 App 做，不凭源码文案猜：先把 App 跑起来走一遍、逐屏截图对照（FlClash 用官方 Linux 包，窗口宽 412 就是手机布局；下载、发布页与画面都停在 0.9.5，0.9.6 起换了新内核，xiaobai 12-25 定）。第一版没跑过真 App，界面整个画错，还写了不存在的「提交」按钮
+- 内置的「上手教程」（xiaobai 12-25 定：每个平台只做首推的一个 App，安卓 FlClash、电脑 Clash Verge Rev、苹果星拓 Nextin，苹果这篇原来是 Stash，他同日改的）：`#/help?tutorial=<flclash|clash-verge|nextin>`，目录里「节点不对？」下面一组「上手教程」三行；宽屏什么都没点（也没在搜索）时右列放这台设备首推的那一篇，不再默认打开后台的第一篇文章。一篇自上而下：图标与一句话、下载（每个系统一个按钮，地址照 `common/downloads.ts` 的 `appDownload` 取（后台「客户端下载」填的优先，没填用 `common/apps.ts` 的官方地址），图标与发布页也取自 `apps.ts` 的 `APPS`，不另存一份）、演示视频与每一步的文字（xiaobai 12-25 要的形式：照 App 的前端用 HTML 还原，录成整个操作过程的视频）：
+  - 播放（`VideoGuide.tsx`）：步骤跟着视频走，点哪步从哪步放起。手机 App 是竖的，宽屏左视频右步骤；电脑 App 是横的，视频在上步骤在下；手机上都是视频在上。按钮名只加粗，不画成按钮。文字只留照着点的那几下，每步一两句，解释交给画面，不写「用顺手以后」（xiaobai 12-25）
+  - 视频、封面、各步起点与画面尺寸在 `help/videos/`，由 `npm run tutorial:record -- <代号>` 从 `panel/frontend/dev/tutorial/` 的还原页逐帧录出来，三个文件一起提交，不手改。每篇是 `<代号>.{html,css,js}`，共用 `timeline.js`（时间线）、`scene.js`（分章与点按）、`base.css`；「我的套餐」的底图是假后端页面的截图 `ours-*.webp`
+  - 步骤与按钮名在 `help/tutorials.ts`，按钮名照 App 原文登记成 `{ button }`（禁用词守卫只放行它）
+  - 画面照真 App 做，不凭源码文案猜：先把 App 跑起来走一遍、逐屏截图对照（FlClash 用官方 Linux 包，窗口宽 412 就是手机布局；下载、发布页与画面都停在 0.9.5，0.9.6 起换了新内核，xiaobai 12-25 定；Clash Verge Rev 用官方 deb）。只跑得了真机的（星拓）照官方文档和真机截图，看不到的界面不画，写进步骤文字
   - App 改版、按钮改名时，画面和步骤文字一起改
 - 搜索交给后端 `q`（要匹配正文，列表拿不到正文）。
 

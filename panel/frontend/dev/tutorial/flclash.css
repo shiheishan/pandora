@@ -12,11 +12,6 @@
   --line: rgb(24 28 35 / 0.13);
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-}
-
 html,
 body {
   width: 412px;
@@ -30,34 +25,6 @@ body {
   color: var(--ink);
   font: 400 16px/1.35 Roboto, 'Noto Sans CJK SC', sans-serif;
   -webkit-font-smoothing: antialiased;
-}
-
-svg {
-  display: block;
-  width: 24px;
-  height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* <use> 里的影子树只认单个类名，前面不能带 svg */
-.f {
-  fill: currentColor;
-  stroke: none;
-}
-
-.abs,
-.page,
-.layer {
-  position: absolute;
-}
-
-.layer,
-.page {
-  inset: 0;
 }
 
 .sq {
@@ -588,10 +555,13 @@ svg {
   fill: #dedce0;
 }
 
-/* 浏览器里的「我的套餐」 */
+/* 浏览器里的「我的套餐」：地址栏在上面 */
 #web {
-  background: #f4f4f2;
-  overflow: hidden;
+  --web-top: 84px;
+  --web-w: 412px;
+  --web-h: 808px;
+  --subs: url('./ours-subs.webp');
+  --sheet: url('./ours-sheet.webp');
 }
 #web .bar {
   z-index: 2;
@@ -609,70 +579,4 @@ svg {
   font-size: 15px;
   line-height: 38px;
   text-align: center;
-}
-#web img,
-#web-dim,
-#web-sheet {
-  position: absolute;
-  top: 84px;
-  left: 0;
-  width: 412px;
-}
-/* 弹层打开时底下的页面变糊变暗；弹层是整屏截图的下半，从底部推上来 */
-#web-dim {
-  height: 808px;
-  overflow: hidden;
-}
-#web-dim::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: url('./ours-subs.webp') 0 0 / 412px 808px;
-  filter: blur(4px);
-}
-#web-dim::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(7 29 16 / 0.27);
-}
-#web-sheet {
-  top: calc(84px + var(--sheet-top));
-  height: calc(808px - var(--sheet-top));
-  border-radius: 16px 16px 0 0;
-  background: url('./ours-sheet.webp') 0 calc(-1 * var(--sheet-top)) / 412px 808px;
-}
-#web .toast {
-  z-index: 3;
-  left: 50%;
-  bottom: 60px;
-  padding: 12px 18px;
-  border-radius: 14px;
-  background: #171816;
-  color: #fff;
-  font-size: 14px;
-  white-space: nowrap;
-  translate: -50% 0;
-}
-
-/* 手指 */
-#finger {
-  z-index: 50;
-  left: -22px;
-  top: -22px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: rgb(30 30 34 / 0.34);
-  border: 2px solid rgb(255 255 255 / 0.9);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
-}
-#ripple {
-  z-index: 49;
-  left: -22px;
-  top: -22px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 3px solid rgb(30 30 34 / 0.5);
 }

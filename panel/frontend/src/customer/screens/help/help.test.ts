@@ -64,13 +64,13 @@ describe('帮助中心', () => {
     expect(tutorialFor('android').app).toBe('FlClash')
     expect(tutorialFor('windows').app).toBe('Clash Verge')
     expect(tutorialFor('mac').app).toBe('Clash Verge')
-    expect(tutorialFor('ios').app).toBe('Stash')
+    expect(tutorialFor('ios').app).toBe('星拓 Nextin')
     // 表里删了地址，教程的下载按钮会悄悄消失
     for (const t of TUTORIALS) {
       expect(appInfo(t.app), t.app).not.toBeNull()
       for (const d of t.devices) expect(officialDownload(d, t.app), `${t.app} ${d}`).toMatch(/^https:\/\//)
     }
-    expect(parseTutorial('stash')?.app).toBe('Stash')
-    expect(parseTutorial('shadowrocket')).toBeNull()
+    expect(parseTutorial('nextin')?.app).toBe('星拓 Nextin')
+    expect(parseTutorial('stash')).toBeNull()
   })
 })

@@ -42,10 +42,10 @@ describe('客户端下载地址', () => {
 
   it('发给别人的说明：配了下载地址就写它，没配写到哪里找', () => {
     expect(shareMessage('ios', 'https://p.example.test/s/abc')).toBe(
-      '在 iPhone 或 iPad 上装 Shadowrocket（App Store 搜索）→ 打开下面这条链接 → 点「添加」。\nhttps://p.example.test/s/abc',
+      '在 iPhone 或 iPad 上装 星拓 Nextin（App Store 搜索）→ 打开下面这条链接 → 点「添加」。\nhttps://p.example.test/s/abc',
     )
-    expect(shareMessage('ios', 'https://p.example.test/s/abc', downloadFor(list, 'ios', 'Shadowrocket'))).toBe(
-      '在 iPhone 或 iPad 上装 Shadowrocket（下载地址 https://apps.example.test/id1）→ 打开下面这条链接 → 点「添加」。\nhttps://p.example.test/s/abc',
+    expect(shareMessage('ios', 'https://p.example.test/s/abc', 'https://apps.example.test/id1')).toBe(
+      '在 iPhone 或 iPad 上装 星拓 Nextin（下载地址 https://apps.example.test/id1）→ 打开下面这条链接 → 点「添加」。\nhttps://p.example.test/s/abc',
     )
   })
 })

@@ -27,8 +27,9 @@ const app = (name: AppName, note = ''): ClientApp => ({ name, note })
 /** 按设备推荐：top[0] 是首推（实心按钮），页面上 top 与 rest 连着全部列出、不折叠 */
 export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest: readonly ClientApp[] }>> = {
   ios: {
-    top: [app('Shadowrocket'), app('Stash')],
-    rest: [app('Clash Mi'), app('星拓 Nextin'), app('Quantumult X'), app('Loon'), app('sing-box')],
+    // 星拓和帮助中心的苹果教程是同一个首推（xiaobai 12-25 定）
+    top: [app('星拓 Nextin'), app('Shadowrocket')],
+    rest: [app('Stash'), app('Clash Mi'), app('Quantumult X'), app('Loon'), app('sing-box')],
   },
   android: {
     // FlClash 和帮助中心的安卓教程是同一个首推；它只有分架构的包，老手机装不上的用下面那个
