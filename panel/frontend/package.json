@@ -18,7 +18,8 @@
     "storybook": "storybook dev",
     "build-storybook": "storybook build -o storybook-static",
     "test-storybook": "vitest run --config .storybook/vitest.config.ts",
-    "flags": "node tests/flag-sprite.ts --write"
+    "flags": "node tests/flag-sprite.ts --write",
+    "tutorial:record": "node dev/tutorial/record.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",

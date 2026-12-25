@@ -1,15 +1,22 @@
 import type { AppName } from '../common/apps'
 import type { Device } from '../common/clients'
 import type { GuideText } from '../common/app-update'
+import flclashTimes from './videos/flclash.json'
+import flclashVideo from './videos/flclash.mp4'
+import flclashPoster from './videos/flclash.webp'
 
 // ---------------------------------------------------------------------------
-// 帮助中心内置的 App 教程（#/help?tutorial=<代号>）：每个平台只做首推的一个 App。每一步配一张照 App 界面画的示意图
-// （help/mocks/），「播放演示」按步自动走一遍，像录屏一样。
+// 帮助中心内置的 App 教程（#/help?tutorial=<代号>）：每个平台只做首推的一个 App。画面有两种：
+// - 视频（FlClash）：照真 App 还原的界面录成一段完整操作（dev/tutorial/，npm run tutorial:record 重录到 help/videos/），
+//   步骤跟着视频走。每步的起点取自一起录出来的 json，名字对应 dev/tutorial/<App>.js 里的 chapter
+// - 示意图（其余两篇，还没换成视频）：每一步一张图（help/mocks/），「播放演示」按步自动走
 //
 // App 自己的按钮名、页面名照它的简体中文界面原样写，登记成 { button }（用户 10-08 定的例外，禁用词守卫
 // tests/mock-customer-wording.test.ts 只放行本文件和 common/app-update.ts 里 button 的值）；带禁用词的另给 note，
 // 第一次出现时补半句我们的叫法。出处（12-25 核过）：
-// - FlClash v0.9.7 源码 arb/intl_zh_CN.arb、lib/views/profiles/add.dart（添加配置 → 链接 → 从链接导入 → 提交）
+// - FlClash v0.9.5：官方 Linux 包在手机宽度下整个走过一遍，长按菜单拿它的源码在安卓触摸下跑过，系统授权框看源码。停在这一版：
+//   0.9.6 起换了新写的内核，用户反馈还不稳（xiaobai 12-25 定）。第一次打开要把一段声明一字不差抄进去；这时收到的一键
+//   添加链接会留着，过完声明才弹确认框
 // - Clash Verge Rev 源码 src/locales/zh/*.json（订阅文件链接、导入、系统代理、虚拟网卡模式、统一延迟）
 // - stash.wiki「快速上手」与多篇带截图的教程（设置 → 配置文件 → 从 URL 下载 → 下载；策略组；首页「启动」）
 // 下载地址、发布页与图标和「添加到 App」、订阅导入页共用一份：screens/common/apps.ts 的 APPS。
@@ -19,15 +26,30 @@ export const TUTORIAL_PARAM = 'tutorial'
 
 export type TutorialId = 'flclash' | 'clash-verge' | 'stash'
 
-/** 示意图画哪一屏、圈出哪个按钮（mocks 里的 hit 名） */
-export interface TutorialStep {
+interface Step {
   title: string
   text: GuideText
+}
+
+/** 示意图画哪一屏、圈出哪个按钮（mocks 里的 hit 名） */
+export interface MockStep extends Step {
   screen: string
   hit?: string
 }
 
-export interface Tutorial {
+/** 这一步在视频里从第几秒开始 */
+export interface VideoStep extends Step {
+  at: number
+}
+
+export interface TutorialVideo {
+  src: string
+  poster: string
+  /** 秒 */
+  duration: number
+}
+
+interface TutorialBase {
   id: TutorialId
   /** apps.ts 的 APPS 里的名字 */
   app: AppName
@@ -37,85 +59,67 @@ export interface Tutorial {
   label: string
   /** 下载按钮按这几个系统给 */
   devices: readonly Device[]
-  frame: 'phone' | 'desktop'
   intro: string
   /** 下载区下面的一句：付费、芯片、装不上怎么办 */
   installNote: string
-  /** 「添加到 App」里有它时，一键添加后从第几步接着看（跳过粘贴那几步）；没有它为 null */
+  /** 一键添加后从第几步接着看（跳过粘贴那几步）；步骤本身就从一键添加讲起的为 null */
   oneTapResume: number | null
-  steps: readonly TutorialStep[]
   tips: readonly GuideText[]
 }
 
-const COPY_STEP: TutorialStep = {
+export type MockTutorial = TutorialBase & { video?: undefined; frame: 'phone' | 'desktop'; steps: readonly MockStep[] }
+export type VideoTutorial = TutorialBase & { video: TutorialVideo; steps: readonly VideoStep[] }
+export type Tutorial = MockTutorial | VideoTutorial
+
+const COPY_STEP: MockStep = {
   title: '复制你的链接',
   text: ['在「我的套餐」里，点链接那一行的', { button: '复制' }],
   screen: 'ours',
   hit: 'copy',
 }
 
-const FLCLASH: Tutorial = {
+const FLCLASH: VideoTutorial = {
   id: 'flclash',
   app: 'FlClash',
   name: 'FlClash',
   label: '安卓 · FlClash',
   devices: ['android'],
-  frame: 'phone',
-  intro: '安卓手机首推：免费、开源、没有广告。',
-  installNote: '装不上、提示解析出错的老手机，到发布页下 armv7 版。',
+  intro: '安卓首推，免费开源',
+  installNote: '老手机装不上，到发布页下 armv7 版',
   oneTapResume: null,
+  video: { src: flclashVideo, poster: flclashPoster, duration: flclashTimes.duration },
+  // 画面已经演了一遍，文字只留照着点的那几下（xiaobai 12-25：文字太多，只留关键的）
   steps: [
-    COPY_STEP,
     {
-      title: '打开「配置」页',
-      text: ['打开 FlClash，点底部的', { button: '配置' }, '，再点', { button: '添加配置' }],
-      screen: 'profiles-empty',
-      hit: 'add',
+      at: flclashTimes.steps.import,
+      title: '一键添加',
+      text: ['装好后，在「我的套餐」点', { button: '添加到 App' }, '，再点 FlClash 的', { button: '添加' }],
     },
     {
-      title: '选「链接」',
-      text: ['在弹出的菜单里点', { button: '链接' }],
-      screen: 'add-menu',
-      hit: 'link',
+      at: flclashTimes.steps.agree,
+      title: '第一次打开，过声明',
+      text: ['点', { button: '同意' }, '，长按那段话', { button: '全选' }, '、', { button: '复制' }, '，再', { button: '粘贴' }, '到下面的框'],
     },
     {
-      title: '粘贴链接并提交',
-      text: ['在', { button: '从链接导入', note: '就是添加链接' }, '里，长按输入框粘贴刚才复制的链接，点', { button: '提交' }],
-      screen: 'link-form',
-      hit: 'submit',
+      at: flclashTimes.steps.confirm,
+      title: '确认添加',
+      text: ['弹出', { button: '添加配置' }, '，点', { button: '确定' }],
     },
     {
-      title: '确认用的是这一份',
-      text: '列表里多出一张卡片，名字是你的套餐，下面有已用流量和到期时间。卡片右上角是选中状态就对了；没选中就点一下它',
-      screen: 'profiles',
-      hit: 'card',
-    },
-    {
+      at: flclashTimes.steps.node,
       title: '选线路',
-      text: ['点底部的', { button: '代理' }, '，在节点选择那一组里点一条线路，选中的会高亮；点右下角的', { button: '延迟测试' }, '可以看哪条快'],
-      screen: 'proxies',
-      hit: 'node',
+      text: ['在', { button: '代理' }, '里点闪电测速，选数字小的'],
     },
     {
+      at: flclashTimes.steps.start,
       title: '启动',
-      text: ['回到', { button: '仪表盘' }, '，点', { button: '启动' }, '。第一次会弹出系统的「连接请求」，点', { button: '确定' }],
-      screen: 'dashboard',
-      hit: 'start',
-    },
-    {
-      title: '连上了',
-      text: ['显示', { button: '运行中' }, '、通知栏出现钥匙图标，就能上网了。用完再点一次同一个按钮停止'],
-      screen: 'dashboard-on',
-      hit: 'start',
+      text: ['在', { button: '仪表盘' }, '点蓝色圆钮，弹窗点', { button: '允许' }, '、', { button: '确定' }],
     },
   ],
-  tips: [
-    ['出站模式保持', { button: '规则' }, '：国内网站直连、国外的走线路，最省流量。只有个别网站打不开时，临时切到', { button: '全局' }, '试试，用完切回来'],
-    ['节点不对或过期了，回到', { button: '配置' }, '，点卡片上的更新按钮刷新一次'],
-  ],
+  tips: [],
 }
 
-const CLASH_VERGE: Tutorial = {
+const CLASH_VERGE: MockTutorial = {
   id: 'clash-verge',
   app: 'Clash Verge',
   name: 'Clash Verge Rev',
@@ -170,7 +174,7 @@ const CLASH_VERGE: Tutorial = {
   ],
 }
 
-const STASH: Tutorial = {
+const STASH: MockTutorial = {
   id: 'stash',
   app: 'Stash',
   name: 'Stash',

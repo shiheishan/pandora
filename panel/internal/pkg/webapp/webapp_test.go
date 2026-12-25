@@ -19,6 +19,7 @@ func testApp() http.Handler {
 		"assets/font-abc.woff2":     {Data: []byte("wOF2")},
 		"assets/blob-abc.unknown":   {Data: []byte("x")},
 		"assets/webp_enc-abc.wasm":  {Data: []byte("\x00asm")},
+		"assets/guide-abc.mp4":      {Data: []byte("0123456789")},
 		".vite/manifest.json":       {Data: []byte("{}")},
 		"assets/.hidden.js":         {Data: []byte("x")},
 		"favicon.svg":               {Data: []byte("<svg/>")},
@@ -57,7 +58,7 @@ func TestIndexIsRevalidatedAndCarriesCSP(t *testing.T) {
 		t.Fatalf("CSP must not allow inline script or style: %q", csp)
 	}
 	// 字体 MIME 已登记，CSP 必须放行同源字体，否则两者互相矛盾
-	for _, want := range []string{"script-src 'self';", "style-src 'self';", "font-src 'self'", "frame-ancestors 'none'"} {
+	for _, want := range []string{"script-src 'self';", "style-src 'self';", "font-src 'self'", "media-src 'self';", "frame-ancestors 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Fatalf("CSP lacks %s: %q", want, csp)
 		}
@@ -80,6 +81,7 @@ func TestAssetsAreImmutableWithExplicitMIME(t *testing.T) {
 		"/assets/font-abc.woff2":     "font/woff2",
 		"/assets/blob-abc.unknown":   "application/octet-stream",
 		"/assets/webp_enc-abc.wasm":  "application/wasm",
+		"/assets/guide-abc.mp4":      "video/mp4",
 		"/assets/nested/chunk-a.mjs": "text/javascript; charset=utf-8",
 	}
 	for target, want := range cases {
@@ -93,6 +95,14 @@ func TestAssetsAreImmutableWithExplicitMIME(t *testing.T) {
 		if got := rec.Header().Get("Cache-Control"); got != assetCache {
 			t.Fatalf("%s Cache-Control = %q, want immutable", target, got)
 		}
+	}
+}
+
+// Safari 放视频前先按 Range 试取，拿不到 206 就不播
+func TestVideoServesByteRanges(t *testing.T) {
+	rec := serve(testApp(), http.MethodGet, "/assets/guide-abc.mp4", http.Header{"Range": {"bytes=2-4"}})
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "234" {
+		t.Fatalf("range status %d body %q", rec.Code, rec.Body.String())
 	}
 }
 

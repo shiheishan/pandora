@@ -1,0 +1,678 @@
+/* FlClash v0.9.5 安卓版的界面（中文、浅色、默认主题），尺寸与颜色照真 App 在 412 宽下的截图量 */
+
+:root {
+  --page: #efedf0;
+  --card: #fcf8f9;
+  --block: #efedf0;
+  --primary: #007aff;
+  --ink: #181c23;
+  --ink-2: #414755;
+  --ok-soft: #d5e8cf;
+  --ok-text: #005313;
+  --line: rgb(24 28 35 / 0.13);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  width: 412px;
+  height: 892px;
+  overflow: hidden;
+}
+
+body {
+  position: relative;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 16px/1.35 Roboto, 'Noto Sans CJK SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* <use> 里的影子树只认单个类名，前面不能带 svg */
+.f {
+  fill: currentColor;
+  stroke: none;
+}
+
+.abs,
+.page,
+.layer {
+  position: absolute;
+}
+
+.layer,
+.page {
+  inset: 0;
+}
+
+.sq {
+  corner-shape: superellipse(1.35);
+}
+
+/* 状态栏 */
+#status {
+  z-index: 40;
+  height: 32px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 500;
+}
+#status > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#status svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* App 页面 */
+#app {
+  background: var(--page);
+  overflow: hidden;
+}
+.page > .body {
+  position: absolute;
+  inset: 32px 0 0;
+}
+.title {
+  position: absolute;
+  left: 16px;
+  top: 20px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.round {
+  position: absolute;
+  top: 14px;
+  height: 44px;
+  min-width: 44px;
+  border-radius: 22px;
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.round svg {
+  width: 22px;
+  height: 22px;
+}
+.card {
+  position: absolute;
+  left: 16px;
+  width: 380px;
+  border-radius: 34px;
+  background: var(--card);
+  box-shadow: 0 3px 8px rgb(24 28 35 / 0.09);
+  overflow: hidden;
+}
+.card > .head {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.head svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+  stroke-width: 1.8;
+}
+
+/* 悬浮底栏 */
+#dock {
+  z-index: 5;
+  left: 50%;
+  bottom: 28px;
+  height: 62px;
+  margin-left: calc(var(--n) * -42.5px - 9.5px);
+  width: calc(var(--n) * 85px + 19px);
+  border-radius: 31px;
+  background: var(--card);
+  box-shadow: 0 6px 22px rgb(24 28 35 / 0.16);
+}
+#pill {
+  left: 3px;
+  top: 4px;
+  width: 98px;
+  height: 54px;
+  border-radius: 27px;
+  background: var(--block);
+}
+.tab {
+  position: absolute;
+  top: 0;
+  left: calc(9.5px + var(--i) * 85px);
+  width: 85px;
+  height: 62px;
+  padding-top: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+.tab.on {
+  color: var(--primary);
+}
+
+/* 免责声明 */
+#disc .intro {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 84px;
+  height: 136px;
+  border-radius: 28px;
+  background: var(--card);
+  padding: 20px 20px 0 64px;
+}
+#disc p {
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink-2);
+}
+#disc .term {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+}
+#disc .term b {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  margin-bottom: 12px;
+}
+#disc .term i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--card);
+  display: grid;
+  place-items: center;
+  font: 700 12px Roboto;
+  color: var(--ink-2);
+}
+#disc .term p + p {
+  margin-top: 10px;
+}
+#consent {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 88px;
+  background: var(--page);
+  padding: 12px 16px;
+  display: flex;
+  gap: 12px;
+}
+#consent > div {
+  flex: 1;
+  height: 40px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 弹窗 */
+.scrim {
+  background: rgb(0 0 0 / 0.2);
+}
+.dialog {
+  left: 40px;
+  width: 332px;
+  border-radius: 40px;
+  background: var(--card);
+}
+.dialog h3 {
+  font-size: 17px;
+}
+.well {
+  border-radius: 20px;
+  background: var(--block);
+}
+.sel {
+  background: rgb(0 122 255 / 0.24);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions > div {
+  flex: 1;
+  height: 48px;
+  border-radius: 24px;
+  background: var(--block);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+}
+#restate-ok {
+  font-weight: 700;
+  color: rgb(24 28 35 / 0.38);
+}
+#restate-ok.ready {
+  background: var(--primary);
+  color: #fff;
+}
+#restate-in {
+  border: 2px solid transparent;
+}
+#restate-in.focus {
+  border-color: var(--primary);
+}
+.hint {
+  color: var(--ink-2);
+}
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  background: var(--primary);
+}
+
+/* 长按后的编辑菜单 */
+.edit {
+  z-index: 20;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.24);
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+}
+.edit span {
+  padding: 0 20px;
+}
+.edit span + span {
+  border-left: 1px solid var(--line);
+}
+
+/* 下载配置时标题下面的进度条 */
+#load {
+  left: 0;
+  right: 0;
+  top: 73px;
+  height: 3px;
+  background: rgb(0 122 255 / 0.24);
+}
+#load-bar {
+  height: 3px;
+  background: var(--primary);
+}
+
+/* 配置与代理列表 */
+.row {
+  position: absolute;
+  left: 20px;
+  width: 372px;
+  border-radius: 28px;
+  background: var(--card);
+}
+.check {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+}
+.check svg {
+  width: 66%;
+  height: 66%;
+  stroke-width: 2.6;
+}
+.group {
+  overflow: hidden;
+}
+.group > .mono {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 41px;
+  height: 41px;
+  border-radius: 15px;
+  background: var(--block);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.group > b {
+  position: absolute;
+  left: 63px;
+  top: 10px;
+  font-size: 16px;
+}
+.group > small {
+  position: absolute;
+  left: 63px;
+  top: 33px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.group .end {
+  position: absolute;
+  right: 10px;
+  top: 14.5px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+#g1-type {
+  position: absolute;
+  right: 38px;
+}
+.group .end > span {
+  height: 32px;
+  min-width: 32px;
+  border-radius: 16px;
+  background: var(--block);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.group .end svg {
+  width: 18px;
+  height: 18px;
+}
+.node {
+  position: absolute;
+  width: 171.5px;
+  height: 86px;
+  border-radius: 24px;
+  background: var(--block);
+}
+.node b {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  font-size: 15px;
+  font-weight: 400;
+}
+.node small {
+  position: absolute;
+  left: 12px;
+  bottom: 9px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.node .check {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  width: 22px;
+  height: 22px;
+}
+.node .delay {
+  position: absolute;
+  right: 12px;
+  bottom: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ok-text);
+}
+.node .bolt,
+.node .spin {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--primary);
+}
+.spin {
+  border-radius: 50%;
+  border: 2px solid rgb(0 122 255 / 0.24);
+  border-top-color: var(--primary);
+}
+
+/* 仪表盘 */
+.chip {
+  height: 24px;
+  min-width: 56px;
+  border-radius: 12px;
+  background: var(--block);
+  color: var(--ink-2);
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+}
+.chip.on {
+  gap: 6px;
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+.chip.on::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.block {
+  position: absolute;
+  border-radius: 26px;
+  background: var(--block);
+  overflow: hidden;
+}
+.lbl {
+  position: absolute;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.val {
+  position: absolute;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 键盘：只画个样子 */
+#kbd {
+  z-index: 15;
+  left: 0;
+  right: 0;
+  top: 892px;
+  height: 278px;
+  background: #e8eaee;
+  padding: 10px 4px;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+}
+#kbd div {
+  height: 46px;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+#kbd i {
+  width: 35.6px;
+  border-radius: 7px;
+  background: #fff;
+  font: 400 19px/46px Roboto;
+  text-align: center;
+  color: #202124;
+}
+#kbd i.w {
+  width: 54px;
+  background: #cfd3da;
+}
+
+/* 安卓系统的授权框 */
+.sys {
+  left: 28px;
+  width: 356px;
+  border-radius: 28px;
+  background: #fbfafd;
+  color: #1b1b1f;
+  padding: 24px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
+  font-size: 15px;
+  line-height: 22px;
+}
+.sys h3 {
+  font-size: 20px;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+.sys footer {
+  margin-top: 22px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 28px;
+  color: #3a5ba9;
+  font-weight: 700;
+}
+.sys .big {
+  height: 50px;
+  margin-top: 6px;
+  border-radius: 16px;
+  background: #dbe2f9;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+/* 启动按钮：没有配置时是灰的，点不了 */
+#start {
+  overflow: visible;
+  color: #fff;
+  filter: drop-shadow(0 4px 7px rgb(0 122 255 / 0.32));
+}
+#start.off {
+  color: var(--ink-2);
+  filter: none;
+}
+#start.off #start-shape {
+  fill: #dedce0;
+}
+
+/* 浏览器里的「我的套餐」 */
+#web {
+  background: #f4f4f2;
+  overflow: hidden;
+}
+#web .bar {
+  z-index: 2;
+  inset: 0 0 auto;
+  height: 84px;
+  background: #fff;
+}
+#web .bar span {
+  position: absolute;
+  inset: 38px 14px auto;
+  height: 38px;
+  border-radius: 19px;
+  background: #eff0f2;
+  color: #3c4043;
+  font-size: 15px;
+  line-height: 38px;
+  text-align: center;
+}
+#web img,
+#web-dim,
+#web-sheet {
+  position: absolute;
+  top: 84px;
+  left: 0;
+  width: 412px;
+}
+/* 弹层打开时底下的页面变糊变暗；弹层是整屏截图的下半，从底部推上来 */
+#web-dim {
+  height: 808px;
+  overflow: hidden;
+}
+#web-dim::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('./ours-subs.webp') 0 0 / 412px 808px;
+  filter: blur(4px);
+}
+#web-dim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(7 29 16 / 0.27);
+}
+#web-sheet {
+  top: calc(84px + var(--sheet-top));
+  height: calc(808px - var(--sheet-top));
+  border-radius: 16px 16px 0 0;
+  background: url('./ours-sheet.webp') 0 calc(-1 * var(--sheet-top)) / 412px 808px;
+}
+#web .toast {
+  z-index: 3;
+  left: 50%;
+  bottom: 60px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #171816;
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+/* 手指 */
+#finger {
+  z-index: 50;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(30 30 34 / 0.34);
+  border: 2px solid rgb(255 255 255 / 0.9);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+}
+#ripple {
+  z-index: 49;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid rgb(30 30 34 / 0.5);
+}

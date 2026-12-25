@@ -38,13 +38,13 @@ import (
 //   - Vite 产物没有内联脚本，由 panel/web 的 app_test.go 对真实产物验证；
 //   - 前端不用 CSS-in-JS，样式全部在构建出的 .css 文件里；React 的 style 属性走 CSSOM 赋值，不受 style-src 约束。
 //
-// 每一类放行都与 contentTypes 对应：图片走 img-src，字体走 font-src，json/txt 由脚本 fetch 走 connect-src；
+// 每一类放行都与 contentTypes 对应：图片走 img-src，视频走 media-src（帮助中心的教程，只放行同源），字体走 font-src，json/txt 由脚本 fetch 走 connect-src；
 // 登记了 MIME 却不放行，产物一带上这类文件浏览器就会拒绝加载。例外是 .wasm：在页面里编译它需要
 // script-src 'wasm-unsafe-eval'，入口页不放开；工单图片压缩的 wasm 只在 worker 里编译（worker 脚本的响应不带 CSP）。
 const indexCSP = "default-src 'none'; script-src 'self'; " + indexCSPRest
 
 // indexCSPRest 是 script-src 之后的部分；追加来源时只改 script-src、加 frame-src，其余逐字不变。
-const indexCSPRest = "style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+const indexCSPRest = "style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // ExtraSources 是入口页 CSP 额外放行的来源（如用户端开了人机验证时第三方的脚本与 iframe）。
@@ -99,6 +99,7 @@ var contentTypes = map[string]string{
 	".webp":  "image/webp",
 	".avif":  "image/avif",
 	".ico":   "image/x-icon",
+	".mp4":   "video/mp4",
 	".woff":  "font/woff",
 	".woff2": "font/woff2",
 	".ttf":   "font/ttf",
