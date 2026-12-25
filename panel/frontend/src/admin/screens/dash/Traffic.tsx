@@ -56,8 +56,11 @@ export function Traffic() {
         <TrafficChart query={nodes} period={period} onPeriod={setPeriod} className="px-(--dash-pad) py-(--space-16)" />
         <div className="flex min-w-0 flex-col border-border max-lg:border-t lg:border-l">
           <div className="flex min-h-11 items-center gap-3 px-(--dash-pad) pt-2 text-label text-muted-foreground tabular-nums">
-            <Segmented size="sm" label="排行对象" options={WHO_OPTIONS} value={who} onChange={setWho} />
-            <span className="ml-auto">{rows !== null && rows.length > 0 && (who === 'nodes' ? `${rows.length} 个节点` : `前 ${rows.length} 名`)}</span>
+            {/* 数量在左、分段选择靠右（xiaobai 12-25）：选择钉在右端，数量的字数变了它也不挪 */}
+            <span>{rows !== null && rows.length > 0 && (who === 'nodes' ? `${rows.length} 个节点` : `前 ${rows.length} 名`)}</span>
+            <span className="ml-auto">
+              <Segmented size="sm" label="排行对象" options={WHO_OPTIONS} value={who} onChange={setWho} />
+            </span>
           </div>
           <div className={css.headerRow}>
             <span>{who === 'nodes' ? '节点' : '用户'}</span>
