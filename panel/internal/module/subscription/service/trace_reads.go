@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/google/uuid"
@@ -16,7 +16,7 @@ import (
 // 本文件实现 identity 的 TraceFetches（后台「安全与运维 › 溯源总览」的拉取这一路）。
 // 写法照 ops_reads.go：每个方法一条 SQL，明文 IP 在 service 里解封，identity 按明文与审计合并。
 
-var _ identitysvc.TraceFetches = (*Service)(nil)
+var _ contract.TraceFetches = (*Service)(nil)
 
 // traceLimitIPs 与 traceLimitUsers 是两条聚合各自取头部数量的上限。
 const (
@@ -27,7 +27,7 @@ const (
 )
 
 // TraceFetchIPs 按来源 IP 聚合时间窗内的拉取日志（溯源总览的概览与 IP 排行）。
-func (s *Service) TraceFetchIPs(ctx context.Context, q identitysvc.TraceFetchIPQuery) (identitysvc.TraceFetchIPSet, error) {
+func (s *Service) TraceFetchIPs(ctx context.Context, q contract.TraceFetchIPQuery) (contract.TraceFetchIPSet, error) {
 	limit := q.Limit
 	if limit < 0 {
 		limit = 0
@@ -42,22 +42,22 @@ func (s *Service) TraceFetchIPs(ctx context.Context, q identitysvc.TraceFetchIPQ
 
 	extraHex, err := s.traceExtraIPHashes(q.ExtraIPs)
 	if err != nil {
-		return identitysvc.TraceFetchIPSet{}, err
+		return contract.TraceFetchIPSet{}, err
 	}
 
 	rows, err := s.repo.TraceIPs(ctx, since, limit, extraHex)
 	if err != nil {
-		return identitysvc.TraceFetchIPSet{}, subErr(err)
+		return contract.TraceFetchIPSet{}, subErr(err)
 	}
 
-	out := identitysvc.TraceFetchIPSet{Rows: make([]identitysvc.TraceFetchIP, 0, len(rows))}
+	out := contract.TraceFetchIPSet{Rows: make([]contract.TraceFetchIP, 0, len(rows))}
 	if len(rows) > 0 {
 		out.DistinctIPs = rows[0].DistinctIPs
 		out.Fetches = rows[0].TotalFetches
 		out.Failures = rows[0].TotalFailures
 	}
 	for _, r := range rows {
-		out.Rows = append(out.Rows, identitysvc.TraceFetchIP{
+		out.Rows = append(out.Rows, contract.TraceFetchIP{
 			IP:         s.openFetchLogField(r.IPEnc),
 			Fetches:    r.Fetches,
 			UAKinds:    r.UAKinds,
@@ -70,7 +70,7 @@ func (s *Service) TraceFetchIPs(ctx context.Context, q identitysvc.TraceFetchIPQ
 }
 
 // TraceFetchUsers 按用户聚合时间窗内的拉取日志（订阅更新排行、账号综合排行）。
-func (s *Service) TraceFetchUsers(ctx context.Context, q identitysvc.TraceFetchUserQuery) ([]identitysvc.TraceFetchUser, error) {
+func (s *Service) TraceFetchUsers(ctx context.Context, q contract.TraceFetchUserQuery) ([]contract.TraceFetchUser, error) {
 	limit := q.Limit
 	if limit < 0 {
 		limit = 0
@@ -101,11 +101,11 @@ func (s *Service) TraceFetchUsers(ctx context.Context, q identitysvc.TraceFetchU
 		return nil, subErr(err)
 	}
 
-	out := make([]identitysvc.TraceFetchUser, 0, len(rows))
+	out := make([]contract.TraceFetchUser, 0, len(rows))
 	for _, r := range rows {
 		// 同一用户的多行连着来：标量取第一行，IP 逐行追加
 		if len(out) == 0 || out[len(out)-1].UserID != r.UserID {
-			out = append(out, identitysvc.TraceFetchUser{
+			out = append(out, contract.TraceFetchUser{
 				UserID:      r.UserID,
 				Fetches:     r.Fetches,
 				Failures:    r.Failures,
@@ -114,12 +114,12 @@ func (s *Service) TraceFetchUsers(ctx context.Context, q identitysvc.TraceFetchU
 				Families:    splitTraceFamilies(r.Families),
 				SharedIPs:   r.SharedIPs,
 				Last:        r.LastAt,
-				IPs:         make([]identitysvc.TraceIPCount, 0, 1),
+				IPs:         make([]contract.TraceIPCount, 0, 1),
 			})
 		}
 		if r.IPCount != nil {
 			u := &out[len(out)-1]
-			u.IPs = append(u.IPs, identitysvc.TraceIPCount{
+			u.IPs = append(u.IPs, contract.TraceIPCount{
 				IP:     s.openFetchLogField(r.IPEnc),
 				Count:  *r.IPCount,
 				Shared: r.IPShared != nil && *r.IPShared,

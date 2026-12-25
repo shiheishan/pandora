@@ -239,6 +239,15 @@ linters:
 {{- range .Modules}}
 {{- $m := .Name}}
 {{- if .Others}}
+{{- if eq $m "subscription"}}
+        # subscription 的服务层以本模块 contract 为边界，不能反向依赖 identity service
+        module-subscription-no-identity-service:
+          files:
+            - "**/internal/module/subscription/service/**"
+          deny:
+            - pkg: {{$.Module}}/internal/module/identity/service
+              desc: subscription 经 contract 与 identity 交互，服务层不反向依赖 identity service
+{{- end}}
         # handler、task、grpc、wire、channel 经本模块 service 读写，不直接用 repo，也不把 model 直接序列化出去
         module-{{$m}}-entry:
           files:

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"time"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
@@ -16,47 +17,6 @@ import (
 // notify 的 bulk_mail.go、app 装配），先和块负责人对齐。
 
 // ---- 人群筛选 ----
-
-// SubFilter 是交给 subscription 的订阅条件（用户筛选里 sub_state、套餐、到期区间这几项；列表与批量运营共用）。
-type SubFilter struct {
-	// State 是 ""、active、expired、none
-	State string
-	// PlanID 是当前订阅的套餐
-	PlanID *uuid.UUID
-	// ExpireFrom / ExpireTo 限定当前订阅的到期时间区间 [ExpireFrom, ExpireTo)，哪端为 nil 就不限那端
-	ExpireFrom, ExpireTo *time.Time
-}
-
-// TrafficFilter 是交给 subscription 的流量条件：说的是用户「当前订阅」的主流量配额行；nil 的项不限。
-type TrafficFilter struct {
-	// UsedMin / UsedMax 是已用字节的闭区间
-	UsedMin, UsedMax *int64
-	// PctMin 是已用占总量（上限加送的量）的百分比下限；不限量的不满足
-	PctMin *int
-}
-
-// Empty 报告是否没有任何流量条件。
-func (f TrafficFilter) Empty() bool {
-	return f.UsedMin == nil && f.UsedMax == nil && f.PctMin == nil
-}
-
-// Empty 报告是否没有任何订阅条件。
-func (f SubFilter) Empty() bool {
-	return f.State == "" && f.PlanID == nil && f.ExpireFrom == nil && f.ExpireTo == nil
-}
-
-// CurrentSub 是一个用户的「当前订阅」摘要，口径与 subscription 的 UserSubscriptions.Current 相同
-// （生效的优先，再到期晚的优先，再创建晚的优先）。
-type CurrentSub struct {
-	PlanName  string
-	PeriodEnd time.Time
-	// Permanent 是订阅上的永久标记：期末是远期哨兵，页面不写天数
-	Permanent bool
-	// Live 是当前订阅是否生效
-	Live bool
-	// LiveCount 是名下生效订阅的份数
-	LiveCount int
-}
 
 // BulkPreview 是预览的结果：命中人数与前 10 个样本（注册时间倒序）。
 type BulkPreview struct {
@@ -149,7 +109,7 @@ type UserProfile struct {
 	Events         []ProfileEvent
 	IPs            []ProfileIP
 	Related        []UserRef
-	Fetches        []FetchRecord
+	Fetches        []contract.FetchRecord
 	FetchSources7d int
 	RegisteredIP   string
 	// RegisteredGeo 是注册 IP 的归属地（读时按 IP 库现算）；RegisteredOverseas 为真是注册地在境外（观察线索，不改风险等级）
@@ -223,38 +183,6 @@ type ProfileIP struct {
 	Risk string
 }
 
-// FetchQuery 是访问明细里订阅拉取的筛选。
-type FetchQuery struct {
-	// IP 非空时按来源 IP 精确匹配（subscription 自己算哈希）
-	IP string
-	// FilterUsers 为 true 时只看 UserIDs 这些用户的订阅（UserIDs 为空即一条都不要）
-	FilterUsers bool
-	UserIDs     []uuid.UUID
-	// Outcome 是 ""（全部）、success（只要 ok）、error（只要非 ok）
-	Outcome string
-	// Limit 是最多取几条（按拉取时间倒序）
-	Limit int
-}
-
-// FetchRecord 是一次订阅拉取；IP、UA 是解封后的明文（解不开为空串）。未认证失败的拉取没有 UserID。
-type FetchRecord struct {
-	UserID    *uuid.UUID
-	RequestID *string
-	IP        string
-	UserAgent string
-	Family    string
-	Result    string
-	Format    string
-	At        time.Time
-	// Ops 为真是我们自己的运维拉取
-	Ops bool
-	// 下面三项只有用户详情「订阅记录」填：下发了几条线路（只有成功的拉取有）、回包字节数（成功与过期提示有）、
-	// 用的是哪条订阅链接（令牌前缀）
-	NodeCount   *int
-	Bytes       *int64
-	TokenPrefix string
-}
-
 // UserFetchQuery 是用户详情「订阅记录」的查询；From、To 是 UTC 日期（含两端），空的按最近 30 天。
 type UserFetchQuery struct {
 	From, To      time.Time
@@ -319,7 +247,7 @@ type AccessItem struct {
 	Reason string
 }
 
-// BlockedHitQuery 是访问日志「被拦截」一路的筛选（语义同 FetchQuery 的 IP 与 FilterUsers）。
+// BlockedHitQuery 是访问日志「被拦截」一路的筛选（语义同 contract.FetchQuery 的 IP 与 FilterUsers）。
 type BlockedHitQuery struct {
 	IP          string
 	FilterUsers bool
@@ -408,46 +336,6 @@ type DisableClusterResult struct {
 
 // ---- 端口 ----
 
-// OpsSubscriptions 由 subscription 实现（subscription/service/ops_reads.go），启动装配时经 UseOpsSubscriptions 注入。
-type OpsSubscriptions interface {
-	// UserIDsBySubFilter 按订阅条件给出用户 id：exclude 为 false 时只保留 ids 里的用户，为 true 时排除 ids 里的用户。
-	// 调用方只在 f 非空时调用。
-	UserIDsBySubFilter(ctx context.Context, f SubFilter) (ids []uuid.UUID, exclude bool, err error)
-	// UserIDsByTraffic 按当前订阅主流量配额行的已用量圈人，只保留 ids 里的用户（没有订阅的人不满足任何流量条件）。调用方只在 f 非空时调用。
-	UserIDsByTraffic(ctx context.Context, f TrafficFilter) ([]uuid.UUID, error)
-	// TrafficUsed 批量取用户当前订阅主流量配额行的已用字节；没有订阅或没有流量配额行的不在结果里（按流量排序用）。
-	TrafficUsed(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int64, error)
-	// OnlineDevices 批量取用户名下生效订阅（不含分销）的在线设备数之和；没有在线设备的不在结果里（按在线设备排序用）。
-	OnlineDevices(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error)
-	// TrialUserIDs 是领过注册试用的全部用户 id（后台用户列表的「领过试用」筛选）。
-	TrialUserIDs(ctx context.Context) ([]uuid.UUID, error)
-	// CurrentSubs 批量取用户的当前订阅；没有订阅的用户不在结果里。
-	CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]CurrentSub, error)
-	// Fetches 是访问明细里的订阅拉取，按拉取时间倒序。
-	Fetches(ctx context.Context, q FetchQuery) ([]FetchRecord, error)
-	// UserFetches 是画像里一个用户最近 50 次拉取，与近 7 天成功拉取的不同来源数。
-	UserFetches(ctx context.Context, userID uuid.UUID) ([]FetchRecord, int, error)
-	// UserFetchHistory 是用户详情「订阅记录」：一个用户在 [from, to) 内经他的订阅链接发生的拉取（倒序翻页）与总条数。
-	UserFetchHistory(ctx context.Context, userID uuid.UUID, from, to time.Time, limit, offset int) ([]FetchRecord, int64, error)
-	// AdminSubs 批量取用户的全部订阅（后台用户列表、详情）；每个入参用户都在结果里（没有订阅的是空列表）。
-	// 查询条数与用户数无关。
-	AdminSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]AdminUserSubs, error)
-	// NodeUIDsByUser 是用户全部订阅（含已到期、停用的）的节点用户号，节点访问留证按它对应到账号。
-	NodeUIDsByUser(ctx context.Context, userID uuid.UUID) ([]int64, error)
-	// PurgeHoldings 是 AdminSubs 不含、但挡着彻底删除的持有：他名下还在生效的分销订阅（卖给客户的）份数，
-	// 与还有效的付费节点授权（有购买单的）条数。
-	PurgeHoldings(ctx context.Context, userID uuid.UUID) (PurgeHoldings, error)
-	// UserIDBySubToken 按搜索框里贴的订阅令牌或整条订阅链接找订阅主人（含已换掉的旧链接）：
-	// 只按令牌哈希精确匹配，前缀、错一位都找不到；认不出的回 false。令牌不进日志与错误。
-	UserIDBySubToken(ctx context.Context, q string) (uuid.UUID, bool, error)
-}
-
-// PurgeHoldings 见 OpsSubscriptions.PurgeHoldings。
-type PurgeHoldings struct {
-	ResellerSubscriptions int
-	PaidNodeGrants        int
-}
-
 // OrderStat 是一个用户的订单总数与实付金额汇总。
 type OrderStat struct {
 	Orders int64
@@ -494,7 +382,7 @@ type auditOps interface {
 var _ auditOps = (*auditsvc.Service)(nil)
 
 // UseOpsSubscriptions 只在启动装配时调用（不并发安全）。
-func (s *Service) UseOpsSubscriptions(o OpsSubscriptions) { s.subs = o }
+func (s *Service) UseOpsSubscriptions(o contract.OpsSubscriptions) { s.subs = o }
 
 // UseOpsOrders 只在启动装配时调用（不并发安全）。
 func (s *Service) UseOpsOrders(o OpsOrders) { s.orders = o }
@@ -502,7 +390,7 @@ func (s *Service) UseOpsOrders(o OpsOrders) { s.orders = o }
 // UseJobQueue 只在启动装配时调用（不并发安全）。没注入时批量生成任务只靠 reconcile:user_generation 每分钟补排。
 func (s *Service) UseJobQueue(q JobQueue) { s.queue = q }
 
-func (s *Service) needSubs() (OpsSubscriptions, error) {
+func (s *Service) needSubs() (contract.OpsSubscriptions, error) {
 	if s.subs == nil {
 		return nil, errs.Wrap(errs.Internal, errNotWired)
 	}

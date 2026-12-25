@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/google/uuid"
 )
 
@@ -71,7 +71,7 @@ func TestOpsTrafficPG(t *testing.T) {
 
 	names := map[uuid.UUID]string{a: "A", b: "B", c: "C", d: "D", f: "F", g: "G", h: "H", j: "J", k: "K"}
 	scope := []uuid.UUID{a, b, c, d, f, g, h, j, k}
-	hits := func(tf identitysvc.TrafficFilter) string {
+	hits := func(tf contract.TrafficFilter) string {
 		t.Helper()
 		ids, err := e.svc.UserIDsByTraffic(ctx, tf)
 		if err != nil {
@@ -90,19 +90,19 @@ func TestOpsTrafficPG(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		tf   identitysvc.TrafficFilter
+		tf   contract.TrafficFilter
 		want string
 	}{
-		{"已用不少于 500（含边界；不限量的也算已用；f 取周期行 800）", identitysvc.TrafficFilter{UsedMin: i(500)}, "ABCFJ"},
-		{"已用不多于 500（含边界；g 用了 0；h 取当前订阅的 1）", identitysvc.TrafficFilter{UsedMax: i(500)}, "AGHK"},
-		{"已用 500 到 900", identitysvc.TrafficFilter{UsedMin: i(500), UsedMax: i(900)}, "AF"},
-		{"已用比例不少于 10%（k 上限 0 但送了量，按送的量算，含边界）", identitysvc.TrafficFilter{PctMin: p(10)}, "ABFGJK"},
-		{"已用比例不少于 50%（含边界；不限量不满足；上限 0 且没送的算已用满；j 按上限加送的量算正好 50%）", identitysvc.TrafficFilter{PctMin: p(50)}, "ABFGJ"},
-		{"已用比例不少于 51%（j 占上限 100%，占总量不够，不命中）", identitysvc.TrafficFilter{PctMin: p(51)}, "BFG"},
-		{"已用比例不少于 95%", identitysvc.TrafficFilter{PctMin: p(95)}, "BG"},
-		{"已用比例不少于 100%", identitysvc.TrafficFilter{PctMin: p(100)}, "G"},
-		{"比例加字节取交集", identitysvc.TrafficFilter{UsedMin: i(900), PctMin: p(50)}, "BJ"},
-		{"没有人满足", identitysvc.TrafficFilter{UsedMin: i(2_000_000)}, ""},
+		{"已用不少于 500（含边界；不限量的也算已用；f 取周期行 800）", contract.TrafficFilter{UsedMin: i(500)}, "ABCFJ"},
+		{"已用不多于 500（含边界；g 用了 0；h 取当前订阅的 1）", contract.TrafficFilter{UsedMax: i(500)}, "AGHK"},
+		{"已用 500 到 900", contract.TrafficFilter{UsedMin: i(500), UsedMax: i(900)}, "AF"},
+		{"已用比例不少于 10%（k 上限 0 但送了量，按送的量算，含边界）", contract.TrafficFilter{PctMin: p(10)}, "ABFGJK"},
+		{"已用比例不少于 50%（含边界；不限量不满足；上限 0 且没送的算已用满；j 按上限加送的量算正好 50%）", contract.TrafficFilter{PctMin: p(50)}, "ABFGJ"},
+		{"已用比例不少于 51%（j 占上限 100%，占总量不够，不命中）", contract.TrafficFilter{PctMin: p(51)}, "BFG"},
+		{"已用比例不少于 95%", contract.TrafficFilter{PctMin: p(95)}, "BG"},
+		{"已用比例不少于 100%", contract.TrafficFilter{PctMin: p(100)}, "G"},
+		{"比例加字节取交集", contract.TrafficFilter{UsedMin: i(900), PctMin: p(50)}, "BJ"},
+		{"没有人满足", contract.TrafficFilter{UsedMin: i(2_000_000)}, ""},
 	} {
 		if got := hits(tc.tf); got != tc.want {
 			t.Fatalf("%s：命中 %q，期望 %q", tc.name, got, tc.want)

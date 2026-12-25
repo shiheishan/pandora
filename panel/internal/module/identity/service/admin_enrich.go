@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 
 	"github.com/google/uuid"
 )
@@ -45,7 +46,7 @@ func (s *Service) enrichRows(ctx context.Context, rows []UserRow) error {
 }
 
 // applySubs 由订阅端口的结果填份数、当前订阅与生效套餐名。
-func applySubs(r *UserRow, us AdminUserSubs) {
+func applySubs(r *UserRow, us contract.AdminUserSubs) {
 	r.SubscriptionCount = len(us.Subscriptions)
 	r.Current = us.Current
 	if us.Current != nil && us.Current.Live {
@@ -82,7 +83,7 @@ func (s *Service) enrichDetail(ctx context.Context, d *UserDetail) error {
 	us := m[uid]
 	applySubs(&d.UserRow, us)
 	if us.Subscriptions == nil {
-		d.Subscriptions = []AdminSub{}
+		d.Subscriptions = []contract.AdminSub{}
 	} else {
 		d.Subscriptions = us.Subscriptions
 	}

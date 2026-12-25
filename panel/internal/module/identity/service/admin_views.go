@@ -10,69 +10,11 @@ import (
 )
 
 // 本文件由块负责人定稿：后台用户列表、用户详情、用户组列表要的跨模块数据（视图类型与端口）。
-// 实现方：subscription（OpsSubscriptions.AdminSubs，subscription/service/admin_reads.go）、
+// 实现方：subscription（contract.OpsSubscriptions.AdminSubs，subscription/service/admin_reads.go）、
 // app 适配器（OpsOrders.RecentOrders、OpsWallets、OpsGroupUsage，app/adapters.go）、notify（OpsTelegram）。
 // 改这里要同时改实现方。
 
 // ---- 订阅 ----
-
-// AdminQuota 是一行配额（与用户端「我的套餐」同口径）；Limit 为 nil 表示不限，Remaining 同理。
-type AdminQuota struct {
-	Metric string
-	// Period 配额周期 total / cycle / day / month；后台改上限要按指标 + 周期定位一行
-	Period    string
-	Limit     *int64
-	Consumed  int64
-	Remaining *int64
-}
-
-// AdminSub 是后台看到的一份订阅。
-type AdminSub struct {
-	ID uuid.UUID
-	// PlanID 是这一份现在的套餐（后台换套餐选目标时排除它、按它的类型筛候选）
-	PlanID      uuid.UUID
-	Label       *string
-	PlanName    string
-	PlanVersion int
-	// Status 是库里的 status（active / expired）
-	Status string
-	// Live 是此刻是否生效（subscription 的状态口径 live）
-	Live        bool
-	PeriodStart time.Time
-	PeriodEnd   time.Time
-	// Permanent 是订阅上的永久标记（subscription 的 `permanent` 列）：期末是远期哨兵，后台不写天数
-	Permanent bool
-	// Amount 是订阅上的价格快照
-	Amount decimal.Decimal
-	// Quotas 按 metric 升序、同一指标内周期起点倒序；永不为 nil
-	Quotas []AdminQuota
-	// DeviceLimitOverride 是管理员覆盖（nil 沿用套餐版本，0 不限）；PlanMaxDevices 是锁定版本的设备数（nil 不限）
-	DeviceLimitOverride *int
-	PlanMaxDevices      *int
-	// TrafficOverride 是每期流量的长期覆盖方式：plan（跟随套餐）/ limit / unlimited；TrafficOverrideBytes 只在 limit 时有值。
-	// PlanTrafficBytes 是锁定版本的每期流量（nil 不限）。ThrottleOverrideKbps 是限速覆盖（nil 跟随套餐，0 不限），PlanThrottleKbps 是版本限速（nil 不限）
-	TrafficOverride      string
-	TrafficOverrideBytes *int64
-	PlanTrafficBytes     *int64
-	ThrottleOverrideKbps *int
-	PlanThrottleKbps     *int
-	// OnlineDevices 是在线设备数（计数口读失败时按 0）
-	OnlineDevices int
-	// IsTrial 是注册试用发的那一份（subscription_trials 里有它；续过费仍算）
-	IsTrial bool
-	// PausedAt、PausedBy 是订阅链接暂停（不活跃巡检 system、分销商 reseller、后台 admin），没暂停为 nil；InactivityExempt 是不活跃豁免
-	PausedAt         *time.Time
-	PausedBy         *string
-	InactivityExempt bool
-}
-
-// AdminUserSubs 是一个用户的全部订阅。
-type AdminUserSubs struct {
-	// Subscriptions 按创建时间倒序；永不为 nil
-	Subscriptions []AdminSub
-	// Current 是「当前订阅」（生效的优先，再到期晚的，再创建晚的），是 Subscriptions 里那一项的副本；没有订阅为 nil
-	Current *AdminSub
-}
 
 // ---- 订单 ----
 

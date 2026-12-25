@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"testing"
 	"time"
 
@@ -13,38 +14,38 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// fakeOpsSubs 是 OpsSubscriptions 的测试替身。
+// fakeOpsSubs 是 contract.OpsSubscriptions 的测试替身。
 type fakeOpsSubs struct {
 	ids         []uuid.UUID
 	exclude     bool
-	lastFilter  SubFilter
+	lastFilter  contract.SubFilter
 	filterCalls int
-	current     map[uuid.UUID]CurrentSub
-	fetches     []FetchRecord
-	lastFetch   FetchQuery
+	current     map[uuid.UUID]contract.CurrentSub
+	fetches     []contract.FetchRecord
+	lastFetch   contract.FetchQuery
 	fetchCalls  int
-	userFetches []FetchRecord
+	userFetches []contract.FetchRecord
 	historyArgs []any
 	historyErr  error
 	sources     int
-	admin       map[uuid.UUID]AdminUserSubs
+	admin       map[uuid.UUID]contract.AdminUserSubs
 	adminCalls  int
 	adminIDs    [][]uuid.UUID
 	nodeUIDs    map[uuid.UUID][]int64
 	trials      []uuid.UUID
 	trafficIDs  []uuid.UUID
-	lastTraffic TrafficFilter
+	lastTraffic contract.TrafficFilter
 	trafficUsed map[uuid.UUID]int64
 	online      map[uuid.UUID]int
 	onlineErr   error
-	holdings    map[uuid.UUID]PurgeHoldings
+	holdings    map[uuid.UUID]contract.PurgeHoldings
 	tokenOwners map[string]uuid.UUID
 	tokenCalls  []string
 }
 
-var _ OpsSubscriptions = (*fakeOpsSubs)(nil)
+var _ contract.OpsSubscriptions = (*fakeOpsSubs)(nil)
 
-func (f *fakeOpsSubs) PurgeHoldings(_ context.Context, id uuid.UUID) (PurgeHoldings, error) {
+func (f *fakeOpsSubs) PurgeHoldings(_ context.Context, id uuid.UUID) (contract.PurgeHoldings, error) {
 	return f.holdings[id], nil
 }
 
@@ -54,13 +55,13 @@ func (f *fakeOpsSubs) UserIDBySubToken(_ context.Context, q string) (uuid.UUID, 
 	return id, ok, nil
 }
 
-func (f *fakeOpsSubs) UserIDsBySubFilter(_ context.Context, sf SubFilter) ([]uuid.UUID, bool, error) {
+func (f *fakeOpsSubs) UserIDsBySubFilter(_ context.Context, sf contract.SubFilter) ([]uuid.UUID, bool, error) {
 	f.filterCalls++
 	f.lastFilter = sf
 	return f.ids, f.exclude, nil
 }
 
-func (f *fakeOpsSubs) UserIDsByTraffic(_ context.Context, tf TrafficFilter) ([]uuid.UUID, error) {
+func (f *fakeOpsSubs) UserIDsByTraffic(_ context.Context, tf contract.TrafficFilter) ([]uuid.UUID, error) {
 	f.lastTraffic = tf
 	return f.trafficIDs, nil
 }
@@ -90,8 +91,8 @@ func (f *fakeOpsSubs) OnlineDevices(_ context.Context, ids []uuid.UUID) (map[uui
 
 func (f *fakeOpsSubs) TrialUserIDs(context.Context) ([]uuid.UUID, error) { return f.trials, nil }
 
-func (f *fakeOpsSubs) CurrentSubs(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]CurrentSub, error) {
-	out := make(map[uuid.UUID]CurrentSub)
+func (f *fakeOpsSubs) CurrentSubs(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]contract.CurrentSub, error) {
+	out := make(map[uuid.UUID]contract.CurrentSub)
 	for _, id := range userIDs {
 		if cs, ok := f.current[id]; ok {
 			out[id] = cs
@@ -100,17 +101,17 @@ func (f *fakeOpsSubs) CurrentSubs(_ context.Context, userIDs []uuid.UUID) (map[u
 	return out, nil
 }
 
-func (f *fakeOpsSubs) Fetches(_ context.Context, q FetchQuery) ([]FetchRecord, error) {
+func (f *fakeOpsSubs) Fetches(_ context.Context, q contract.FetchQuery) ([]contract.FetchRecord, error) {
 	f.fetchCalls++
 	f.lastFetch = q
 	return f.fetches, nil
 }
 
-func (f *fakeOpsSubs) UserFetches(_ context.Context, _ uuid.UUID) ([]FetchRecord, int, error) {
+func (f *fakeOpsSubs) UserFetches(_ context.Context, _ uuid.UUID) ([]contract.FetchRecord, int, error) {
 	return f.userFetches, f.sources, nil
 }
 
-func (f *fakeOpsSubs) UserFetchHistory(_ context.Context, _ uuid.UUID, from, to time.Time, limit, offset int) ([]FetchRecord, int64, error) {
+func (f *fakeOpsSubs) UserFetchHistory(_ context.Context, _ uuid.UUID, from, to time.Time, limit, offset int) ([]contract.FetchRecord, int64, error) {
 	f.historyArgs = []any{from, to, limit, offset}
 	if f.historyErr != nil {
 		return nil, 0, f.historyErr
@@ -122,15 +123,15 @@ func (f *fakeOpsSubs) NodeUIDsByUser(_ context.Context, id uuid.UUID) ([]int64, 
 	return f.nodeUIDs[id], nil
 }
 
-func (f *fakeOpsSubs) AdminSubs(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]AdminUserSubs, error) {
+func (f *fakeOpsSubs) AdminSubs(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]contract.AdminUserSubs, error) {
 	f.adminCalls++
 	f.adminIDs = append(f.adminIDs, userIDs)
-	out := make(map[uuid.UUID]AdminUserSubs, len(userIDs))
+	out := make(map[uuid.UUID]contract.AdminUserSubs, len(userIDs))
 	for _, id := range userIDs {
 		if us, ok := f.admin[id]; ok {
 			out[id] = us
 		} else {
-			out[id] = AdminUserSubs{Subscriptions: []AdminSub{}}
+			out[id] = contract.AdminUserSubs{Subscriptions: []contract.AdminSub{}}
 		}
 	}
 	return out, nil
@@ -256,7 +257,7 @@ func writeEvent(t *testing.T, e *env, ctx context.Context, user uuid.UUID, ip, a
 func adminEnv(t *testing.T) (*env, context.Context, *opsFakes) {
 	e, ctx := newEnv(t)
 	f := &opsFakes{
-		subs:     &fakeOpsSubs{current: map[uuid.UUID]CurrentSub{}, admin: map[uuid.UUID]AdminUserSubs{}},
+		subs:     &fakeOpsSubs{current: map[uuid.UUID]contract.CurrentSub{}, admin: map[uuid.UUID]contract.AdminUserSubs{}},
 		orders:   &fakeExportOpsOrders{},
 		wallets:  &fakeWallets{bal: map[uuid.UUID]decimal.Decimal{}},
 		telegram: &fakeTelegram{refs: map[uuid.UUID]*TelegramRef{}},
@@ -273,7 +274,7 @@ func adminEnv(t *testing.T) (*env, context.Context, *opsFakes) {
 // opsEnv 在 newEnv 上挂假订阅端口与假订单统计端口（无订单），并装上 wallets、telegram、groups 以免 ListUsers 缺端口报错。
 func opsEnv(t *testing.T) (*env, context.Context, *fakeOpsSubs) {
 	e, ctx := newEnv(t)
-	fs := &fakeOpsSubs{current: map[uuid.UUID]CurrentSub{}, admin: map[uuid.UUID]AdminUserSubs{}}
+	fs := &fakeOpsSubs{current: map[uuid.UUID]contract.CurrentSub{}, admin: map[uuid.UUID]contract.AdminUserSubs{}}
 	e.svc.UseOpsSubscriptions(fs)
 	e.svc.UseOpsOrders(&fakeExportOpsOrders{})
 	e.svc.UseOpsWallets(&fakeWallets{bal: map[uuid.UUID]decimal.Decimal{}})

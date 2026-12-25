@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 // 状态只收 active / suspended / banned，不给状态时也一律不圈已注销账号（占位邮箱不可投递）。
 
 // subIDs 按订阅条件取用户 id 集合与排除标志。
-func (s *Service) subIDs(ctx context.Context, sf SubFilter) (filter bool, ids []uuid.UUID, exclude bool, err error) {
+func (s *Service) subIDs(ctx context.Context, sf contract.SubFilter) (filter bool, ids []uuid.UUID, exclude bool, err error) {
 	if sf.Empty() {
 		return false, nil, false, nil
 	}

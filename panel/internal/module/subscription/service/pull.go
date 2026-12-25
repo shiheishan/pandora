@@ -19,8 +19,8 @@ import (
 
 	"github.com/google/uuid"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -289,7 +289,7 @@ func (s *Service) profileOf(ctx context.Context, row repo.PullRow, siteName stri
 // pullAuth 是一次认证通过的结果。
 type pullAuth struct {
 	row     repo.PullRow
-	owner   identitysvc.User
+	owner   contract.Owner
 	verdict pullVerdict
 	// token 是去掉扩展名之后的令牌（拼订阅链接用）
 	token string
@@ -361,7 +361,7 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 }
 
 // deliverableNodes 取这份订阅能拿的线路（拉取与私有 DoH 同一口径）。返回的切片可能被缓存共享，只读不改。
-func (s *Service) deliverableNodes(ctx context.Context, row repo.PullRow, owner identitysvc.User, grantOnly bool) ([]render.Node, error) {
+func (s *Service) deliverableNodes(ctx context.Context, row repo.PullRow, owner contract.Owner, grantOnly bool) ([]render.Node, error) {
 	admin := false
 	if !grantOnly {
 		var err error

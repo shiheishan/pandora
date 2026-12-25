@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"net/netip"
 	"sort"
 	"strings"
@@ -50,7 +51,7 @@ type traceIPAgg struct {
 }
 
 // mergeTraceIPs 按明文合并两路的 IP 行；IP 为空串的行跳过（解不开，无法合并）。同一路同一 IP 出现多次时（头部 + 补齐）只取第一次。
-func mergeTraceIPs(audit []auditsvc.TraceIP, fetch []TraceFetchIP) map[string]*traceIPAgg {
+func mergeTraceIPs(audit []auditsvc.TraceIP, fetch []contract.TraceFetchIP) map[string]*traceIPAgg {
 	merged := make(map[string]*traceIPAgg)
 	seenAudit := make(map[string]struct{})
 	seenFetch := make(map[string]struct{})
@@ -108,7 +109,7 @@ func mergeTraceIPs(audit []auditsvc.TraceIP, fetch []TraceFetchIP) map[string]*t
 }
 
 // traceOverview 由两路总数与合并结果算概览（Window、Since 不在这里填）。
-func traceOverview(a auditsvc.TraceIPSet, f TraceFetchIPSet, merged map[string]*traceIPAgg, locate locateFunc) TraceOverview {
+func traceOverview(a auditsvc.TraceIPSet, f contract.TraceFetchIPSet, merged map[string]*traceIPAgg, locate locateFunc) TraceOverview {
 	ov := TraceOverview{
 		Fetches:       f.Fetches,
 		FetchFailures: f.Failures,
@@ -199,7 +200,7 @@ func traceAccountsOf(g *traceIPAgg) (int, bool) {
 }
 
 // combineTraceAccounts 把两路的用户统计合成账号综合排行的行（Email、Status 不在这里填，未排序）。
-func combineTraceAccounts(audit map[uuid.UUID]auditsvc.TraceUser, fetch map[uuid.UUID]TraceFetchUser, locate locateFunc) []TraceAccountRow {
+func combineTraceAccounts(audit map[uuid.UUID]auditsvc.TraceUser, fetch map[uuid.UUID]contract.TraceFetchUser, locate locateFunc) []TraceAccountRow {
 	ids := make(map[uuid.UUID]struct{})
 	for id := range audit {
 		ids[id] = struct{}{}
@@ -216,7 +217,7 @@ func combineTraceAccounts(audit map[uuid.UUID]auditsvc.TraceUser, fetch map[uuid
 	return rows
 }
 
-func combineOneTraceAccount(id uuid.UUID, a auditsvc.TraceUser, f TraceFetchUser, locate locateFunc) TraceAccountRow {
+func combineOneTraceAccount(id uuid.UUID, a auditsvc.TraceUser, f contract.TraceFetchUser, locate locateFunc) TraceAccountRow {
 	aIPs := auditIPCounts(a.IPs)
 	linked := a.DistinctIPs + f.DistinctIPs - overlapCount(plainIPSet(aIPs, false), plainIPSet(f.IPs, false))
 	shared := a.SharedIPs + f.SharedIPs - overlapCount(plainIPSet(aIPs, true), plainIPSet(f.IPs, true))
@@ -238,16 +239,16 @@ func combineOneTraceAccount(id uuid.UUID, a auditsvc.TraceUser, f TraceFetchUser
 }
 
 // auditIPCounts 把审计这一路的 IP 行换成与拉取这一路同形，后面只写一套集合运算。
-func auditIPCounts(ips []auditsvc.TraceUserIP) []TraceIPCount {
-	out := make([]TraceIPCount, len(ips))
+func auditIPCounts(ips []auditsvc.TraceUserIP) []contract.TraceIPCount {
+	out := make([]contract.TraceIPCount, len(ips))
 	for i, row := range ips {
-		out[i] = TraceIPCount{IP: row.IP, Count: row.Count, Shared: row.Shared}
+		out[i] = contract.TraceIPCount{IP: row.IP, Count: row.Count, Shared: row.Shared}
 	}
 	return out
 }
 
 // plainIPSet 是一组 IP 规整后的明文集合（跳过空串）；onlyShared 为 true 时只收 Shared 的。
-func plainIPSet(ips []TraceIPCount, onlyShared bool) map[string]struct{} {
+func plainIPSet(ips []contract.TraceIPCount, onlyShared bool) map[string]struct{} {
 	out := make(map[string]struct{}, len(ips))
 	for _, row := range ips {
 		if onlyShared && !row.Shared {
@@ -272,7 +273,7 @@ func overlapCount(a, b map[string]struct{}) int {
 }
 
 // datacenterHits 是一组 IP 里机房 IP 的次数之和。
-func datacenterHits(ips []TraceIPCount, locate locateFunc) int {
+func datacenterHits(ips []contract.TraceIPCount, locate locateFunc) int {
 	n := 0
 	for _, row := range ips {
 		if ip := normTraceIP(row.IP); ip != "" && locate(ip).Kind == geoip.KindDatacenter {
@@ -315,7 +316,7 @@ func sortTraceAccounts(rows []TraceAccountRow, sortKey string) {
 }
 
 // traceRegionCount 是一组 IP（跳过空串）的不同地区数。
-func traceRegionCount(ips []TraceIPCount, locate locateFunc) int {
+func traceRegionCount(ips []contract.TraceIPCount, locate locateFunc) int {
 	seen := make(map[string]struct{})
 	for _, row := range ips {
 		ip := normTraceIP(row.IP)

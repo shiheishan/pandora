@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"net/netip"
 	"sort"
 	"strconv"
@@ -54,7 +55,7 @@ func (s *Service) TraceIPs(ctx context.Context, window string) (TraceIPReport, e
 		return TraceIPReport{}, err
 	}
 	extra := traceExtraFromAudit(a.Rows)
-	f, err := fetches.TraceFetchIPs(ctx, TraceFetchIPQuery{Since: since, Limit: TraceScanIPs, ExtraIPs: extra})
+	f, err := fetches.TraceFetchIPs(ctx, contract.TraceFetchIPQuery{Since: since, Limit: TraceScanIPs, ExtraIPs: extra})
 	if err != nil {
 		return TraceIPReport{}, err
 	}
@@ -130,7 +131,7 @@ func traceExtraFromAudit(rows []auditsvc.TraceIP) []string {
 }
 
 // traceMissingAuditIPs 是拉取头部 TraceExtraIPs 行里审计结果没有的 IP，再回审计补齐。
-func traceMissingAuditIPs(audit []auditsvc.TraceIP, fetchRows []TraceFetchIP) []string {
+func traceMissingAuditIPs(audit []auditsvc.TraceIP, fetchRows []contract.TraceFetchIP) []string {
 	auditKeys := make(map[string]struct{})
 	for _, row := range audit {
 		key := normTraceIP(row.IP)
@@ -193,7 +194,7 @@ func (s *Service) TraceSubscribers(ctx context.Context, window, sortKey string) 
 	if err != nil {
 		return TraceSubscriberReport{}, err
 	}
-	rows, err := fetches.TraceFetchUsers(ctx, TraceFetchUserQuery{
+	rows, err := fetches.TraceFetchUsers(ctx, contract.TraceFetchUserQuery{
 		Since: since,
 		Sort:  sortKey,
 		Limit: TraceRankLimit,
@@ -283,7 +284,7 @@ func (s *Service) TraceAccounts(ctx context.Context, window, sortKey string) (Tr
 	for _, u := range auditList {
 		userIDs = append(userIDs, u.UserID)
 	}
-	fRows, err := fetches.TraceFetchUsers(ctx, TraceFetchUserQuery{
+	fRows, err := fetches.TraceFetchUsers(ctx, contract.TraceFetchUserQuery{
 		Since:   since,
 		Sort:    fSortQuery,
 		Limit:   fLimit,
@@ -297,7 +298,7 @@ func (s *Service) TraceAccounts(ctx context.Context, window, sortKey string) (Tr
 	for _, u := range auditList {
 		auditByID[u.UserID] = u
 	}
-	fetchByID := make(map[uuid.UUID]TraceFetchUser)
+	fetchByID := make(map[uuid.UUID]contract.TraceFetchUser)
 	for _, u := range fRows {
 		fetchByID[u.UserID] = u
 	}
@@ -419,7 +420,7 @@ func (s *Service) traceWindow(window string) (string, time.Time, error) {
 	return window, since, nil
 }
 
-func (s *Service) needTraceFetches() (TraceFetches, error) {
+func (s *Service) needTraceFetches() (contract.TraceFetches, error) {
 	if s.traceFetches == nil {
 		return nil, errs.Wrap(errs.Internal, errNotWired)
 	}

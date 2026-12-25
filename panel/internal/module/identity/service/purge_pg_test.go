@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"testing"
 	"time"
@@ -378,7 +379,7 @@ func TestPGPurgeBlockedByHoldings(t *testing.T) {
 	actx := adminCtx(t, e, ctx)
 	target := e.mkUser(t, ctx, uniqEmail(t, "purge-hold"), "Passw0rdLong1")
 
-	f.subs.admin[target.ID] = AdminUserSubs{Subscriptions: []AdminSub{{ID: uuid.New(), Live: true}, {ID: uuid.New(), Live: false}}}
+	f.subs.admin[target.ID] = contract.AdminUserSubs{Subscriptions: []contract.AdminSub{{ID: uuid.New(), Live: true}, {ID: uuid.New(), Live: false}}}
 	f.wallets.bal[target.ID] = decimal.RequireFromString("12.30")
 	info, err := e.svc.PurgePreview(actx, target.ID)
 	if err != nil {
@@ -397,7 +398,7 @@ func TestPGPurgeBlockedByHoldings(t *testing.T) {
 	}
 
 	// 只剩余额：照样拒
-	f.subs.admin[target.ID] = AdminUserSubs{Subscriptions: []AdminSub{{ID: uuid.New(), Live: false}}}
+	f.subs.admin[target.ID] = contract.AdminUserSubs{Subscriptions: []contract.AdminSub{{ID: uuid.New(), Live: false}}}
 	if _, err := e.svc.PurgeUser(actx, target.ID, ""); errs.As(err) == nil || !strings.Contains(errs.As(err).Message, "余额") {
 		t.Fatalf("只剩余额也应拒，得 %v", err)
 	}
@@ -429,7 +430,7 @@ type purgeRaceCanceller struct {
 }
 
 func (c *purgeRaceCanceller) CancelUserPending(context.Context, uuid.UUID) (int, error) {
-	c.f.subs.admin[c.target] = AdminUserSubs{Subscriptions: []AdminSub{{ID: uuid.New(), Live: true}}}
+	c.f.subs.admin[c.target] = contract.AdminUserSubs{Subscriptions: []contract.AdminSub{{ID: uuid.New(), Live: true}}}
 	return 0, nil
 }
 
@@ -444,7 +445,7 @@ type purgeRaceCloser struct {
 }
 
 func (c *purgeRaceCloser) CloseUserSubscriptions(context.Context, uuid.UUID, string) (int, error) {
-	c.f.subs.admin[c.target] = AdminUserSubs{Subscriptions: []AdminSub{{ID: uuid.New(), Live: false}}}
+	c.f.subs.admin[c.target] = contract.AdminUserSubs{Subscriptions: []contract.AdminSub{{ID: uuid.New(), Live: false}}}
 	return 1, nil
 }
 
@@ -458,7 +459,7 @@ func TestPGPurgeRechecksAfterCancellingPending(t *testing.T) {
 	e.svc.UseOrderCanceller(&purgeRaceCanceller{f: f, target: target.ID})
 	e.svc.UseCommissionVoider(&fakeVoider{})
 	e.svc.UseTelegramUnbinder(&fakeUnbinder{})
-	f.subs.admin[target.ID] = AdminUserSubs{}
+	f.subs.admin[target.ID] = contract.AdminUserSubs{}
 	_, err := e.svc.PurgeUser(actx, target.ID, "")
 	if errs.As(err) == nil || errs.As(err).Code != errs.Conflict || !strings.Contains(errs.As(err).Message, "生效中的订阅") {
 		t.Fatalf("注销途中冒出一份生效订阅，应 409，得 %v", err)
@@ -478,7 +479,7 @@ func TestPGPurgeBlockedByResellerAndPaidGrants(t *testing.T) {
 	e.svc.UseTelegramUnbinder(&fakeUnbinder{})
 	actx := adminCtx(t, e, ctx)
 	target := e.mkUser(t, ctx, uniqEmail(t, "purge-sold"), "Passw0rdLong1")
-	f.subs.holdings = map[uuid.UUID]PurgeHoldings{target.ID: {ResellerSubscriptions: 3, PaidNodeGrants: 2}}
+	f.subs.holdings = map[uuid.UUID]contract.PurgeHoldings{target.ID: {ResellerSubscriptions: 3, PaidNodeGrants: 2}}
 	info, err := e.svc.PurgePreview(actx, target.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -490,7 +491,7 @@ func TestPGPurgeBlockedByResellerAndPaidGrants(t *testing.T) {
 	if _, err := e.svc.PurgeUser(actx, target.ID, ""); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
 		t.Fatalf("应 409，得 %v", err)
 	}
-	f.subs.holdings = map[uuid.UUID]PurgeHoldings{target.ID: {PaidNodeGrants: 1}}
+	f.subs.holdings = map[uuid.UUID]contract.PurgeHoldings{target.ID: {PaidNodeGrants: 1}}
 	if _, err := e.svc.PurgeUser(actx, target.ID, ""); errs.As(err) == nil || !strings.Contains(errs.As(err).Message, "节点授权") {
 		t.Fatalf("只剩付费授权也应拒，得 %v", err)
 	}

@@ -7,14 +7,14 @@ import (
 	"strings"
 	"time"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/google/uuid"
 )
 
-var _ identitysvc.OpsSubscriptions = (*Service)(nil)
+var _ contract.OpsSubscriptions = (*Service)(nil)
 
 // NodeUIDsByUser 实现 identity 的 OpsSubscriptions：用户全部订阅的节点用户号，含宽限用过的 grace_node_uid（升序、去重）。
 func (s *Service) NodeUIDsByUser(ctx context.Context, userID uuid.UUID) ([]int64, error) {
@@ -26,7 +26,7 @@ func (s *Service) NodeUIDsByUser(ctx context.Context, userID uuid.UUID) ([]int64
 }
 
 // UserIDsBySubFilter 按订阅条件给出用户 id 与排除语义。
-func (s *Service) UserIDsBySubFilter(ctx context.Context, f identitysvc.SubFilter) (ids []uuid.UUID, exclude bool, err error) {
+func (s *Service) UserIDsBySubFilter(ctx context.Context, f contract.SubFilter) (ids []uuid.UUID, exclude bool, err error) {
 	now := s.clock()
 
 	// 套餐、到期区间都说的是「当前订阅」，从没有过订阅的人不可能满足
@@ -69,7 +69,7 @@ func (s *Service) TrialUserIDs(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 // CurrentSubs 批量取用户的当前订阅摘要。
-func (s *Service) CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]identitysvc.CurrentSub, error) {
+func (s *Service) CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]contract.CurrentSub, error) {
 	rows, err := s.repo.OpsCurrentByUsers(ctx, userIDs, s.clock())
 	if err != nil {
 		return nil, subErr(err)
@@ -86,13 +86,13 @@ func (s *Service) CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uui
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[uuid.UUID]identitysvc.CurrentSub, len(rows))
+	out := make(map[uuid.UUID]contract.CurrentSub, len(rows))
 	for _, r := range rows {
 		name := ""
 		if p, ok := plans[r.PlanID]; ok {
 			name = p.Name
 		}
-		out[r.UserID] = identitysvc.CurrentSub{
+		out[r.UserID] = contract.CurrentSub{
 			PlanName:  name,
 			PeriodEnd: r.PeriodEnd,
 			Permanent: r.Permanent,
@@ -104,7 +104,7 @@ func (s *Service) CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uui
 }
 
 // Fetches 是访问明细里的订阅拉取列表。
-func (s *Service) Fetches(ctx context.Context, q identitysvc.FetchQuery) ([]identitysvc.FetchRecord, error) {
+func (s *Service) Fetches(ctx context.Context, q contract.FetchQuery) ([]contract.FetchRecord, error) {
 	// identity 按 offset+limit 取，再与审计归并后切页；这里只防无界（与 audit 同为 10000）
 	limit := q.Limit
 	if limit < 1 {
@@ -140,7 +140,7 @@ func (s *Service) Fetches(ctx context.Context, q identitysvc.FetchQuery) ([]iden
 }
 
 // UserFetches 是画像里一个用户最近 50 次拉取与近 7 天成功拉取的不同来源数。
-func (s *Service) UserFetches(ctx context.Context, userID uuid.UUID) ([]identitysvc.FetchRecord, int, error) {
+func (s *Service) UserFetches(ctx context.Context, userID uuid.UUID) ([]contract.FetchRecord, int, error) {
 	now := s.clock()
 	rows, err := s.repo.OpsUserFetches(ctx, userID, 50)
 	if err != nil {
@@ -154,7 +154,7 @@ func (s *Service) UserFetches(ctx context.Context, userID uuid.UUID) ([]identity
 }
 
 // UserFetchHistory 是用户详情「订阅记录」：一个用户在 [from, to) 内的拉取（倒序翻页）与总条数。
-func (s *Service) UserFetchHistory(ctx context.Context, userID uuid.UUID, from, to time.Time, limit, offset int) ([]identitysvc.FetchRecord, int64, error) {
+func (s *Service) UserFetchHistory(ctx context.Context, userID uuid.UUID, from, to time.Time, limit, offset int) ([]contract.FetchRecord, int64, error) {
 	if limit < 1 {
 		limit = 50
 	}
@@ -171,10 +171,10 @@ func (s *Service) UserFetchHistory(ctx context.Context, userID uuid.UUID, from, 
 	return s.opsFetchRowsToRecords(rows), total, nil
 }
 
-func (s *Service) opsFetchRowsToRecords(rows []repo.OpsFetchRow) []identitysvc.FetchRecord {
-	out := make([]identitysvc.FetchRecord, len(rows))
+func (s *Service) opsFetchRowsToRecords(rows []repo.OpsFetchRow) []contract.FetchRecord {
+	out := make([]contract.FetchRecord, len(rows))
 	for i, r := range rows {
-		out[i] = identitysvc.FetchRecord{
+		out[i] = contract.FetchRecord{
 			UserID:    r.UserID,
 			RequestID: r.RequestID,
 			IP:        s.openFetchLogField(r.IPEnc),
@@ -217,7 +217,7 @@ func normalizeIPForHMAC(ip string) string {
 
 // UserIDsByTraffic 实现 identity 的 OpsSubscriptions：按当前订阅主流量配额行的已用量圈用户 id（只保留命中的人）。
 // 没有订阅、没有流量配额行的人不满足任何流量条件；调用方只在 f 非空时调用。
-func (s *Service) UserIDsByTraffic(ctx context.Context, f identitysvc.TrafficFilter) ([]uuid.UUID, error) {
+func (s *Service) UserIDsByTraffic(ctx context.Context, f contract.TrafficFilter) ([]uuid.UUID, error) {
 	ids, err := s.repo.OpsTrafficUsers(ctx, repo.OpsTrafficMatch{Now: s.clock(), UsedMin: f.UsedMin, UsedMax: f.UsedMax, PctMin: f.PctMin})
 	return ids, subErr(err)
 }

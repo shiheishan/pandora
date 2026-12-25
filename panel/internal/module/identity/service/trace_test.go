@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/base64"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"testing"
 	"time"
 
@@ -90,7 +91,7 @@ func TestMergeTraceIPsAndOverview(t *testing.T) {
 		{IP: "198.51.100.1", Events: 3, Accounts: 1, AccountIDs: []uuid.UUID{idA}, Last: time.Unix(1, 0)},
 		{IP: "198.51.100.2", Events: 1, Last: time.Unix(2, 0)},
 	}
-	fetch := []TraceFetchIP{
+	fetch := []contract.TraceFetchIP{
 		{IP: "198.51.100.1", Fetches: 5, Accounts: 2, AccountIDs: []uuid.UUID{idA, idB}, Last: time.Unix(3, 0)},
 		{IP: "192.0.2.3", Fetches: 2, Last: time.Unix(4, 0)},
 	}
@@ -111,7 +112,7 @@ func TestMergeTraceIPsAndOverview(t *testing.T) {
 	}
 
 	aSet := auditsvc.TraceIPSet{DistinctIPs: 2, Logins: 1, LoginFailures: 0}
-	fSet := TraceFetchIPSet{DistinctIPs: 2, Fetches: 7, Failures: 0}
+	fSet := contract.TraceFetchIPSet{DistinctIPs: 2, Fetches: 7, Failures: 0}
 	ov := traceOverview(aSet, fSet, merged, locate)
 	if ov.DistinctIPs != 3 || ov.DistinctIPsApprox {
 		t.Fatalf("DistinctIPs=%d approx=%v", ov.DistinctIPs, ov.DistinctIPsApprox)
@@ -165,12 +166,12 @@ func TestCombineTraceAccounts(t *testing.T) {
 			},
 		},
 	}
-	fetch := map[uuid.UUID]TraceFetchUser{
+	fetch := map[uuid.UUID]contract.TraceFetchUser{
 		uid: {
 			UserID:      uid,
 			DistinctIPs: 2,
 			SharedIPs:   1,
-			IPs: []TraceIPCount{
+			IPs: []contract.TraceIPCount{
 				{IP: "198.51.100.10", Count: 4, Shared: true},
 				{IP: "203.0.113.2", Count: 2, Shared: false},
 			},
@@ -178,7 +179,7 @@ func TestCombineTraceAccounts(t *testing.T) {
 		fetchOnly: {
 			UserID:      fetchOnly,
 			DistinctIPs: 1,
-			IPs:         []TraceIPCount{{IP: "192.0.2.1", Count: 1}},
+			IPs:         []contract.TraceIPCount{{IP: "192.0.2.1", Count: 1}},
 		},
 	}
 	rows := combineTraceAccounts(audit, fetch, locate)

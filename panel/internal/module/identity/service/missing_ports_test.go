@@ -13,7 +13,7 @@ func TestMissingPortsZeroValueListsAllRequired(t *testing.T) {
 		"StaffGuard",
 		"VerificationMailer",
 		"RosterNotifier",
-		"OpsSubscriptions",
+		"contract.OpsSubscriptions",
 		"OpsOrders",
 		"OpsWallets",
 		"OpsTelegram",
@@ -28,7 +28,7 @@ func TestMissingPortsZeroValueListsAllRequired(t *testing.T) {
 		"OrderCanceller",
 		"CommissionVoider",
 		"TelegramUnbinder",
-		"TraceFetches",
+		"contract.TraceFetches",
 		"AccessBlocks",
 		"TraceRules",
 	}

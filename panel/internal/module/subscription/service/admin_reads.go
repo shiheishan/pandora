@@ -5,16 +5,16 @@ package service
 import (
 	"context"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
 // AdminSubs 批量取用户的全部订阅（后台用户列表、详情）；每个入参用户都在结果里。
-func (s *Service) AdminSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]identitysvc.AdminUserSubs, error) {
+func (s *Service) AdminSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]contract.AdminUserSubs, error) {
 	if len(userIDs) == 0 {
-		return map[uuid.UUID]identitysvc.AdminUserSubs{}, nil
+		return map[uuid.UUID]contract.AdminUserSubs{}, nil
 	}
 	summaries, _, err := s.summarize(ctx, userIDs)
 	if err != nil {
@@ -26,16 +26,16 @@ func (s *Service) AdminSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.
 	if err != nil {
 		return nil, subErr(err)
 	}
-	out := make(map[uuid.UUID]identitysvc.AdminUserSubs, len(userIDs))
+	out := make(map[uuid.UUID]contract.AdminUserSubs, len(userIDs))
 	for _, uid := range userIDs {
 		us := summaries[uid]
-		subs := make([]identitysvc.AdminSub, 0, len(us.Subscriptions))
+		subs := make([]contract.AdminSub, 0, len(us.Subscriptions))
 		for _, sm := range us.Subscriptions {
 			sub := adminSubFrom(sm, onlineBySub[sm.ID])
 			_, sub.IsTrial = trialSubs[sm.ID]
 			subs = append(subs, sub)
 		}
-		var current *identitysvc.AdminSub
+		var current *contract.AdminSub
 		if us.Current != nil {
 			for i := range subs {
 				if subs[i].ID == us.Current.ID {
@@ -45,7 +45,7 @@ func (s *Service) AdminSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.
 				}
 			}
 		}
-		out[uid] = identitysvc.AdminUserSubs{
+		out[uid] = contract.AdminUserSubs{
 			Subscriptions: subs,
 			Current:       current,
 		}
@@ -75,10 +75,10 @@ func (s *Service) adminOnlineCounts(ctx context.Context, summaries map[uuid.UUID
 	return counts
 }
 
-func adminSubFrom(sm Summary, online int) identitysvc.AdminSub {
-	quotas := make([]identitysvc.AdminQuota, 0, len(sm.Quotas))
+func adminSubFrom(sm Summary, online int) contract.AdminSub {
+	quotas := make([]contract.AdminQuota, 0, len(sm.Quotas))
 	for _, q := range sm.Quotas {
-		quotas = append(quotas, identitysvc.AdminQuota{
+		quotas = append(quotas, contract.AdminQuota{
 			Metric:    q.Metric,
 			Period:    q.Period,
 			Limit:     q.Limit,
@@ -86,7 +86,7 @@ func adminSubFrom(sm Summary, online int) identitysvc.AdminSub {
 			Remaining: q.Remaining,
 		})
 	}
-	return identitysvc.AdminSub{
+	return contract.AdminSub{
 		ID:                   sm.ID,
 		PlanID:               sm.PlanID,
 		Label:                sm.Label,
@@ -115,10 +115,10 @@ func adminSubFrom(sm Summary, online int) identitysvc.AdminSub {
 
 // PurgeHoldings 是挡着彻底删除、但 AdminSubs 不含的持有：还在生效的分销订阅（卖给客户的）与还有效的付费节点授权。
 // 彻底删除不替分销商终止客户的订阅，也不删掉付费授权而不退钱（Q4 口径，协调线程 12-01 定）。
-func (s *Service) PurgeHoldings(ctx context.Context, userID uuid.UUID) (identitysvc.PurgeHoldings, error) {
+func (s *Service) PurgeHoldings(ctx context.Context, userID uuid.UUID) (contract.PurgeHoldings, error) {
 	resellerLive, paidGrants, err := s.repo.PurgeHoldingCounts(ctx, userID, s.clock())
 	if err != nil {
-		return identitysvc.PurgeHoldings{}, subErr(err)
+		return contract.PurgeHoldings{}, subErr(err)
 	}
-	return identitysvc.PurgeHoldings{ResellerSubscriptions: int(resellerLive), PaidNodeGrants: int(paidGrants)}, nil
+	return contract.PurgeHoldings{ResellerSubscriptions: int(resellerLive), PaidNodeGrants: int(paidGrants)}, nil
 }

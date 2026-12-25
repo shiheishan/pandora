@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"testing"
 	"time"
@@ -35,9 +36,9 @@ func sortEnv(t *testing.T) (*env, *opsFakes, []User, func(UserFilter, UserSort, 
 	for i, v := range []string{"10.00", "0", "250.50", "3.00"} {
 		f.wallets.bal[u[i].ID] = decimal.RequireFromString(v)
 	}
-	f.subs.current[u[0].ID] = CurrentSub{PeriodEnd: day(11, 20)}
-	f.subs.current[u[1].ID] = CurrentSub{PeriodEnd: day(11, 5)}
-	f.subs.current[u[3].ID] = CurrentSub{PeriodEnd: day(11, 12)}
+	f.subs.current[u[0].ID] = contract.CurrentSub{PeriodEnd: day(11, 20)}
+	f.subs.current[u[1].ID] = contract.CurrentSub{PeriodEnd: day(11, 5)}
+	f.subs.current[u[3].ID] = contract.CurrentSub{PeriodEnd: day(11, 12)}
 	reason := "pg 排序用例设置邀请人"
 	for _, p := range [][2]int{{1, 0}, {2, 0}, {3, 1}} {
 		if err := e.svc.AdminSetReferrer(actx, u[p[0]].ID, &u[p[1]].ID, reason); err != nil {

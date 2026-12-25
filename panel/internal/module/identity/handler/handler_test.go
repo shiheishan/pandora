@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -95,11 +96,11 @@ func (f *fakeSvc) UserDetail(_ context.Context, id uuid.UUID) (service.UserDetai
 	orderID := uuid.MustParse("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
 	prov := "offline"
 	provName := "线下"
-	sub := service.AdminSub{
+	sub := contract.AdminSub{
 		ID: subID, Label: &label, PlanName: "基础套餐", PlanVersion: 2, Status: "active",
 		PeriodStart: periodStart, PeriodEnd: periodEnd,
 		Amount: decimal.RequireFromString("12.34"),
-		Quotas: []service.AdminQuota{{
+		Quotas: []contract.AdminQuota{{
 			Metric: "traffic.bytes", Limit: &lim, Consumed: 42, Remaining: &lim,
 		}},
 		DeviceLimitOverride: &devLim, PlanMaxDevices: &planMax, OnlineDevices: 1,
@@ -113,7 +114,7 @@ func (f *fakeSvc) UserDetail(_ context.Context, id uuid.UUID) (service.UserDetai
 			Current: &current,
 		},
 		EmailVerified: true, IsAdmin: false, ReferralCount: 3, OrderCount: 7,
-		Subscriptions: []service.AdminSub{sub},
+		Subscriptions: []contract.AdminSub{sub},
 		RecentOrders: []service.AdminOrderRow{{
 			ID: orderID, OrderNo: "ORD-1", UserEmail: "u@example.test", Kind: "new", Status: "paid",
 			Total: decimal.RequireFromString("12.34"), Payable: decimal.RequireFromString("12.34"),
@@ -390,9 +391,9 @@ func TestAdminUserJSONKeys(t *testing.T) {
 	periodEnd := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
 	withCurrent := uuid.MustParse("d1111111-1111-4111-8111-111111111111")
 	noCurrent := uuid.MustParse("d2222222-2222-4222-8222-222222222222")
-	curSub := &service.AdminSub{
+	curSub := &contract.AdminSub{
 		ID: withCurrent, PlanName: "Pro", Status: "active", PeriodEnd: periodEnd,
-		Quotas:              []service.AdminQuota{{Metric: "traffic.bytes", Limit: &lim, Consumed: 10, Remaining: &remaining}},
+		Quotas:              []contract.AdminQuota{{Metric: "traffic.bytes", Limit: &lim, Consumed: 10, Remaining: &remaining}},
 		DeviceLimitOverride: &devLim, OnlineDevices: 2,
 	}
 	f := &fakeSvc{rows: []service.UserListItem{

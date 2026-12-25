@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -11,10 +12,10 @@ import (
 type TraceClientReport struct {
 	Window   string
 	Since    time.Time
-	Families []TraceFetchClient
-	Results  []TraceFetchClient
+	Families []contract.TraceFetchClient
+	Results  []contract.TraceFetchClient
 	// Kinds 是按订阅类型（分销 / 零售）的汇总
-	Kinds []TraceFetchClient
+	Kinds []contract.TraceFetchClient
 }
 
 // TraceClients 返回时间窗内的客户端家族与返回结果汇总；只有统计，没有 IP，不写审计。

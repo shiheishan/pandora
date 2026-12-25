@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 func TestPGUserSubFetchesRangeAndGuards(t *testing.T) {
 	e, ctx, fs := opsEnv(t)
 	u := e.mkUser(t, ctx, uniqEmail(t, "sf"), "Passw0rdLong1").ID
-	fs.userFetches = []FetchRecord{{IP: "203.0.113.9", Result: "ok"}}
+	fs.userFetches = []contract.FetchRecord{{IP: "203.0.113.9", Result: "ok"}}
 	actx := asAdmin(ctx, uuid.New())
 
 	page, err := e.svc.UserSubFetches(actx, u, UserFetchQuery{Limit: 20, Offset: 40})
@@ -57,7 +58,7 @@ func TestPGUserSubFetchesRangeAndGuards(t *testing.T) {
 func TestPGUserSubFetchesMasksIPAndAuditsTheQuery(t *testing.T) {
 	e, ctx, fs := opsEnv(t)
 	u := e.mkUser(t, ctx, uniqEmail(t, "sfm"), "Passw0rdLong1").ID
-	fs.userFetches = []FetchRecord{{IP: "203.0.113.9", UserAgent: "clash-verge/v2", Result: "ok"}}
+	fs.userFetches = []contract.FetchRecord{{IP: "203.0.113.9", UserAgent: "clash-verge/v2", Result: "ok"}}
 	actx := asAdmin(ctx, uuid.New())
 
 	page, err := e.svc.UserSubFetches(actx, u, UserFetchQuery{Limit: 50})
@@ -99,7 +100,7 @@ func (failingSubFetchAudit) RecordSubFetchView(context.Context, uuid.UUID, map[s
 func TestPGUserSubFetchesFailClosed(t *testing.T) {
 	e, ctx, fs := opsEnv(t)
 	u := e.mkUser(t, ctx, uniqEmail(t, "sff"), "Passw0rdLong1").ID
-	fs.userFetches = []FetchRecord{{IP: "203.0.113.9", Result: "ok"}}
+	fs.userFetches = []contract.FetchRecord{{IP: "203.0.113.9", Result: "ok"}}
 	actx := asAdmin(ctx, uuid.New())
 
 	fs.historyErr = errors.New("db down")

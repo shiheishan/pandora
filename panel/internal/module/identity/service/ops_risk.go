@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"sort"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ func (s *Service) UserProfile(ctx context.Context, userID uuid.UUID) (UserProfil
 		Events:         []ProfileEvent{},
 		IPs:            []ProfileIP{},
 		Related:        []UserRef{},
-		Fetches:        []FetchRecord{},
+		Fetches:        []contract.FetchRecord{},
 		RegisteredIP:   activity.RegisteredIP,
 		FetchSources7d: 0,
 	}
@@ -123,7 +124,7 @@ func (s *Service) UserProfile(ctx context.Context, userID uuid.UUID) (UserProfil
 		} else {
 			out.Fetches = fetches
 			if out.Fetches == nil {
-				out.Fetches = []FetchRecord{}
+				out.Fetches = []contract.FetchRecord{}
 			}
 			out.FetchSources7d = sources
 		}
@@ -167,7 +168,7 @@ func (s *Service) IPClusters(ctx context.Context, includeReviewed bool) ([]IPClu
 		}
 	}
 
-	subsMap := map[uuid.UUID]CurrentSub{}
+	subsMap := map[uuid.UUID]contract.CurrentSub{}
 	if len(allIDs) > 0 {
 		subs, err := s.needSubs()
 		if err != nil {

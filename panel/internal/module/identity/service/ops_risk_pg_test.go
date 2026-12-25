@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestPGUserProfile(t *testing.T) {
 	e, ctx, fs := opsEnv(t)
 	ip := "203.0.113.60"
 	u1, _, _, _, admin, actx := riskUsers(t, e, ctx, "prof", ip)
-	fs.userFetches = []FetchRecord{{Result: "ok", At: time.Now()}}
+	fs.userFetches = []contract.FetchRecord{{Result: "ok", At: time.Now()}}
 	fs.sources = 3
 
 	prof, err := e.svc.UserProfile(asAdmin(ctx, admin), u1)
@@ -186,7 +187,7 @@ func TestPGAccessLog(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	fs.fetches = []FetchRecord{{UserID: &u1, Result: "ok", At: now.Add(-time.Hour)}}
+	fs.fetches = []contract.FetchRecord{{UserID: &u1, Result: "ok", At: now.Add(-time.Hour)}}
 	items, err = e.svc.AccessLog(actx, AccessLogQuery{User: u1.String()})
 	if err != nil {
 		t.Fatal(err)
@@ -329,8 +330,8 @@ func TestPGIPClustersAndReview(t *testing.T) {
 
 	planLive := "季付"
 	planOld := "旧套餐"
-	fs.current[u1] = CurrentSub{PlanName: planLive, Live: true}
-	fs.current[u2] = CurrentSub{PlanName: planOld, Live: false}
+	fs.current[u1] = contract.CurrentSub{PlanName: planLive, Live: true}
+	fs.current[u2] = contract.CurrentSub{PlanName: planOld, Live: false}
 
 	clusters, err := e.svc.IPClusters(asAdmin(ctx, admin), false)
 	if err != nil {

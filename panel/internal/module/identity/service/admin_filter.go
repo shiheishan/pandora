@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"unicode/utf8"
 
@@ -102,7 +103,7 @@ func (s *Service) userListQuery(ctx context.Context, f UserFilter) (repo.UserLis
 	}
 	c.InviteesMin = f.InviteesMin
 
-	sf := SubFilter{State: f.SubState, PlanID: f.PlanID, ExpireFrom: f.ExpireFrom, ExpireTo: f.ExpireTo}
+	sf := contract.SubFilter{State: f.SubState, PlanID: f.PlanID, ExpireFrom: f.ExpireFrom, ExpireTo: f.ExpireTo}
 	if f.ExpireFrom != nil && f.ExpireTo != nil && !f.ExpireFrom.Before(*f.ExpireTo) {
 		fields["expire_to"] = "结束时间要晚于开始时间"
 	}
@@ -165,7 +166,7 @@ func (s *Service) userListQuery(ctx context.Context, f UserFilter) (repo.UserLis
 		}
 		q.Sets = append(q.Sets, repo.IDSet{IDs: ids, Exclude: exclude})
 	}
-	if tf := (TrafficFilter{UsedMin: f.TrafficUsedMin, UsedMax: f.TrafficUsedMax, PctMin: f.TrafficPctMin}); !tf.Empty() {
+	if tf := (contract.TrafficFilter{UsedMin: f.TrafficUsedMin, UsedMax: f.TrafficUsedMax, PctMin: f.TrafficPctMin}); !tf.Empty() {
 		subs, err := s.needSubs()
 		if err != nil {
 			return repo.UserListQuery{}, err

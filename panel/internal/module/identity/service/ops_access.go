@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"sort"
 	"strings"
 
@@ -185,7 +186,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 	fetchLimit := limit + offset
 	var err error
 	var audits []auditsvc.AccessEvent
-	var fetches []FetchRecord
+	var fetches []contract.FetchRecord
 	var hits []BlockedHit
 
 	if category != "subscribe" && category != accessBlocked {
@@ -217,7 +218,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 		if err != nil {
 			return nil, err
 		}
-		fetches, err = subs.Fetches(ctx, FetchQuery{
+		fetches, err = subs.Fetches(ctx, contract.FetchQuery{
 			IP:          ip,
 			FilterUsers: filterActors,
 			UserIDs:     actorIDs,

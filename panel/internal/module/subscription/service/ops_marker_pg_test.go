@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
@@ -47,7 +47,7 @@ func TestOpsFetchMarkedAndExcludedPG(t *testing.T) {
 	}
 
 	since := time.Now().Add(-time.Hour)
-	ips, err := de.svc.TraceFetchIPs(ctx, identitysvc.TraceFetchIPQuery{Since: since, ExtraIPs: []string{opsIP, userIP}})
+	ips, err := de.svc.TraceFetchIPs(ctx, contract.TraceFetchIPQuery{Since: since, ExtraIPs: []string{opsIP, userIP}})
 	if err != nil {
 		t.Fatalf("溯源按 IP: %v", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +136,7 @@ func TestPGBulkSubFilterAndSamples(t *testing.T) {
 	}
 
 	pe := time.Now().UTC().Add(30 * 24 * time.Hour).Truncate(time.Second)
-	fs.current[a.ID] = CurrentSub{PlanName: "月付", PeriodEnd: pe, Live: true, LiveCount: 2}
+	fs.current[a.ID] = contract.CurrentSub{PlanName: "月付", PeriodEnd: pe, Live: true, LiveCount: 2}
 	prev, err = e.svc.PreviewBulk(actx, UserFilter{Query: tag})
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +194,7 @@ func TestPGExportUsers(t *testing.T) {
 	if err := e.svc.AssignGroup(actx, c.ID, &gid); err != nil {
 		t.Fatal(err)
 	}
-	fs.current[a.ID] = CurrentSub{LiveCount: 2, Live: true, PlanName: "p"}
+	fs.current[a.ID] = contract.CurrentSub{LiveCount: 2, Live: true, PlanName: "p"}
 
 	rows, err := e.svc.ExportUsers(actx, UserFilter{Query: tag}, 2)
 	if err != nil || len(rows) != 2 {
@@ -241,7 +242,7 @@ func TestPGBulkRecipients(t *testing.T) {
 	_ = e.mkUser(t, ctx, uniqEmail(t, tag+"-b"), "Passw0rdLong1")
 	_ = e.mkUser(t, ctx, uniqEmail(t, tag+"-c"), "Passw0rdLong1")
 	pe := time.Now().UTC().Add(7 * 24 * time.Hour)
-	fs.current[a.ID] = CurrentSub{PlanName: "月付", PeriodEnd: pe, Live: true, LiveCount: 1}
+	fs.current[a.ID] = contract.CurrentSub{PlanName: "月付", PeriodEnd: pe, Live: true, LiveCount: 1}
 
 	rec, total, err := e.svc.BulkRecipients(actx, UserFilter{Query: tag}, 2)
 	if err != nil || rec != nil || total != 3 {

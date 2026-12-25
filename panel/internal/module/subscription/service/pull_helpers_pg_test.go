@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
@@ -70,14 +70,14 @@ type fakeOwners struct {
 	groups map[uuid.UUID]*uuid.UUID
 }
 
-func (f *fakeOwners) Get(_ context.Context, id uuid.UUID) (identitysvc.User, error) {
+func (f *fakeOwners) Get(_ context.Context, id uuid.UUID) (contract.Owner, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st, ok := f.status[id]
 	if !ok {
 		st = "active"
 	}
-	return identitysvc.User{ID: id, Email: "owner@example.test", Status: st, UserGroupID: f.groups[id]}, nil
+	return contract.Owner{ID: id, Email: "owner@example.test", Status: st, UserGroupID: f.groups[id]}, nil
 }
 
 func (f *fakeOwners) set(id uuid.UUID, status string) {

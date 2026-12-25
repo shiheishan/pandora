@@ -22,7 +22,7 @@ const (
 	adjustReason = "管理员调整"
 )
 
-// AdminNotes 由 identity 实现（*identitysvc.Service 直接满足）：「调整」表单里的备注是属主账号的后台备注，表归 identity。
+// AdminNotes 由 identity 实现（*contract.Service 直接满足）：「调整」表单里的备注是属主账号的后台备注，表归 identity。
 // displayName 传 nil 表示不改显示名；加入调用方事务，先锁用户行。
 type AdminNotes interface {
 	AdminSetNote(ctx context.Context, userID uuid.UUID, displayName, adminNote *string) error

@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"time"
 
-	"github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/gin-gonic/gin"
 )
@@ -40,7 +40,7 @@ func (h *Handler) traceClients(c *gin.Context) {
 	httpx.OK(c, traceClientsResponse{Window: r.Window, Since: r.Since, Families: traceClientRows(r.Families), Results: traceClientRows(r.Results), Kinds: traceClientRows(r.Kinds)})
 }
 
-func traceClientRows(in []service.TraceFetchClient) []traceClientResponse {
+func traceClientRows(in []contract.TraceFetchClient) []traceClientResponse {
 	out := make([]traceClientResponse, 0, len(in))
 	for _, r := range in {
 		out = append(out, traceClientResponse(r))

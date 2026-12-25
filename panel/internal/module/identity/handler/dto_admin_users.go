@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/identity/service"
@@ -112,7 +113,7 @@ type admPoolRefResponse struct {
 	Name string `json:"name"`
 }
 
-func admTrafficFromQuotas(quotas []service.AdminQuota) admTrafficResponse {
+func admTrafficFromQuotas(quotas []contract.AdminQuota) admTrafficResponse {
 	for _, q := range quotas {
 		if q.Metric == admMetricTraffic {
 			return admTrafficResponse{Limit: q.Limit, Consumed: q.Consumed, Remaining: q.Remaining}
@@ -121,7 +122,7 @@ func admTrafficFromQuotas(quotas []service.AdminQuota) admTrafficResponse {
 	return admTrafficResponse{Limit: nil, Consumed: 0}
 }
 
-func admDeviceLimitFromSub(s *service.AdminSub) int {
+func admDeviceLimitFromSub(s *contract.AdminSub) int {
 	if s == nil {
 		return 0
 	}
@@ -134,7 +135,7 @@ func admDeviceLimitFromSub(s *service.AdminSub) int {
 	return 0
 }
 
-func admCurrentSubFrom(s *service.AdminSub) *admCurrentSubResponse {
+func admCurrentSubFrom(s *contract.AdminSub) *admCurrentSubResponse {
 	if s == nil {
 		return nil
 	}
@@ -152,7 +153,7 @@ func admCurrentSubFrom(s *service.AdminSub) *admCurrentSubResponse {
 	}
 }
 
-func admQuotaFrom(q service.AdminQuota) admQuotaResponse {
+func admQuotaFrom(q contract.AdminQuota) admQuotaResponse {
 	return admQuotaResponse{
 		Metric:    q.Metric,
 		Period:    q.Period,
@@ -162,7 +163,7 @@ func admQuotaFrom(q service.AdminQuota) admQuotaResponse {
 	}
 }
 
-func admSubscriptionFrom(cc *admCents, s service.AdminSub) admSubscriptionResponse {
+func admSubscriptionFrom(cc *admCents, s contract.AdminSub) admSubscriptionResponse {
 	ps, pe := s.PeriodStart, s.PeriodEnd
 	quotas := make([]admQuotaResponse, 0, len(s.Quotas))
 	for _, q := range s.Quotas {

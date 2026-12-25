@@ -7,6 +7,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"time"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
@@ -82,7 +83,7 @@ type Service struct {
 
 	// 批量运营与风控（ops_types.go）：ops 是 audit 的读与复核写；subs 由 subscription 实现、queue 是 asynq 客户端，装配时注入。
 	ops    auditOps
-	subs   OpsSubscriptions
+	subs   contract.OpsSubscriptions
 	orders OpsOrders
 	queue  JobQueue
 
@@ -99,7 +100,7 @@ type Service struct {
 	geo *geoip.Resolver
 
 	// 溯源总览（trace.go）：拉取这一路由 subscription 实现，装配时注入。
-	traceFetches TraceFetches
+	traceFetches contract.TraceFetches
 
 	// 访问日志的「被拦截」一路（ops_access.go）：security 实现，装配时注入。
 	blocks AccessBlocks
@@ -254,7 +255,7 @@ func (s *Service) MissingPorts() []string {
 		{"StaffGuard", s.staff != nil},
 		{"VerificationMailer", s.mailer != nil},
 		{"RosterNotifier", s.roster != nil},
-		{"OpsSubscriptions", s.subs != nil},
+		{"contract.OpsSubscriptions", s.subs != nil},
 		{"OpsOrders", s.orders != nil},
 		{"OpsWallets", s.wallets != nil},
 		{"OpsTelegram", s.telegram != nil},
@@ -269,7 +270,7 @@ func (s *Service) MissingPorts() []string {
 		{"OrderCanceller", s.cancelOrders != nil},
 		{"CommissionVoider", s.voidCommission != nil},
 		{"TelegramUnbinder", s.tgUnbind != nil},
-		{"TraceFetches", s.traceFetches != nil},
+		{"contract.TraceFetches", s.traceFetches != nil},
 		{"AccessBlocks", s.blocks != nil},
 		{"TraceRules", s.traceRules != nil},
 	} {

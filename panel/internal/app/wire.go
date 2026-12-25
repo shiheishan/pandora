@@ -254,8 +254,10 @@ func buildServices(r *runtime) (*services, error) {
 	nodeSvc.UseGeo(geo)
 	// 分流的「国家/地区」条件按国家从外部城市库导出网段（只算用到的国家、在后台算）；没有城市库时用了这个条件的节点跳过并写原因，
 	// 城市库之后才放上的，外部库接上后自动重算下发
-	if sets := geoip.NewCountrySets(geo.External(), r.log); sets != nil {
-		nodeSvc.UseGeoIPSets(sets)
+	if geo != nil {
+		if sets := geoip.NewCountrySets(geo.External(), r.log); sets != nil {
+			nodeSvc.UseGeoIPSets(sets)
+		}
 	}
 	subSvc.UseGeo(geo)
 	giftcardSvc := giftcardsvc.New(giftcardrepo.New(r.db), txm, auditSvc, idemSvc, catalogSvc, subSvc, ledgerSvc, identitySvc, keys, sealer)
@@ -278,10 +280,16 @@ func buildServices(r *runtime) (*services, error) {
 			r.log.Warn("打开纯真库失败，IP 画像的归属单位只用外部库", zap.String("qqwry_db", p), zap.Error(err))
 		} else {
 			qq = q
-			geo.UseQQWry(q) // 纯真也投一票国家（与 ip2region、外部库多数表决），见 geoip/arbitrate.go
+			if geo != nil {
+				geo.UseQQWry(q) // 纯真也投一票国家（与 ip2region、外部库多数表决），见 geoip/arbitrate.go
+			}
 		}
 	}
-	if ext := geo.External(); qq != nil || ext != nil {
+	var ext *geoip.External
+	if geo != nil {
+		ext = geo.External()
+	}
+	if qq != nil || ext != nil {
 		securitySvc.UseOwner(ownerChain{q: qq, ext: ext})
 	}
 	if geo != nil {
@@ -346,7 +354,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 可下发线路的来源（UseNodeSource）由 node 模块装配，没装配时生效订阅的拉取回 503
 	subSvc.UseDelivery(subsvc.Delivery{
 		Settings: settingsSvc,
-		Owners:   identitySvc,
+		Owners:   identityOwnerAdapter{s: identitySvc},
 		Hasher:   keys,
 		Limiter:  limiter,
 		// 订阅附加设置（信息节点、协议前缀）也在 settings；订阅域名分组是 subscription 自己的表

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"testing"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -90,7 +91,7 @@ func TestExportUsersWithOrders(t *testing.T) {
 	e, ctx := newEnv(t)
 	actx := adminCtx(t, e, ctx)
 
-	fs := &fakeOpsSubs{current: map[uuid.UUID]CurrentSub{}}
+	fs := &fakeOpsSubs{current: map[uuid.UUID]contract.CurrentSub{}}
 	e.svc.UseOpsSubscriptions(fs)
 
 	tag := bulkTag(t)

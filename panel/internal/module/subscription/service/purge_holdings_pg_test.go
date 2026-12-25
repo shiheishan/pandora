@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 )
 
 // TestPurgeHoldingsPG：挡着彻底删除的分销订阅与付费节点授权（协调线程 12-01 定）。
@@ -48,10 +48,10 @@ func TestPurgeHoldingsPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (identitysvc.PurgeHoldings{ResellerSubscriptions: 2, PaidNodeGrants: 1}); got != want {
+	if want := (contract.PurgeHoldings{ResellerSubscriptions: 2, PaidNodeGrants: 1}); got != want {
 		t.Fatalf("持有 %+v，期望 %+v（自己用的那份 %s 不算）", got, want, own.ID)
 	}
-	if got, err := e.svc.PurgeHoldings(ctx, newUser(t, e, ctx)); err != nil || got != (identitysvc.PurgeHoldings{}) {
+	if got, err := e.svc.PurgeHoldings(ctx, newUser(t, e, ctx)); err != nil || got != (contract.PurgeHoldings{}) {
 		t.Fatalf("什么都没有的人 %+v %v", got, err)
 	}
 }

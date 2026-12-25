@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"time"
 
@@ -216,7 +217,7 @@ type UserRow struct {
 	// Balance 是可用余额
 	Balance decimal.Decimal
 	// Current 是当前订阅，没有订阅为 nil
-	Current *AdminSub
+	Current *contract.AdminSub
 }
 
 // UserRef 是一个用户的 id 与邮箱。
@@ -242,7 +243,7 @@ type UserDetail struct {
 
 	// 下面经端口由别的模块补（admin_views.go）
 	// Subscriptions 按创建时间倒序；永不为 nil
-	Subscriptions []AdminSub
+	Subscriptions []contract.AdminSub
 	// RecentOrders 是最近 20 单；永不为 nil
 	RecentOrders []AdminOrderRow
 	// PaidTotal 是实付合计（与 OpsOrders.UserOrderStats 同口径）

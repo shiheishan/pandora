@@ -54,7 +54,7 @@ type Catalog interface {
 	NodeBindPlans(ctx context.Context, nodeID uuid.UUID) (plans []uuid.UUID, open bool, err error)
 }
 
-// Users 是 subscription 要的用户读取面；*identitysvc.Service 直接满足。
+// Users 是 subscription 要的用户读取面；*contract.Service 直接满足。
 type Users interface {
 	// Emails 批量取用户邮箱（一条 SQL）。
 	Emails(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)

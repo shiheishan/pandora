@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/google/uuid"
 )
 
@@ -64,7 +64,7 @@ func TestTraceFetchIPsPG(t *testing.T) {
 	ctx := de.txCtx()
 	a, b, ip1, ip2, ip3 := traceFixture(t, de, ctx)
 
-	set, err := de.svc.TraceFetchIPs(ctx, identitysvc.TraceFetchIPQuery{
+	set, err := de.svc.TraceFetchIPs(ctx, contract.TraceFetchIPQuery{
 		Since:    time.Now().Add(-time.Hour),
 		Limit:    0,
 		ExtraIPs: []string{ip1, ip2, ip3},
@@ -85,7 +85,7 @@ func TestTraceFetchIPsPG(t *testing.T) {
 		t.Fatalf("Failures = %d，至少 2（ip2 error + ip3 not_found）", set.Failures)
 	}
 
-	byIP := make(map[string]identitysvc.TraceFetchIP, len(set.Rows))
+	byIP := make(map[string]contract.TraceFetchIP, len(set.Rows))
 	for _, r := range set.Rows {
 		byIP[r.IP] = r
 	}
@@ -127,7 +127,7 @@ func TestTraceFetchIPsPG(t *testing.T) {
 	}
 }
 
-func traceFetchIPIndex(rows []identitysvc.TraceFetchIP, ip string) int {
+func traceFetchIPIndex(rows []contract.TraceFetchIP, ip string) int {
 	for i := range rows {
 		if rows[i].IP == ip {
 			return i
@@ -141,7 +141,7 @@ func TestTraceFetchIPsHeadPG(t *testing.T) {
 	ctx := de.txCtx()
 	_, _, ip1, ip2, ip3 := traceFixture(t, de, ctx)
 
-	set, err := de.svc.TraceFetchIPs(ctx, identitysvc.TraceFetchIPQuery{
+	set, err := de.svc.TraceFetchIPs(ctx, contract.TraceFetchIPQuery{
 		Since: time.Now().Add(-time.Hour),
 		Limit: 5000,
 	})
@@ -164,7 +164,7 @@ func TestTraceFetchUsersPG(t *testing.T) {
 	ctx := de.txCtx()
 	a, b, ip1, ip2, _ := traceFixture(t, de, ctx)
 
-	users, err := de.svc.TraceFetchUsers(ctx, identitysvc.TraceFetchUserQuery{
+	users, err := de.svc.TraceFetchUsers(ctx, contract.TraceFetchUserQuery{
 		Since:   time.Now().Add(-time.Hour),
 		Sort:    "fetches",
 		Limit:   0,
@@ -217,7 +217,7 @@ func TestTraceFetchUsersPG(t *testing.T) {
 		t.Errorf("B SharedIPs = %d，期望 1", ub.SharedIPs)
 	}
 
-	empty, err := de.svc.TraceFetchUsers(ctx, identitysvc.TraceFetchUserQuery{
+	empty, err := de.svc.TraceFetchUsers(ctx, contract.TraceFetchUserQuery{
 		Since:   time.Now().Add(time.Hour),
 		Sort:    "fetches",
 		UserIDs: []uuid.UUID{a, b},
@@ -238,7 +238,7 @@ func TestTraceFetchUsersSortsPG(t *testing.T) {
 	since := time.Now().Add(-time.Hour)
 	for _, key := range []string{"fetches", "ips", "ua_kinds", "failures", "last", "shared_ips"} {
 		t.Run(key, func(t *testing.T) {
-			users, err := de.svc.TraceFetchUsers(ctx, identitysvc.TraceFetchUserQuery{
+			users, err := de.svc.TraceFetchUsers(ctx, contract.TraceFetchUserQuery{
 				Since: since,
 				Sort:  key,
 				Limit: 500,
@@ -280,17 +280,17 @@ func containsID(ids []uuid.UUID, id uuid.UUID) bool {
 }
 
 // findTraceUser 在结果里找用户。
-func findTraceUser(users []identitysvc.TraceFetchUser, id uuid.UUID) (identitysvc.TraceFetchUser, bool) {
+func findTraceUser(users []contract.TraceFetchUser, id uuid.UUID) (contract.TraceFetchUser, bool) {
 	for _, u := range users {
 		if u.UserID == id {
 			return u, true
 		}
 	}
-	return identitysvc.TraceFetchUser{}, false
+	return contract.TraceFetchUser{}, false
 }
 
 // traceUserIndex 返回用户在排行中的下标，找不到为 -1。
-func traceUserIndex(users []identitysvc.TraceFetchUser, id uuid.UUID) int {
+func traceUserIndex(users []contract.TraceFetchUser, id uuid.UUID) int {
 	for i, u := range users {
 		if u.UserID == id {
 			return i

@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 )
@@ -43,9 +43,9 @@ type DeliverySettings interface {
 	SiteURL(ctx context.Context) string
 }
 
-// Owners 是拉取时看订阅主人账号状态的读取面；*identitysvc.Service 直接满足。
+// Owners 是拉取时看订阅主人账号状态的读取面；*contract.Service 直接满足。
 type Owners interface {
-	Get(ctx context.Context, id uuid.UUID) (identitysvc.User, error)
+	Get(ctx context.Context, id uuid.UUID) (contract.Owner, error)
 }
 
 // Hasher 对拉取日志里的 IP、UA 做 HMAC；*crypto.Keys 直接满足。

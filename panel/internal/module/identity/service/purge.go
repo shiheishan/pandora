@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strconv"
 	"strings"
 
@@ -203,13 +204,13 @@ func (s *Service) PurgedHistory(ctx context.Context, userID uuid.UUID) ([]Purged
 
 // holdings 是挡着彻底删除的各项持有。
 type holdings struct {
-	PurgeHoldings
+	contract.PurgeHoldings
 	live          int
 	balance, held decimal.Decimal
 }
 
 // purgeHoldings 读这个用户此刻的持有：自己生效中的订阅、余额（可用加冻结）与其中冻结的部分（经后台用户详情用的同两个端口），
-// 以及分销订阅与付费节点授权（OpsSubscriptions.PurgeHoldings）。
+// 以及分销订阅与付费节点授权（contract.OpsSubscriptions.PurgeHoldings）。
 func (s *Service) purgeHoldings(ctx context.Context, userID uuid.UUID) (holdings, error) {
 	subs, err := s.needSubs()
 	if err != nil {

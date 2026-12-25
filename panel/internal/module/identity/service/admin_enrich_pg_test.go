@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"testing"
 	"time"
 
@@ -41,16 +42,16 @@ func TestPGListUsersEnrich(t *testing.T) {
 
 	liveID := uuid.New()
 	expiredID := uuid.New()
-	liveSub := AdminSub{ID: liveID, PlanName: "套餐Live", Live: true, Status: "active"}
-	expiredSub := AdminSub{ID: expiredID, PlanName: "套餐旧", Live: false, Status: "expired"}
-	fakes.subs.admin[ua.ID] = AdminUserSubs{
-		Subscriptions: []AdminSub{liveSub, expiredSub},
+	liveSub := contract.AdminSub{ID: liveID, PlanName: "套餐Live", Live: true, Status: "active"}
+	expiredSub := contract.AdminSub{ID: expiredID, PlanName: "套餐旧", Live: false, Status: "expired"}
+	fakes.subs.admin[ua.ID] = contract.AdminUserSubs{
+		Subscriptions: []contract.AdminSub{liveSub, expiredSub},
 		Current:       &liveSub,
 	}
 
-	onlyExpired := AdminSub{ID: uuid.New(), PlanName: "过期套餐", Live: false, Status: "expired"}
-	fakes.subs.admin[ub.ID] = AdminUserSubs{
-		Subscriptions: []AdminSub{onlyExpired},
+	onlyExpired := contract.AdminSub{ID: uuid.New(), PlanName: "过期套餐", Live: false, Status: "expired"}
+	fakes.subs.admin[ub.ID] = contract.AdminUserSubs{
+		Subscriptions: []contract.AdminSub{onlyExpired},
 		Current:       &onlyExpired,
 	}
 
@@ -105,10 +106,10 @@ func TestPGUserDetailEnrich(t *testing.T) {
 	actx := adminCtx(t, e, ctx)
 
 	u := e.mkUser(t, ctx, uniqEmail(t, "detail-enrich"), "Passw0rdLong1")
-	s1 := AdminSub{ID: uuid.New(), PlanName: "详单套餐1", Live: true, Status: "active"}
-	s2 := AdminSub{ID: uuid.New(), PlanName: "详单套餐2", Live: false, Status: "expired"}
-	fakes.subs.admin[u.ID] = AdminUserSubs{
-		Subscriptions: []AdminSub{s1, s2},
+	s1 := contract.AdminSub{ID: uuid.New(), PlanName: "详单套餐1", Live: true, Status: "active"}
+	s2 := contract.AdminSub{ID: uuid.New(), PlanName: "详单套餐2", Live: false, Status: "expired"}
+	fakes.subs.admin[u.ID] = contract.AdminUserSubs{
+		Subscriptions: []contract.AdminSub{s1, s2},
 		Current:       &s1,
 	}
 	fakes.orders.stats = map[uuid.UUID]OrderStat{

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"github.com/google/uuid"
 )
 
@@ -33,10 +33,10 @@ func TestOpsReadsPG(t *testing.T) {
 
 	// 库里可能有别的用例提交的订阅，只比本用例的三个用户
 	scope := []uuid.UUID{userA, userB, userC}
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{State: "active"}, []uuid.UUID{userA}, false)
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{State: "expired"}, []uuid.UUID{userB}, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{State: "active"}, []uuid.UUID{userA}, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{State: "expired"}, []uuid.UUID{userB}, false)
 
-	idsNone, exNone, err := e.svc.UserIDsBySubFilter(ctx, identitysvc.SubFilter{State: "none"})
+	idsNone, exNone, err := e.svc.UserIDsBySubFilter(ctx, contract.SubFilter{State: "none"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +50,9 @@ func TestOpsReadsPG(t *testing.T) {
 		t.Fatal("C 无订阅不应在 none 排除集里")
 	}
 
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{PlanID: &planP1}, []uuid.UUID{userA}, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{PlanID: &planP1}, []uuid.UUID{userA}, false)
 
-	idsContradict, exC, err := e.svc.UserIDsBySubFilter(ctx, identitysvc.SubFilter{State: "none", PlanID: &planP1})
+	idsContradict, exC, err := e.svc.UserIDsBySubFilter(ctx, contract.SubFilter{State: "none", PlanID: &planP1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,15 +62,15 @@ func TestOpsReadsPG(t *testing.T) {
 
 	// 明确的到期区间 [from, to)：A 的当前订阅 48 小时后到期；B 的当前订阅已过期（昨天），也按当前订阅算
 	from, to := now.Add(24*time.Hour), now.Add(72*time.Hour)
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireFrom: &from, ExpireTo: &to}, []uuid.UUID{userA}, false)
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireFrom: &to}, nil, false)
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireTo: &from}, []uuid.UUID{userB}, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{ExpireFrom: &from, ExpireTo: &to}, []uuid.UUID{userA}, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{ExpireFrom: &to}, nil, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{ExpireTo: &from}, []uuid.UUID{userB}, false)
 	// 右端不含：区间正好止于 A 的到期时刻时 A 不在里面
 	atEnd := now.Add(48 * time.Hour)
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireFrom: &from, ExpireTo: &atEnd}, nil, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{ExpireFrom: &from, ExpireTo: &atEnd}, nil, false)
 	// 套餐与到期区间一起取交集
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{PlanID: &planP2, ExpireTo: &from}, []uuid.UUID{userB}, false)
-	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{PlanID: &planP1, ExpireTo: &from}, nil, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{PlanID: &planP2, ExpireTo: &from}, []uuid.UUID{userB}, false)
+	assertUserFilter(t, e.svc, ctx, scope, contract.SubFilter{PlanID: &planP1, ExpireTo: &from}, nil, false)
 
 	// 领过注册试用的人：只有 D 领了
 	userD := newUser(t, e, ctx)
@@ -118,7 +118,7 @@ func TestOpsReadsPG(t *testing.T) {
 }
 
 // assertUserFilter 只看 scope 里的用户：结果与 want 在 scope 内一致。
-func assertUserFilter(t *testing.T, svc *Service, ctx context.Context, scope []uuid.UUID, f identitysvc.SubFilter, want []uuid.UUID, wantEx bool) {
+func assertUserFilter(t *testing.T, svc *Service, ctx context.Context, scope []uuid.UUID, f contract.SubFilter, want []uuid.UUID, wantEx bool) {
 	t.Helper()
 	all, ex, err := svc.UserIDsBySubFilter(ctx, f)
 	if err != nil {

@@ -14,8 +14,10 @@ type reportGeoDBs struct {
 
 func (r reportGeoDBs) GeoDBVersions() []reportsvc.GeoDBVersion {
 	var out []reportsvc.GeoDBVersion
-	for _, v := range r.geo.Versions() {
-		out = append(out, reportsvc.GeoDBVersion{Name: v.Name, BuiltAt: v.BuiltAt})
+	if r.geo != nil {
+		for _, v := range r.geo.Versions() {
+			out = append(out, reportsvc.GeoDBVersion{Name: v.Name, BuiltAt: v.BuiltAt})
+		}
 	}
 	if r.qq != nil {
 		out = append(out, reportsvc.GeoDBVersion{Name: "纯真库（无自动更新）", BuiltAt: r.qq.Built(), Informational: true})

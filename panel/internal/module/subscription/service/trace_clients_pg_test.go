@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
 )
 
 // 客户端排行：同一次扫描按客户端家族、按返回结果各汇总，来源与账号在行内去重（包里别的用例可能留了数据，按「至少」断言）。
@@ -17,14 +17,14 @@ func TestTraceFetchClientsPG(t *testing.T) {
 	if err != nil {
 		t.Fatalf("客户端汇总: %v", err)
 	}
-	find := func(rows []identitysvc.TraceFetchClient, key string) identitysvc.TraceFetchClient {
+	find := func(rows []contract.TraceFetchClient, key string) contract.TraceFetchClient {
 		for _, r := range rows {
 			if r.Key == key {
 				return r
 			}
 		}
 		t.Fatalf("没有 %s：%+v", key, rows)
-		return identitysvc.TraceFetchClient{}
+		return contract.TraceFetchClient{}
 	}
 	clash := find(set.Families, "clash")
 	if clash.Fetches < 5 || clash.Failures < 1 || clash.IPs < 2 || clash.Accounts < 2 {

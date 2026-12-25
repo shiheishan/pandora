@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestPGExportAccessLog(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	fs.fetches = []FetchRecord{{UserID: &u1, Result: "ok", At: now.Add(-time.Hour)}}
+	fs.fetches = []contract.FetchRecord{{UserID: &u1, Result: "ok", At: now.Add(-time.Hour)}}
 	items, err := e.svc.ExportAccessLog(actx, AccessLogQuery{User: u1.String()})
 	if err != nil || len(items) < 3 {
 		t.Fatalf("export len=%d err=%v", len(items), err)
@@ -51,9 +52,9 @@ func TestPGExportAccessLog(t *testing.T) {
 	}
 
 	// 假端口不按分页切，给超过上限的行数验证截断
-	many := make([]FetchRecord, AccessExportMax+300)
+	many := make([]contract.FetchRecord, AccessExportMax+300)
 	for i := range many {
-		many[i] = FetchRecord{UserID: &u1, Result: "ok", At: now.Add(-time.Duration(i+2) * time.Minute)}
+		many[i] = contract.FetchRecord{UserID: &u1, Result: "ok", At: now.Add(-time.Duration(i+2) * time.Minute)}
 	}
 	fs.fetches = many
 	items, err = e.svc.ExportAccessLog(actx, AccessLogQuery{Category: "subscribe"})

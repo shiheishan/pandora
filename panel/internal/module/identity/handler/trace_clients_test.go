@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"net/http"
 	"testing"
 
@@ -16,9 +17,9 @@ func (f *traceClientsFake) TraceClients(_ context.Context, window string) (servi
 	f.window = window
 	return service.TraceClientReport{
 		Window: window, Since: traceAt,
-		Families: []service.TraceFetchClient{{Key: "clash_meta", Fetches: 9, Failures: 1, IPs: 3, Accounts: 2}},
-		Results:  []service.TraceFetchClient{},
-		Kinds:    []service.TraceFetchClient{{Key: "reseller", Fetches: 4, IPs: 2, Accounts: 1}},
+		Families: []contract.TraceFetchClient{{Key: "clash_meta", Fetches: 9, Failures: 1, IPs: 3, Accounts: 2}},
+		Results:  []contract.TraceFetchClient{},
+		Kinds:    []contract.TraceFetchClient{{Key: "reseller", Fetches: 4, IPs: 2, Accounts: 1}},
 	}, nil
 }
 

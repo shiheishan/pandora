@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	"net/http"
 	"net/url"
 	"sort"
@@ -133,7 +134,7 @@ func (f *opsFake) UserProfile(_ context.Context, id uuid.UUID) (service.UserProf
 			Geo: "测试", NetworkKind: "datacenter", Risk: "high",
 		}},
 		Related: []service.UserRef{},
-		Fetches: []service.FetchRecord{{
+		Fetches: []contract.FetchRecord{{
 			IP: "203.0.113.11", RequestID: &requestID, UserAgent: "fetch-ua", Family: "clash",
 			Result: "ok", Format: "yaml", At: at,
 		}},

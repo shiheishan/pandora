@@ -20,6 +20,7 @@ import (
 	reportsvc "github.com/aegispanel/aegis/internal/module/report/service"
 	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
+	"github.com/aegispanel/aegis/internal/module/subscription/contract"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
@@ -53,6 +54,19 @@ func (a promoCatalog) MissingPlans(ctx context.Context, ids []uuid.UUID) ([]uuid
 		}
 	}
 	return missing, nil
+}
+
+// identityOwnerAdapter 把 identity 的用户视图适配成 subscription 拉取所需的 Owner 契约。
+type identityOwnerAdapter struct{ s *identitysvc.Service }
+
+var _ subsvc.Owners = identityOwnerAdapter{}
+
+func (a identityOwnerAdapter) Get(ctx context.Context, id uuid.UUID) (contract.Owner, error) {
+	u, err := a.s.Get(ctx, id)
+	if err != nil {
+		return contract.Owner{}, err
+	}
+	return contract.Owner{ID: u.ID, Email: u.Email, Status: u.Status, CreatedAt: u.CreatedAt, UserGroupID: u.UserGroupID}, nil
 }
 
 // opsOrderAdapter 把 order 的订单统计适配成 identity 要的 OpsOrders。
@@ -565,7 +579,7 @@ type guardFetches struct{ s *subsvc.Service }
 
 // FetchIPs 取时间窗内拉取次数最多的 limit 个来源 IP（明文）。
 func (a guardFetches) FetchIPs(ctx context.Context, since time.Time, limit int) ([]securitysvc.FetchIP, error) {
-	set, err := a.s.TraceFetchIPs(ctx, identitysvc.TraceFetchIPQuery{Since: since, Limit: limit})
+	set, err := a.s.TraceFetchIPs(ctx, contract.TraceFetchIPQuery{Since: since, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
@@ -723,8 +737,10 @@ func (o ownerChain) LookupWithSource(addr netip.Addr) (string, string) {
 			return s, securitysvc.OwnerFromQQWry
 		}
 	}
-	if s := o.ext.Lookup(addr).Org; s != "" {
-		return s, securitysvc.OwnerFromFallback
+	if o.ext != nil {
+		if s := o.ext.Lookup(addr).Org; s != "" {
+			return s, securitysvc.OwnerFromFallback
+		}
 	}
 	return "", ""
 }
