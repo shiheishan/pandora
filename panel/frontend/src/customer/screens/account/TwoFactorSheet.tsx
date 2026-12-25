@@ -104,7 +104,7 @@ function SetupStep({ begin, onClose, onEnabled }: { begin: Begin; onClose: () =>
             <img className="size-40 rounded-2xl border border-border bg-white p-2 [image-rendering:pixelated]" src={setup.qr} width={160} height={160} alt="两步验证二维码，用验证器 App 扫描" />
             <div className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3">
               <span className="min-w-0 flex-1">
-                <span className="block text-label text-muted-foreground">扫不了，就在 App 里输入密钥</span>
+                <span className="block text-label text-muted-foreground">扫不了，就在 App 里手动输入密钥</span>
                 <code className="mt-1 block font-mono text-label wrap-anywhere">{groupSecret(setup.secret)}</code>
               </span>
               <Btn tone="text" onClick={() => void copySecret(setup.secret)}>
