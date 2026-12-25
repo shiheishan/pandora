@@ -32,4 +32,5 @@
 - 先截现状，再照 finding-design-resources skill 找参考、装进来改；直接用真实组件做，不必先做 HTML 原型。开假后端（`amp orb services ensure`）把预览地址和改前改后截图发给用户，用户可以用页面上的浮动批注提意见。方向拿不准时做两个版本让用户挑。
 - 改完用 `ui-shots.sh` 截受影响的状态（浅色、深色、375 与 1280）自己看过；改共享组件、令牌、全局样式的，再用冻结时钟（`PANDORA_MOCK_NOW`）跑改前改后的 `ui-diff.sh` 查波及哪些页面。
 - 重做页面或流程的，最后走 flow-walk、ux-review 与前端检查（verify skill）。
+- 交付：改到本目录 `*.md` 以外文件的提交，先在草稿 PR 上过 CI 再推 `dev`（verify skill「从工作分支到 dev」）。
 - 验证：`make frontend-check` 跑 lint、typecheck、vitest 和两次构建；`make frontend-embed` 把产物同步进 `panel/web/{admin,customer}`，由 `panel/web/app_test.go` 对真实产物裁决。

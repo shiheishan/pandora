@@ -87,7 +87,7 @@ xiaobai 管面板与节点端（pdnd）的代码，以及代码导致的生产�
 
 - 三级分支（用户 11-30 定，日常走法见 verify skill）：
   - **工作分支** `<类型>/<短名>`（feat、fix、docs、ci、chore），从最新 `origin/dev` 切；自己的随便推、改写、删，别的线程的和 `dependabot/**` 不动。
-  - **`dev`**：本地检查过、rebase 后普通推送合入，不用问。推完用 `create_github_subscription` 订阅这次提交的 CI（`filter_kind` ci、`automatic` true、`branch` dev、`commit_sha`），绿了照 verify skill「合进 dev 之后」，红了往前加提交修。
+  - **`dev`**：本地检查过、rebase 后普通推送合入，不用问；改到 `panel/frontend/` 的先在草稿 PR 上过 CI（verify skill「从工作分支到 dev」）。推完用 `create_github_subscription` 订阅这次提交的 CI（`filter_kind` ci、`automatic` true、`branch` dev、`commit_sha`），绿了照 verify skill「合进 dev 之后」，红了往前加提交修。
   - **`main`**：只由 release skill 的 `release.sh ship` 快进并打标签。
   - `dev`、`main` 禁止强推、改写历史、删除，没有例外；推送被拒就 fetch、rebase 再普通推送。
 - panel 与 pdnd 是两个 Go module：`github.com/aegispanel/aegis` 与 `github.com/aegispanel/nodeagent`。

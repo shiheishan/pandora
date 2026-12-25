@@ -92,13 +92,29 @@ git fetch origin && git rebase origin/dev                     # 垫到最新的 
 git push origin HEAD:dev                                      # 快进进 dev；被拒说明 dev 又往前走了，回到上一行
 ```
 
-- **日常单线程改动不开 PR**：本地层的检查过了就 rebase、推 `dev`，不必让 CI 在分支上再跑一遍，`dev` 上这次推送的 CI 就是结论。
-- **要先看 CI 的才开 PR**，三种情况：
+- **`dev` 一红，之后所有线程的改动都出不了包**（发版绿灯闸要每个 workflow 最近一次都绿），PR 上红只挡自己。所以本地验不了的改动先在 PR 上过 CI，再推 `dev`。
+- **不碰 `panel/frontend/` 的日常改动不开 PR**：本地层的检查过了就 rebase、推 `dev`，`dev` 上这次推送的 CI 就是结论。
+- **先在草稿 PR 上过 CI、再推 `dev`** 的四种情况：
+  - 要推的提交改到了 `panel/frontend/` 下 `*.md` 以外的文件（12-25 定：12-19 到 12-24 把 `dev` 弄红的 14 次推送都改了前端，12-24 一天红了 133 分钟）。界面守卫的截图对比、首屏体积、浏览器购买路径只有 CI 能判；只改一行文案也算，截图对比和浏览器用例认的就是页面上的字；
   - 改动大（几个模块一起改，或带迁移又改了多处读写它的代码）；
   - 几个线程同时碰同一块代码；
   - 改到的东西只有 CI 能验：要 root 或真机的部署测试（`upgrade-drill.yml`、`panel-deploy.yml` 里要 root 的几项）、真 nginx、全量 race，或者 orb 里复现不了、只在 CI 上红的。
 
-  做法：推工作分支，`gh pr create --base dev --draft --fill`（base 必须写 dev，默认分支是 main），等 PR 头提交的 CI 全绿，再按上面 rebase、推 `dev`。各 workflow（release.yml 除外）的 `push` 只在 `dev` 上触发（推 `main` 只跑 gitleaks.yml：进 `main` 的提交都在 `dev` 上跑过），推工作分支本身不跑；PR 的 run 测的是分支合进目标分支之后的样子。
+  ```bash
+  git push -u origin HEAD                    # 推工作分支
+  gh pr create --base dev --draft --fill --body "<照下面「提交说明与 PR 描述」写>
+
+  Amp-Thread-ID: <本线程链接>"               # base 必须写 dev（默认分支是 main）；--body 盖掉 --fill 的正文，标题仍取提交
+  # 订阅并等 PR 头提交的 CI 全绿（下一节「远端层」；带前端检查的 PR 实测 6 到 8 分钟），然后：
+  git fetch origin && git rebase origin/dev
+  git push origin HEAD:dev
+  gh pr close <PR 号> --comment "rebase 后已推进 dev：$(git rev-parse --short HEAD)"   # 提交号变了，PR 不会自己显示 Merged；已经显示 Merged 的不用关
+  git push origin --delete <工作分支>          # 不用 gh pr close --delete-branch：它会把本地切到 main
+  ```
+
+  - PR 上红了：按 ci-triage 查。是这条分支自己的红就在工作分支上改，`git push --force-with-lease` 推回去，等新的头提交全绿。界面守卫报「和 base 截图不同」而改动是有意的，用 `git commit --amend` 给提交说明补 `UI-Changed: <端>`；进了 `dev` 才发现漏了就补不了，只能再推一个碰到前端的提交。
+  - CI 绿了以后只是 rebase 到新的 `dev`、没有冲突：直接推 `dev`，不等 PR 再跑一遍（`dev` 一直在动，等不到头）。rebase 时解了冲突、又补了提交或改了代码：推回工作分支，等这一轮全绿再推 `dev`。
+  - 各 workflow（release.yml 除外）的 `push` 只在 `dev` 上触发（推 `main` 只跑 gitleaks.yml：进 `main` 的提交都在 `dev` 上跑过），推工作分支本身不跑；PR 的 run 测的是分支合进目标分支之后的样子。
 - 普通改动不审。承重任务按 reviewing-changes skill「选哪种」去重，交付说明写明审过的头、结论和处理结果，复用报告时注明来源。
 - 迁移号在合入前最后一次 rebase 时定（new-migration skill「取号」），带迁移的 PR 一次只合一个。
 - 推进 `dev` 以后订阅并等 `dev` 上这次推送的 CI，它管几路合到一起才出现的问题。红了按 ci-triage 查，往前加提交修，不回退 `dev` 的历史。
