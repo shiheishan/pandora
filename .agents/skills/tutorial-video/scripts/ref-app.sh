@@ -34,8 +34,8 @@ case "$cmd" in
   install)
     [ -f "${1:-}" ] || die "用法：install <App 的 .deb>"
     sudo apt-get update -qq
-    sudo apt-get install -y -qq xvfb openbox xdotool dbus-x11 imagemagick fonts-noto-cjk fonts-roboto locales >/dev/null
-    sudo apt-get satisfy -y -qq "$(dpkg-deb -f "$1" Depends)" >/dev/null
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb openbox xdotool dbus-x11 imagemagick fonts-noto-cjk fonts-roboto locales >/dev/null
+    sudo DEBIAN_FRONTEND=noninteractive apt-get satisfy -y -qq "$(dpkg-deb -f "$1" Depends)" >/dev/null
     grep -q '^zh_CN.UTF-8' /etc/locale.gen 2>/dev/null || echo 'zh_CN.UTF-8 UTF-8' | sudo tee -a /etc/locale.gen >/dev/null
     sudo locale-gen >/dev/null
     id "$APPUSER" >/dev/null 2>&1 || sudo useradd -m "$APPUSER"

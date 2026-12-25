@@ -55,7 +55,7 @@ for (const t of times) {
     files.push('-label', `${t}`, file)
   }
 }
-if (out !== 'hash') execFileSync('montage', ['-pointsize', '36', ...files, '-geometry', '+8+8', '-tile', `${cols}x`, '-background', '#bbb', out])
+if (out !== 'hash') execFileSync('montage', ['-pointsize', '36', ...files, '-geometry', '+8+8', '-tile', `${cols}x`, '-background', '#bbb', '-depth', '8', out])
 fs.rmSync(tmp, { recursive: true })
 await browser.close()
 server.close()

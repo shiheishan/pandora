@@ -50,5 +50,6 @@ const rect = await sheet.evaluate((e) => {
 })
 console.log('弹层', rect)
 webp(await page.screenshot(mobile ? {} : { clip: rect }), 'sheet.webp', 85)
-for (const l of await sheet.locator('a', { hasText: /^添加$/ }).all()) console.log('「添加」', await box(l), (await l.getAttribute('href')).split('://')[0])
+// 电脑版两行都是 clash://，按 aria-label（「添加到 <App>」）分
+for (const l of await sheet.locator('a', { hasText: /^添加$/ }).all()) console.log('「添加」', await box(l), (await l.getAttribute('aria-label')).replace('添加到 ', ''))
 await browser.close()

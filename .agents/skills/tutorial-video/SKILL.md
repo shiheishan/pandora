@@ -15,9 +15,12 @@ S=.agents/skills/tutorial-video/scripts
 
 画面只画亲眼见过的。凭源码文案猜过一次，画出了 App 里不存在的按钮，还漏了首次打开的声明。
 
-版本用 `panel/frontend/src/customer/screens/common/apps.ts` 里让用户下载的那一版，官方 Linux 包从它的 Release 下，对过官方给的 SHA256 再装：
+版本用 `panel/frontend/src/customer/screens/common/apps.ts` 里让用户下载的那一版，官方 Linux 包从它的 Release 下。有的发布页没有 SHA256SUMS，Release 资产的 `digest` 就是官方 SHA256，对上再装：
 
 ```bash
+R=clash-verge-rev/clash-verge-rev T=v2.6.0 F=Clash.Verge_2.6.0_amd64.deb   # FlClash：chen08209/FlClash v0.9.5 FlClash-0.9.5-linux-amd64.deb
+gh release download $T -R $R -p "$F" -D /tmp/refdeb
+gh api repos/$R/releases/tags/$T -q ".assets[]|select(.name==\"$F\").digest"; sha256sum /tmp/refdeb/$F
 bash $S/ref-app.sh install /tmp/refdeb/<包>.deb                  # 装依赖、中文字体，拷进系统
 bash $S/ref-app.sh start --fresh /opt/FlClash/FlClash FlClash    # 程序路径、窗口名；--fresh 回到第一次打开
 bash $S/ref-app.sh size 412 860                                  # 手机 App：宽 412 就是手机布局，高里含 32 的标题栏
@@ -27,23 +30,24 @@ bash $S/ref-app.sh shot /tmp/ref/01.png
 bash $S/ref-app.sh stop
 ```
 
-- Clash Verge Rev 是 `start --fresh /usr/bin/clash-verge 'Clash Verge'`，不改窗口大小，链接是 `clash://install-config?url=…&name=…`。
+- Clash Verge Rev 是 `start --fresh /usr/bin/clash-verge 'Clash Verge'`，不改窗口大小，链接是 `'clash://install-config?url=http%3A%2F%2F127.0.0.1%3A8088%2Fs%2Fdemo&name=%E6%A0%87%E5%87%86%E7%89%88'`。它先在「首页」弹「导入订阅成功」，约 3 秒内才跳到「订阅」页。
+- `install` 会把 `$HOME` 改成别人不可读（`o-rx`），App 用的独立用户读不到这台 orb 的仓库与凭据。
 - 坐标按窗口里的逻辑像素算，截图是 2 倍，图上量到的除以 2。
 - 照新用户的顺序整个走一遍：我的套餐点「添加」→ 第一次打开 → 确认添加 → 选线路 → 打开开关。每一步截点之前、点之后和过渡的样子（导入中、测速中一闪而过，点完 0.1 秒就截）。
 - 再走一遍「已经有别的订阅」的情况：有的 App 这时不会自动换到新的那份。
 - 订阅、节点和延迟由 `ref-sub/` 的本机假服务给，App 连不到外网，所以「检测失败」「检查更新失败」是断网造成的，不画。
 - 起动后几秒窗口是空白的；报 OpenGL 超时、`setlocale` 警告不影响使用。
 - 桌面包和手机版不全一样：长按菜单（桌面用右键）、通知与 VPN 授权框、首页默认卡片，照手机版源码核。
-- 没有 Linux 包的 App（星拓）照官方文档的截图和第三方真机截图。看不到的界面不画，并告诉 xiaobai 哪几步没人在真机上试过。
+- 没有 Linux 包的 App（星拓）照官方文档 wiki.nextinnet.com 的截图（nextin.wiki 是第三方的非官方百科）和第三方真机截图，参照图存到 `.amp/in/artifacts/ref-nextin/`，抽帧和它并排比。看不到的界面不画；没在真机上试过的步骤登记在 `help/tutorials.ts` 头部注释的出处一段，改画面时同步改，并告诉 xiaobai。
 
 ## 2. 截自己网站的底图
 
 ```bash
 amp orb services ensure
-node $S/ours-bg.mjs android /tmp/ours     # android | ios | pc，出 subs.webp、sheet.webp，打印按钮位置
+node $S/ours-bg.mjs android /tmp/ours     # android | ios | pc，出 subs.webp、sheet.webp，打印按钮位置与 App 名
 ```
 
-看过图再覆盖 `panel/frontend/dev/tutorial/` 里的 `ours-subs*.webp`、`ours-sheet*.webp`。「添加到 App」弹层改了样子，或 `common/clients.ts` 里 App 的顺序变了，底图和还原页里点按的位置都要跟着换。
+只在弹层样子或 App 顺序变了时才重截：新截的图带着当前时间和随机的链接尾号，覆盖了视频就跟着变。看过图再覆盖 `panel/frontend/dev/tutorial/` 里的 `ours-subs*.webp`、`ours-sheet*.webp`。「添加到 App」弹层改了样子，或 `common/clients.ts` 里 App 的顺序变了，底图和还原页里点按的位置都要跟着换。
 
 ## 3. 写还原页
 
