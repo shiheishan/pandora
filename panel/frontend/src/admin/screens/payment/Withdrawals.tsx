@@ -65,8 +65,7 @@ export function Withdrawals() {
   return (
     <div>
       {rows.length > 0 && (
-        <BulkBar count={rows.length} onClear={() => setPicked(new Set())}>
-          {refMethod === null && <span className={css.bulkNote}>USDT 要和其他方式分开勾选</span>}
+        <BulkBar count={rows.length} onClear={() => setPicked(new Set())} note={refMethod === null && 'USDT 要和其他方式分开勾选'}>
           <BulkAction primary disabled={refMethod === null} onClick={() => setBatch(refMethod)}>
             批量记录打款
           </BulkAction>

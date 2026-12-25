@@ -112,6 +112,7 @@
   box-shadow: var(--shadow);
   color: var(--text);
   font-size: var(--fs-body-sm);
+  position: relative;
   /* 进场只动位移和透明度，由合成线程播 */
   animation: bulk-in var(--motion-dur-fast) var(--motion-ease-standard);
 }
@@ -121,6 +122,30 @@
     opacity: 0;
     transform: translateY(var(--motion-shift));
   }
+}
+
+/* 「已选 N」：等宽数字，并留够两位数的宽度。批量条是居中的，这几个字一变宽整条就横移，
+ * 手正要点的按钮跟着挪（12-25 量到 1 变 2 时整条移 1px，9 变 10 时移半个数字） */
+.bulk > b {
+  min-width: calc(2em + 0.3em + 2ch);
+  font-variant-numeric: tabular-nums;
+}
+
+/* BulkBar 的 note：浮在条的上方正中，不参与条里的排版 */
+.bulkNote {
+  position: absolute;
+  bottom: calc(100% + var(--space-8));
+  left: 50%;
+  width: max-content;
+  max-width: min(100vw - var(--space-16) * 2, 420px);
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  box-shadow: var(--shadow);
+  color: var(--warn);
+  text-align: center;
+  transform: translateX(-50%);
 }
 
 .spacer {

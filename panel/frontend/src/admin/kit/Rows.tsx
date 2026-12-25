@@ -93,14 +93,21 @@ export interface BulkBarProps {
   children: ReactNode
   /** 取消选择 */
   onClear: () => void
+  /** 只在某种勾选下才有的一句话（为什么按钮灰着）。浮在批量条上方、不占条里的宽度：写进条里，这句话一出现整条变宽，按钮横移 */
+  note?: ReactNode
 }
 
 /** 批量条 */
-export function BulkBar({ count, children, onClear }: BulkBarProps) {
+export function BulkBar({ count, children, onClear, note }: BulkBarProps) {
   const slot = useBulkSlot()
   if (count <= 0) return null
   const bar = (
     <div role="toolbar" aria-label="批量操作" className={css.bulk}>
+      {note != null && note !== false && (
+        <span role="status" className={css.bulkNote}>
+          {note}
+        </span>
+      )}
       <b aria-live="polite">已选 {count}</b>
       <span className={css.spacer} />
       <div className={css.bulkActions}>{children}</div>

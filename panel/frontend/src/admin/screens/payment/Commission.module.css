@@ -8,11 +8,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.bulkNote {
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
 .wrap {
   overflow-wrap: anywhere;
 }

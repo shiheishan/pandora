@@ -26,18 +26,18 @@ test('customer：登录空提交报错时，登录按钮不挪位', async ({ bro
 
 // 勾选后批量条浮在面板底部、筛选条留在原处：被勾的那一行不能挪位，否则下一次点击就点到别的行。
 // 12-24 之前批量条顶替筛选条，两条不一样高，表格上下跳 12 到 131px；服务器页的「N 台可升级」勾选时收起，上跳 75px
-test('admin：勾选一行后列表不挪位（用户、节点、服务器、优惠券、提现、待处理到账，1280 与 375）', async ({ browser }) => {
+test('admin：勾选一行后列表不挪位，多勾一行批量条不横移（用户、节点、服务器、优惠券、提现、待处理到账、公告、知识库，1280 与 375）', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/users/list', width: 1280 })
   for (const width of [1280, 375]) {
-    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons', '/payment/withdraw', '/billing/arrears']) {
+    for (const path of ['/users/list', '/nodes/nodes', '/servers', '/marketing/coupons', '/payment/withdraw', '/billing/arrears', '/content/announce', '/content/kb']) {
       await visit(page, { path, width })
       // 第一行的勾选框（跳过表头的全选）；量它外面那层的位置，输入框本身是藏起来的
-      const top = () =>
-        page.evaluate(() => {
-          const box = [...document.querySelectorAll<HTMLInputElement>('main input[type="checkbox"]:not([role="switch"]):not(:disabled)')].find((el) => !/全选|全部/.test(el.getAttribute('aria-label') ?? ''))
+      const top = (nth = 0) =>
+        page.evaluate((nth) => {
+          const box = [...document.querySelectorAll<HTMLInputElement>('main input[type="checkbox"]:not([role="switch"]):not(:disabled)')].filter((el) => !/全选|全部/.test(el.getAttribute('aria-label') ?? ''))[nth]
           const r = box?.parentElement?.getBoundingClientRect()
           return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
-        })
+        }, nth)
       const before = await top()
       expect(before, `${path} 有可勾选的行`).not.toBeNull()
       // 用真实的鼠标点：locator.click 会先把元素滚进视野，量出来的位移里混着它的滚动
@@ -45,6 +45,15 @@ test('admin：勾选一行后列表不挪位（用户、节点、服务器、优
       await expect(page.getByRole('toolbar', { name: '批量操作' })).toBeVisible()
       const after = await top()
       expect(Math.abs(after!.y - before!.y), `${path} @${width} 勾选后这一行的纵向位移`).toBeLessThan(1)
+      // 再勾一行：「已选 1」变「已选 2」，居中的批量条不能跟着横移，手正要点的批量按钮会挪走（12-25 量到 1px：数字不等宽）
+      const second = await top(1)
+      if (second) {
+        const clear = page.getByRole('button', { name: '取消选择' })
+        const x = (await clear.boundingBox())!.x
+        await page.mouse.click(second.x, second.y)
+        await expect(page.getByRole('toolbar', { name: '批量操作' })).toContainText('已选 2')
+        expect(Math.abs((await clear.boundingBox())!.x - x), `${path} @${width} 多勾一行后批量条的横向位移`).toBeLessThan(0.5)
+      }
       await page.getByRole('button', { name: '取消选择' }).click()
       await expect(page.getByRole('toolbar', { name: '批量操作' })).toHaveCount(0)
     }
