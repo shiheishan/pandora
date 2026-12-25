@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { APPS, OUT, acked, type App } from './env.ts'
 import { hasRedeem, IMPORT_SCENES, IMPORT_WIDTHS, openApp, openImport, openRedeem, openState, openStates, screenshotVisits, scrollOverlayToEnd, slug, visit, type Visit } from './pages.ts'
@@ -10,9 +10,26 @@ import { hasRedeem, IMPORT_SCENES, IMPORT_WIDTHS, openApp, openImport, openRedee
 //  再对 head 的假后端用同一份用例比。比的是每页首屏（整页）与点开以后的状态（pages.ts 的 openStates：弹窗、菜单、下拉、展开）。
 //  截图名 <端>-<页面或状态>-<宽度>.png。base 那边没有的（新加的）只记一笔，不算不同；base 能打开、head 打不开的算不同。
 //  不同的写进 UI_OUT/changed-<端>-<pages|states>.txt（job summary 用）；UI_ACK 含这一端时只记注释、留着差异图，不判红
+//  复查（UI_RECHECK 给了清单文件）：声明过的不同与新截图没和 base 比出结论，run.sh 把 head 第一遍的这几张当快照，
+//  另起一套假后端再截一遍，只比清单里的；不一样就是同一份代码截两遍不同（随机值、没冻结的时间），UI_ACK 免不掉，写进 unstable-<端>-<部分>.txt
 // ============================================================================
 
 test.skip(!process.env.UI_SNAPSHOT_DIR, '没设 UI_SNAPSHOT_DIR：只有 run.sh 带 base 提交时才截图对比')
+
+/** 复查清单：快照文件名，一行一个；没给就是平常和 base 比的那一遍 */
+const recheck = process.env.UI_RECHECK ? new Set(readFileSync(process.env.UI_RECHECK, 'utf8').split('\n').filter(Boolean)) : null
+
+/** 截到连续两张一样为止（toHaveScreenshot 也这样等页面稳定），新截图要拿来当复查的快照，不能截在半路 */
+async function stableShot(on: Page, fullPage: boolean) {
+  const take = () => on.screenshot({ fullPage, animations: 'disabled', caret: 'hide', scale: 'css' })
+  let prev = await take()
+  for (let i = 0; i < 20; i++) {
+    const cur = await take()
+    if (cur.equals(prev)) return cur
+    prev = cur
+  }
+  return prev
+}
 
 /** 每端两个用例：每页首屏、打开状态。分开是为了各有各的超时，一个状态卡住吃不掉页面的时间；顺序固定（同一个 worker 依次跑） */
 const PARTS = { pages: '每页首屏', states: '打开状态' } as const
@@ -49,13 +66,15 @@ for (const app of APPS) {
   test.describe(app, () => {
     test.describe.configure({ mode: 'default' })
     for (const part of ['pages', 'states'] as const) {
-      test(`${app}：${PARTS[part]}与 base 一致`, async ({ browser }, testInfo) => {
+      test(`${app}：${PARTS[part]}${recheck ? '截两遍一致' : '与 base 一致'}`, async ({ browser }, testInfo) => {
         const visits = screenshotVisits(app)
         if (!sessions.has(app)) sessions.set(app, login(browser, app, visits[0]!))
         const page = await sessions.get(app)!
         const changed: string[] = []
         const reasons: string[] = []
         const fresh: string[] = []
+        /** 复查时和 head 第一遍不一样的（label：原因） */
+        const unstable: string[] = []
         /**
          * 每张的结论，写进 UI_OUT/shots-<端>-<部分>.tsv 给 compare.sh 整理画廊：快照文件名（Playwright 把名字里的 _ 等换成 -）、
          * 相同 / 不同 / 新 / 没打开、不同时 test-results 里的 actual 与 diff 路径（没有写 -；名字长时 Playwright 会截短，只能从附件里拿）
@@ -72,13 +91,31 @@ for (const app of APPS) {
           testInfo.annotations.push({ type: 'changed', description: `${label}：${why}` })
         }
 
-        /** 截一张和 base 比；base 上没有的（新加的页面或状态）只记一笔，截图另存进 UI_OUT/new/ 供 compare.sh 收 */
+        // 取「N pixels … are different」「Expected an image 1280px by 900px, received …」那一句，没有就取第一行
+        const why = (e: unknown) => {
+          const lines = String(e).split('\n').map((l) => l.trim())
+          return lines.find((l) => /pixels|received|Timeout/.test(l) && !l.startsWith('Error:')) ?? lines[0]!
+        }
+
+        /**
+         * 截一张和 base 比；base 上没有的（新加的页面或状态）只记一笔，截图另存进 UI_OUT/new/ 供 compare.sh 收、给复查当快照。
+         * 复查时只截清单里的，和 head 第一遍比
+         */
         async function shot(name: string, label: string, fullPage: boolean, on: Page = page) {
+          if (recheck) {
+            if (!recheck.has(file(name))) return
+            try {
+              await expect(on).toHaveScreenshot(name, { fullPage })
+            } catch (e) {
+              unstable.push(`${label}：${why(e)}`)
+            }
+            return
+          }
           if (!writing && !known(name)) {
             fresh.push(label)
             shots.push(`${file(name)}\t新`)
             mkdirSync(join(OUT, 'new'), { recursive: true })
-            writeFileSync(join(OUT, 'new', file(name)), await on.screenshot({ fullPage, animations: 'disabled', caret: 'hide', scale: 'css' }))
+            writeFileSync(join(OUT, 'new', file(name)), await stableShot(on, fullPage))
             return
           }
           const attached = testInfo.attachments.length
@@ -88,9 +125,7 @@ for (const app of APPS) {
           } catch (e) {
             const image = (kind: string) => testInfo.attachments.slice(attached).find((a) => a.path?.endsWith(`-${kind}.png`))?.path ?? '-'
             // 差异图（expected / actual / diff）已由 toHaveScreenshot 挂在报告里
-            // 取「N pixels … are different」「Expected an image 1280px by 900px, received …」那一句，没有就取第一行
-            const lines = String(e).split('\n').map((l) => l.trim())
-            differ(name, label, lines.find((l) => /pixels|received|Timeout/.test(l) && !l.startsWith('Error:')) ?? lines[0]!, '不同', [image('actual'), image('diff')])
+            differ(name, label, why(e), '不同', [image('actual'), image('diff')])
           }
         }
 
@@ -139,9 +174,11 @@ for (const app of APPS) {
               try {
                 target = await openState(page, s, width)
               } catch (e) {
-                const why = `没打开：${String(e).split('\n')[0]}`
-                if (writing) testInfo.annotations.push({ type: 'warning', description: `${label} ${why}` })
-                else if (known(name)) differ(name, label, why, '没打开')
+                const failed = `没打开：${String(e).split('\n')[0]}`
+                if (recheck) {
+                  if (recheck.has(file(name)) || recheck.has(file(`${app}-${s.name}-end-${width}.png`))) unstable.push(`${label}：第二遍${failed}`)
+                } else if (writing) testInfo.annotations.push({ type: 'warning', description: `${label} ${failed}` })
+                else if (known(name)) differ(name, label, failed, '没打开')
                 else fresh.push(label)
                 return
               }
@@ -152,6 +189,14 @@ for (const app of APPS) {
         }
         if (writing) return
         mkdirSync(OUT, { recursive: true })
+        if (recheck) {
+          writeFileSync(join(OUT, `unstable-${app}-${part}.txt`), unstable.map((l) => `${l}\n`).join(''))
+          expect(
+            unstable,
+            `${app} 有 ${unstable.length} 张截图同一份代码截两遍不一样，UI-Changed 免不掉：把 dev/ 假后端里的随机值按账号或种子固定住，时间从 mockNow() 取（PANDORA_MOCK_NOW 冻结）：\n${unstable.join('\n')}`,
+          ).toEqual([])
+          return
+        }
         writeFileSync(join(OUT, `changed-${app}-${part}.txt`), changed.map((l) => `${l}\n`).join(''))
         writeFileSync(join(OUT, `shots-${app}-${part}.tsv`), shots.map((l) => `${l}\n`).join(''))
         for (const l of fresh)
