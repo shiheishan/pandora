@@ -11,7 +11,7 @@ const config: StorybookConfig = {
       builder: { viteConfigPath: fileURLToPath(new URL('./vite.config.ts', import.meta.url)) },
     },
   },
-  stories: ['../src/styles/*.mdx', '../src/styles/*.stories.tsx', '../src/ui/**/*.stories.tsx'],
+  stories: ['../src/styles/*.mdx', '../src/styles/*.stories.tsx', '../src/ui/**/*.stories.tsx', '../src/components/ui/*.stories.tsx'],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-vitest'],
   core: { disableTelemetry: true, disableWhatsNewNotifications: true },
   // 组件 props 表由 react-docgen 出，够用；不起 TypeScript 编译器

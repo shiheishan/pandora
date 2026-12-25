@@ -100,7 +100,7 @@ const preview: Preview = {
     // 无障碍检查不过即让 test-storybook 失败
     a11y: { test: 'error' },
     options: {
-      storySort: { order: ['设计规范', '显示规范', '确认', '基础组件'] },
+      storySort: { order: ['设计规范', '显示规范', '确认', '基础组件', '新组件'] },
     },
   },
   tags: ['autodocs'],
