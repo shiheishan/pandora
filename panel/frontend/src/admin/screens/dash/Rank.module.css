@@ -1,10 +1,4 @@
-/* 仪表盘「流量排行」，表头与条形行也给「收入构成」用 */
-
-.body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
+/* 仪表盘的条形排行：「流量」的节点与用户排行、「收入构成」的套餐 */
 
 /* 表头行（样稿 .lh.rk-g，34 高、12px --text-3、下边线） */
 .headerRow {
@@ -103,20 +97,6 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
-}
-
-/* 空状态占位容器：撑满卡片内容区 */
-.emptyWrap {
-  flex: 1;
-  display: flex;
-}
-
-/* 骨架屏占位容器：撑满卡片内容区 */
-.skeletonWrap {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
 }
 
 /* 窄屏 ≤639px：网格列 minmax(0, 1fr) 68px 46px，左右内边距 14px */

@@ -150,55 +150,11 @@ func (s *Service) ConfigLaggingCount(ctx context.Context) (int64, error) {
 	return lagging, nil
 }
 
-// NodeTraffic 是一个节点在窗口内的流量（实际字节，含名单外）。
-type NodeTraffic struct {
-	NodeID      uuid.UUID
-	Name        string
-	DisplayName *string
-	Upload      int64
-	Download    int64
-	ActiveHours int64     // 有流量的小时桶数
-	Cells       int64     // 有流量的（订阅, 小时）格子数，来自 node_user_traffic_hourly
-	LastAt      time.Time // 有流量的小时桶里最新的 updated_at（最近一次入账）
-}
-
-// TrafficByNode 汇总小时桶起点落在 [from, to) 的节点流量（usage 一条 SQL），再补节点名（一条 SQL）；
-// 只返回上下行合计 > 0、节点行还在的节点（含已删除的），顺序不保证。
-func (s *Service) TrafficByNode(ctx context.Context, from, to time.Time) ([]NodeTraffic, error) {
-	if s.usage == nil {
-		return nil, errUsageMissing
-	}
-	rows, err := s.usage.TrafficByNode(ctx, from, to)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]uuid.UUID, len(rows))
-	for i, r := range rows {
-		ids[i] = r.NodeID
-	}
-	labels, err := s.NodeLabels(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]NodeTraffic, 0, len(rows))
-	for _, r := range rows {
-		l, ok := labels[r.NodeID]
-		if !ok {
-			continue
-		}
-		out = append(out, NodeTraffic{
-			NodeID: r.NodeID, Name: l.Name, DisplayName: l.DisplayName,
-			Upload: r.Upload, Download: r.Download, ActiveHours: r.ActiveHours,
-			Cells: r.Cells, LastAt: r.LastAt,
-		})
-	}
-	return out, nil
-}
-
 // NodeLabel 是节点的名称与展示名（原值，展示名可空）。
 type NodeLabel struct {
 	Name        string
 	DisplayName *string
+	Deleted     bool // 节点已删除：历史流量还在，详情页打不开
 }
 
 // NodeLabels 批量取节点的名称与展示名，含已删除的节点；不存在的 id 不在结果里（一条 SQL）。给只有节点 id 的用量聚合补名字。
@@ -209,7 +165,7 @@ func (s *Service) NodeLabels(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 	}
 	out := make(map[uuid.UUID]NodeLabel, len(rows))
 	for _, r := range rows {
-		out[r.ID] = NodeLabel{Name: r.Name, DisplayName: r.DisplayName}
+		out[r.ID] = NodeLabel{Name: r.Name, DisplayName: r.DisplayName, Deleted: r.Deleted}
 	}
 	return out, nil
 }

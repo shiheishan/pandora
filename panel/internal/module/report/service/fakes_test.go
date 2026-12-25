@@ -238,14 +238,18 @@ type fakePorts struct {
 	ownerBatches []int // 每次 OwnersBySubscription 收到的 ids 个数
 	activeUsers  []subsvc.ActiveUsersDay
 
-	nodeCounts     nodesvc.ReportNodeCounts
-	offline        nodesvc.OfflineNodes
-	certs          nodesvc.CertAttention
-	configLagging  int64
-	nodeTraffic    []nodesvc.NodeTraffic
-	subTraffic     []usagesvc.SubscriptionTraffic
-	trafficQuality usagesvc.TrafficQuality
-	trafficCalls   [][2]time.Time // TrafficByNode / TrafficBySubscription 收到的 [from, to)
+	nodeCounts    nodesvc.ReportNodeCounts
+	offline       nodesvc.OfflineNodes
+	certs         nodesvc.CertAttention
+	configLagging int64
+	nodeLabels    map[uuid.UUID]nodesvc.NodeLabel
+	nodeTraffic   []usagesvc.NodeTrafficBucket
+	nodeSince     time.Time // 零值表示没有数据
+	userSince     time.Time
+	trafficUnit   string // NodeTrafficBuckets 收到的单位
+	trafficNode   *uuid.UUID
+	subTraffic    []usagesvc.SubscriptionTraffic
+	trafficCalls  [][2]time.Time // NodeTrafficBuckets / TrafficBySubscription 收到的 [from, to)
 
 	revenueDays  []ledgersvc.RevenueDay
 	revenueTotal ledgersvc.RevenueTotal
@@ -404,18 +408,27 @@ func (f *fakePorts) ConfigLaggingCount(context.Context) (int64, error) {
 	return f.configLagging, f.err("ConfigLaggingCount")
 }
 
-func (f *fakePorts) TrafficByNode(_ context.Context, from, to time.Time) ([]nodesvc.NodeTraffic, error) {
+func (f *fakePorts) NodeLabels(context.Context, []uuid.UUID) (map[uuid.UUID]nodesvc.NodeLabel, error) {
+	return f.nodeLabels, f.err("NodeLabels")
+}
+
+func (f *fakePorts) NodeTrafficBuckets(_ context.Context, from, to time.Time, unit, _ string, nodeID *uuid.UUID) ([]usagesvc.NodeTrafficBucket, error) {
 	f.trafficCalls = append(f.trafficCalls, [2]time.Time{from, to})
-	return f.nodeTraffic, f.err("TrafficByNode")
+	f.trafficUnit, f.trafficNode = unit, nodeID
+	return f.nodeTraffic, f.err("NodeTrafficBuckets")
+}
+
+func (f *fakePorts) OldestNodeTraffic(context.Context, *uuid.UUID) (time.Time, bool, error) {
+	return f.nodeSince, !f.nodeSince.IsZero(), f.err("OldestNodeTraffic")
+}
+
+func (f *fakePorts) OldestUserTraffic(context.Context) (time.Time, bool, error) {
+	return f.userSince, !f.userSince.IsZero(), f.err("OldestUserTraffic")
 }
 
 func (f *fakePorts) TrafficBySubscription(_ context.Context, from, to time.Time) ([]usagesvc.SubscriptionTraffic, error) {
 	f.trafficCalls = append(f.trafficCalls, [2]time.Time{from, to})
 	return f.subTraffic, f.err("TrafficBySubscription")
-}
-
-func (f *fakePorts) TrafficQuality(context.Context, time.Time, time.Time) (usagesvc.TrafficQuality, error) {
-	return f.trafficQuality, f.err("TrafficQuality")
 }
 
 func (f *fakePorts) RevenueByDay(_ context.Context, from, to time.Time) ([]ledgersvc.RevenueDay, error) {

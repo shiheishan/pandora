@@ -103,54 +103,47 @@ type CreateAdjustmentInput struct {
 }
 
 // ---------------------------------------------------------------------------
-// 流量排行（/dashboard/traffic/*）
+// 流量统计（/dashboard/traffic/*）
 // ---------------------------------------------------------------------------
 
-// TrafficQuery 是流量排行的查询：Range 24h / 7d / 30d（空为 7d），Limit 5 / 10 / 20（0 为 10），
-// SnapshotAt 为空表示现在，否则是 RFC3339 UTC 时间（不晚于现在、不早于 31 天前）。
+// TrafficQuery 是流量统计的查询。Period 是 today / 7d / month / last_month / all / custom（空为 month），
+// 只有 custom 用 From、To（站点时区的日期 YYYY-MM-DD，首尾都含）。NodeID 非空只看这一个节点（用户排行不收）。
 type TrafficQuery struct {
-	Range      string
-	Limit      int
-	SnapshotAt string
+	Period   string
+	From, To string
+	NodeID   *uuid.UUID
 }
 
-// TrafficWindow 是排行实际计入的窗口：小时桶起点落在 [From, To) 的整桶。From 是 SnapshotAt − 区间后向上取整到整点。
-type TrafficWindow struct {
-	Range      string
-	SnapshotAt time.Time
-	From       time.Time
-	To         time.Time
+// TrafficRange 是实际统计的区间：From、To 是站点时区的日期，首尾都含。
+// Since 是还留着数据的最早一天，没有数据为空；它晚于 From 时，From 到 Since 之间没有记录，不等于没有流量。
+type TrafficRange struct {
+	Period   string
+	From, To string
+	Since    string
 }
 
-// TrafficTotals 是窗口内的合计：Reported 是节点上报的实际字节（含名单外），Attributed 是入账到订阅的部分。
-type TrafficTotals struct {
-	Reported, Attributed, Unattributed int64
+// TrafficPoint 是一个时间桶；At 按 NodeTraffic.Unit 写成 2006-01-02T15、2006-01-02 或 2006-01。
+type TrafficPoint struct {
+	At               string
+	Upload, Download int64
 }
 
-// TrafficQuality 是窗口内的上报质量计数（新通道同一编号的重复上报不入账、不留行，所以没有重复计数）。
-type TrafficQuality struct {
-	InvalidReports, InvalidEntries int64
-}
-
-// NodeTrafficItem 是节点排行的一行。
+// NodeTrafficItem 是一个节点在区间内的流量。
 type NodeTrafficItem struct {
-	NodeID      uuid.UUID
-	Name        string
-	DisplayName *string
-	Upload      int64
-	Download    int64
-	Total       int64
-	LastAt      time.Time
+	NodeID           uuid.UUID
+	Name             string
+	DisplayName      *string
+	Deleted          bool
+	Upload, Download int64
 }
 
-// NodeTraffic 是节点流量排行。Returned 是排行里各行之和，Other = Reported − Returned。
+// NodeTraffic 是节点流量统计：合计、连续的时间桶（没有流量的补 0）、按流量从大到小的全部节点。
 type NodeTraffic struct {
-	Window   TrafficWindow
-	Items    []NodeTrafficItem
-	Totals   TrafficTotals
-	Returned int64
-	Other    int64
-	Quality  TrafficQuality
+	TrafficRange
+	Unit             string // hour / day / month
+	Upload, Download int64
+	Points           []TrafficPoint
+	Items            []NodeTrafficItem
 }
 
 // UserTrafficItem 是用户排行的一行；邮箱只给脱敏形式。
@@ -159,19 +152,14 @@ type UserTrafficItem struct {
 	EmailMasked       string
 	Upload            int64
 	Download          int64
-	Total             int64
 	SubscriptionCount int64
-	LastAt            time.Time
 }
 
-// UserTraffic 是用户流量排行。Returned 是排行里各行之和，Other = Attributed − Returned。
+// UserTraffic 是用户流量排行（前 userTrafficTop 名）；Upload、Download 是入账到订阅的合计，含没进榜的。
 type UserTraffic struct {
-	Window   TrafficWindow
-	Items    []UserTrafficItem
-	Totals   TrafficTotals
-	Returned int64
-	Other    int64
-	Quality  TrafficQuality
+	TrafficRange
+	Upload, Download int64
+	Items            []UserTrafficItem
 }
 
 // ---------------------------------------------------------------------------

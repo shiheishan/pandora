@@ -1,10 +1,10 @@
-import type { MockContext, MockModule } from '../types.ts'
+import type { MockModule } from '../types.ts'
 import { stalePendingCount } from './billing-store.ts'
 import { pendingWithdrawalSums } from './marketing-commission.ts'
 import { pendingApplicationCount } from './reseller.ts'
 import { openTicketStats } from './tickets.ts'
 import { recordAdminAudit } from './security-audit.ts'
-import { certAttentionSummary, nodeTrafficRows, offlineNodes, reportNodeCounts } from './nodes.ts'
+import { certAttentionSummary, offlineNodes, reportNodeCounts } from './nodes.ts'
 import { mockNow, mockDate } from '../clock.ts'
 
 // ---------------------------------------------------------------------------
@@ -43,57 +43,6 @@ function sumNet(from: number, to: number, pick: 'net' | 'actual' | 'adjustment' 
     sum += pick === 'net' ? r.net : pick === 'actual' ? r.credit - r.debit : r.adjustment
   }
   return sum
-}
-
-// ---------------------------------------------------------------------------
-// 流量排行：字节是十进制字符串（DASH-01）；用户只给脱敏邮箱
-// ---------------------------------------------------------------------------
-const GiB = 1024n ** 3n
-const USER_ROWS = [
-  { user_id: '1a2b3c41-0000-4000-8000-000000000001', email_masked: 'z***@example.net', gb: 312n, subs: 1 },
-  { user_id: '1a2b3c42-0000-4000-8000-000000000002', email_masked: 'k***@mail.example.net', gb: 268n, subs: 2 },
-  { user_id: '1a2b3c43-0000-4000-8000-000000000003', email_masked: 'w***@example.org', gb: 221n, subs: 1 },
-  { user_id: '1a2b3c44-0000-4000-8000-000000000004', email_masked: 'm***@example.com', gb: 189n, subs: 1 },
-  { user_id: '1a2b3c45-0000-4000-8000-000000000005', email_masked: 'y***@mail.example.com', gb: 152n, subs: 3 },
-  { user_id: '1a2b3c46-0000-4000-8000-000000000006', email_masked: '***', gb: 97n, subs: 1 },
-] as const
-
-const RANGE_SCALE: Record<string, bigint> = { '24h': 1n, '7d': 6n, '30d': 24n }
-const RANGE_MS: Record<string, number> = { '24h': DAY_MS, '7d': 7 * DAY_MS, '30d': 30 * DAY_MS }
-
-/** 解析 range / limit / snapshot_at；非法时已回 422 并返回 null（DASH-01：无 fields） */
-function trafficWindow(ctx: MockContext) {
-  const range = ctx.query.get('range') ?? '7d'
-  const limitRaw = ctx.query.get('limit') ?? '10'
-  const snapRaw = ctx.query.get('snapshot_at')
-  if (!(range in RANGE_SCALE) || !['5', '10', '20'].includes(limitRaw)) {
-    ctx.fail(422, 'validation_failed', '参数不合法：range 仅支持 24h / 7d / 30d，limit 仅支持 5 / 10 / 20')
-    return null
-  }
-  let snapshot = mockDate()
-  if (snapRaw !== null) {
-    const at = new Date(snapRaw)
-    const age = mockNow() - at.getTime()
-    if (Number.isNaN(at.getTime()) || !/Z$/.test(snapRaw) || age < 0 || age > 31 * DAY_MS) {
-      ctx.fail(422, 'validation_failed', 'snapshot_at 须为 31 天内的 RFC3339 UTC 时间')
-      return null
-    }
-    snapshot = at
-  }
-  const from = new Date(snapshot.getTime() - RANGE_MS[range]!)
-  return { range, limit: Number(limitRaw), scale: RANGE_SCALE[range]!, snapshot, from }
-}
-
-function bytesFromBase(bytes24h: number, scale: bigint, share: bigint) {
-  const total = BigInt(Math.round(bytes24h)) * scale + 123_456n
-  const upload = (total * share) / 100n
-  return { upload_bytes: String(upload), download_bytes: String(total - upload), total_bytes: String(total) }
-}
-
-function bytes(gb: bigint, scale: bigint, share: bigint) {
-  const total = gb * GiB * scale + 123_456n
-  const upload = (total * share) / 100n
-  return { upload_bytes: String(upload), download_bytes: String(total - upload), total_bytes: String(total) }
 }
 
 const BACKLOG = {
@@ -287,65 +236,6 @@ export const dash: MockModule = {
         return { week_start: start.toISOString().slice(0, 10), periods: n, renewed: renewed[i], observing: i >= 10 }
       })
       ctx.send(200, { batches })
-    },
-
-    'GET /v1/dashboard/traffic/nodes': (ctx) => {
-      const w = trafficWindow(ctx)
-      if (!w) return
-      const all = nodeTrafficRows().map((n, i) => ({
-        node_id: n.node_id,
-        name: n.name,
-        display_name: n.display_name,
-        ...bytesFromBase(n.bytes_24h, w.scale, BigInt(8 + i)),
-        contributing_entry_count: 4_800 - i * 500,
-        report_count: 1_440 - i * 60,
-        last_report_at: micros(new Date(w.snapshot.getTime() - (i + 1) * 45_000)),
-      }))
-      const items = all.slice(0, w.limit)
-      const reported = all.reduce((s, n) => s + BigInt(n.total_bytes), 0n)
-      const returned = items.reduce((s, n) => s + BigInt(n.total_bytes), 0n)
-      const unattributed = 37n * GiB * w.scale
-      ctx.send(200, {
-        range: w.range,
-        snapshot_at: micros(w.snapshot),
-        from: micros(w.from),
-        to: micros(w.snapshot),
-        basis: 'strict_raw_report_entries',
-        items,
-        totals: { reported_bytes: String(reported), attributed_bytes: String(reported - unattributed), unattributed_bytes: String(unattributed) },
-        ranking: { returned_bytes: String(returned), other_node_bytes: String(reported - returned) },
-        quality: { invalid_report_count: 0, invalid_entry_count: 1 },
-      })
-    },
-
-    // 带 identity 参数（任何值）直接 422
-    'GET /v1/dashboard/traffic/users': (ctx) => {
-      if (ctx.query.has('identity')) return ctx.fail(422, 'validation_failed', '用户流量排行只提供脱敏邮箱')
-      const w = trafficWindow(ctx)
-      if (!w) return
-      const all = USER_ROWS.map((u, i) => ({
-        user_id: u.user_id,
-        email_masked: u.email_masked,
-        ...bytes(u.gb, w.scale, BigInt(10 + i)),
-        subscription_count: u.subs,
-        contributing_entry_count: 900 - i * 90,
-        last_report_at: micros(new Date(w.snapshot.getTime() - (i + 2) * 60_000)),
-      }))
-      const items = all.slice(0, w.limit)
-      const attributed = all.reduce((s, u) => s + BigInt(u.total_bytes), 0n) + 2_000n * GiB * w.scale
-      const unattributed = 37n * GiB * w.scale
-      const returned = items.reduce((s, u) => s + BigInt(u.total_bytes), 0n)
-      ctx.send(200, {
-        range: w.range,
-        snapshot_at: micros(w.snapshot),
-        from: micros(w.from),
-        to: micros(w.snapshot),
-        basis: 'strict_raw_report_entries',
-        items,
-        totals: { reported_bytes: String(attributed + unattributed), attributed_bytes: String(attributed), unattributed_bytes: String(unattributed) },
-        ranking: { returned_bytes: String(returned), other_user_bytes: String(attributed - returned) },
-        quality: { invalid_report_count: 0, invalid_entry_count: 1 },
-      })
     },
 
     // state / components 必回，8 个组件总在

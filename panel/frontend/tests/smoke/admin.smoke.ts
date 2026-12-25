@@ -3,7 +3,7 @@ import { setupSchema } from '../../src/admin/screens/setup/schemas'
 import { tasksSchema } from '../../src/admin/tasks'
 import { adjustmentsSchema, latePaymentsSchema, orderResponseSchema, orderSourceSettingsSchema, ordersSchema, paymentHistorySchema, providersSchema } from '../../src/admin/screens/billing/schemas'
 import { announcementsResponse, pageResponse, pagesResponse, planCatalogResponse, siteSettingsSchema, slotsResponse, themesResponse } from '../../src/admin/screens/content/schemas'
-import { diagnosticsSchema, activitySchema, backlogSchema, nodeTrafficSchema, overviewSchema, revenueSchema, systemStatusSchema, userTrafficSchema } from '../../src/admin/screens/dash/queries'
+import { diagnosticsSchema, activitySchema, backlogSchema, overviewSchema, revenueSchema, systemStatusSchema } from '../../src/admin/screens/dash/queries'
 import {
   batchesResponse,
   codesResponse,
@@ -33,6 +33,7 @@ import { traceAccountsResponse, traceIPsResponse, traceSubscribersResponse } fro
 import { deliveriesResponse, hooksResponse, mailSettingsSchema, retentionSchema, tableSizesSchema, telegramExtrasSchema, telegramSettingsSchema, templatesResponse as mailTemplatesResponse } from '../../src/admin/screens/system/schemas'
 import { macrosSchema, queueSchema, ticketDetailSchema } from '../../src/admin/screens/tickets/queries'
 import { devicesSchema, planOptionsSchema, profileSchema, userDetailSchema, userGroupsSchema, usersSchema } from '../../src/admin/screens/users/queries'
+import { nodeTrafficSchema, userTrafficSchema } from '../../src/admin/traffic/schemas'
 import { rawGet, runTable, state, type Row } from './harness'
 
 const s = state.seed
@@ -52,8 +53,8 @@ const rows: Row[] = [
   { at: 'dash/queries.ts', seed: '开通事务写入、worker 派发的支付通知', path: 'v1/dashboard/backlog/notifications', schema: backlogSchema },
   { at: 'dash/queries.ts', path: 'v1/overview', schema: overviewSchema },
   { at: 'dash/queries.ts', path: 'v1/revenue/timeseries', query: { days: 30 }, schema: revenueSchema },
-  { at: 'dash/queries.ts', seed: 'nodesim 经会话上报流量', path: 'v1/dashboard/traffic/nodes', query: { range: '24h', limit: 10 }, schema: nodeTrafficSchema },
-  { at: 'dash/queries.ts', seed: 'nodesim 经会话上报流量', path: 'v1/dashboard/traffic/users', query: { range: '24h', limit: 10 }, schema: userTrafficSchema },
+  { at: 'traffic/schemas.ts', seed: 'nodesim 经会话上报流量', path: 'v1/dashboard/traffic/nodes', query: { period: 'today' }, schema: nodeTrafficSchema },
+  { at: 'traffic/schemas.ts', seed: 'nodesim 经会话上报流量', path: 'v1/dashboard/traffic/users', query: { period: 'today' }, schema: userTrafficSchema },
   { at: 'dash/queries.ts', path: 'v1/system/status', schema: systemStatusSchema },
   { at: 'dash/queries.ts', path: 'v1/system/diagnostics', schema: diagnosticsSchema },
   { at: 'setup/queries.ts', path: 'v1/dashboard/setup', schema: setupSchema },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskItem } from '../../tasks'
-import { nodeTrafficSchema, overviewSchema, type NodeTraffic, type Overview } from './queries'
+import { overviewSchema, type Overview } from './queries'
 import {
   asOfText,
   formatDuration,
@@ -40,18 +40,6 @@ const OVERVIEW: Overview = {
   orders: { paid_today: 4, pending: 1, failed_today: 0 },
   ledger_drift_accounts: 0,
   nodes: { total: 10, online: 9, online_users: 321 },
-}
-
-const TRAFFIC_24H: NodeTraffic = {
-  range: '24h',
-  snapshot_at: '2026-09-24T08:00:00.000000Z',
-  from: '2026-09-23T08:00:00.000000Z',
-  to: '2026-09-24T08:00:00.000000Z',
-  basis: 'strict_raw_report_entries',
-  items: [],
-  totals: { reported_bytes: '1024000', attributed_bytes: '1024000', unattributed_bytes: '0' },
-  ranking: { returned_bytes: '0', other_node_bytes: '0' },
-  quality: { invalid_report_count: 0, invalid_entry_count: 0 },
 }
 
 describe('格式化', () => {
@@ -342,13 +330,5 @@ describe('schema 守住契约形状', () => {
     expect(overviewSchema.safeParse({ ...full, revenue: without(REVENUE_ROW, 'yesterday') }).success).toBe(false)
     expect(overviewSchema.safeParse({ ...full, subscriptions: { active: 1, expiring_7_days: 0, expired: 0 } }).success).toBe(false)
     expect(overviewSchema.safeParse(without(full, 'nodes')).success).toBe(false)
-  })
-
-  it('数字形态的字节判为不符约定', () => {
-    const numeric = {
-      ...TRAFFIC_24H,
-      totals: { ...TRAFFIC_24H.totals, reported_bytes: 1010 },
-    }
-    expect(nodeTrafficSchema.safeParse(numeric).success).toBe(false)
   })
 })

@@ -145,13 +145,16 @@ type Nodes interface {
 	ConfigLaggingCount(ctx context.Context) (int64, error)
 	// ServingNodeCounts 给同一项巡检：每个套餐绑定线路里可服务的节点数（与套餐列表同口径）。
 	ServingNodeCounts(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID]int64, error)
-	TrafficByNode(ctx context.Context, from, to time.Time) ([]nodesvc.NodeTraffic, error)
+	// NodeLabels 给流量统计补节点名，含已删除的节点。
+	NodeLabels(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]nodesvc.NodeLabel, error)
 }
 
-// Usage 是 usage 的流量聚合读（节点上报的流量与留档属 usage）；*usagesvc.Service 直接满足。
+// Usage 是 usage 的流量聚合读（节点上报的流量属 usage）；*usagesvc.Service 直接满足。
 type Usage interface {
 	TrafficBySubscription(ctx context.Context, from, to time.Time) ([]usagesvc.SubscriptionTraffic, error)
-	TrafficQuality(ctx context.Context, from, to time.Time) (usagesvc.TrafficQuality, error)
+	NodeTrafficBuckets(ctx context.Context, from, to time.Time, unit, tz string, nodeID *uuid.UUID) ([]usagesvc.NodeTrafficBucket, error)
+	OldestNodeTraffic(ctx context.Context, nodeID *uuid.UUID) (time.Time, bool, error)
+	OldestUserTraffic(ctx context.Context) (time.Time, bool, error)
 }
 
 // Ledger 是 ledger 的聚合读；*ledgersvc.Service 直接满足。

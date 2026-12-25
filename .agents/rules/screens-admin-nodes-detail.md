@@ -6,6 +6,7 @@ globs:
   - "panel/frontend/src/admin/screens/nodes/NodeSettings.tsx"
   - "panel/frontend/src/admin/screens/nodes/NodeIdentity.tsx"
   - "panel/frontend/src/admin/screens/nodes/NodeMonitor.tsx"
+  - "panel/frontend/src/admin/screens/nodes/NodeTrafficStats.tsx"
   - "panel/frontend/src/admin/screens/nodes/NodeProtocol*"
   - "panel/frontend/src/admin/screens/nodes/NodeTraffic.tsx"
   - "panel/frontend/src/admin/screens/nodes/NodeRouting.tsx"
@@ -30,6 +31,7 @@ globs:
 - 横幅（`bannerOf`）只在有事时出现，写原因和下一步；没事不出；进页后出过的，处理完原处换成一句结果（`settledBanner`），不收起，外面套 `HoldBanner.tsx` 保持处理前的高度（两个详情页共用），下面不往上跳。横幅写过的原因右栏不再抄。「调上限」「去划入」带 `?focus=` 落到设置页那一行。
 - 右栏 SideFacts：服务器（链到服务器详情）、地区、权限组、是否下发、本周期用量、运行状态、证书；后三个状态用五色圆点（`STATUS_TONE`），没有运行状态或证书就不出那一项。「设置」页签不放右栏，规则表要宽度。服务器详情里的节点行与节点列表同一句话（`lineStatus`，空的回落 `headStatus`）。
 - 概览是 4 格指标加近 24 小时带宽曲线（探针数据，Mbps）。按本地整点分 24 桶，每桶带开始时刻（`bandwidth.bandwidthBuckets` → `{ start, mbps }`）；横轴是第 0/6/12/18/23 桶的整点（`bandwidthAxis`，绝对定位）；悬停读「昨天 23:00–24:00 · N Mbps」（`bucketRangeLabel`），标题「峰值 393.1 Mbps · 昨天 23:00」（`bandwidthPeakLabel`），日子说法只有今天 / 昨天 / M月D日。
+- 概览末尾是「流量统计」（`NodeTrafficStats.tsx`）：这个节点的本月、上月、累计（写明从哪天起），下面选时间段看走势，与仪表盘「流量」共用 `admin/traffic/`（口径见 `screens-admin-dash.md`）。这里是自然月的实际流量；右栏「本周期用量」按节点自己的重置日算、可以手动清零，两个数不要求相等。
 - 「在线用户」格与列表「在线」列都用 `logic.onlineUsersView`：离线节点 `online_users` 还大于 0 时写「—」加小字「离线前 N 人在线」。只用现有字段：`online_users` 是设备识别窗口（缺省 5 分钟）内见过的人数，离线后过了窗口就降到 0、提示随之消失，不新做后端。
 - 「协议参数」是只读键值摘要（`protocol-form.protocolSummary`：按后端 schema 的中文名与 `option_labels` 生成，敏感字段与没填的各并成末尾一行，隐藏字段不列，每项的说明只在编辑弹窗里给），「编辑」开 760 弹窗装 NodeForm（`NodeProtocol.tsx`）；弹窗里有未保存修改时关闭要确认（NodeForm 的 `onDirtyChange`）；保存出错滚到第一处，错在高级参数里就自动展开（这种展开不播过渡，不然滚不到位，见 `ParamRows`）。
 - 「设置」（`NodeSettings.tsx`）整页一条保存条（`SaveScopeProvider`），用到的几份数据等齐了一起画（`queries.settled`）；顺序：基本（权限组、独立售卖、标签）、流量与限速、路由、中转、ECH、单独授权的用户。前两块加「只出中转线」是同一个 PATCH（`settings-form.ts`，只带改过的项，没动过的不解析：上限框只显示两位小数，转回字节会改掉原值）；所属路由组、本节点路由各是一个 PUT。中转增删改启停、ECH、重置用量点了就生效，不进保存条。「实际生效的规则」缺省收起。

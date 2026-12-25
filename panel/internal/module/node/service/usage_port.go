@@ -29,8 +29,6 @@ type Usage interface {
 	DeviceCounts(ctx context.Context, subIDs []uuid.UUID, since time.Time) (map[uuid.UUID]int, error)
 	// OnlineSubscriptions 是看板的在线订阅数
 	OnlineSubscriptions(ctx context.Context, since time.Time) (int64, error)
-	// TrafficByNode 是看板按节点的流量（node 补节点名）
-	TrafficByNode(ctx context.Context, from, to time.Time) ([]usagesvc.NodeTraffic, error)
 	// NodeTrafficSince 是数据巡检「在役节点长时间零流量」按候选节点读的流量（只读小时汇总）
 	NodeTrafficSince(ctx context.Context, nodeIDs []uuid.UUID, since time.Time) (map[uuid.UUID]int64, error)
 	// PurgeRetention、CompactTraffic 是定时任务 retention:node、node:compact 里 usage 的那几张表

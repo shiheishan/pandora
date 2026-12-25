@@ -59,7 +59,7 @@ describe('mock api · admin nodes', () => {
     expect(certs.sample!.map((x) => x.name)).toEqual(['法兰克福 01 · ECH', '香港 02 · IPLC'])
     const ids = new Set(all.map((n) => n.id))
     expect([...offline.sample!, ...certs.sample!].every((x) => ids.has(x.id))).toBe(true)
-    const traffic = (await (await call('GET', '/v1/dashboard/traffic/nodes?range=24h&limit=10')).json()) as { items: Array<{ node_id: string }> }
+    const traffic = (await (await call('GET', '/v1/dashboard/traffic/nodes?period=today')).json()) as { items: Array<{ node_id: string }> }
     expect(traffic.items.length).toBeGreaterThan(0)
     expect(traffic.items.every((x) => ids.has(x.node_id))).toBe(true)
   })

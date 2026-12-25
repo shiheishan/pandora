@@ -117,10 +117,10 @@ export default function (data) {
       adminGet('/v1/overview', 'GET /admin/v1/overview');
       break;
     case 3:
-      adminGet('/v1/dashboard/traffic/nodes?range=7d&limit=10', 'GET /admin/v1/dashboard/traffic/nodes');
+      adminGet('/v1/dashboard/traffic/nodes?period=7d', 'GET /admin/v1/dashboard/traffic/nodes');
       break;
     case 4:
-      adminGet('/v1/dashboard/traffic/users?range=7d&limit=10', 'GET /admin/v1/dashboard/traffic/users');
+      adminGet('/v1/dashboard/traffic/users?period=7d', 'GET /admin/v1/dashboard/traffic/users');
       break;
     case 5:
       adminGet('/v1/dashboard/tasks', 'GET /admin/v1/dashboard/tasks');

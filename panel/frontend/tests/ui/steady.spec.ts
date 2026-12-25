@@ -248,7 +248,7 @@ test('admin：点开细节后按钮不挪位（仪表盘与安全页，1280 与 
   const page = await openApp(browser, 'admin', { path: '/dash', width: 1280 })
   const cases: [string, RegExp][] = [
     ['/dash', /正常的 \d+ 项$/],
-    ['/dash', /^更多数据/],
+    ['/dash', /^销售与续费/],
     ['/security/todo/behavior', /^证据链$/],
     ['/security/logs/access', /^请求 …/],
     ['/security/logs/ranking', /^\d+$/],

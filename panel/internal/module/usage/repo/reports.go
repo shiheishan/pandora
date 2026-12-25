@@ -1,6 +1,6 @@
 package repo
 
-// 看板与营收报表用的流量聚合：只读两张小时汇总与上报留档，不扫原始条目。
+// 看板用的流量聚合：只读两张小时汇总，不扫原始条目。
 
 import (
 	"context"
@@ -9,41 +9,42 @@ import (
 	"github.com/google/uuid"
 )
 
-// TrafficByNodeRow 是窗口内按节点汇总的流量一行（节点名属 node，由调用方另取）。
-type TrafficByNodeRow struct {
-	NodeID      uuid.UUID `gorm:"column:node_id"`
-	Upload      int64     `gorm:"column:upload"`
-	Download    int64     `gorm:"column:download"`
-	ActiveHours int64     `gorm:"column:active_hours"`
-	Cells       int64     `gorm:"column:cells"`
-	LastAt      time.Time `gorm:"column:last_at"`
+// NodeTrafficBucketRow 是一个节点在一个时间桶里的流量；At 是桶起点的当地时间（不带时区，只用年月日时）。
+type NodeTrafficBucketRow struct {
+	NodeID   uuid.UUID `gorm:"column:node_id"`
+	At       time.Time `gorm:"column:at"`
+	Upload   int64     `gorm:"column:upload"`
+	Download int64     `gorm:"column:download"`
 }
 
-// TrafficByNode 一条 SQL 汇总 hour_start 落在 [from, to) 的节点流量（仅上下行合计 > 0）。
-func (r *Repo) TrafficByNode(ctx context.Context, from, to time.Time) ([]TrafficByNodeRow, error) {
-	var out []TrafficByNodeRow
-	err := r.d.Conn(ctx).Raw(`
-WITH h AS (
-  SELECT node_id,
-         sum(upload_bytes)::bigint AS upload, sum(download_bytes)::bigint AS download,
-         count(*) FILTER (WHERE upload_bytes + download_bytes > 0) AS active_hours,
-         max(updated_at) FILTER (WHERE upload_bytes + download_bytes > 0) AS last_at
-    FROM node_traffic_hourly
-   WHERE hour_start >= ? AND hour_start < ?
-   GROUP BY node_id
-), c AS (
-  SELECT node_id, count(*) AS cells
-    FROM node_user_traffic_hourly
-   WHERE hour_start >= ? AND hour_start < ? AND upload_bytes + download_bytes > 0
-   GROUP BY node_id
-)
-SELECT h.node_id, h.upload, h.download, h.active_hours, coalesce(c.cells, 0) AS cells, h.last_at
-  FROM h LEFT JOIN c ON c.node_id = h.node_id
- WHERE h.upload + h.download > 0`, from, to, from, to).Scan(&out).Error
-	if err != nil {
-		return nil, err
+// NodeTrafficBuckets 一条 SQL 把 hour_start 落在 [from, to) 的节点流量按（节点, 桶）汇总；桶按时区 tz 的当地时间切，
+// unit 是 hour / day / month。给了 nodeID 只看这一个节点（走主键），否则走 hour_start 索引。合计为 0 的桶不返回。
+func (r *Repo) NodeTrafficBuckets(ctx context.Context, from, to time.Time, unit, tz string, nodeID *uuid.UUID) ([]NodeTrafficBucketRow, error) {
+	q := `SELECT node_id, date_trunc(?, hour_start AT TIME ZONE ?) AS at,
+	       sum(upload_bytes)::bigint AS upload, sum(download_bytes)::bigint AS download
+	  FROM node_traffic_hourly
+	 WHERE hour_start >= ? AND hour_start < ?`
+	args := []any{unit, tz, from, to}
+	if nodeID != nil {
+		q += ` AND node_id = ?`
+		args = append(args, *nodeID)
 	}
-	return out, nil
+	var out []NodeTrafficBucketRow
+	err := r.d.Conn(ctx).Raw(q+` GROUP BY 1, 2 HAVING sum(upload_bytes + download_bytes) > 0`, args...).Scan(&out).Error
+	return out, err
+}
+
+// OldestNodeTrafficHour 是节点小时汇总里最早的桶起点，给了 nodeID 只看这一个节点；没有行时 ok=false。
+func (r *Repo) OldestNodeTrafficHour(ctx context.Context, nodeID *uuid.UUID) (time.Time, bool, error) {
+	q, args := `SELECT min(hour_start) AS oldest FROM node_traffic_hourly`, []any{}
+	if nodeID != nil {
+		q, args = q+` WHERE node_id = ?`, append(args, *nodeID)
+	}
+	var row struct{ Oldest *time.Time }
+	if err := r.d.Conn(ctx).Raw(q, args...).Scan(&row).Error; err != nil || row.Oldest == nil {
+		return time.Time{}, false, err
+	}
+	return *row.Oldest, true, nil
 }
 
 // TrafficBySubscriptionRow 是窗口内按订阅汇总的入账流量一行。
@@ -51,8 +52,6 @@ type TrafficBySubscriptionRow struct {
 	SubscriptionID uuid.UUID `gorm:"column:subscription_id"`
 	Upload         int64     `gorm:"column:upload"`
 	Download       int64     `gorm:"column:download"`
-	Cells          int64     `gorm:"column:cells"`
-	LastAt         time.Time `gorm:"column:last_at"`
 }
 
 // OldestUserTrafficHour 是节点 × 订阅流量里最早的桶起点（走主键的首列）；表空时 ok=false。
@@ -70,35 +69,13 @@ func (r *Repo) TrafficBySubscription(ctx context.Context, from, to time.Time) ([
 	var out []TrafficBySubscriptionRow
 	err := r.d.Conn(ctx).Raw(`
 SELECT subscription_id,
-       sum(upload_bytes)::bigint AS upload, sum(download_bytes)::bigint AS download,
-       count(*) FILTER (WHERE upload_bytes + download_bytes > 0) AS cells,
-       max(updated_at) FILTER (WHERE upload_bytes + download_bytes > 0) AS last_at
+       sum(upload_bytes)::bigint AS upload, sum(download_bytes)::bigint AS download
   FROM node_user_traffic_hourly
  WHERE hour_start >= ? AND hour_start < ?
  GROUP BY subscription_id
 HAVING sum(upload_bytes + download_bytes) > 0`, from, to).Scan(&out).Error
 	if err != nil {
 		return nil, err
-	}
-	return out, nil
-}
-
-// TrafficQualityRow 是窗口内流量上报质量计数一行。
-type TrafficQualityRow struct {
-	InvalidReports int64 `gorm:"column:invalid_reports"`
-	InvalidEntries int64 `gorm:"column:invalid_entries"`
-}
-
-// TrafficQuality 一条 SQL 统计 received_at 落在 [from, to) 的上报留档质量计数。
-func (r *Repo) TrafficQuality(ctx context.Context, from, to time.Time) (TrafficQualityRow, error) {
-	var out TrafficQualityRow
-	err := r.d.Conn(ctx).Raw(`
-SELECT count(*) FILTER (WHERE invalid_count > 0) AS invalid_reports,
-       coalesce(sum(invalid_count), 0)::bigint AS invalid_entries
-  FROM node_traffic_reports
- WHERE received_at >= ? AND received_at < ?`, from, to).Scan(&out).Error
-	if err != nil {
-		return TrafficQualityRow{}, err
 	}
 	return out, nil
 }

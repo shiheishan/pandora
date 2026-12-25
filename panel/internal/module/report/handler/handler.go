@@ -322,9 +322,13 @@ func bindTrafficQuery(c *gin.Context) (service.TrafficQuery, error) {
 	if err := httpx.BindQuery(c, &q); err != nil {
 		return service.TrafficQuery{}, err
 	}
-	return service.TrafficQuery{
-		Range:      q.Range,
-		Limit:      q.Limit,
-		SnapshotAt: q.SnapshotAt,
-	}, nil
+	out := service.TrafficQuery{Period: q.Period, From: q.From, To: q.To}
+	if q.NodeID != "" {
+		id, err := uuid.Parse(q.NodeID)
+		if err != nil {
+			return service.TrafficQuery{}, errs.Invalid(map[string]string{"node_id": "节点编号格式不对"})
+		}
+		out.NodeID = &id
+	}
+	return out, nil
 }

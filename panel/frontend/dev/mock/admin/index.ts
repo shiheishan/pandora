@@ -25,11 +25,13 @@ import { subscriptionModule } from './subscription.ts'
 import { subscriptionDomainsModule } from './subscription-domains.ts'
 import { system } from './system.ts'
 import { tickets } from './tickets.ts'
+import { traffic } from './traffic.ts'
 import { users } from './users.ts'
 
 export const ADMIN_MODULES: readonly MockModule[] = [
   auditRulesModule,
   dash,
+  traffic,
   setup,
   tickets,
   users,

@@ -1,13 +1,10 @@
 package service
 
 import (
-	"crypto/rand"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-
-	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
 
 func TestReportNodeCountsAndOfflinePG(t *testing.T) {
@@ -152,80 +149,18 @@ func TestCertAttentionNodesPG(t *testing.T) {
 	}
 }
 
-func TestTrafficReadsPG(t *testing.T) {
+// 已删除的节点也给名字（历史流量还在），并标明已删除。
+func TestNodeLabelsPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
-	from := e.hour.Add(-time.Hour)
-	to := e.hour.Add(time.Hour)
-
 	srv := seedTrafficServer(t, ctx, e)
-	n := seedTrafficNode(t, ctx, e, &srv, "1.00")
-	subA, _ := seedTrafficSub(t, ctx, e)
-	subB, _ := seedTrafficSub(t, ctx, e)
-
-	e.mustExec(t, ctx, `INSERT INTO node_traffic_hourly (node_id, hour_start, upload_bytes, download_bytes)
-		VALUES (?, ?, 100, 200)`, n, e.hour)
-	e.mustExec(t, ctx, `INSERT INTO node_traffic_hourly (node_id, hour_start, upload_bytes, download_bytes)
-		VALUES (?, ?, 999, 0)`, n, e.hour.Add(-3*time.Hour))
-
-	e.mustExec(t, ctx, `INSERT INTO node_user_traffic_hourly (hour_start, node_id, subscription_id, upload_bytes, download_bytes)
-		VALUES (?, ?, ?, 10, 20)`, e.hour, n, subA)
-	e.mustExec(t, ctx, `INSERT INTO node_user_traffic_hourly (hour_start, node_id, subscription_id, upload_bytes, download_bytes)
-		VALUES (?, ?, ?, 0, 0)`, e.hour, n, subB)
-	e.mustExec(t, ctx, `INSERT INTO node_user_traffic_hourly (hour_start, node_id, subscription_id, upload_bytes, download_bytes)
-		VALUES (?, ?, ?, 5, 5)`, e.hour.Add(-time.Hour), n, subA)
-
-	sha := make([]byte, 32)
-	if _, err := rand.Read(sha); err != nil {
-		t.Fatal(err)
-	}
-	rid := poolRandName(t, "rep")
-	e.mustExec(t, ctx, `INSERT INTO node_traffic_reports (server_id, report_id, entries, content_sha256, entry_count,
-		upload_bytes, download_bytes, invalid_count, unlisted_count, received_at)
-		VALUES (?, ?, '[]'::jsonb, ?, 3, 0, 0, 2, 0, ?)`, srv, rid, sha, e.hour)
-
-	byNode, err := e.svc.TrafficByNode(ctx, from, to)
+	live := seedTrafficNode(t, ctx, e, &srv, "1.00")
+	gone := seedTrafficNode(t, ctx, e, &srv, "1.00")
+	e.mustExec(t, ctx, `UPDATE nodes SET serving_status = 'retired', retired_at = now(), deleted_at = now(), server_id = NULL WHERE id = ?`, gone)
+	labels, err := e.svc.NodeLabels(ctx, []uuid.UUID{live, gone, uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var nt *NodeTraffic
-	for i := range byNode {
-		if byNode[i].NodeID == n {
-			nt = &byNode[i]
-			break
-		}
-	}
-	if nt == nil {
-		t.Fatal("TrafficByNode 应含节点 N")
-	}
-	if nt.Upload != 100 || nt.Download != 200 || nt.ActiveHours != 1 || nt.Cells != 2 {
-		t.Fatalf("节点流量: up=%d down=%d hours=%d cells=%d", nt.Upload, nt.Download, nt.ActiveHours, nt.Cells)
-	}
-
-	bySub, err := e.usage.TrafficBySubscription(ctx, from, to)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var st *usagesvc.SubscriptionTraffic
-	for i := range bySub {
-		if bySub[i].SubscriptionID == subA {
-			st = &bySub[i]
-		}
-		if bySub[i].SubscriptionID == subB {
-			t.Fatal("TrafficBySubscription 不应含 B（合计为 0）")
-		}
-	}
-	if st == nil {
-		t.Fatal("TrafficBySubscription 应含 A")
-	}
-	if st.Upload != 15 || st.Download != 25 || st.Cells != 2 {
-		t.Fatalf("订阅 A: up=%d down=%d cells=%d", st.Upload, st.Download, st.Cells)
-	}
-
-	q, err := e.usage.TrafficQuality(ctx, from, to)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if q.InvalidReports < 1 || q.InvalidEntries < 2 {
-		t.Fatalf("TrafficQuality: reports=%d entries=%d", q.InvalidReports, q.InvalidEntries)
+	if len(labels) != 2 || labels[live].Name == "" || labels[live].Deleted || labels[gone].Name == "" || !labels[gone].Deleted {
+		t.Fatalf("labels %+v", labels)
 	}
 }

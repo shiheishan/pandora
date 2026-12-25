@@ -1,6 +1,6 @@
 package service
 
-// 看板与营收报表的流量聚合（只读小时汇总与上报留档）。
+// 看板的流量聚合（只读小时汇总）。
 
 import (
 	"context"
@@ -9,30 +9,37 @@ import (
 	"github.com/google/uuid"
 )
 
-// NodeTraffic 是一个节点在窗口内的流量（实际字节，含名单外；节点名属 node，由调用方补）。
-type NodeTraffic struct {
-	NodeID      uuid.UUID
-	Upload      int64
-	Download    int64
-	ActiveHours int64     // 有流量的小时桶数
-	Cells       int64     // 有流量的（订阅, 小时）格子数，来自 node_user_traffic_hourly
-	LastAt      time.Time // 有流量的小时桶里最新的 updated_at（最近一次入账）
+// NodeTrafficBucket 是一个节点在一个时间桶里的流量（实际字节，含名单外；节点名属 node，由调用方补）。
+// At 是桶起点的当地时间，只用年月日时，不带时区。
+type NodeTrafficBucket struct {
+	NodeID   uuid.UUID
+	At       time.Time
+	Upload   int64
+	Download int64
 }
 
-// TrafficByNode 汇总小时桶起点落在 [from, to) 的节点流量；只返回上下行合计 > 0 的节点，顺序不保证。
-func (s *Service) TrafficByNode(ctx context.Context, from, to time.Time) ([]NodeTraffic, error) {
-	rows, err := s.repo.TrafficByNode(ctx, from, to)
+// NodeTrafficBuckets 把小时桶起点落在 [from, to) 的节点流量按 unit（hour / day / month）与时区 tz 切桶；
+// nodeID 非空只看这一个节点。没有流量的桶不返回，顺序不保证。
+func (s *Service) NodeTrafficBuckets(ctx context.Context, from, to time.Time, unit, tz string, nodeID *uuid.UUID) ([]NodeTrafficBucket, error) {
+	rows, err := s.repo.NodeTrafficBuckets(ctx, from, to, unit, tz, nodeID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]NodeTraffic, len(rows))
+	out := make([]NodeTrafficBucket, len(rows))
 	for i, r := range rows {
-		out[i] = NodeTraffic{
-			NodeID: r.NodeID, Upload: r.Upload, Download: r.Download, ActiveHours: r.ActiveHours,
-			Cells: r.Cells, LastAt: r.LastAt,
-		}
+		out[i] = NodeTrafficBucket(r)
 	}
 	return out, nil
+}
+
+// OldestNodeTraffic 是节点流量还留着的最早一小时（保留期之前的已清掉），nodeID 非空只看这一个节点；没有时 ok=false。
+func (s *Service) OldestNodeTraffic(ctx context.Context, nodeID *uuid.UUID) (time.Time, bool, error) {
+	return s.repo.OldestNodeTrafficHour(ctx, nodeID)
+}
+
+// OldestUserTraffic 是按用户的流量还留着的最早一小时（保留期比节点流量短）；没有时 ok=false。
+func (s *Service) OldestUserTraffic(ctx context.Context) (time.Time, bool, error) {
+	return s.repo.OldestUserTrafficHour(ctx)
 }
 
 // SubscriptionTraffic 是一份订阅在窗口内入账的流量（实际字节）。
@@ -40,8 +47,6 @@ type SubscriptionTraffic struct {
 	SubscriptionID uuid.UUID
 	Upload         int64
 	Download       int64
-	Cells          int64     // 有流量的（节点, 小时）格子数
-	LastAt         time.Time // 有流量的格子里最新的 updated_at
 }
 
 // SubscriptionTrafficCovering 给要拿流量做决定的调用方（订阅不活跃暂停）：各订阅在 [from, to) 的上下行合计，
@@ -74,28 +79,9 @@ func (s *Service) TrafficBySubscription(ctx context.Context, from, to time.Time)
 	}
 	out := make([]SubscriptionTraffic, len(rows))
 	for i, r := range rows {
-		out[i] = SubscriptionTraffic{
-			SubscriptionID: r.SubscriptionID,
-			Upload:         r.Upload, Download: r.Download,
-			Cells: r.Cells, LastAt: r.LastAt,
-		}
+		out[i] = SubscriptionTraffic(r)
 	}
 	return out, nil
-}
-
-// TrafficQuality 是窗口内上报的质量计数（按服务器上报留档）。
-type TrafficQuality struct {
-	InvalidReports int64 // 含不合规条目的上报份数
-	InvalidEntries int64 // 不合规条目合计
-}
-
-// TrafficQuality 统计 received_at 落在 [from, to) 的上报留档。
-func (s *Service) TrafficQuality(ctx context.Context, from, to time.Time) (TrafficQuality, error) {
-	row, err := s.repo.TrafficQuality(ctx, from, to)
-	if err != nil {
-		return TrafficQuality{}, err
-	}
-	return TrafficQuality{InvalidReports: row.InvalidReports, InvalidEntries: row.InvalidEntries}, nil
 }
 
 // NodeTrafficSince 按节点取小时桶起点不早于 since 的上下行合计（实际字节，含名单外；一条 SQL，只读小时汇总）；

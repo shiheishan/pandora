@@ -13,8 +13,6 @@ import { TASKS_QUERY_KEY } from '../../tasks'
 // ---------------------------------------------------------------------------
 const int = z.number().int()
 const count = int.nonnegative()
-/** DASH-01：numeric 聚合的字节一律是十进制字符串，禁止 JSON number */
-const decimalBytes = z.string().regex(/^\d+$/)
 
 // ---------------------------------------------------------------------------
 // GET v1/dashboard/backlog/notifications（DASH-01 冻结）
@@ -90,38 +88,6 @@ export const revenueSchema = z.object({
   previous_total: int,
 })
 export type RevenuePoint = z.output<typeof revenuePointSchema>
-
-// ---------------------------------------------------------------------------
-// GET v1/dashboard/traffic/{nodes,users}（DASH-01 冻结）。用户排行只有脱敏邮箱
-// （D-A-2 已决（5.A.2）：照此显示，也不得用别处已加载的对象补回完整邮箱）
-// ---------------------------------------------------------------------------
-const trafficBase = {
-  range: z.enum(['24h', '7d', '30d']),
-  snapshot_at: z.string(),
-  from: z.string(),
-  to: z.string(),
-  basis: z.literal('strict_raw_report_entries'),
-  totals: z.object({ reported_bytes: decimalBytes, attributed_bytes: decimalBytes, unattributed_bytes: decimalBytes }),
-  quality: z.object({ invalid_report_count: count, invalid_entry_count: count }),
-}
-const trafficItemBase = {
-  upload_bytes: decimalBytes,
-  download_bytes: decimalBytes,
-  total_bytes: decimalBytes,
-  last_report_at: z.string(),
-}
-export const nodeTrafficSchema = z.object({
-  ...trafficBase,
-  items: z.array(z.object({ node_id: z.string(), name: z.string(), display_name: z.string().nullable(), ...trafficItemBase })),
-  ranking: z.object({ returned_bytes: decimalBytes, other_node_bytes: decimalBytes }),
-})
-export const userTrafficSchema = z.object({
-  ...trafficBase,
-  items: z.array(z.object({ user_id: z.string(), email_masked: z.string(), subscription_count: count, ...trafficItemBase })),
-  ranking: z.object({ returned_bytes: decimalBytes, other_user_bytes: decimalBytes }),
-})
-export type NodeTraffic = z.output<typeof nodeTrafficSchema>
-export type UserTraffic = z.output<typeof userTrafficSchema>
 
 // ---------------------------------------------------------------------------
 // GET v1/system/status（backup / database / state / components）。
@@ -306,30 +272,6 @@ export function useRevenue(days: RevenueDays) {
     meta: { topics: ['orders.changed'], persist: true },
     ...seedFor(REVENUE_KEY(days), revenueSchema),
     // 切区间时保留上一张图，不闪骨架
-    placeholderData: keepPreviousData,
-  })
-}
-
-/** 仪表盘固定取近 24 小时前 10 名（后端只收 5 / 10 / 20），显示时由 rankView 截到前 8 名 */
-const TRAFFIC_QUERY = { range: '24h', limit: 10 } as const
-
-export function useNodeTraffic() {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['admin', 'dash', 'traffic', 'nodes'],
-    queryFn: ({ signal }) => api.get('v1/dashboard/traffic/nodes', nodeTrafficSchema, { signal, query: TRAFFIC_QUERY }),
-    refetchInterval: 5 * MINUTE,
-  })
-}
-
-/** DASH-01：以节点排行的 snapshot_at 为锚点，两张排行口径一致；切到「用户」才请求 */
-export function useUserTraffic(enabled: boolean, snapshotAt: string | undefined) {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['admin', 'dash', 'traffic', 'users', snapshotAt ?? null],
-    queryFn: ({ signal }) =>
-      api.get('v1/dashboard/traffic/users', userTrafficSchema, { signal, query: { ...TRAFFIC_QUERY, snapshot_at: snapshotAt } }),
-    enabled,
     placeholderData: keepPreviousData,
   })
 }

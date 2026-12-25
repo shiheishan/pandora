@@ -14,6 +14,7 @@ import { NodeMonitor } from './NodeMonitor'
 import { NodeHeaderAction, NodeOps } from './NodeOps'
 import { NodeProtocol } from './NodeProtocol'
 import { NodeSettings } from './NodeSettings'
+import { NodeTrafficStats } from './NodeTrafficStats'
 import { runState, certBadge } from './runtime'
 import { settled, useNodeDetail, useNodeIdentity, useNodes } from './queries'
 import type { NodeRow } from './schemas'
@@ -159,7 +160,12 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
       )}
       {/* 换页签时子组件状态重置 */}
       <div key={`${id}-${tab}`} className={css.stack}>
-        {tab === 'metrics' && <NodeMonitor node={row} />}
+        {tab === 'metrics' && (
+          <div>
+            <NodeMonitor node={row} />
+            <NodeTrafficStats nodeId={row.id} />
+          </div>
+        )}
         {tab === 'proto' && <NodeProtocol node={row} detail={detail} />}
         {tab === 'settings' && <NodeSettings node={row} baseRate={detail.data?.traffic_rate ?? null} />}
         {tab === 'ops' && <OpsTab node={row} />}

@@ -11,8 +11,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const trafficTimeLayout = "2006-01-02T15:04:05.000000Z"
-
 // --- 请求与查询 ---
 
 type revenueTimeseriesQuery struct {
@@ -24,9 +22,10 @@ type daysQuery struct {
 }
 
 type trafficQuery struct {
-	Range      string `form:"range"`
-	Limit      int    `form:"limit"`
-	SnapshotAt string `form:"snapshot_at"`
+	Period string `form:"period"`
+	From   string `form:"from"`
+	To     string `form:"to"`
+	NodeID string `form:"node_id"`
 }
 
 type createAdjustmentRequest struct {
@@ -256,76 +255,56 @@ type activityPointResponse struct {
 	ActiveUsers int64  `json:"active_users"`
 }
 
+// trafficRangeResponse 是两个流量接口共有的区间；since 没有数据时为 null。
+type trafficRangeResponse struct {
+	Period string  `json:"period"`
+	From   string  `json:"from"`
+	To     string  `json:"to"`
+	Since  *string `json:"since"`
+}
+
+// trafficBytesResponse 是一组上下行字节：十进制字符串，合计可能超过 JS 的安全整数。
+type trafficBytesResponse struct {
+	UploadBytes   string `json:"upload_bytes"`
+	DownloadBytes string `json:"download_bytes"`
+	TotalBytes    string `json:"total_bytes"`
+}
+
 type nodeTrafficResponse struct {
-	Range      string                    `json:"range"`
-	SnapshotAt string                    `json:"snapshot_at"`
-	From       string                    `json:"from"`
-	To         string                    `json:"to"`
-	Basis      string                    `json:"basis"`
-	Totals     trafficTotalsResponse     `json:"totals"`
-	Quality    trafficQualityResponse    `json:"quality"`
-	Items      []nodeTrafficItemResponse `json:"items"`
-	Ranking    nodeRankingResponse       `json:"ranking"`
+	trafficRangeResponse
+	trafficBytesResponse
+	Unit   string                    `json:"unit"`
+	Points []trafficPointResponse    `json:"points"`
+	Items  []nodeTrafficItemResponse `json:"items"`
 }
 
-type userTrafficResponse struct {
-	Range      string                    `json:"range"`
-	SnapshotAt string                    `json:"snapshot_at"`
-	From       string                    `json:"from"`
-	To         string                    `json:"to"`
-	Basis      string                    `json:"basis"`
-	Totals     trafficTotalsResponse     `json:"totals"`
-	Quality    trafficQualityResponse    `json:"quality"`
-	Items      []userTrafficItemResponse `json:"items"`
-	Ranking    userRankingResponse       `json:"ranking"`
-}
-
-type trafficTotalsResponse struct {
-	ReportedBytes     string `json:"reported_bytes"`
-	AttributedBytes   string `json:"attributed_bytes"`
-	UnattributedBytes string `json:"unattributed_bytes"`
-}
-
-type trafficQualityResponse struct {
-	InvalidReportCount int64 `json:"invalid_report_count"`
-	InvalidEntryCount  int64 `json:"invalid_entry_count"`
+type trafficPointResponse struct {
+	At string `json:"at"`
+	trafficBytesResponse
 }
 
 type nodeTrafficItemResponse struct {
-	NodeID        string  `json:"node_id"`
-	Name          string  `json:"name"`
-	DisplayName   *string `json:"display_name"`
-	UploadBytes   string  `json:"upload_bytes"`
-	DownloadBytes string  `json:"download_bytes"`
-	TotalBytes    string  `json:"total_bytes"`
-	LastReportAt  string  `json:"last_report_at"`
+	NodeID      string  `json:"node_id"`
+	Name        string  `json:"name"`
+	DisplayName *string `json:"display_name"`
+	Deleted     bool    `json:"deleted"`
+	trafficBytesResponse
+}
+
+type userTrafficResponse struct {
+	trafficRangeResponse
+	trafficBytesResponse
+	Items []userTrafficItemResponse `json:"items"`
 }
 
 type userTrafficItemResponse struct {
 	UserID            string `json:"user_id"`
 	EmailMasked       string `json:"email_masked"`
 	SubscriptionCount int64  `json:"subscription_count"`
-	UploadBytes       string `json:"upload_bytes"`
-	DownloadBytes     string `json:"download_bytes"`
-	TotalBytes        string `json:"total_bytes"`
-	LastReportAt      string `json:"last_report_at"`
-}
-
-type nodeRankingResponse struct {
-	ReturnedBytes  string `json:"returned_bytes"`
-	OtherNodeBytes string `json:"other_node_bytes"`
-}
-
-type userRankingResponse struct {
-	ReturnedBytes  string `json:"returned_bytes"`
-	OtherUserBytes string `json:"other_user_bytes"`
+	trafficBytesResponse
 }
 
 func decBytes(v int64) string { return strconv.FormatInt(v, 10) }
-
-func trafficTime(t time.Time) string {
-	return t.UTC().Format(trafficTimeLayout)
-}
 
 func cents(d decimal.Decimal) (int64, error) {
 	return money.ToCents(d)
@@ -500,28 +479,33 @@ func tasksFrom(t service.Tasks) (tasksResponse, error) {
 	return tasksResponse{AsOf: t.AsOf, Items: items}, nil
 }
 
+func trafficRangeFrom(r service.TrafficRange) trafficRangeResponse {
+	out := trafficRangeResponse{Period: r.Period, From: r.From, To: r.To}
+	if r.Since != "" {
+		out.Since = &r.Since
+	}
+	return out
+}
+
+func trafficBytesFrom(up, down int64) trafficBytesResponse {
+	return trafficBytesResponse{UploadBytes: decBytes(up), DownloadBytes: decBytes(down), TotalBytes: decBytes(up + down)}
+}
+
 func nodeTrafficFrom(t service.NodeTraffic) nodeTrafficResponse {
+	points := make([]trafficPointResponse, 0, len(t.Points))
+	for _, p := range t.Points {
+		points = append(points, trafficPointResponse{At: p.At, trafficBytesResponse: trafficBytesFrom(p.Upload, p.Download)})
+	}
 	items := make([]nodeTrafficItemResponse, 0, len(t.Items))
 	for _, it := range t.Items {
 		items = append(items, nodeTrafficItemResponse{
-			NodeID: it.NodeID.String(), Name: it.Name, DisplayName: it.DisplayName,
-			UploadBytes: decBytes(it.Upload), DownloadBytes: decBytes(it.Download),
-			TotalBytes: decBytes(it.Total), LastReportAt: trafficTime(it.LastAt),
+			NodeID: it.NodeID.String(), Name: it.Name, DisplayName: it.DisplayName, Deleted: it.Deleted,
+			trafficBytesResponse: trafficBytesFrom(it.Upload, it.Download),
 		})
 	}
 	return nodeTrafficResponse{
-		Range: t.Window.Range, SnapshotAt: trafficTime(t.Window.SnapshotAt),
-		From: trafficTime(t.Window.From), To: trafficTime(t.Window.To),
-		Basis: "strict_raw_report_entries",
-		Totals: trafficTotalsResponse{
-			ReportedBytes: decBytes(t.Totals.Reported), AttributedBytes: decBytes(t.Totals.Attributed),
-			UnattributedBytes: decBytes(t.Totals.Unattributed),
-		},
-		Quality: trafficQualityResponse{
-			InvalidReportCount: t.Quality.InvalidReports, InvalidEntryCount: t.Quality.InvalidEntries,
-		},
-		Items:   items,
-		Ranking: nodeRankingResponse{ReturnedBytes: decBytes(t.Returned), OtherNodeBytes: decBytes(t.Other)},
+		trafficRangeResponse: trafficRangeFrom(t.TrafficRange), trafficBytesResponse: trafficBytesFrom(t.Upload, t.Download),
+		Unit: t.Unit, Points: points, Items: items,
 	}
 }
 
@@ -530,23 +514,11 @@ func userTrafficFrom(t service.UserTraffic) userTrafficResponse {
 	for _, it := range t.Items {
 		items = append(items, userTrafficItemResponse{
 			UserID: it.UserID.String(), EmailMasked: it.EmailMasked, SubscriptionCount: it.SubscriptionCount,
-			UploadBytes: decBytes(it.Upload), DownloadBytes: decBytes(it.Download), TotalBytes: decBytes(it.Total),
-			LastReportAt: trafficTime(it.LastAt),
+			trafficBytesResponse: trafficBytesFrom(it.Upload, it.Download),
 		})
 	}
 	return userTrafficResponse{
-		Range: t.Window.Range, SnapshotAt: trafficTime(t.Window.SnapshotAt),
-		From: trafficTime(t.Window.From), To: trafficTime(t.Window.To),
-		Basis: "strict_raw_report_entries",
-		Totals: trafficTotalsResponse{
-			ReportedBytes: decBytes(t.Totals.Reported), AttributedBytes: decBytes(t.Totals.Attributed),
-			UnattributedBytes: decBytes(t.Totals.Unattributed),
-		},
-		Quality: trafficQualityResponse{
-			InvalidReportCount: t.Quality.InvalidReports, InvalidEntryCount: t.Quality.InvalidEntries,
-		},
-		Items:   items,
-		Ranking: userRankingResponse{ReturnedBytes: decBytes(t.Returned), OtherUserBytes: decBytes(t.Other)},
+		trafficRangeResponse: trafficRangeFrom(t.TrafficRange), trafficBytesResponse: trafficBytesFrom(t.Upload, t.Download), Items: items,
 	}
 }
 

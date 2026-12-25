@@ -1,8 +1,11 @@
 package service
 
 import (
+	"maps"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // 不活跃暂停读的流量：表里最早一行晚于窗口起点（被保留期清掉或还没攒够）时 covered=false，不能把缺的当 0；
@@ -41,5 +44,59 @@ func TestSubscriptionTrafficCoveringPG(t *testing.T) {
 	}
 	if got[f.subA] != 600 || got[f.subB] != 7 {
 		t.Fatalf("subA=%d（要 600，漏了零点行是 100），subB=%d（要 7）", got[f.subA], got[f.subB])
+	}
+}
+
+// 节点流量按给定时区切桶：同一个 UTC 日里跨过当地零点的两小时要分到两天；窗口左闭右开；给了节点只看它。
+func TestNodeTrafficBucketsPG(t *testing.T) {
+	e, ctx := newUsageEnv(t)
+	f := newUsageFixture(t, ctx, e)
+	ins := func(node uuid.UUID, at time.Time, up, down int64) {
+		t.Helper()
+		e.mustExec(t, ctx, `INSERT INTO node_traffic_hourly (node_id, hour_start, upload_bytes, download_bytes) VALUES (?, ?, ?, ?)`, node, at, up, down)
+	}
+	// 上海零点 = UTC 16:00。区间取当地 2031-03-31 与 04-01 两天
+	from, to := time.Date(2031, 3, 30, 16, 0, 0, 0, time.UTC), time.Date(2031, 4, 1, 16, 0, 0, 0, time.UTC)
+	ins(f.n1, from.Add(-time.Hour), 1_000_000, 0) // 前一天，不算
+	ins(f.n1, from, 1, 10)
+	ins(f.n1, from.Add(23*time.Hour), 2, 20) // 当地 03-31 23 点
+	ins(f.n1, from.Add(24*time.Hour), 4, 40) // 当地 04-01 0 点，UTC 还是 03-31
+	ins(f.n1, to, 1_000_000, 0)              // 后一天，不算
+	ins(f.n2, from.Add(5*time.Hour), 7, 0)
+	ins(f.n2, from.Add(6*time.Hour), 0, 0)
+
+	read := func(unit string, node *uuid.UUID) map[string][2]int64 {
+		t.Helper()
+		rows, err := e.svc.NodeTrafficBuckets(ctx, from, to, unit, "Asia/Shanghai", node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][2]int64{}
+		for _, r := range rows {
+			who := "n1"
+			if r.NodeID == f.n2 {
+				who = "n2"
+			}
+			out[who+" "+r.At.Format("01-02T15")] = [2]int64{r.Upload, r.Download}
+		}
+		return out
+	}
+	want := func(name string, got, want map[string][2]int64) {
+		t.Helper()
+		if !maps.Equal(got, want) {
+			t.Fatalf("%s：%v，要 %v", name, got, want)
+		}
+	}
+	want("按天", read("day", nil), map[string][2]int64{"n1 03-31T00": {3, 30}, "n1 04-01T00": {4, 40}, "n2 03-31T00": {7, 0}})
+	want("按月", read("month", nil), map[string][2]int64{"n1 03-01T00": {3, 30}, "n1 04-01T00": {4, 40}, "n2 03-01T00": {7, 0}})
+	want("按小时、单个节点", read("hour", &f.n2), map[string][2]int64{"n2 03-31T05": {7, 0}})
+
+	oldest, ok, err := e.svc.OldestNodeTraffic(ctx, &f.n2)
+	if err != nil || !ok || !oldest.Equal(from.Add(5*time.Hour)) {
+		t.Fatalf("n2 最早 %v %v %v", oldest, ok, err)
+	}
+	none := uuid.New()
+	if _, ok, err = e.svc.OldestNodeTraffic(ctx, &none); err != nil || ok {
+		t.Fatalf("没有流量的节点应 ok=false：%v %v", ok, err)
 	}
 }

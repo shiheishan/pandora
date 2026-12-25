@@ -39,21 +39,6 @@ func assertInt(t *testing.T, where string, v any) {
 	}
 }
 
-func assertDecString(t *testing.T, where string, v any) {
-	t.Helper()
-	s, ok := v.(string)
-	if !ok {
-		t.Fatalf("%s: 期望十进制字符串，得 %T", where, v)
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			t.Fatalf("%s: 非数字字节串 %q", where, s)
-		}
-	}
-}
-
-var trafficTimeRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$`)
-
 func TestShapeOverview(t *testing.T) {
 	f := &fakeSvc{overview: fullOverview()}
 	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/overview", "")
@@ -189,59 +174,56 @@ func TestShapeReverseAdjustmentResponse(t *testing.T) {
 }
 
 func TestShapeTrafficNodes(t *testing.T) {
-	snap := time.Date(2026, 3, 10, 12, 0, 0, 123456, time.UTC)
 	dn := "显示名"
+	id := uuid.New()
 	f := &fakeSvc{nodeTraffic: service.NodeTraffic{
-		Window:  service.TrafficWindow{Range: "24h", SnapshotAt: snap, From: snap.Add(-24 * time.Hour), To: snap},
-		Totals:  service.TrafficTotals{Reported: 1000, Attributed: 800, Unattributed: 200},
-		Quality: service.TrafficQuality{InvalidReports: 1, InvalidEntries: 2},
-		Items: []service.NodeTrafficItem{{
-			NodeID: uuid.New(), Name: "n1", DisplayName: nil,
-			Upload: 10, Download: 20, Total: 30, LastAt: snap,
-		}, {
-			NodeID: uuid.New(), Name: "n2", DisplayName: &dn,
-			Upload: 1, Download: 1, Total: 2, LastAt: snap,
-		}},
-		Returned: 32, Other: 968,
+		TrafficRange: service.TrafficRange{Period: "custom", From: "2026-03-01", To: "2026-03-02", Since: "2026-02-01"},
+		Unit:         "day", Upload: 1 << 60, Download: 2,
+		Points: []service.TrafficPoint{{At: "2026-03-01", Upload: 1, Download: 2}},
+		Items: []service.NodeTrafficItem{
+			{NodeID: id, Name: "n1", Upload: 10, Download: 20},
+			{NodeID: uuid.New(), Name: "n2", DisplayName: &dn, Deleted: true},
+		},
 	}}
-	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/traffic/nodes?range=24h&limit=5", "")
+	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/traffic/nodes?period=custom&from=2026-03-01&to=2026-03-02&node_id="+id.String(), "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
+	if q := f.lastTraffic; q.Period != "custom" || q.From != "2026-03-01" || q.To != "2026-03-02" || q.NodeID == nil || *q.NodeID != id {
+		t.Fatalf("查询 %+v", q)
+	}
 	var root map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &root)
-	wantKeys(t, "node traffic", root, "range", "snapshot_at", "from", "to", "basis", "totals", "quality", "items", "ranking")
-	wantKeys(t, "quality", root["quality"].(map[string]any), "invalid_report_count", "invalid_entry_count")
-	if root["basis"] != "strict_raw_report_entries" {
-		t.Fatalf("basis %v", root["basis"])
+	wantKeys(t, "node traffic", root, "period", "from", "to", "since", "unit", "upload_bytes", "download_bytes", "total_bytes", "points", "items")
+	if root["total_bytes"] != "1152921504606846978" {
+		t.Fatalf("total_bytes %v", root["total_bytes"])
 	}
-	for _, k := range []string{"snapshot_at", "from", "to"} {
-		if !trafficTimeRe.MatchString(root[k].(string)) {
-			t.Fatalf("%s %q", k, root[k])
-		}
-	}
+	point := root["points"].([]any)[0].(map[string]any)
+	wantKeys(t, "point", point, "at", "upload_bytes", "download_bytes", "total_bytes")
 	item0 := root["items"].([]any)[0].(map[string]any)
-	wantKeys(t, "node item", item0, "node_id", "name", "display_name", "upload_bytes", "download_bytes", "total_bytes", "last_report_at")
-	if item0["display_name"] != nil {
-		t.Fatalf("display_name null")
+	wantKeys(t, "node item", item0, "node_id", "name", "display_name", "deleted", "upload_bytes", "download_bytes", "total_bytes")
+	if item0["display_name"] != nil || item0["total_bytes"] != "30" || root["items"].([]any)[1].(map[string]any)["deleted"] != true {
+		t.Fatalf("items %v", root["items"])
 	}
-	item1 := root["items"].([]any)[1].(map[string]any)
-	if item1["display_name"] == nil {
-		t.Fatal("display_name 应有值")
+
+	// 没有数据：since 是 null，不是空串
+	w = do(newAdminEngine(&fakeSvc{}, nil, nil), http.MethodGet, "/v1/dashboard/traffic/nodes", "")
+	root = map[string]any{}
+	_ = json.Unmarshal(w.Body.Bytes(), &root)
+	if root["since"] != nil || len(root["points"].([]any)) != 0 || len(root["items"].([]any)) != 0 {
+		t.Fatalf("空数据 %v", root)
 	}
-	assertDecString(t, "total_bytes", item0["total_bytes"])
+	if w = do(newAdminEngine(&fakeSvc{}, nil, nil), http.MethodGet, "/v1/dashboard/traffic/nodes?node_id=x", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("编号不对应回 422：%d", w.Code)
+	}
 }
 
 func TestShapeTrafficUsers(t *testing.T) {
-	snap := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	f := &fakeSvc{userTraffic: service.UserTraffic{
-		Window: service.TrafficWindow{Range: "7d", SnapshotAt: snap, From: snap, To: snap},
-		Totals: service.TrafficTotals{Reported: 1, Attributed: 1, Unattributed: 0},
+		TrafficRange: service.TrafficRange{Period: "month", From: "2026-03-01", To: "2026-03-10"},
 		Items: []service.UserTrafficItem{{
-			UserID: uuid.New(), EmailMasked: "a***@example.test", SubscriptionCount: 2,
-			Upload: 5, Download: 5, Total: 10, LastAt: snap,
+			UserID: uuid.New(), EmailMasked: "a***@example.test", SubscriptionCount: 2, Upload: 5, Download: 5,
 		}},
-		Returned: 10, Other: 0,
 	}}
 	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/traffic/users", "")
 	if w.Code != http.StatusOK {
@@ -249,9 +231,8 @@ func TestShapeTrafficUsers(t *testing.T) {
 	}
 	var root map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &root)
-	userItem0 := root["items"].([]any)[0].(map[string]any)
-	wantKeys(t, "user item", userItem0, "user_id", "email_masked", "subscription_count", "upload_bytes", "download_bytes", "total_bytes", "last_report_at")
-	wantKeys(t, "ranking", root["ranking"].(map[string]any), "returned_bytes", "other_user_bytes")
+	wantKeys(t, "user traffic", root, "period", "from", "to", "since", "upload_bytes", "download_bytes", "total_bytes", "items")
+	wantKeys(t, "user item", root["items"].([]any)[0].(map[string]any), "user_id", "email_masked", "subscription_count", "upload_bytes", "download_bytes", "total_bytes")
 }
 
 func TestShapeBacklog(t *testing.T) {

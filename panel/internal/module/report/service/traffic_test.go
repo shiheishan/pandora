@@ -13,147 +13,134 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-func TestTrafficWindowDefaults(t *testing.T) {
-	e := newTestEnv()
-	w, limit, err := e.svc.trafficWindow(TrafficQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w.Range != "7d" || limit != 10 {
-		t.Fatalf("range/limit: %q %d", w.Range, limit)
-	}
-	if !w.SnapshotAt.Equal(testNow) {
-		t.Fatalf("snapshot: %v want %v", w.SnapshotAt, testNow)
-	}
-	wantFrom := time.Date(2026, 3, 3, 3, 0, 0, 0, time.UTC)
-	if !w.From.Equal(wantFrom) || !w.To.Equal(testNow) {
-		t.Fatalf("window: from=%v to=%v", w.From, w.To)
-	}
-}
-
-func TestTrafficWindowValidation(t *testing.T) {
-	e := newTestEnv()
-
+// 区间按站点时区（上海）的日历切，testNow 是当地 2026-03-10 10:30。
+func TestNodeTrafficPeriods(t *testing.T) {
+	old := time.Date(2025, 1, 5, 0, 0, 0, 0, time.UTC)
+	sh := func(m time.Month, d, h int) time.Time { return time.Date(2026, m, d, h-8, 0, 0, 0, time.UTC) }
 	cases := []struct {
-		name  string
-		q     TrafficQuery
-		field string
-		valid bool
-		check func(TrafficWindow)
+		name        string
+		q           TrafficQuery
+		since       time.Time
+		from, to    string
+		unit        string
+		start, end  time.Time
+		points      int
+		first, last string
 	}{
-		{name: "range", q: TrafficQuery{Range: "1h"}, field: "range"},
-		{name: "limit", q: TrafficQuery{Limit: 7}, field: "limit"},
-		{name: "snapshot bad", q: TrafficQuery{SnapshotAt: "yesterday"}, field: "snapshot_at"},
-		{
-			name:  "snapshot future",
-			q:     TrafficQuery{SnapshotAt: testNow.Add(time.Minute).Format(time.RFC3339Nano)},
-			field: "snapshot_at",
-		},
-		{
-			name:  "snapshot old",
-			q:     TrafficQuery{SnapshotAt: testNow.Add(-32 * 24 * time.Hour).Format(time.RFC3339Nano)},
-			field: "snapshot_at",
-		},
-		{
-			name:  "snapshot tz ok",
-			q:     TrafficQuery{Range: "24h", SnapshotAt: "2026-03-09T12:00:00+08:00"},
-			valid: true,
-			check: func(w TrafficWindow) {
-				wantSnap := time.Date(2026, 3, 9, 4, 0, 0, 0, time.UTC)
-				wantFrom := time.Date(2026, 3, 8, 4, 0, 0, 0, time.UTC)
-				if !w.SnapshotAt.Equal(wantSnap) || !w.From.Equal(wantFrom) {
-					t.Fatalf("snap/from: %v %v", w.SnapshotAt, w.From)
-				}
-			},
-		},
+		{"缺省本月", TrafficQuery{}, old, "2026-03-01", "2026-03-10", "day", sh(3, 1, 0), sh(3, 11, 0), 10, "2026-03-01", "2026-03-10"},
+		{"上月", TrafficQuery{Period: "last_month"}, old, "2026-02-01", "2026-02-28", "day", sh(2, 1, 0), sh(3, 1, 0), 28, "2026-02-01", "2026-02-28"},
+		{"7 天含今天", TrafficQuery{Period: "7d"}, old, "2026-03-04", "2026-03-10", "day", sh(3, 4, 0), sh(3, 11, 0), 7, "2026-03-04", "2026-03-10"},
+		{"今天到这一小时", TrafficQuery{Period: "today"}, old, "2026-03-10", "2026-03-10", "hour", sh(3, 10, 0), sh(3, 11, 0), 11, "2026-03-10T00", "2026-03-10T10"},
+		{"累计从最早一天按月", TrafficQuery{Period: "all"}, sh(1, 31, 5), "2026-01-31", "2026-03-10", "month", sh(1, 31, 0), sh(3, 11, 0), 3, "2026-01", "2026-03"},
+		{"自定义首尾都含", TrafficQuery{Period: "custom", From: "2026-02-27", To: "2026-03-02"}, old, "2026-02-27", "2026-03-02", "day", sh(2, 27, 0), sh(3, 3, 0), 4, "2026-02-27", "2026-03-02"},
+		{"92 天仍按天", TrafficQuery{Period: "custom", From: "2025-12-09", To: "2026-03-10"}, old, "2025-12-09", "2026-03-10", "day", time.Date(2025, 12, 8, 16, 0, 0, 0, time.UTC), sh(3, 11, 0), 92, "2025-12-09", "2026-03-10"},
+		{"93 天按月", TrafficQuery{Period: "custom", From: "2025-12-08", To: "2026-03-10"}, old, "2025-12-08", "2026-03-10", "month", time.Date(2025, 12, 7, 16, 0, 0, 0, time.UTC), sh(3, 11, 0), 4, "2025-12", "2026-03"},
+		{"没有记录的日子不画成 0", TrafficQuery{}, sh(3, 6, 23), "2026-03-01", "2026-03-10", "day", sh(3, 1, 0), sh(3, 11, 0), 5, "2026-03-06", "2026-03-10"},
 	}
-
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			w, _, err := e.svc.trafficWindow(tc.q)
-			if tc.valid {
-				if err != nil {
-					t.Fatal(err)
-				}
-				if tc.check != nil {
-					tc.check(w)
-				}
-				return
+			e := newTestEnv()
+			e.ports.nodeSince = tc.since
+			out, err := e.svc.NodeTraffic(context.Background(), tc.q)
+			if err != nil {
+				t.Fatal(err)
 			}
-			var ve *errs.Error
-			if !errors.As(err, &ve) || ve.Code != errs.ValidationFailed {
-				t.Fatalf("err=%v", err)
+			if out.From != tc.from || out.To != tc.to || out.Unit != tc.unit || e.ports.trafficUnit != tc.unit {
+				t.Fatalf("区间 %s–%s 单位 %s（查库 %s）", out.From, out.To, out.Unit, e.ports.trafficUnit)
 			}
-			if ve.Fields[tc.field] == "" {
-				t.Fatalf("fields=%v want key %q", ve.Fields, tc.field)
+			if c := e.ports.trafficCalls[0]; !c[0].Equal(tc.start) || !c[1].Equal(tc.end) {
+				t.Fatalf("查库窗口 %v，要 [%v, %v)", c, tc.start, tc.end)
+			}
+			if len(out.Points) != tc.points || out.Points[0].At != tc.first || out.Points[len(out.Points)-1].At != tc.last {
+				t.Fatalf("走势 %d 桶：%+v", len(out.Points), out.Points)
 			}
 		})
 	}
 }
 
-func TestNodeTrafficRanking(t *testing.T) {
+func TestNodeTrafficInvalidQuery(t *testing.T) {
+	cases := []struct {
+		q     TrafficQuery
+		field string
+	}{
+		{TrafficQuery{Period: "24h"}, "period"},
+		{TrafficQuery{Period: "custom", To: "2026-03-01"}, "from"},
+		{TrafficQuery{Period: "custom", From: "2026-02-30", To: "2026-03-01"}, "from"},
+		{TrafficQuery{Period: "custom", From: "2026-03-01", To: "2026-03-11"}, "to"}, // 当地今天是 03-10
+		{TrafficQuery{Period: "custom", From: "2026-03-05", To: "2026-03-04"}, "to"},
+	}
+	for _, tc := range cases {
+		_, err := newTestEnv().svc.NodeTraffic(context.Background(), tc.q)
+		var ve *errs.Error
+		if !errors.As(err, &ve) || ve.Code != errs.ValidationFailed || ve.Fields[tc.field] == "" {
+			t.Fatalf("%+v：err=%v，要 %s 上报错", tc.q, err, tc.field)
+		}
+	}
+}
+
+// 夏令时回拨那天当地 01 点出现两次，走势里只有一格，不把那一桶数两遍。
+func TestNodeTrafficDSTDay(t *testing.T) {
 	e := newTestEnv()
-	ctx := context.Background()
-
-	idLow := uuid.MustParse("00000000-0000-4000-8000-000000000001")
-	idHigh := uuid.MustParse("00000000-0000-4000-8000-000000000002")
-	idSmall := uuid.MustParse("00000000-0000-4000-8000-000000000003")
-
-	e.ports.nodeTraffic = []nodesvc.NodeTraffic{
-		{NodeID: idSmall, Name: "n3", Upload: 100, Download: 200, ActiveHours: 1, Cells: 2},
-		{NodeID: idHigh, Name: "n2", Upload: 250, Download: 250, ActiveHours: 2, Cells: 3},
-		{NodeID: idLow, Name: "n1", Upload: 250, Download: 250, ActiveHours: 2, Cells: 3},
-	}
-	e.ports.subTraffic = []usagesvc.SubscriptionTraffic{
-		{SubscriptionID: uuid.New(), Upload: 200, Download: 100},
-		{SubscriptionID: uuid.New(), Upload: 200, Download: 100},
-	}
-	e.ports.trafficQuality = usagesvc.TrafficQuality{InvalidReports: 2, InvalidEntries: 5}
-
-	out, err := e.svc.NodeTraffic(ctx, TrafficQuery{Limit: 5})
+	e.ports.tz = "America/New_York"
+	e.ports.nodeSince = time.Date(2025, 1, 5, 0, 0, 0, 0, time.UTC)
+	out, err := e.svc.NodeTraffic(context.Background(), TrafficQuery{Period: "custom", From: "2025-11-02", To: "2025-11-02"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Items) != 3 {
-		t.Fatalf("items len %d", len(out.Items))
+	if c := e.ports.trafficCalls[0]; c[1].Sub(c[0]) != 25*time.Hour || len(out.Points) != 24 {
+		t.Fatalf("窗口 %v，%d 桶", c[1].Sub(c[0]), len(out.Points))
 	}
-	if out.Items[0].NodeID != idLow || out.Items[1].NodeID != idHigh || out.Items[2].NodeID != idSmall {
-		t.Fatalf("order: %s %s %s", out.Items[0].NodeID, out.Items[1].NodeID, out.Items[2].NodeID)
-	}
-	if out.Totals.Reported != 1300 || out.Totals.Attributed != 600 || out.Totals.Unattributed != 700 {
-		t.Fatalf("totals %+v", out.Totals)
-	}
-	if out.Returned != 1300 || out.Other != 0 {
-		t.Fatalf("returned/other %d %d", out.Returned, out.Other)
-	}
-	if out.Quality.InvalidReports != 2 {
-		t.Fatalf("quality %+v", out.Quality)
-	}
-	if len(e.ports.trafficCalls) == 0 || !e.ports.trafficCalls[0][0].Equal(out.Window.From) || !e.ports.trafficCalls[0][1].Equal(out.Window.To) {
-		t.Fatalf("trafficCalls[0]=%v window %v-%v", e.ports.trafficCalls[0], out.Window.From, out.Window.To)
-	}
+}
 
-	// 六节点、Limit 5：Other 为未进榜的第 6 名流量（总量 95）
-	e2 := newTestEnv()
-	ids := []uuid.UUID{
-		uuid.MustParse("00000000-0000-4000-8000-000000000010"),
-		uuid.MustParse("00000000-0000-4000-8000-000000000011"),
-		uuid.MustParse("00000000-0000-4000-8000-000000000012"),
-		uuid.MustParse("00000000-0000-4000-8000-000000000013"),
-		uuid.MustParse("00000000-0000-4000-8000-000000000014"),
-		uuid.MustParse("00000000-0000-4000-8000-000000000015"),
+func TestNodeTrafficSumsAndRanks(t *testing.T) {
+	e := newTestEnv()
+	small, big, gone := uuid.New(), uuid.New(), uuid.New()
+	shown := "东京 01"
+	day := func(d int) time.Time { return time.Date(2026, 3, d, 0, 0, 0, 0, time.UTC) } // 库里给的是不带时区的当地日期
+	e.ports.nodeSince = time.Date(2025, 1, 5, 0, 0, 0, 0, time.UTC)
+	e.ports.nodeTraffic = []usagesvc.NodeTrafficBucket{
+		{NodeID: small, At: day(2), Upload: 1, Download: 2},
+		{NodeID: big, At: day(2), Upload: 10, Download: 20},
+		{NodeID: big, At: day(9), Upload: 100, Download: 200},
+		{NodeID: gone, At: day(9), Upload: 7, Download: 70},
 	}
-	six := make([]nodesvc.NodeTraffic, 6)
-	for i, id := range ids {
-		six[i] = nodesvc.NodeTraffic{NodeID: id, Name: "n", Upload: int64(100 - i), Download: 0}
+	e.ports.nodeLabels = map[uuid.UUID]nodesvc.NodeLabel{
+		small: {Name: "s"}, big: {Name: "b", DisplayName: &shown}, gone: {Name: "g", Deleted: true},
 	}
-	e2.ports.nodeTraffic = six
-	out2, err := e2.svc.NodeTraffic(ctx, TrafficQuery{Limit: 5})
+	out, err := e.svc.NodeTraffic(context.Background(), TrafficQuery{NodeID: &big})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out2.Other != 95 {
-		t.Fatalf("other=%d want 95", out2.Other)
+	if e.ports.trafficNode == nil || *e.ports.trafficNode != big {
+		t.Fatal("节点编号没传给查询")
+	}
+	if out.Upload != 118 || out.Download != 292 {
+		t.Fatalf("合计 %d / %d", out.Upload, out.Download)
+	}
+	if p := out.Points[1]; p != (TrafficPoint{At: "2026-03-02", Upload: 11, Download: 22}) {
+		t.Fatalf("03-02 %+v", p)
+	}
+	if p := out.Points[8]; p.Upload != 107 || p.Download != 270 {
+		t.Fatalf("03-09 %+v", p)
+	}
+	if p := out.Points[4]; p != (TrafficPoint{At: "2026-03-05"}) {
+		t.Fatalf("没有流量的日子要补 0：%+v", p)
+	}
+	if len(out.Items) != 3 || out.Items[0].NodeID != big || out.Items[1].NodeID != gone || out.Items[2].NodeID != small {
+		t.Fatalf("排序 %+v", out.Items)
+	}
+	if out.Items[0].Upload != 110 || out.Items[0].Download != 220 || *out.Items[0].DisplayName != shown || !out.Items[1].Deleted {
+		t.Fatalf("条目 %+v", out.Items)
+	}
+}
+
+// 还没有任何流量：不报错，走势为空、没有「最早一天」。
+func TestNodeTrafficEmpty(t *testing.T) {
+	for _, p := range []string{"month", "all"} {
+		out, err := newTestEnv().svc.NodeTraffic(context.Background(), TrafficQuery{Period: p})
+		if err != nil || out.Since != "" || out.Points == nil || len(out.Points) != 0 || out.Items == nil {
+			t.Fatalf("%s：%+v %v", p, out, err)
+		}
 	}
 }
 
@@ -168,24 +155,24 @@ func TestUserTrafficAggregatesAndMasks(t *testing.T) {
 	subC := uuid.MustParse("20000000-0000-4000-8000-000000000003")
 	subD := uuid.MustParse("20000000-0000-4000-8000-000000000004")
 
-	e.ports.nodeTraffic = []nodesvc.NodeTraffic{{NodeID: uuid.New(), Upload: 1000, Download: 0}}
 	e.ports.subTraffic = []usagesvc.SubscriptionTraffic{
-		{SubscriptionID: subA, Upload: 10, Download: 20, Cells: 1},
-		{SubscriptionID: subB, Upload: 30, Download: 40, Cells: 2},
-		{SubscriptionID: subC, Upload: 100, Download: 0, Cells: 1},
-		{SubscriptionID: subD, Upload: 500, Download: 500, Cells: 1},
+		{SubscriptionID: subA, Upload: 10, Download: 20},
+		{SubscriptionID: subB, Upload: 30, Download: 40},
+		{SubscriptionID: subC, Upload: 100, Download: 0},
+		{SubscriptionID: subD, Upload: 500, Download: 500},
 	}
 	e.ports.owners = map[uuid.UUID]uuid.UUID{
 		subA: u1, subB: u1, subC: u2,
 	}
 	e.ports.emails = map[uuid.UUID]string{u1: "Alice@Example.TEST"}
 
-	out, err := e.svc.UserTraffic(ctx, TrafficQuery{Limit: 10})
+	out, err := e.svc.UserTraffic(ctx, TrafficQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Totals.Attributed != 1200 {
-		t.Fatalf("attributed %d", out.Totals.Attributed)
+	// 查不到主人的订阅（subD）不进榜，仍计入合计
+	if out.Upload != 640 || out.Download != 560 || len(out.Items) != 2 {
+		t.Fatalf("合计 %d / %d，%d 行", out.Upload, out.Download, len(out.Items))
 	}
 
 	var u1row, u2row *UserTrafficItem
@@ -200,7 +187,7 @@ func TestUserTrafficAggregatesAndMasks(t *testing.T) {
 	if u1row == nil || u2row == nil {
 		t.Fatal("missing user rows")
 	}
-	if u1row.Upload != 40 || u1row.Download != 60 || u1row.SubscriptionCount != 2 || u1row.Total != 100 {
+	if u1row.Upload != 40 || u1row.Download != 60 || u1row.SubscriptionCount != 2 {
 		t.Fatalf("u1 %+v", *u1row)
 	}
 	if u1row.EmailMasked != "A***@example.test" {
@@ -208,15 +195,6 @@ func TestUserTrafficAggregatesAndMasks(t *testing.T) {
 	}
 	if u2row.EmailMasked != "***" {
 		t.Fatalf("u2 email %q", u2row.EmailMasked)
-	}
-	attributed := out.Totals.Attributed
-	var returned int64
-	for _, it := range out.Items {
-		returned += it.Total
-	}
-	wantOther := attributed - returned
-	if out.Other != wantOther || wantOther != 1000 {
-		t.Fatalf("other=%d want %d (D=1000 unattributed to ranked users)", out.Other, wantOther)
 	}
 }
 
