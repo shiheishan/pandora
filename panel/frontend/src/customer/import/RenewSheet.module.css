@@ -25,6 +25,10 @@
   overflow-wrap: anywhere;
 }
 
+.steps .insecure {
+  color: var(--warn);
+}
+
 .no {
   display: grid;
   place-items: center;

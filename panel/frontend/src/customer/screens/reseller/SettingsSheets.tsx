@@ -188,7 +188,11 @@ export function RenewUrlSheet({ open, onClose, current }: { open: boolean; onClo
         <Input
           label="你店铺的续费页"
           placeholder="https://"
-          hint="留空就不显示「去续费」。客户付款后会把订阅链接发给你，用「按链接续费」续上"
+          hint={
+            /^http:/i.test(value.trim())
+              ? '这个网址没有加密，客户打开店铺前会看到提醒。店铺支持 https 的话，改填 https:// 开头的'
+              : '留空就不显示「去续费」。客户付款后会把订阅链接发给你，用「按链接续费」续上'
+          }
           inputMode="url"
           value={value}
           maxLength={RENEW_URL_MAX}

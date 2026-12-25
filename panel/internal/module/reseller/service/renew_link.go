@@ -10,23 +10,24 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// renewURLMax 是续费链接的长度上限（与 00254 的 CHECK 一致）。
+// renewURLMax 是续费链接的长度上限（与 00255 的 CHECK 一致）。
 const renewURLMax = 500
 
 // normalizeRenewURL 校验并规整分销商的续费链接：空串 = 不显示「去续费」。
-// 它是导入页上唯一能指到任意网站的分销商链接，所以只收 https、有域名（不收 localhost 与 IP 这类）、不带账号口令的完整网址；
+// 它是导入页上唯一能指到任意网站的分销商链接，所以只收 http(s)、有域名（不收 localhost 与 IP 这类）、不带账号口令的完整网址；
+// http 是 xiaobai 12-25 放开的（有的店铺没有 https），导入页在客户打开店铺前提醒没有加密；
 // 发卡站常用查询串或锚点指到商品，这两样照收。返回的 problem 非空是不合格的原因。
 func normalizeRenewURL(raw string) (link, problem string) {
 	v := strings.TrimSpace(raw)
 	if v == "" {
 		return "", ""
 	}
-	const bad = "要填 https:// 开头的完整网址"
+	const bad = "要填 https:// 或 http:// 开头的完整网址"
 	if strings.ContainsAny(v, "\"'<>\\`") || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return "", bad
 	}
 	u, err := url.Parse(v)
-	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil || !domainHost(u.Hostname()) {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Opaque != "" || u.User != nil || !domainHost(u.Hostname()) {
 		return "", bad
 	}
 	u.Host = strings.ToLower(u.Host)

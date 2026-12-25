@@ -39,6 +39,8 @@ const SCENES: Record<string, Partial<typeof base>> = {
   },
   // 分销商填了自己店铺的续费页：快到期、还早、已到期
   shop: { title: '星河加速', profile: '星河加速', days_left: 3, shortlink_url: '', shop_renew_url: 'https://shop.example.test/renew?gid=5' },
+  // 店铺只有 http：打开前提醒没有加密
+  shophttp: { title: '星河加速', profile: '星河加速', days_left: 3, shortlink_url: '', shop_renew_url: 'http://shop.example.test/renew?gid=5' },
   shopfar: { title: '星河加速', profile: '星河加速', shortlink_url: '', shop_renew_url: 'https://shop.example.test/renew?gid=5' },
   shopexpired: { title: '星河加速', profile: '星河加速', days_left: 0, expired: true, shortlink_url: '', shop_renew_url: 'https://shop.example.test/renew?gid=5' },
 }

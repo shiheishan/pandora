@@ -21,7 +21,7 @@ export const TG_MAX = 200
 export const TG_LABEL_MAX = 20
 // TG_LABEL_DEFAULT 是没填按钮文字时导入页显示的，与 customer/import/ImportPage.tsx 同字
 export const TG_LABEL_DEFAULT = '加入 Telegram 群'
-// RENEW_URL_MAX 是续费链接长度上限，和后端 renewURLMax、00254 的 CHECK 一致
+// RENEW_URL_MAX 是续费链接长度上限，和后端 renewURLMax、00255 的 CHECK 一致
 export const RENEW_URL_MAX = 500
 /** 自定义线路最多几条、每条几个字（Go reseller customLinesMax、customLineMaxLen） */
 export const CUSTOM_LINES_MAX = 3

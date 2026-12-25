@@ -274,7 +274,7 @@ func TestSetTelegramRoute(t *testing.T) {
 		{name: "多余字段", body: `{"telegram_url":"","url":"x"}`, want: http.StatusBadRequest},
 		{name: "续费链接保存", path: "renew-url", body: `{"renew_url":" https://shop.example.com/r "}`, want: http.StatusNoContent, wantRaw: " https://shop.example.com/r "},
 		{name: "续费链接没登录", path: "renew-url", body: `{"renew_url":"https://shop.example.com/r"}`, anon: true, want: http.StatusUnauthorized},
-		{name: "续费链接不合法", path: "renew-url", body: `{"renew_url":"http://shop.example.com"}`, svcErr: errs.Invalid(map[string]string{"renew_url": "x"}), want: http.StatusUnprocessableEntity, wantRaw: "http://shop.example.com", wantField: "renew_url"},
+		{name: "续费链接不合法", path: "renew-url", body: `{"renew_url":"shop.example.com"}`, svcErr: errs.Invalid(map[string]string{"renew_url": "x"}), want: http.StatusUnprocessableEntity, wantRaw: "shop.example.com", wantField: "renew_url"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := "<未调用>"

@@ -30,6 +30,10 @@ func testRenewURL(t *testing.T, e *env, uctx, actx context.Context, user uuid.UU
 		}
 		return me.RenewURL
 	}
+	// http 的店铺也收（00255）：先存一次，库里的 CHECK 要放行
+	if err := e.svc.SetRenewURL(uctx, "http://shop.example.com/buy"); err != nil || shown() != "http://shop.example.com/buy" {
+		t.Fatalf("http 链接应存得下：%q %v", shown(), err)
+	}
 	const link = "https://shop.example.com/buy?gid=5"
 	if err := e.svc.SetRenewURL(uctx, " https://Shop.example.com/buy?gid=5 "); err != nil {
 		t.Fatal(err)
@@ -38,8 +42,8 @@ func testRenewURL(t *testing.T, e *env, uctx, actx context.Context, user uuid.UU
 		t.Fatalf("保存后导入页 %q、总览 %q", shown(), mine())
 	}
 	var fe *errs.Error
-	if err := e.svc.SetRenewURL(uctx, "http://shop.example.com/"); !errors.As(err, &fe) || fe.Fields["renew_url"] == "" {
-		t.Fatalf("http 链接应 422 带 renew_url，got %v", err)
+	if err := e.svc.SetRenewURL(uctx, "ftp://shop.example.com/"); !errors.As(err, &fe) || fe.Fields["renew_url"] == "" {
+		t.Fatalf("不是 http(s) 的链接应 422 带 renew_url，got %v", err)
 	}
 	if shown() != link {
 		t.Fatalf("拒掉的那次不该改库 %q", shown())

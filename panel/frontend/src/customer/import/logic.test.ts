@@ -7,6 +7,8 @@ describe('订阅导入页', () => {
     const d = readData({ title: 'x', renew_url: 'javascript:alert(1)', telegram_url: 'https://t.me/g', telegram_label: 7, shop_renew_url: 'javascript:alert(1)', days_left: '3', shortlink_url: 'data:text/html,x', used: -1, total: 'big' })
     expect(d).toMatchObject({ title: 'x', renew_url: '', telegram_url: 'https://t.me/g', telegram_label: '', shop_renew_url: '', days_left: 0, shortlink_url: '', used: 0, total: 0, expired: false })
     expect(readData(null).link).toBe('')
+    // 分销商的店铺可以只有 http（00255）
+    expect(readData({ shop_renew_url: 'http://shop.example.test/renew?gid=5' }).shop_renew_url).toBe('http://shop.example.test/renew?gid=5')
   })
 
   it('后台「客户端下载」：只收 https，填了用后台的，没填用官方地址', () => {

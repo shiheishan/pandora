@@ -9,11 +9,11 @@ import { NOT_RESELLER, rs, SUSPENDED } from './reseller.ts'
 //   POST /v1/me/reseller/renew-url      续费链接（同 Go 的 normalizeRenewURL）
 //   POST /v1/me/reseller/custom-lines   自定义线路（同 Go 的 customLines 校验）
 
-/** 同 Go normalizeRenewURL：只收 https、有域名、不带账号的完整网址；空串 = 不显示，不合格回 null */
+/** 同 Go normalizeRenewURL：只收 http(s)、有域名、不带账号的完整网址；空串 = 不显示，不合格回 null */
 function normalizeRenewUrl(raw: string): string | null {
   const v = raw.trim()
   if (v === '') return ''
-  if (v.length > 500 || !/^https:\/\//i.test(v) || /[\s"'<>\\`]/.test(v)) return null
+  if (v.length > 500 || !/^https?:\/\//i.test(v) || /[\s"'<>\\`]/.test(v)) return null
   try {
     const u = new URL(v)
     return u.username || u.password || !u.hostname.includes('.') || /^[\d.]+$/.test(u.hostname) ? null : v
@@ -70,7 +70,7 @@ export const resellerSettings: MockModule = {
       if (!body) return
       const r = rs(ctx.user.userId)
       const link = normalizeRenewUrl(typeof body.renew_url === 'string' ? body.renew_url : '')
-      if (link === null) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { renew_url: '要填 https:// 开头的完整网址' })
+      if (link === null) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { renew_url: '要填 https:// 或 http:// 开头的完整网址' })
       if (r.status === '') return ctx.fail(403, 'forbidden', NOT_RESELLER)
       if (r.status !== 'active') return ctx.fail(403, 'forbidden', SUSPENDED)
       r.renewUrl = link

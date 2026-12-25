@@ -22,6 +22,7 @@ export function RenewSheet({ open, onClose, shop, link }: { open: boolean; onClo
           <div>
             <b>去店家付款</b>
             <p>将打开 {linkHost(shop)}</p>
+            {shop.startsWith('http://') && <p className={css.insecure}>这个网站没有加密，页面可能被人偷看或改动。付款前先和店家核对收款方。</p>}
             <Btn full tone={visited ? 'soft' : 'primary'} href={shop} target="_blank" rel="noopener noreferrer" onClick={() => setVisited(true)}>
               {visited ? '再次打开店铺' : '打开店铺'}
             </Btn>
