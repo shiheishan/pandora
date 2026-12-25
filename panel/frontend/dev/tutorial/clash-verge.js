@@ -1,6 +1,6 @@
 // Clash Verge Rev 教程的脚本：我的套餐里一键添加 → 自动导入 → 选线路 → 打开系统代理。
 // 界面照 v2.6.0 真 App（官方 Linux 包）走一遍的截图还原，标题栏照 Windows。点「添加」后 App 不弹确认框，
-// 直接跳到「订 阅」页导入，提示「导入订阅成功」；原来一份都没有时自动选中，有别的时要自己点新卡片（它的 scheme.rs）。
+// 在「首 页」导入并提示「导入订阅成功」，约 3 秒内自己跳到「订 阅」页；原来一份都没有时自动选中，有别的时要自己点新卡片（它的 scheme.rs）。
 // 每一章的 id 要和 src/customer/screens/help/tutorials.ts 里这一篇的步骤一一对应。
 import { createScene } from './scene.js'
 
@@ -86,25 +86,25 @@ hide('#ask')
 wait(250)
 
 // ---------------------------------------------------------------------------
-// 2 App 自己跳到「订 阅」页，导入好了
+// 2 App 先在首页导入好、弹提示，过一会儿自己跳到「订 阅」页
 // ---------------------------------------------------------------------------
 chapter('confirm')
 to('#web', { s: 0.94, o: 0 }, scene.t, 260, 'inOut')
 wait(180)
 to('#app', { s: 1.03 }, scene.t)
 to('#app', { s: 1, o: 1 }, scene.t, 260)
-wait(1000)
-go('prof', 'dns')
-wait(500)
-to('#prof-card', { o: 1 }, scene.t, 200)
-to('#prof-rest', { y: 224 }, scene.t)
+wait(600)
 to('#notice', { x: 0, o: 1 }, scene.t, 260)
 to('#sub-none', { o: 0 }, scene.t)
 to('#sub-has', { o: 1 }, scene.t)
 to('#now-none', { o: 0 }, scene.t)
 to('#now-has', { o: 1 }, scene.t)
 to('#now-tile', { o: 1 }, scene.t)
-wait(2700)
+to('#prof-card', { o: 1 }, scene.t)
+to('#prof-rest', { y: 224 }, scene.t)
+wait(2600)
+go('prof', 'dns')
+wait(1400)
 to('#notice', { x: 40, o: 0 }, scene.t, 220)
 wait(400)
 

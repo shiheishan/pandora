@@ -36,6 +36,7 @@
       <symbol id="i-dn" viewBox="0 0 24 24"><path d="M12 4v16M5.5 13.5 12 20l6.5-6.5" /></symbol>
       <symbol id="i-pen" viewBox="0 0 24 24"><path class="f" d="m3.5 20.5 1-5L15.3 4.7a2.5 2.5 0 0 1 3.5 0l.5.5a2.5 2.5 0 0 1 0 3.5L8.5 19.5Z" /></symbol>
       <symbol id="i-gavel" viewBox="0 0 24 24"><path d="m13 3 6 6M10 6l6 6M13 3l-3 3-3.5 3.5 6 6L16 12l3-3M13.5 12.5 22 21M3 21.5h9" /></symbol>
+      <symbol id="i-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke-width="2" stroke="#d3d0d6" /><circle cx="12" cy="12" r="7.5" stroke-width="2" stroke-dasharray="32 15.2" transform="rotate(95 12 12)" /></symbol>
       <symbol id="i-sync" viewBox="0 0 24 24"><path d="M4 9.5A8.5 8.5 0 0 1 19.5 8M20 14.5A8.5 8.5 0 0 1 4.5 16M20 3.5V8h-4.5M4 20.5V16h4.5" /></symbol>
       <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="12" r="4.5" stroke-width="3" /><path d="M12 12h9.5M18.5 12v4.5" stroke-width="3" /></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path class="f" d="M6 5.2v13.6a1.6 1.6 0 0 0 2.4 1.4l11.4-6.8a1.6 1.6 0 0 0 0-2.8L8.4 3.8A1.6 1.6 0 0 0 6 5.2Z" /></symbol>
@@ -138,6 +139,9 @@
         <div class="body">
           <div class="round" style="left: 20px"><svg><use href="#i-back" /></svg></div>
           <div class="abs" style="left: 84px; top: 25px; font-size: 17px; font-weight: 700">免责声明</div>
+          <!-- 仪表盘的两个按钮在声明页顶栏上照样挂着（0.9.5 Linux 包手机宽度下看到的），内核还没起，状态是转圈 -->
+          <div class="round" style="right: 72px"><svg><use href="#i-spin" /></svg></div>
+          <div class="round" style="right: 20px"><svg><use href="#i-pen" /></svg></div>
           <div class="intro sq"><svg class="abs" style="left: 20px; top: 22px; width: 26px; height: 26px; color: var(--primary)"><use href="#i-gavel" /></svg><p>在使用 FlClash（以下简称“本软件”）前，请仔细阅读并充分理解本声明。点击“同意”表示你已阅读并理解以下内容；如不想继续，可点击“退出”。</p></div>
           <div class="term" style="top: 248px"><b><i>1</i>软件性质</b><p>本软件是基于 Clash.Meta（mihomo）内核的开源网络代理客户端，仅提供配置管理、规则分流与流量转发等本地工具功能。</p><p>本软件自身不提供任何代理服务器、节点、订阅、机场或网络接入服务，也不与任何此类服务的提供者存在合作、代理或担保关系。</p></div>
           <div class="term" style="top: 471px"><b><i>2</i>使用说明</b><p>任何人基于本软件开展的商业活动，包括付费分发、捆绑销售或作为商业服务的组成部分，均与本软件的开发者无关，开发者不为其提供背书、支持或担保。</p><p>你须自行遵守所在国家或地区的法律法规，因违法使用本软件产生的后果由你自行承担。</p></div>

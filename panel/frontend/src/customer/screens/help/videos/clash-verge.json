@@ -1,11 +1,11 @@
 {
   "width": 960,
   "height": 700,
-  "duration": 27.866666666666667,
+  "duration": 28.266666666666666,
   "steps": {
     "import": 0,
     "confirm": 6.67,
-    "node": 11.47,
-    "start": 20.34
+    "node": 11.87,
+    "start": 20.74
   }
 }
