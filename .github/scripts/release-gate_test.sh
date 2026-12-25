@@ -24,7 +24,8 @@ if [ "\$1" = api ] && [[ "\$*" == *"/dispatches"* ]]; then
   if [ -f "\$S/dispatch-result" ]; then
     jq -c --arg f "\$f" --arg c "\$(cat "\$S/dispatch-result")" --arg sha "\$(cat "\$S/tagsha")" --argjson id "\$id" \
       '{id: \$id, name: \$f, path: (".github/workflows/" + \$f), workflow_id: \$f, head_branch: "v1", head_sha: \$sha,
-        event: "workflow_dispatch", status: "completed", conclusion: \$c, created_at: (now | todate), html_url: "x"}' -n >>"\$S/sha-runs"
+        event: "workflow_dispatch", status: "completed", conclusion: \$c, created_at: (now | todate), html_url: "x"}' -n >"\$S/run-\$id"
+    if [ ! -f "\$S/omit" ]; then cat "\$S/run-\$id" >>"\$S/sha-runs"; fi
   fi
   echo "\$id"; exit 0
 fi
@@ -46,6 +47,7 @@ case "\$url" in
     fi ;;
   */8/jobs*) n=jobs; doc='{"jobs": [{"name": "Native ARM64 race", "conclusion": "skipped"}]}' ;;
   */jobs*) n=jobs; doc='{"jobs": [{"name": "Native ARM64 race", "conclusion": "success"}]}' ;;
+  */actions/runs/[0-9]*) n=run; doc=\$(cat "\$S/run-\${url##*/}" 2>/dev/null || echo '{}') ;;
   *) echo "假 gh 不认识：\$url" >&2; exit 9 ;;
 esac
 [ ! -f "\$S/fail-\$n" ] || { echo "HTTP 502" >&2; exit 1; }
@@ -115,6 +117,14 @@ grep -qx panel-newstack.yml "$S/dispatched" || { echo "FAIL b 没补跑 panel-ne
 reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"; echo failure >"$S/dispatch-result"
 rc=0; out="$(GATE_DISPATCH_REF=v1 GATE_WAIT_SECONDS=5 GATE_POLL_SECONDS=1 bash .github/scripts/release-gate.sh "$TAG" 2>&1)" || rc=$?
 expect "b 补跑红了：不放行" 1 '没过的'
+touch "$S/omit"
+for result in success failure; do
+  reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"; echo "$result" >"$S/dispatch-result"
+  GATE_DISPATCH_REF=v1 GATE_WAIT_SECONDS=5 gate
+  if [[ $result == success ]]; then expect '列表漏掉补跑，按编号确认成功' 0 'ARM64 覆盖'
+  else expect '列表漏掉补跑，按编号确认失败' 1 '没过的'; fi
+done
+rm "$S/omit"
 # plan 的口径（GATE_MISSING_OK=1）：只缺 run 放行并说要补跑；有红的照样不放行
 reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"
 rc=0; out="$(GATE_MISSING_OK=1 bash .github/scripts/release-gate.sh "$TAG" 2>&1)" || rc=$?

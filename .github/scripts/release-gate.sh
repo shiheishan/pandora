@@ -102,6 +102,23 @@ while :; do
   if ! sha_runs="$(gh_api --paginate "repos/${repo}/actions/runs?head_sha=${sha}&per_page=100" --jq '.workflow_runs[]')"; then
     wait_more "查不到标签提交上的 run" || exit 1; continue
   fi
+  # GitHub 按提交列 run 会漏掉已完成的补跑。用派发回执里的编号单查，不能让迟到的 push 顶替未确认的补跑。
+  while read -r w run_id; do
+    [[ -n $run_id ]] || continue
+    run="$(jq -cs --argjson id "$run_id" 'map(select(.id == $id)) | first // empty' <<<"$sha_runs")"
+    if [[ -z $run ]]; then
+      echo "列表缺少 ${w} 的补跑，单查 run ${run_id}"
+      if ! run="$(gh api "repos/${repo}/actions/runs/${run_id}")"; then
+        wait_more "${w} 的补跑还没出结果（${run_id}）" || exit 1; continue 2
+      fi
+      sha_runs+=$'\n'"$run"
+    fi
+    if ! jq -se --argjson id "$run_id" --arg sha "$sha" --arg ref "$dispatch_ref" --arg w "$w" '
+        length == 1 and (.[0] | .id == $id and .head_sha == $sha and .head_branch == $ref
+          and .event == "workflow_dispatch" and (.path | split("@")[0]) == (".github/workflows/" + $w))' <<<"$run" >/dev/null; then
+      wait_more "${w} 的补跑还没出结果或身份不符（${run_id}）" || exit 1; continue 2
+    fi
+  done <<<"$dispatched"
   # 每个 workflow 取最靠近标签提交的那个提交上最新的一次：dev 的推送，或标签提交上的推送与补跑（workflow_dispatch）
   # 补跑只认这一次在 GATE_DISPATCH_REF 上为缺的 workflow 发出去的（别人手动跑的、跑在 dev 上的不能顶替推送的结论）
   latest="$(printf '%s\n%s\n' "${dev_runs}" "${sha_runs}" | jq -s --argjson self "${self}" --argjson order "${order}" --arg sha "${sha}" \
