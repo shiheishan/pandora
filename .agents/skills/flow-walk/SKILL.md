@@ -103,7 +103,9 @@ node .agents/skills/flow-walk/steady.mjs admin /users/list --video .amp/in/artif
 - 每一步用真鼠标点在量好的位置上，从点下去起逐帧量 700ms：报被点的那个挪了多少，其余看得见的控件、标题、行里哪几个挪了、挪了多少。被点的挪了 1px 以上退出码是 1；其余的挪位只列出来，点一下展开一段是允许的（`design-spec.md` 第 16 节），要不要紧自己判。
 - 步骤写法、选项在脚本文件头。第一步放 `selfcheck`：它往内容顶上塞 30px 再量，报出 30 才说明这把尺子量得出挪位，后面的 0 才可信。
 - 照用户的操作量全套，不只量第一下：连做几次、做了再撤、全选与取消、先滚下去再做、手机宽度（`--width 375`）。12-25 用它重放勾选，第一下是 0，第二下才露出批量条横移（数字不等宽 1px；提现页多出一句提示 86px）。
+- 换页的跳动（「切页面标题左右跳」）也用它量：步骤里依次点侧栏（`'css=nav[aria-label="主导航"] >> text=选购'`），点完地址变了，脚本另报新旧两页的标题左缘、上缘和内容列左右缘差了多少，1px 以上记 ✗。浏览器显示滚动条，长短页之间滚动条占宽也量得到。12-25 用它对照：改前 1440 宽每换一次跳 160px，统一 960 后是 0；守卫是 `steady.spec.ts`「侧栏换页时……」。
 - 修之前先跑一遍留下数字，修完同一条命令再跑；量出来的毛病修掉后，在 `panel/frontend/tests/ui/steady.spec.ts` 加一条守卫。
+- 修已经合进去、要补改前的数字时做对照：`git worktree add --detach /tmp/<名字> <改前提交>`，锁文件相同就把 `panel/frontend/node_modules` 软链过去，在那里另起一个 vite（`amp orb service start <名字> --command 'cd /tmp/<名字>/panel/frontend && PANDORA_API= node_modules/.bin/vite --mode customer --host 127.0.0.1 --port 5391 --strictPort --bypass-lock' --port 5391`），同一条命令加 `--base http://127.0.0.1:5391` 量改前那份。新守卫也拿改前那份跑一次（`UI_ROOT=/tmp/<名字>/panel/frontend`，见 `tests/ui/playwright.config.ts` 文件头），要看到它红；改前量不出毛病的守卫没有用。用完停服务、删 worktree。
 - 录屏是 webm，带一个跟着鼠标的圆点；发给用户前自己用 view_media 看过。给用户看的那一段不放 `selfcheck`（它会让页面真跳一下）。
 
 ### 记录格式

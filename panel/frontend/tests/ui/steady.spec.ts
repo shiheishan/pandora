@@ -153,6 +153,40 @@ test('admin：换页签时其余页签不横移（订单、支付、节点，128
   }
 })
 
+// 换页时标题和内容的左右边缘不动（xiaobai 12-25 录屏：我的套餐、选购、钱包、分销中心之间切，标题左右跳）。
+// 12-25 之前内容列分 720 与 1040 两种宽度各自居中，1440 宽下每换一次跳 160px。显示滚动条：长页短页之间滚动条占不占宽也算在里面
+test('customer：侧栏换页时，标题和内容列的左右边缘不动（1280 与 1440）', async ({ scrollbars: browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/subs', width: 1280 })
+  const nav = page.getByRole('navigation', { name: '主导航' })
+  const edges = () =>
+    page.locator('main h1').evaluate((h1) => {
+      const col = [...h1.closest('main')!.children].find((c) => c.contains(h1))!.getBoundingClientRect()
+      const t = h1.getBoundingClientRect()
+      return { title: t.left, top: t.top, left: col.left, right: col.right }
+    })
+  for (const width of [1280, 1440]) {
+    await visit(page, { path: '/subs', width })
+    const first = await edges()
+    const links = await nav
+      .getByRole('link')
+      .evaluateAll((as) => as.map((a) => ({ name: a.textContent!.replace(/\d+$/, '').trim(), hash: new URL((a as HTMLAnchorElement).href).hash })))
+    // 分销中心要后台开了分销才有；假后端开着，少了它就少量了录屏里的那一页
+    expect(
+      links.map((l) => l.name),
+      `@${width} 侧栏`,
+    ).toEqual(expect.arrayContaining(['我的套餐', '选购', '钱包', '分销中心']))
+    for (const link of links) {
+      const box = (await nav.locator(`a[href$="${link.hash}"]`).boundingBox())!
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expect(page.locator('main h1'), `@${width} 点「${link.name}」`).toHaveText(link.name)
+      const now = await edges()
+      for (const key of ['title', 'top', 'left', 'right'] as const) {
+        expect(Math.abs(now[key] - first[key]), `@${width} 「${link.name}」比「我的套餐」的 ${key} 位移`).toBeLessThan(1)
+      }
+    }
+  }
+})
+
 test('customer：分销中心换筛选、换时间段、选套餐，旁边的东西不挪位（1280 与 375）', async ({ browser }) => {
   const page = await openApp(browser, 'customer', { path: '/reseller', width: 1280 })
   const box = async (name: string, locator: ReturnType<Page['locator']>) => {

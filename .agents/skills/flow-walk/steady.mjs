@@ -6,6 +6,7 @@
 //   node .agents/skills/flow-walk/steady.mjs <admin|customer> <#后面的路径> [选项] -- <步骤>…
 // 选项：
 //   --real            量真面板（先跑 dev-server 的 ensure-dev-server.sh；端口读 .amp/dev-ports.json，经 /__dev/login 登录）。缺省量假后端
+//   --base <地址>     量别的假后端，如改前那个提交的 worktree 里另起的 vite（对照改前改后，见 flow-walk skill）
 //   --width 1280  --height 900  --ms 700（每步逐帧量多久）
 //   --video <目录>    录屏（webm，带一个跟着鼠标的圆点），路径在最后一行
 // 步骤：
@@ -13,7 +14,11 @@
 //   css=<选择器>[#n]    没有名字的控件按选择器点（勾选框、单选框点它外面那层）
 //   wheel=<像素>  key=<键名>  wait=<毫秒>  shot=<png 路径>（截当前这一屏，自己用 view_media 看）
 //   selfcheck           往内容顶上塞 30px 再量：先证明这把尺子量得出挪位，报出来应是 30
-// 退出码：被点的元素挪了 1px 以上回 1；其余元素的挪位只列出来（点一下展开一段是允许的，要不要紧自己判）
+// 换页：点完地址变了，旧页的元素都换了，逐帧量不到；另比新旧两页的页标题 h1（左缘、上缘）和它所在的内容列（左缘、右缘），
+//   哪一条挪了 1px 以上算这一步有问题（xiaobai 12-25 定：换页时左右边缘不动）。例：依次点侧栏
+//   'css=nav[aria-label="主导航"] >> text=选购' 'css=nav[aria-label="主导航"] >> text=钱包'
+// 浏览器显示滚动条（无头 Chromium 缺省藏起来，量不到长短页之间滚动条占宽的跳动）
+// 退出码：被点的元素挪了 1px 以上、或换页时边缘挪了，回 1；其余元素的挪位只列出来（点一下展开一段是允许的，要不要紧自己判）
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,9 +30,9 @@ const split = argv.indexOf('--')
 const head = split < 0 ? argv : argv.slice(0, split)
 const steps = split < 0 ? [] : argv.slice(split + 1)
 const opt = (name, fallback) => (head.includes(`--${name}`) ? head[head.indexOf(`--${name}`) + 1] : fallback)
-const [app, route] = head.filter((a, i) => !a.startsWith('--') && !head[i - 1]?.match(/^--(width|height|ms|video)$/))
+const [app, route] = head.filter((a, i) => !a.startsWith('--') && !head[i - 1]?.match(/^--(width|height|ms|video|base)$/))
 if (!['admin', 'customer'].includes(app) || !route || !steps.length) {
-  console.error('用法：node .agents/skills/flow-walk/steady.mjs <admin|customer> <路径> [--real] [--width n] [--height n] [--ms n] [--video 目录] -- <步骤>…')
+  console.error('用法：node .agents/skills/flow-walk/steady.mjs <admin|customer> <路径> [--real | --base 地址] [--width n] [--height n] [--ms n] [--video 目录] -- <步骤>…')
   process.exit(2)
 }
 const real = head.includes('--real')
@@ -36,13 +41,14 @@ const height = +opt('height', 900)
 const ms = +opt('ms', 700)
 const video = opt('video', null)
 
-let base
-if (real) {
+let base = opt('base', null)
+if (base) base = base.replace(/\/$/, '')
+else if (real) {
   const ports = JSON.parse(fs.readFileSync(path.join(root, '.amp/dev-ports.json'), 'utf8'))
   base = `http://127.0.0.1:${ports[`${app}_web`]}`
 } else base = `http://127.0.0.1:${app === 'customer' ? 5181 : 5182}`
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
 const context = await browser.newContext({ baseURL: base, viewport: { width, height }, locale: 'zh-CN', ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}) })
 if (video) {
   // 无头浏览器的录屏里没有鼠标：画一个跟着鼠标的圆点（fixed、不占版面、不接事件）
@@ -136,6 +142,25 @@ const result = async () => {
   return page.evaluate(() => window.__steady)
 }
 
+/** 页面的边缘：地址、看得见的页标题（读屏专用的 1px 标题不算）的左缘与上缘、标题所在内容列（main 的那个子元素）的左右缘 */
+const edges = () =>
+  page.evaluate(() => {
+    const main = document.querySelector('main')
+    const h1 = [...(main?.querySelectorAll('h1') ?? [])].find((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 })
+    const col = main && [...main.children].find((c) => (h1 ? c.contains(h1) : true))
+    const t = h1?.getBoundingClientRect()
+    const c = col?.getBoundingClientRect()
+    return { hash: location.hash, title: t ? { text: h1.textContent.trim().slice(0, 12), left: t.left, top: t.top } : null, col: c ? { left: c.left, right: c.right } : null }
+  })
+/** 新旧两页的边缘差：[名字, 像素]，量不到的那条不比 */
+const edgeShift = (a, b) =>
+  [
+    ['标题左缘', a.title && b.title && b.title.left - a.title.left],
+    ['标题上缘', a.title && b.title && b.title.top - a.title.top],
+    ['内容列左缘', a.col && b.col && b.col.left - a.col.left],
+    ['内容列右缘', a.col && b.col && b.col.right - a.col.right],
+  ].filter(([, d]) => typeof d === 'number').map(([name, d]) => [name, Math.round(d * 10) / 10])
+
 let failed = 0
 let ready = false
 for (const [i, step] of steps.entries()) {
@@ -170,14 +195,24 @@ for (const [i, step] of steps.entries()) {
   const box = await hit.asElement().boundingBox()
   if (!box) { console.log(`${n}：目标看不见，没点`); failed += 1; continue }
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: video ? 12 : 1 })
+  const before = await edges()
   await record(hit, ms)
   // 真鼠标点在量好的位置上：locator.click 会先把元素滚进视野，位移里就混进它的滚动
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   const r = await result()
   if (r.target >= 1) failed += 1
   console.log(`${n}：被点的挪了 ${r.target}px${r.target >= 1 ? ' ✗' : ''}｜其余 ${r.watched} 个里挪了 ${r.moved} 个${r.moved ? `，最大 ${r.worst}px：${r.movers.join('，')}` : ''}（${r.frames} 帧）`)
+  const after = await edges()
+  if (after.hash !== before.hash) {
+    const shift = edgeShift(before, after)
+    const bad = shift.filter(([, d]) => Math.abs(d) >= 1)
+    if (bad.length || !shift.length) failed += 1
+    const from = `${before.hash}${before.title ? `「${before.title.text}」` : ''}`
+    const to = `${after.hash}${after.title ? `「${after.title.text}」` : ''}`
+    console.log(`  换页 ${from} → ${to}：${shift.length ? shift.map(([name, d]) => `${name} ${d}px`).join('，') : '两页都没量到标题和内容列 ✗'}${bad.length ? ' ✗' : ''}`)
+  }
 }
-console.log(`\n${real ? '真面板' : '假后端'} ${app} #${route} ${width}×${height}：${failed ? `${failed} 步有问题` : '被点的元素每一步都没挪位'}`)
+console.log(`\n${real ? '真面板' : '假后端'} ${app} #${route} ${width}×${height}：${failed ? `${failed} 步有问题` : '被点的元素每一步都没挪位，换页时边缘没动'}`)
 const clip = video ? await page.video().path() : null
 await context.close()
 if (clip) console.log(`录屏：${clip}`)
