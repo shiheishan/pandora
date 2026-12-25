@@ -1,5 +1,4 @@
-import { FilterHorizontalIcon } from '@hugeicons-pro/core-stroke-rounded'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { filenameFromDisposition, saveFile } from '../../../core/download'
 import { formatCount } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
@@ -7,7 +6,6 @@ import {
   Button,
   Card,
   ConfirmModal,
-  CountBadge,
   Empty,
   Input,
   QueryView,
@@ -21,8 +19,9 @@ import {
   type TableColumn,
 } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
+import { ActiveFilters, FilterButton } from '../../kit'
 import { bulkMailSchema, useBulkPreview, usePlanOptions, useUserGroups } from './queries'
-import { AdvancedChips, AdvancedFilterDrawer } from './AdvancedFilter'
+import { AdvancedFilterDrawer } from './AdvancedFilter'
 import { BulkBanForm } from './BulkBanForm'
 import { groupOptionLabel } from './groups'
 import {
@@ -73,9 +72,13 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
   const [showAll, setShowAll] = useState(false)
   const total = preview.data?.total ?? null
   const set = (next: Partial<BulkForm>) => setForm((f) => ({ ...f, ...next }))
-  const chips = useMemo(() => advChips(form.adv, (id) => plans.data?.find((p) => p.id === id)?.name), [form.adv, plans.data])
   const patchAdvanced = (p: Partial<Record<AdvKey, string | undefined>>) => setForm((f) => ({ ...f, adv: patchAdv(f.adv, p) }))
   const clearAdvanced = () => set({ adv: {} })
+  const active = advChips(form.adv, (id) => plans.data?.find((p) => p.id === id)?.name).map((c) => ({
+    key: c.id,
+    label: c.label,
+    onClear: () => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined]))),
+  }))
   const groupOptions = [
     { value: 'none', label: '未分组（默认）' },
     ...(groups.data ?? []).map((g) => ({ value: g.id, label: groupOptionLabel(g) })),
@@ -124,12 +127,9 @@ function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
                 fieldClassName={listCss.filterSelect}
                 onChange={(e) => patchAdvanced(expiryPreset(e.target.value as BulkExpiry, now))}
               />
-              <Button variant="secondary" icon={FilterHorizontalIcon} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
-                更多筛选
-                <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
-              </Button>
+              <FilterButton label="更多筛选" count={active.length} onClick={() => setFilterOpen(true)} />
             </Toolbar>
-            <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
+            <ActiveFilters items={active} onClear={clearAdvanced} />
             <AdvancedFilterDrawer
               open={filterOpen}
               onClose={() => setFilterOpen(false)}

@@ -26,46 +26,6 @@
   min-height: var(--h-control);
 }
 
-/* 人数从五位数变成一位数，按钮也一样宽，左边的「清除」不跟着跳 */
-.apply {
-  min-width: 11em;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 已选条件 */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-8);
-}
-
-/* 与节点列表的条件标签同样式（nodes/FilterMenu.module.css） */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  max-width: 100%;
-  height: var(--h-control-xs);
-  padding: 0 var(--space-8);
-  border: 1px solid var(--brand-line);
-  border-radius: var(--radius-sm);
-  background: var(--brand-soft);
-  color: var(--text);
-  font-size: var(--fs-body-sm);
-  cursor: pointer;
-  transition: border-color var(--motion-dur-fast) var(--motion-ease-standard);
-}
-
-.chip:hover {
-  border-color: var(--brand);
-}
-
-.chip:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 @media (max-width: 639px) {
   .grid {
     grid-template-columns: 1fr;

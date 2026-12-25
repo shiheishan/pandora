@@ -3,8 +3,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Card, Pager, QueryView, Select, StatStrip, Table, type TableColumn } from '../../../ui'
-import { AccountLink, Callout, IpLink } from '../../kit'
+import { Card, Pager, QueryView, SearchField, Select, StatStrip, Table, Toolbar, type TableColumn } from '../../../ui'
+import { AccountLink, ActiveFilters, Callout, FilterPopover, IpLink } from '../../kit'
 import { DebouncedInput } from './DebouncedInput'
 import { requestCorrelation } from './request-correlation'
 import { RequestLookup } from './RequestLookup'
@@ -49,6 +49,12 @@ function HistoryList({ query, go }: { query: URLSearchParams; go: (changes: Reco
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   })
+  const active = [
+    ...(kind ? [{ key: 'kind', label: `类型 ${HISTORY_KINDS.find(([k]) => k === kind)?.[1] ?? kind}`, onClear: () => go({ kind: '', o: '' }) }] : []),
+    ...(anonymous ? [{ key: 'anonymous', label: ANONYMOUS_FILTERS.find(([k]) => k === anonymous)?.[1] ?? anonymous, onClear: () => go({ anonymous: '', o: '' }) }] : []),
+    ...(user ? [{ key: 'user', label: `账号 ${user.slice(0, 8)}`, onClear: () => go({ user_id: '', o: '' }) }] : []),
+  ]
+  const clearFilters = () => go({ kind: '', anonymous: '', user_id: '', o: '' })
   const columns: TableColumn<GatewayHistoryRow>[] = [
     { key: 'at', header: '原始时间', width: '168px', hideOnMobile: true, render: (r) => <span className={css.time}>{formatDateTime(r.at)}</span> },
     { key: 'kind', header: '类型', width: '100px', hideOnMobile: true, render: (r) => HISTORY_KINDS.find(([k]) => k === r.kind)?.[1] ?? r.kind },
@@ -67,12 +73,15 @@ function HistoryList({ query, go }: { query: URLSearchParams; go: (changes: Reco
   ]
   return (
     <div className={css.stack}>
-      <div className={css.toolbar}>
-        <Select aria-label="历史类型" emptyOption="全部类型" value={kind} options={HISTORY_KINDS.map(([value, label]) => ({ value, label }))} onChange={(e) => go({ kind: e.target.value, o: '' })} />
-        <Select aria-label="未关联分类" value={anonymous} options={ANONYMOUS_FILTERS.map(([value, label]) => ({ value, label }))} onChange={(e) => go({ anonymous: e.target.value, o: '' })} />
-        <DebouncedInput aria-label="按历史 IP 筛选" placeholder="来源 IP" value={ip} onChange={(v) => go({ ip: v, o: '' })} />
-        <DebouncedInput aria-label="按历史账号筛选" placeholder="账号 UUID" value={user} onChange={(v) => go({ user_id: v, o: '' })} />
-      </div>
+      <Toolbar>
+        <SearchField aria-label="按历史 IP 筛选" placeholder="来源 IP" delay={300} value={ip} onChange={(v) => go({ ip: v, o: '' })} />
+        <FilterPopover count={active.length} onClear={clearFilters}>
+          <Select label="历史类型" emptyOption="全部类型" value={kind} options={HISTORY_KINDS.map(([value, label]) => ({ value, label }))} onChange={(e) => go({ kind: e.target.value, o: '' })} />
+          <Select label="未关联分类" value={anonymous} options={ANONYMOUS_FILTERS.map(([value, label]) => ({ value, label }))} onChange={(e) => go({ anonymous: e.target.value, o: '' })} />
+          <DebouncedInput label="账号 UUID" placeholder="完整的账号 UUID" value={user} onChange={(v) => go({ user_id: v, o: '' })} />
+        </FilterPopover>
+      </Toolbar>
+      <ActiveFilters items={active} onClear={clearFilters} />
       <QueryView query={list} rows={5} isEmpty={() => false} empty={null}>
         {(d) => <>
           <StatStrip label="全部归档来源与身份汇总" items={[

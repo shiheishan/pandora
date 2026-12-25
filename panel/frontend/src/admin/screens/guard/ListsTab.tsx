@@ -4,9 +4,9 @@ import { useMutation } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, HoldButton, Input, Menu, Modal, Pager, QueryView, SearchField, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
+import { Button, Card, FilterTabs, HoldButton, Input, Menu, Modal, Pager, QueryView, SearchField, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { useFailure, useGuardRules, useIntentKey, useInvalidateGuard } from './queries'
-import { IpLink, useNow } from '../../kit'
+import { ActiveFilters, FilterPopover, IpLink, PageActions, useNow } from '../../kit'
 import {
   ACTION_LABEL,
   addBody,
@@ -47,6 +47,13 @@ export function ListsTab() {
     offset,
   })
   const reset = () => setOffset(0)
+  const pickKind = (next: RuleKind | '') => { setKind(next); reset() }
+  const pickScope = (next: RuleScope | '') => { setScope(next); reset() }
+  const active = [
+    ...(kind ? [{ key: 'kind', label: `类型 ${KIND_LABEL[kind]}`, onClear: () => pickKind('') }] : []),
+    ...(scope ? [{ key: 'scope', label: `范围 ${SCOPE_LABEL[scope]}`, onClear: () => pickScope('') }] : []),
+  ]
+  const clearFilters = () => { setKind(''); setScope(''); reset() }
   const now = useNow()
 
   const columns: TableColumn<GuardRule>[] = [
@@ -81,18 +88,20 @@ export function ListsTab() {
 
   return (
     <div className={css.stack}>
-      <Toolbar
-        end={
-          <Button variant="primary" icon={Add01Icon} onClick={() => setAdding(true)}>
-            添加名单
-          </Button>
-        }
-      >
+      <PageActions>
+        <Button variant="primary" icon={Add01Icon} onClick={() => setAdding(true)}>
+          添加名单
+        </Button>
+      </PageActions>
+      <Toolbar>
         <SearchField aria-label="搜索名单" placeholder="内容或备注" value={q} onChange={(next) => { setQ(next); reset() }} />
-        <Select aria-label="按类型筛选" emptyOption="全部类型" options={toOptions(RULE_KINDS, KIND_LABEL)} value={kind} onChange={(e) => { setKind(e.target.value as RuleKind | ''); reset() }} />
-        <Select aria-label="按动作筛选" emptyOption="全部动作" options={toOptions(RULE_ACTIONS, ACTION_LABEL)} value={action} onChange={(e) => { setAction(e.target.value as RuleAction | ''); reset() }} />
-        <Select aria-label="按范围筛选" emptyOption="全部范围" options={toOptions(RULE_SCOPES, SCOPE_LABEL)} value={scope} onChange={(e) => { setScope(e.target.value as RuleScope | ''); reset() }} />
+        <FilterTabs<RuleAction | ''> label="按动作筛选" value={action} onChange={(next) => { setAction(next); reset() }} items={[{ value: '', label: '全部' }, ...toOptions(RULE_ACTIONS, ACTION_LABEL)]} />
+        <FilterPopover count={active.length} onClear={clearFilters}>
+          <Select label="类型" emptyOption="全部类型" options={toOptions(RULE_KINDS, KIND_LABEL)} value={kind} onChange={(e) => pickKind(e.target.value as RuleKind | '')} />
+          <Select label="范围" emptyOption="全部范围" options={toOptions(RULE_SCOPES, SCOPE_LABEL)} value={scope} onChange={(e) => pickScope(e.target.value as RuleScope | '')} />
+        </FilterPopover>
       </Toolbar>
+      <ActiveFilters items={active} onClear={clearFilters} />
       <Card flush>
         <QueryView query={list} rows={6} isEmpty={(d) => d.rules.length === 0} empty={<p className={css.reasonRow}><span className={css.muted}>{q || kind || action || scope ? '没有符合条件的名单。' : '还没有名单。点右上角「添加名单」，一次可以贴很多行。'}</span></p>}>
           {(d) => (

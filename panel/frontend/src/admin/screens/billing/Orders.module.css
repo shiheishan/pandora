@@ -66,34 +66,6 @@
   color: var(--text-2);
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  height: var(--h-control-sm);
-  padding: 0 var(--space-4) 0 var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  font-size: var(--fs-body-sm);
-}
-
-.chipClose {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-.chipClose:hover {
-  background: var(--surface-3);
-}
-
 .dialogBody {
   display: flex;
   flex-direction: column;

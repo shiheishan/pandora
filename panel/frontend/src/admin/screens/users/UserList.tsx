@@ -1,12 +1,9 @@
-import { FilterHorizontalIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api-error'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { BulkAction, BulkBar, EmptyArt, PageCount, Status } from '../../kit'
+import { ActiveFilters, BulkAction, BulkBar, EmptyArt, FilterButton, PageCount, Status } from '../../kit'
 import {
-  Button,
-  CountBadge,
   Empty,
   FilterTabs,
   offsetAfterLimitChange,
@@ -39,7 +36,7 @@ import {
 } from './logic'
 import { groupOptionLabel } from './groups'
 import { bulkPlan, isDialogAction, isStatusAction, rowActions, STATUS_ACTIONS, type BulkKind, type RowActionKey } from './row-actions'
-import { AdvancedChips, AdvancedFilterDrawer } from './AdvancedFilter'
+import { AdvancedFilterDrawer } from './AdvancedFilter'
 import { useSetStatus } from './status-action'
 import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
 import { ActionMenu } from './UserMore'
@@ -57,9 +54,6 @@ export interface ListState {
   adv: AdvState
   sort: UserSort
 }
-
-/** 「用户组」那枚已选条件的 id：它清的是地址里的 group，不是抽屉里的键 */
-const GROUP_CHIP = 'group'
 
 export function UserList({
   state,
@@ -117,14 +111,16 @@ export function UserList({
     ...(groups.data ?? []).map((g) => ({ value: g.id, label: groupOptionLabel(g) })),
   ]
   // 已选条件：用户组（收在筛选抽屉里）排第一，其余是抽屉里的身份类条件；组名没回来先写「指定用户组」
-  const chips = useMemo(() => {
-    const groupLabel = state.group === 'none' ? '未分组' : groups.data?.find((g) => g.id === state.group)?.name
-    return [
-      ...(state.group ? [{ id: GROUP_CHIP, label: `用户组 ${groupLabel ?? '指定用户组'}`, keys: [] }] : []),
-      ...advChips(state.adv, (id) => plans.data?.find((p) => p.id === id)?.name),
-    ]
-  }, [state.group, state.adv, groups.data, plans.data])
-  const hasFilter = !!state.q || state.filter !== 'all' || chips.length > 0
+  const groupLabel = state.group === 'none' ? '未分组' : groups.data?.find((g) => g.id === state.group)?.name
+  const active = [
+    ...(state.group ? [{ key: 'group', label: `用户组 ${groupLabel ?? '指定用户组'}`, onClear: () => onChange({ group: '', offset: 0 }) }] : []),
+    ...advChips(state.adv, (id) => plans.data?.find((p) => p.id === id)?.name).map((c) => ({
+      key: c.id,
+      label: c.label,
+      onClear: () => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined]))),
+    })),
+  ]
+  const hasFilter = !!state.q || state.filter !== 'all' || active.length > 0
 
   const tableFooter = (
     <div className={listCss.foot}>
@@ -177,16 +173,9 @@ export function UserList({
             value={state.filter}
             onChange={(filter) => onChange({ filter, offset: 0 })}
           />
-          <Button variant="secondary" icon={FilterHorizontalIcon} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
-            筛选
-            <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
-          </Button>
+          <FilterButton count={active.length} onClick={() => setFilterOpen(true)} />
         </Toolbar>
-        <AdvancedChips
-          chips={chips}
-          onRemove={(c) => (c.id === GROUP_CHIP ? onChange({ group: '', offset: 0 }) : patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined]))))}
-          onClear={clearAdvanced}
-        />
+        <ActiveFilters items={active} onClear={clearAdvanced} />
         {refusal ? (
           <Empty bare title="这样查不了" description={refusal} />
         ) : (

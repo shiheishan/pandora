@@ -151,11 +151,9 @@
 /* 档案表上方：页签 + 搜索 + 排序 + 已选的图表过滤 */
 .filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
+  flex-direction: column;
+  gap: var(--space-12);
   padding: var(--space-12) var(--row-pad-inline);
-  border-bottom: 1px solid var(--border);
 }
 
 .spark {

@@ -3,8 +3,8 @@ import { filenameFromDisposition, saveFile } from '../../../core/download'
 import { formatCount, formatDateTime } from '../../../core/format'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Empty, Input, Modal, Pager, QueryView, Select, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { EmptyArt, IpLink, PageActions } from '../../kit'
+import { Button, Empty, FilterTabs, Input, Modal, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
+import { ActiveFilters, EmptyArt, FilterPopover, IpLink, PageActions } from '../../kit'
 import { auditDetail, detailKeyLabel } from './audit-detail'
 import { DebouncedInput } from './DebouncedInput'
 import {
@@ -198,6 +198,11 @@ export function AuditTab() {
   const patch = (next: Partial<AuditFilter>) => go({ ...filter, ...next }, 0)
   const clear = () => go(EMPTY_AUDIT_FILTER, 0)
   const filtered = hasAuditFilter(filter)
+  const active = [
+    ...(filter.actor ? [{ key: 'actor', label: `操作者 ${ACTOR_LABEL[filter.actor]}`, onClear: () => patch({ actor: '' }) }] : []),
+    ...(filter.action ? [{ key: 'action', label: `动作 ${filter.action}`, onClear: () => patch({ action: '' }) }] : []),
+  ]
+  const clearFilters = () => patch({ actor: '', action: '' })
 
   return (
     <div className={css.stack}>
@@ -205,18 +210,15 @@ export function AuditTab() {
         <Button onClick={() => setExporting(true)}>导出</Button>
       </PageActions>
 
-      <div className={css.toolbar}>
-        <DebouncedInput
-          value={filter.q}
-          onChange={(q) => go({ ...filter, q }, 0)}
-          placeholder={AUDIT_SEARCH_PLACEHOLDER}
-          aria-label="搜索审计日志"
-          fieldClassName={css.search}
-        />
-        <DebouncedInput mono aria-label="动作前缀" fieldClassName={css.prefix} placeholder="动作代号开头，如 plan、order." value={filter.action} onChange={(action) => patch({ action })} />
-        <Select size="sm" aria-label="操作者类型" emptyOption="全部操作者" value={filter.actor} options={ACTOR_KINDS.map((k) => ({ value: k, label: ACTOR_LABEL[k] }))} onChange={(e) => patch({ actor: e.target.value as ActorKind | '' })} />
-        <Select size="sm" aria-label="结果" emptyOption="全部结果" value={filter.outcome} options={OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABEL[o] }))} onChange={(e) => patch({ outcome: e.target.value as Outcome | '' })} />
-      </div>
+      <Toolbar>
+        <SearchField aria-label="搜索审计日志" placeholder={AUDIT_SEARCH_PLACEHOLDER} delay={300} value={filter.q} onChange={(q) => patch({ q })} />
+        <FilterTabs<Outcome | ''> label="结果" value={filter.outcome} onChange={(outcome) => patch({ outcome })} items={[{ value: '', label: '全部' }, ...OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABEL[o] }))]} />
+        <FilterPopover count={active.length} onClear={clearFilters}>
+          <Select label="操作者类型" emptyOption="全部操作者" value={filter.actor} options={ACTOR_KINDS.map((k) => ({ value: k, label: ACTOR_LABEL[k] }))} onChange={(e) => patch({ actor: e.target.value as ActorKind | '' })} />
+          <DebouncedInput mono label="动作代号开头" placeholder="如 plan、order." value={filter.action} onChange={(action) => patch({ action })} />
+        </FilterPopover>
+      </Toolbar>
+      <ActiveFilters items={active} onClear={clearFilters} />
 
       <div className={auditCss.auditTableHost}>
         <QueryView

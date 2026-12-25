@@ -3,7 +3,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  margin-bottom: var(--space-12);
 }
 
 .filters .spacer {

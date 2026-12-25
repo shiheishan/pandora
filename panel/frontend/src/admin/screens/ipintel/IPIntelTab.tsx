@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { agoText, formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
-import { Card, FilterTabs, Pager, QueryView, SearchField, Segmented, Select, StatStrip, Table, Tag, type StatItem, type TableColumn } from '../../../ui'
-import { Fold } from '../../kit'
+import { Card, FilterTabs, Pager, QueryView, SearchField, Segmented, Select, StatStrip, Table, Tag, Toolbar, type StatItem, type TableColumn } from '../../../ui'
+import { ActiveFilters, Fold } from '../../kit'
 import { NETWORK_KIND_LABEL } from '../../network-kind'
 import { kindTone } from '../defense/sources'
 import { scenarioLabel } from '../defense/overview'
@@ -107,30 +107,23 @@ export function IPIntelTab() {
       <div ref={archiveRef}>
       <Card flush title="IP 档案">
         <div className={tabCss.filters}>
-          <FilterTabs
-            label="按状态筛选"
-            value={status}
-            onChange={(v) => filter(() => setStatus(v))}
-            items={STATUS_FILTERS.map((value) => ({ value, label: STATUS_FILTER_LABEL[value], count: sources.data?.counts[value === 'ended' ? 'ended' : value] ?? null }))}
+          <Toolbar end={<Select aria-label="排序" options={SORT_OPTIONS} value={sort} onChange={(e) => filter(() => setSort(e.target.value as SortKey))} />}>
+            <SearchField aria-label="搜索 IP、归属单位或 AS" placeholder="搜 IP、单位名、AS" value={q} onChange={(next) => filter(() => setQ(next))} />
+            <FilterTabs
+              label="按状态筛选"
+              value={status}
+              onChange={(v) => filter(() => setStatus(v))}
+              items={STATUS_FILTERS.map((value) => ({ value, label: STATUS_FILTER_LABEL[value], count: sources.data?.counts[value === 'ended' ? 'ended' : value] ?? null }))}
+            />
+          </Toolbar>
+          {/* 原因与来源类型在上面的图里点选，所以这里只有标签、没有「筛选」按钮 */}
+          <ActiveFilters
+            items={[
+              ...(category ? [{ key: 'category', label: `原因 ${CAT_LABEL[category] ?? category}`, onClear: () => pickCategory(category) }] : []),
+              ...(kind ? [{ key: 'kind', label: `来源 ${NETWORK_KIND_LABEL[kind] ?? kind}`, onClear: () => pickKind(kind) }] : []),
+            ]}
+            onClear={() => filter(() => { setCategory(''); setKind('') })}
           />
-          <span className={tabCss.spacer} />
-          {category && (
-            <button type="button" className={css.chip} onClick={() => pickCategory(category)} aria-label={`取消原因筛选：${CAT_LABEL[category] ?? category}`}>
-              原因：{CAT_LABEL[category] ?? category} ×
-            </button>
-          )}
-          {kind && (
-            <button type="button" className={css.chip} onClick={() => pickKind(kind)} aria-label={`取消来源类型筛选：${NETWORK_KIND_LABEL[kind] ?? kind}`}>
-              来源：{NETWORK_KIND_LABEL[kind] ?? kind} ×
-            </button>
-          )}
-          <SearchField
-            aria-label="搜索 IP、归属单位或 AS"
-            placeholder="搜 IP、单位名、AS"
-            value={q}
-            onChange={(next) => filter(() => setQ(next))}
-          />
-          <Select aria-label="排序" options={SORT_OPTIONS} value={sort} onChange={(e) => filter(() => setSort(e.target.value as SortKey))} />
         </div>
         <QueryView query={sources} rows={6} isEmpty={(d) => d.sources.length === 0} empty={<p className={css.note}>{emptyText(status, category, kind, q)}</p>}>
           {(d) => <Archive d={d} offset={offset} onOffset={setOffset} />}

@@ -2,8 +2,8 @@ import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { useCallback, useState } from 'react'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'
-import { Button, Empty, FilterTabs, IconClose, Menu, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
-import { AccountLink, CopyButton, EmptyArt, PageActions } from '../../kit'
+import { Button, Empty, FilterTabs, Menu, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
+import { AccountLink, ActiveFilters, CopyButton, EmptyArt, FilterPopover, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './queries'
 import { ClientUARulesDialog } from './ClientUARulesDialog'
 import { LegacyOrdersList } from './LegacyOrdersList'
@@ -69,6 +69,7 @@ function query(st: ListState, extra: RouteQuery = {}): RouteQuery {
     ...extra,
   }
 }
+const filterLabel = (options: readonly (readonly [string, string])[], value: string) => options.find(([v]) => v === value)?.[1] ?? value
 const path = (tab: OrdersTabKey, id: string | null) => (id ? `/billing/${tab}/${encodeURIComponent(id)}` : `/billing/${tab}`)
 
 export function OrdersTab({ rest, now, tab }: { rest: string[]; now: Date; tab: OrdersTabKey }) {
@@ -138,7 +139,6 @@ function OrdersList({
   const orders = useOrders({ q: state.q.trim() || undefined, status: filterStatuses(state.filter), kind: state.kind === 'all' ? undefined : state.kind, source: state.source === 'all' ? undefined : state.source, sort: state.sort.key, dir: state.sort.dir, user_id: state.userId || undefined, to: filterCreatedBefore(state.filter, now), offset: state.offset })
   const total = orders.data?.total ?? 0
   const nodesTab = state.tab === 'nodes'
-  const filtered = state.q !== '' || state.filter !== 'all' || (!nodesTab && state.kind !== 'all') || state.source !== 'all' || state.userId !== ''
   const [limitsOpen, setLimitsOpen] = useState(false)
   const [uaOpen, setUaOpen] = useState(false)
   // 行末「标记已支付 / 取消」点开的那一张（2026-11-10 后台 UI 第 3 批）
@@ -146,6 +146,14 @@ function OrdersList({
   const closeRowAct = useCallback(() => setRowAct(null), [])
   // 标签上的邮箱取当前结果的第一行；翻到空页或还没回来时退回 uuid 前 8 位
   const userLabel = orders.data?.orders[0]?.user_email ?? `用户 #${state.userId.slice(0, 8)}`
+  // 「独立节点」页签固定按节点购买单查，类型不算条件
+  const active = [
+    ...(state.userId ? [{ key: 'user', label: `只看 ${userLabel}`, onClear: () => change({ userId: '', offset: 0 }) }] : []),
+    ...(!nodesTab && state.kind !== 'all' ? [{ key: 'kind', label: `类型 ${filterLabel(ORDER_KIND_FILTERS, state.kind)}`, onClear: () => change({ kind: 'all', offset: 0 }) }] : []),
+    ...(state.source !== 'all' ? [{ key: 'source', label: `来源 ${filterLabel(ORDER_SOURCE_FILTERS, state.source)}`, onClear: () => change({ source: 'all', offset: 0 }) }] : []),
+  ]
+  const filtered = state.q !== '' || state.filter !== 'all' || active.length > 0
+  const clearFilters = () => change({ userId: '', kind: 'all', source: 'all', offset: 0 })
 
   return (
     <div className={css.page}>
@@ -178,29 +186,24 @@ function OrdersList({
           value={state.filter}
           onChange={(filter) => change({ filter, offset: 0 })}
         />
-        {!nodesTab && (
+        <FilterPopover count={active.length} onClear={clearFilters}>
+          {!nodesTab && (
+            <Select
+              label="订单类型"
+              options={ORDER_KIND_FILTERS.map(([value, label]) => ({ value, label }))}
+              value={state.kind}
+              onChange={(e) => change({ kind: e.target.value as OrderKindFilter, offset: 0 })}
+            />
+          )}
           <Select
-            aria-label="订单类型"
-            options={ORDER_KIND_FILTERS.map(([value, label]) => ({ value, label }))}
-            value={state.kind}
-            onChange={(e) => change({ kind: e.target.value as OrderKindFilter, offset: 0 })}
+            label="下单来源"
+            options={ORDER_SOURCE_FILTERS.map(([value, label]) => ({ value, label }))}
+            value={state.source}
+            onChange={(e) => change({ source: e.target.value as OrderSourceFilter, offset: 0 })}
           />
-        )}
-        <Select
-          aria-label="下单来源"
-          options={ORDER_SOURCE_FILTERS.map(([value, label]) => ({ value, label }))}
-          value={state.source}
-          onChange={(e) => change({ source: e.target.value as OrderSourceFilter, offset: 0 })}
-        />
-        {state.userId && (
-          <span className={css.chip}>
-            只看 {userLabel}
-            <button type="button" className={css.chipClose} aria-label="取消按用户筛选" onClick={() => change({ userId: '', offset: 0 })}>
-              <IconClose />
-            </button>
-          </span>
-        )}
+        </FilterPopover>
       </Toolbar>
+      <ActiveFilters items={active} onClear={clearFilters} />
       <QueryView
         query={orders}
         rows={8}

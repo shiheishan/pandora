@@ -3,7 +3,7 @@ import { formatDateTime, formatMoney } from '../../../core/format'
 import { navigate, useHashLocation } from '../../../core/router'
 import { looksLikeTxHash, payoutReferenceHint } from '../../../core/withdraw-methods'
 import { useApi } from '../../../shell/runtime'
-import { Button, Empty, Input, QueryView, Select, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
+import { Button, Empty, FilterTabs, Input, QueryView, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { BatchRunModal } from '../../BatchRunModal'
 import { createBatchKeys, sumMinor } from '../../batch'
 import { AccountLink, BulkAction, BulkBar, CopyButton } from '../../kit'
@@ -17,7 +17,7 @@ import { PayDialog, RejectDialog } from './WithdrawalDialogs'
 const FILTERS: ReadonlyArray<{ value: WithdrawalFilter; label: string }> = [
   { value: 'open', label: '待处理' },
   { value: 'done', label: '已处理' },
-  { value: 'all', label: '全部提现' },
+  { value: 'all', label: '全部' },
 ]
 
 const EMPTY_TITLE: Record<WithdrawalFilter, string> = {
@@ -71,12 +71,17 @@ export function Withdrawals() {
           </BulkAction>
         </BulkBar>
       )}
-      <Toolbar className={css.toolbar} end={<Select aria-label="提现状态" options={FILTERS} value={filter} onChange={(e) => onFilter(e.target.value as WithdrawalFilter)} />}>
-        {filter === 'open' && list.data && list.data.length > 0 && (
-          <span className={css.summary}>
-            {list.data.length} 笔待处理，合计 {formatMoney(sumMinor(list.data.map((w) => w.amount)))}
-          </span>
-        )}
+      <Toolbar
+        className={css.toolbar}
+        end={
+          filter === 'open' && list.data && list.data.length > 0 ? (
+            <span className={css.summary}>
+              {list.data.length} 笔待处理，合计 {formatMoney(sumMinor(list.data.map((w) => w.amount)))}
+            </span>
+          ) : undefined
+        }
+      >
+        <FilterTabs label="提现状态" items={FILTERS} value={filter} onChange={onFilter} />
       </Toolbar>
 
       <QueryView query={list} rows={6} empty={<Empty bare title={EMPTY_TITLE[filter]} />}>

@@ -3,8 +3,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Checkbox, Input, Menu, Modal, QueryView, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
-import { AccountLink } from '../../kit'
+import { Button, Card, Checkbox, Input, Menu, Modal, QueryView, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
+import { AccountLink, PageActions } from '../../kit'
 import { GK, useFailure, useIntentKey, useInvalidateGuard } from './queries'
 import { baitsText, joinResultText, localToRFC3339, parseBaits, parseUIDs } from './watch-logic'
 import {
@@ -68,20 +68,15 @@ export function WatchGroupsCard() {
   const close = () => setDialog(null)
   return (
     <div className={css.stack}>
-      <Toolbar
-        end={
-          <>
-            <Button onClick={() => setDialog({ kind: 'window' })} disabled={!enabled}>
-              按时间窗查人
-            </Button>
-            <Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>
-              新建观察组
-            </Button>
-          </>
-        }
-      >
-        {list.data && !enabled && <p className={css.faint}>诱饵关着：到「设置 › 降级开关」打开「观察组诱饵」</p>}
-      </Toolbar>
+      <PageActions>
+        <Button onClick={() => setDialog({ kind: 'window' })} disabled={!enabled}>
+          按时间窗查人
+        </Button>
+        <Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>
+          新建观察组
+        </Button>
+      </PageActions>
+      {list.data && !enabled && <p className={css.faint}>诱饵关着：到「设置 › 降级开关」打开「观察组诱饵」</p>}
       <Card flush>
         <QueryView query={list} rows={3} isEmpty={(d) => d.groups.length === 0} empty={<p className={css.reasonRow}><span className={css.muted}>还没有观察组。</span></p>}>
           {(d) => (

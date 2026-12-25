@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useDebounced } from '../../../core/useDebounced'
 import { useApi } from '../../../shell/runtime'
-import { BulkAction, BulkBar, EmptyArt, PageActions, useNow } from '../../kit'
+import { ActiveFilters, BulkAction, BulkBar, EmptyArt, PageActions, useNow } from '../../kit'
 import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, Pager, QueryView, SearchField, useToast } from '../../../ui'
 import { activationHint } from './bind'
 import {
@@ -24,11 +24,11 @@ import {
 import { FILTERS, SEARCH_DEBOUNCE_MS, listQueryParams, nodeCreatedToast } from './logic'
 import { runState } from './runtime'
 import { useToggleStandaloneSale } from './StandaloneSale'
-import { FilterMenu } from './FilterMenu'
 import { NodeBatchEdit } from './NodeBatchEdit'
 import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeCreateWizard'
 import { NodeDeleteConfirm } from './NodeOps'
+import { NodesFilter } from './NodesFilter'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
 import { ChainFold } from './ChainMembers'
@@ -269,6 +269,14 @@ export function NodesTab() {
   const overBatchLimit = pickedRows.length > NODE_BATCH_EDIT_MAX
   const showFooter = serverMode && !source.isLoading && !source.isError && source.data != null
 
+  const toggleLanding = (on: boolean) => { setPicked(new Set()); setShowLanding(on) }
+  const active = [
+    ...(filter === 'cert' ? [{ key: 'cert', label: '证书异常', onClear: () => setParams({ f: 'all' }) }] : []),
+    ...(tag ? [{ key: 'tag', label: `标签 ${tag}`, onClear: () => setParams({ tag: '' }) }] : []),
+    ...(showLanding ? [{ key: 'landing', label: '平铺链式落地节点', onClear: () => toggleLanding(false) }] : []),
+  ]
+  const clearFilters = () => { setShowLanding(false); setParams({ tag: '', ...(filter === 'cert' ? { f: 'all' } : {}) }) }
+
   const openBatchEdit = () => {
     if (overBatchLimit) {
       toast('一次最多修改 100 个节点', 'danger')
@@ -325,20 +333,9 @@ export function NodesTab() {
           items={FILTERS.map((f) => ({ value: f.value, label: f.label, ...(f.value === 'offline' && !serverMode ? { count: counts.offline || null } : {}) }))}
           className={sorting ? s.dimmed : undefined}
         />
-        {!sorting && (
-          <FilterMenu
-            entries={[
-              ...(landingIds.size > 0
-                ? [{ kind: 'toggle' as const, key: 'landing', label: `平铺链式落地节点（${landingIds.size}）`, checked: showLanding, onChange: (on: boolean) => { setPicked(new Set()); setShowLanding(on) } }]
-                : []),
-              ...(landingIds.size > 0 && allTags.length > 0 ? [{ kind: 'separator' as const, key: 'sep' }] : []),
-              ...allTags.map((t) => ({ key: `tag:${t}`, label: `标签 · ${t}`, current: t === tag, onSelect: () => setParams({ tag: t }) })),
-            ]}
-            active={[
-              ...(filter === 'cert' ? [{ key: 'cert', label: '证书异常', onClear: () => setParams({ f: 'all' }) }] : []),
-              ...(tag ? [{ key: 'tag', label: tag, onClear: () => setParams({ tag: '' }) }] : []),
-            ]}
-          />
+        {/* 没有可筛的条件时不出现；排序时让出位置，否则右端「完成排序、取消」在 1280 宽折到下一行，按钮跟着挪走 */}
+        {!sorting && (landingIds.size > 0 || allTags.length > 0 || active.length > 0) && (
+          <NodesFilter count={active.length} onClear={clearFilters} tags={allTags} tag={tag} onTag={(t) => setParams({ tag: t })} landing={landingIds.size} showLanding={showLanding} onLanding={toggleLanding} />
         )}
         <span className={s.spacer} />
         {sorting && <span className={s.sortHint}>用户订阅里按这个顺序排</span>}
@@ -361,6 +358,9 @@ export function NodesTab() {
           )}
         </span>
       </div>
+
+      {/* 排序时留在原处、变灰，下面的行不上下跳 */}
+      <ActiveFilters items={active} onClear={clearFilters} disabled={!!sorting} />
 
       <div className={s.box}>
         <QueryView

@@ -1,10 +1,8 @@
-import { Cancel01Icon } from '@hugeicons-pro/core-stroke-rounded'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { useId, useState, type ReactNode } from 'react'
-import { formatCount } from '../../../core/format'
-import { Button, Checkbox, Drawer, Input, Select } from '../../../ui'
+import { Checkbox, Input, Select } from '../../../ui'
+import { FilterDrawer } from '../../kit'
 import { usePlanOptions } from './queries'
-import { cleanAdv, isYmd, type AdvChip, type AdvKey, type AdvState } from './user-filter'
+import { cleanAdv, isYmd, type AdvKey, type AdvState } from './user-filter'
 import css from './AdvancedFilter.module.css'
 
 type Patch = Partial<Record<AdvKey, string | undefined>>
@@ -128,107 +126,85 @@ export function AdvancedFilterDrawer({
     />
   )
   return (
-    <Drawer
+    <FilterDrawer
       open={open}
       onClose={onClose}
       title={group ? '筛选' : '更多筛选'}
-      actions={
-        <>
-          <Button variant="text" onClick={onClear} disabled={Object.keys(adv).length === 0 && !group?.value}>
-            清除
-          </Button>
-          <Button variant="primary" className={css.apply} onClick={onClose}>
-            {total === null ? '查看结果' : `查看 ${formatCount(total)} 位用户`}
-          </Button>
-        </>
-      }
+      active={Object.keys(adv).length > 0 || !!group?.value}
+      total={total}
+      unit="位用户"
+      onClear={onClear}
     >
-      <FilterGroup title="账号">
-        {group && (
-          <Select size="sm" label="用户组" emptyOption="全部用户组" options={group.options} value={group.value} onChange={(e) => group.onChange(e.target.value)} />
-        )}
-        {tri('ev', '邮箱验证', '已验证', '未验证')}
-        <DraftInput label="邮箱域名" value={adv.ed ?? ''} placeholder="如 gmail.com" normalize={text('ed')} onCommit={(v) => onPatch({ ed: v })} />
-        <DraftInput label="注册日期 · 从" type="date" value={adv.cf ?? ''} normalize={text('cf')} onCommit={(v) => onPatch({ cf: v })} />
-        <DraftInput label="注册日期 · 到（含当天）" type="date" value={adv.ct ?? ''} normalize={text('ct')} onCommit={(v) => onPatch({ ct: v })} />
-        <DraftInput label="最近登录 · 从" type="date" value={adv.lf ?? ''} disabled={!!adv.nl} normalize={text('lf')} onCommit={(v) => onPatch({ lf: v })} />
-        <DraftInput label="最近登录 · 到（含当天）" type="date" value={adv.lt ?? ''} disabled={!!adv.nl} normalize={text('lt')} onCommit={(v) => onPatch({ lt: v })} />
-        <div className={css.check}>
-          <Checkbox
-            label="只看从没登录过的"
-            checked={!!adv.nl}
-            onChange={(e) => onPatch({ nl: e.target.checked ? '1' : undefined })}
+      <div>
+        <FilterGroup title="账号">
+          {group && (
+            <Select size="sm" label="用户组" emptyOption="全部用户组" options={group.options} value={group.value} onChange={(e) => group.onChange(e.target.value)} />
+          )}
+          {tri('ev', '邮箱验证', '已验证', '未验证')}
+          <DraftInput label="邮箱域名" value={adv.ed ?? ''} placeholder="如 gmail.com" normalize={text('ed')} onCommit={(v) => onPatch({ ed: v })} />
+          <DraftInput label="注册日期 · 从" type="date" value={adv.cf ?? ''} normalize={text('cf')} onCommit={(v) => onPatch({ cf: v })} />
+          <DraftInput label="注册日期 · 到（含当天）" type="date" value={adv.ct ?? ''} normalize={text('ct')} onCommit={(v) => onPatch({ ct: v })} />
+          <DraftInput label="最近登录 · 从" type="date" value={adv.lf ?? ''} disabled={!!adv.nl} normalize={text('lf')} onCommit={(v) => onPatch({ lf: v })} />
+          <DraftInput label="最近登录 · 到（含当天）" type="date" value={adv.lt ?? ''} disabled={!!adv.nl} normalize={text('lt')} onCommit={(v) => onPatch({ lt: v })} />
+          <div className={css.check}>
+            <Checkbox
+              label="只看从没登录过的"
+              checked={!!adv.nl}
+              onChange={(e) => onPatch({ nl: e.target.checked ? '1' : undefined })}
+            />
+          </div>
+        </FilterGroup>
+        <FilterGroup title="套餐与流量">
+          <Select
+            size="sm"
+            label="当前套餐"
+            emptyOption="不限"
+            options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.status === 'draft' ? `${p.name}（草稿）` : p.name }))}
+            value={adv.pl ?? ''}
+            onChange={(e) => onPatch({ pl: e.target.value || undefined })}
           />
-        </div>
-      </FilterGroup>
-      <FilterGroup title="套餐与流量">
-        <Select
-          size="sm"
-          label="当前套餐"
-          emptyOption="不限"
-          options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.status === 'draft' ? `${p.name}（草稿）` : p.name }))}
-          value={adv.pl ?? ''}
-          onChange={(e) => onPatch({ pl: e.target.value || undefined })}
-        />
-        {tri('tr', '注册试用', '领过试用', '没领过试用')}
-        <DraftInput label="套餐到期 · 从" type="date" value={adv.ef ?? ''} normalize={text('ef')} onCommit={(v) => onPatch({ ef: v })} />
-        <DraftInput label="套餐到期 · 到（含当天）" type="date" value={adv.et ?? ''} normalize={text('et')} onCommit={(v) => onPatch({ et: v })} />
-        <DraftInput label="已用流量不少于（GB）" type="decimal" value={adv.un ?? ''} placeholder="如 10" normalize={text('un')} onCommit={(v) => onPatch({ un: v })} />
-        <DraftInput label="已用流量不多于（GB）" type="decimal" value={adv.ux ?? ''} placeholder="如 500.5" normalize={text('ux')} onCommit={(v) => onPatch({ ux: v })} />
-        <DraftInput label="已用比例不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
-      </FilterGroup>
-      <FilterGroup title="余额与付款">
-        <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
-        <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
-        <DraftInput label="累计付款不少于（元）" type="decimal" value={adv.pn ?? ''} placeholder="如 100" normalize={text('pn')} onCommit={(v) => onPatch({ pn: v })} />
-        <DraftInput label="累计付款不多于（元）" type="decimal" value={adv.px ?? ''} placeholder="如 1000" normalize={text('px')} onCommit={(v) => onPatch({ px: v })} />
-      </FilterGroup>
-      <FilterGroup title="邀请与备注">
-        {tri('hr', '邀请人', '有邀请人', '没有邀请人')}
-        <DraftInput
-          label="邀请人邮箱或 ID"
-          value={adv.rf ?? ''}
-          disabled={adv.hr === '0'}
-          placeholder="邮箱片段，或完整用户 ID"
-          normalize={text('rf')}
-          onCommit={(v) => onPatch({ rf: v })}
-        />
-        <DraftInput
-          label="邀请人数不少于"
-          type="number"
-          value={adv.im ?? ''}
-          placeholder="如 3"
-          normalize={text('im')}
-          onCommit={(v) => onPatch({ im: v })}
-        />
-        {tri('hn', '后台备注', '有备注', '没有备注')}
-        <DraftInput
-          label="备注包含"
-          value={adv.nt ?? ''}
-          disabled={adv.hn === '0'}
-          placeholder="备注里的文字"
-          normalize={text('nt')}
-          onCommit={(v) => onPatch({ nt: v })}
-        />
-      </FilterGroup>
-    </Drawer>
-  )
-}
-
-/** 已选条件：一个条件一枚，点一下去掉；一直显示在筛选条下面，看得见当前筛着什么 */
-export function AdvancedChips({ chips, onRemove, onClear }: { chips: AdvChip[]; onRemove: (c: AdvChip) => void; onClear: () => void }) {
-  if (chips.length === 0) return null
-  return (
-    <div className={css.chips} role="group" aria-label="已选的筛选条件">
-      {chips.map((c) => (
-        <button key={c.id} type="button" className={css.chip} aria-label={`去掉：${c.label}`} onClick={() => onRemove(c)}>
-          {c.label}
-          <HugeiconsIcon icon={Cancel01Icon} size={13} strokeWidth={1.8} aria-hidden="true" />
-        </button>
-      ))}
-      <Button variant="text" size="sm" onClick={onClear}>
-        清除全部
-      </Button>
-    </div>
+          {tri('tr', '注册试用', '领过试用', '没领过试用')}
+          <DraftInput label="套餐到期 · 从" type="date" value={adv.ef ?? ''} normalize={text('ef')} onCommit={(v) => onPatch({ ef: v })} />
+          <DraftInput label="套餐到期 · 到（含当天）" type="date" value={adv.et ?? ''} normalize={text('et')} onCommit={(v) => onPatch({ et: v })} />
+          <DraftInput label="已用流量不少于（GB）" type="decimal" value={adv.un ?? ''} placeholder="如 10" normalize={text('un')} onCommit={(v) => onPatch({ un: v })} />
+          <DraftInput label="已用流量不多于（GB）" type="decimal" value={adv.ux ?? ''} placeholder="如 500.5" normalize={text('ux')} onCommit={(v) => onPatch({ ux: v })} />
+          <DraftInput label="已用比例不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
+        </FilterGroup>
+        <FilterGroup title="余额与付款">
+          <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
+          <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
+          <DraftInput label="累计付款不少于（元）" type="decimal" value={adv.pn ?? ''} placeholder="如 100" normalize={text('pn')} onCommit={(v) => onPatch({ pn: v })} />
+          <DraftInput label="累计付款不多于（元）" type="decimal" value={adv.px ?? ''} placeholder="如 1000" normalize={text('px')} onCommit={(v) => onPatch({ px: v })} />
+        </FilterGroup>
+        <FilterGroup title="邀请与备注">
+          {tri('hr', '邀请人', '有邀请人', '没有邀请人')}
+          <DraftInput
+            label="邀请人邮箱或 ID"
+            value={adv.rf ?? ''}
+            disabled={adv.hr === '0'}
+            placeholder="邮箱片段，或完整用户 ID"
+            normalize={text('rf')}
+            onCommit={(v) => onPatch({ rf: v })}
+          />
+          <DraftInput
+            label="邀请人数不少于"
+            type="number"
+            value={adv.im ?? ''}
+            placeholder="如 3"
+            normalize={text('im')}
+            onCommit={(v) => onPatch({ im: v })}
+          />
+          {tri('hn', '后台备注', '有备注', '没有备注')}
+          <DraftInput
+            label="备注包含"
+            value={adv.nt ?? ''}
+            disabled={adv.hn === '0'}
+            placeholder="备注里的文字"
+            normalize={text('nt')}
+            onCommit={(v) => onPatch({ nt: v })}
+          />
+        </FilterGroup>
+      </div>
+    </FilterDrawer>
   )
 }

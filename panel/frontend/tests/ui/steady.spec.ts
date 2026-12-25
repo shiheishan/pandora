@@ -60,6 +60,55 @@ test('admin：勾选一行后列表不挪位，多勾一行批量条不横移（
   }
 })
 
+// 浮层（components/ui/popover）靠 transform 定位，里面 position: fixed 的下拉列表曾改按浮层算坐标，飞出屏幕、把页面带出横向滚动（12-25）
+test('admin：「筛选」浮层里打开下拉，列表贴着下拉框、不出屏，滚动页面就收起（订单页，1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
+  for (const width of [1280, 375]) {
+    await visit(page, { path: '/billing/orders', width })
+    await page.getByRole('button', { name: /^筛选/ }).click()
+    const select = page.getByRole('dialog', { name: '筛选' }).getByRole('combobox', { name: '订单类型' })
+    await select.click()
+    const list = (await page.getByRole('listbox').boundingBox())!
+    const box = (await select.boundingBox())!
+    expect(list.x, `@${width} 列表左边`).toBeGreaterThanOrEqual(0)
+    expect(list.x + list.width, `@${width} 列表右边`).toBeLessThanOrEqual(width)
+    const gap = list.y - (box.y + box.height)
+    expect(gap, `@${width} 列表顶边在下拉框底边下面`).toBeGreaterThanOrEqual(0)
+    expect(gap, `@${width} 列表贴着下拉框`).toBeLessThanOrEqual(8)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `@${width} 横向滚动`).toBeLessThanOrEqual(0)
+    // 页面一滚，浮层跟着按钮走，列表当场收起，不留在原地
+    await page.mouse.move(width / 2, 700)
+    await page.mouse.wheel(0, 60)
+    await expect(page.getByRole('listbox'), `@${width} 滚动后列表收起`).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: '筛选' })).toHaveCount(0)
+  }
+})
+
+// 点外面是想收起浮层：那一下不能顺带打开底下那张订单，也不能切页签；下一下照常
+test('admin：「筛选」浮层开着点表格行，只收浮层、不打开订单（1280 与 375）', async ({ browser }) => {
+  const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })
+  const popover = page.getByRole('dialog', { name: '筛选' })
+  for (const width of [1280, 375]) {
+    await visit(page, { path: '/billing/orders', width })
+    const row = page.getByRole('row').nth(5)
+    const r = (await row.boundingBox())!
+    const clickRow = () => page.mouse.click(r.x + 20, r.y + r.height - 6)
+    await page.getByRole('button', { name: /^筛选/ }).click()
+    await expect(popover).toBeVisible()
+    // 落点得在屏内、不被浮层盖着，否则下面「没打开订单」是白过的
+    const hit = await row.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)), [r.x + 20, r.y + r.height - 6])
+    expect(hit, `@${width} 落点在这一行上`).toBe(true)
+    await clickRow()
+    await expect(popover, `@${width} 浮层收起`).toHaveCount(0)
+    // 订单详情是换地址打开的，给它一点时间，别在它跳之前就判过
+    await page.waitForTimeout(300)
+    expect(new URL(page.url()).hash, `@${width} 没打开订单`).toBe('#/billing/orders')
+    await clickRow()
+    await expect.poll(() => new URL(page.url()).hash, { message: `@${width} 再点一下照常打开` }).toMatch(/^#\/billing\/orders\/.+/)
+  }
+})
+
 // 弹窗居中，里面多一行字整个弹窗就上下跳，正在点的按钮跟着挪走：切换、测试的结果都要有固定的位置
 test('admin：弹窗里切换选项、测试连通后不变高（1280）', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/billing/orders', width: 1280 })

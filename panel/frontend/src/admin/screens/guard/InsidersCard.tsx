@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
-import { Card, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
+import { Card, FilterTabs, Pager, QueryView, SearchField, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
 import { useGuardInsiders } from './queries'
 import type { GuardInsider } from './schemas'
 import css from './guard.module.css'
 
 const PAGE = 50
-const KIND_OPTIONS = [
+const KIND_ITEMS = [
+  { value: '', label: '全部' },
   { value: 'email', label: '邮箱' },
   { value: 'ip', label: 'IP' },
 ]
@@ -28,7 +29,7 @@ export function InsidersCard() {
     <div className={css.stack}>
       <Toolbar>
         <SearchField aria-label="搜索内鬼名单" placeholder="邮箱、IP 或标签" value={q} onChange={(next) => { setQ(next); setOffset(0) }} />
-        <Select aria-label="按类型筛选内鬼名单" emptyOption="全部类型" options={KIND_OPTIONS} value={kind} onChange={(e) => { setKind(e.target.value); setOffset(0) }} />
+        <FilterTabs label="按类型筛选" items={KIND_ITEMS} value={kind} onChange={(next) => { setKind(next); setOffset(0) }} />
       </Toolbar>
       <Card flush>
         <QueryView query={list} rows={4} isEmpty={(d) => d.insiders.length === 0} empty={<p className={css.reasonRow}><span className={css.muted}>{q || kind ? '没有符合条件的记录。' : '还没有记录。'}</span></p>}>

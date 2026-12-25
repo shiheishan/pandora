@@ -4,8 +4,8 @@ import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { formatRegion } from '../../../core/format'
-import { Button, Checkbox, ConfirmModal, Empty, Flag, Menu, Modal, QueryView, SearchField, FilterTabs, Tag, useToast } from '../../../ui'
-import { BulkAction, BulkBar, cx, EmptyArt, PageActions, Status, useNow } from '../../kit'
+import { Button, Checkbox, ConfirmModal, Empty, Flag, Menu, Modal, QueryView, SearchField, Select, FilterTabs, Tag, useToast } from '../../../ui'
+import { ActiveFilters, BulkAction, BulkBar, cx, EmptyArt, FilterPopover, PageActions, Status, useNow } from '../../kit'
 import {
   meterEmptyText,
   deleteServerNotice,
@@ -37,7 +37,6 @@ import {
 } from './upgrade'
 import { InstallModal } from './InstallModal'
 import { ServerProxyRotateModal } from './ServerProxyRotateModal'
-import { FilterMenu } from '../nodes/FilterMenu'
 import x from '../nodes/infra.module.css'
 import serversCss from './ServersTab.module.css'
 import { heartbeatLabel } from '../nodes/logic'
@@ -111,6 +110,17 @@ export function ServersTab() {
     return () => window.clearTimeout(timer)
   }, [query, urlQuery, setParams])
 
+  // 升级与通道只列有的项；正选着的那项就算清零了也留着，免得下拉框空着
+  const coverageOptions = SERVER_COVERAGE_FILTERS.filter((f): f is { value: Exclude<ServerCoverageFilter, 'all'>; label: string } => f.value !== 'all' && (coverageCounts[f.value] > 0 || f.value === coverage)).map((f) => ({
+    value: f.value,
+    label: `${f.label}（${coverageCounts[f.value]}）`,
+  }))
+  const active = [
+    ...(filter === 'retired' ? [{ key: 'retired', label: '已退役', onClear: () => setParams({ f: 'all' }) }] : []),
+    ...(coverage === 'all' ? [] : [{ key: 'coverage', label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]),
+  ]
+  const clearFilters = () => setParams({ coverage: 'all', ...(filter === 'retired' ? { f: 'all' } : {}) })
+
   const setPick = (id: string, on: boolean) => {
     setPicked((prev) => {
       const next = new Set(prev)
@@ -144,7 +154,7 @@ export function ServersTab() {
         />
         <FilterTabs<ServerFilter>
           label="按状态筛选"
-          // 「已退役」不是页签里的一项（在「筛选」里选），页签停在「全部」、旁边多一个可清除的条件，与节点列表的「证书异常」同一做法
+          // 「已退役」不是页签里的一项（在「筛选」里选），页签停在「全部」、下面多一枚可清除的标签，与节点列表的「证书异常」同一做法
           value={filter === 'retired' ? 'all' : filter}
           onChange={(f) => setParams({ f })}
           // 与节点列表同一套：只给要处理的「离线」「维护中」带数。几项固定，不随有没有而增减，免得后面的页签左右挪
@@ -153,23 +163,22 @@ export function ServersTab() {
             ...(f.value === 'offline' || f.value === 'maintenance' ? { count: counts[f.value] || null } : {}),
           }))}
         />
-        <FilterMenu
-          entries={[
-            // 升级与通道只列有的项
-            ...SERVER_COVERAGE_FILTERS.filter((f): f is { value: Exclude<ServerCoverageFilter, 'all'>; label: string } => f.value !== 'all' && coverageCounts[f.value] > 0).map((f) => ({
-              key: f.value,
-              label: f.label,
-              hint: coverageCounts[f.value],
-              current: coverage === f.value,
-              onSelect: () => setParams({ coverage: f.value }),
-            })),
-            ...(counts.retired > 0 ? [{ key: 'retired', label: '已退役', hint: counts.retired, current: filter === 'retired', onSelect: () => setParams({ f: 'retired' }) }] : []),
-          ]}
-          active={[
-            ...(filter === 'retired' ? [{ key: 'retired', label: '已退役', onClear: () => setParams({ f: 'all' }) }] : []),
-            ...(coverage === 'all' ? [] : [{ key: coverage, label: SERVER_COVERAGE_FILTERS.find((f) => f.value === coverage)!.label, onClear: () => setParams({ coverage: 'all' }) }]),
-          ]}
-        />
+        {(coverageOptions.length > 0 || counts.retired > 0 || active.length > 0) && (
+          <FilterPopover count={active.length} onClear={clearFilters}>
+            {coverageOptions.length > 0 && (
+              <Select
+                label="升级与通道"
+                emptyOption="不限"
+                options={coverageOptions}
+                value={coverage === 'all' ? '' : coverage}
+                onChange={(e) => setParams({ coverage: (e.target.value || 'all') as ServerCoverageFilter })}
+              />
+            )}
+            {(counts.retired > 0 || filter === 'retired') && (
+              <Checkbox label={`只看已退役的（${counts.retired}）`} checked={filter === 'retired'} onChange={(e) => setParams({ f: e.target.checked ? 'retired' : 'all' })} />
+            )}
+          </FilterPopover>
+        )}
         {/* 能升级的只在这里说一次（12-06：行里不再逐行挂「可升级」），升全部；底部批量条升勾选的。
             放在筛选行右端：有没有、升完了没有，表格都不上下跳（12-24 之前是一条横幅，占 75px） */}
         {target && upgradable.length > 0 && (
@@ -183,6 +192,7 @@ export function ServersTab() {
           </Button>
         )}
       </div>
+      <ActiveFilters items={active} onClear={clearFilters} />
 
       <QueryView
         query={servers}

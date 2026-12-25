@@ -8,6 +8,7 @@ export function DebouncedInput({
   value,
   onChange,
   placeholder,
+  label,
   'aria-label': ariaLabel,
   mono,
   fieldClassName,
@@ -15,10 +16,31 @@ export function DebouncedInput({
   value: string
   onChange: (text: string) => void
   placeholder: string
-  'aria-label': string
+  /** 可见标签（放在「筛选」浮层里时给）；没有它就必须给 aria-label */
+  label?: string
+  'aria-label'?: string
   mono?: boolean
   fieldClassName?: string
 }) {
   const typed = useTypedText(value, onChange, 300)
-  return <Input size="sm" mono={mono} aria-label={ariaLabel} fieldClassName={fieldClassName} placeholder={placeholder} {...typed} />
+  const commit = () => {
+    if (typed.value !== value) onChange(typed.value)
+  }
+  return (
+    <Input
+      size={label ? undefined : 'sm'}
+      mono={mono}
+      label={label}
+      aria-label={ariaLabel}
+      fieldClassName={fieldClassName}
+      placeholder={placeholder}
+      {...typed}
+      // 填完马上关浮层时停手的 300ms 还没到，先回写，免得刚填的丢了。点外面走失焦；
+      // Esc 直接把输入框卸掉、收不到失焦，单独接（输入法拼字时的 Esc 是取消拼字，不算）
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) commit()
+      }}
+    />
+  )
 }

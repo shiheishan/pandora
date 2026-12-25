@@ -41,7 +41,7 @@ export function filterCreatedBefore(f: OrderFilter, now: Date): string | undefin
   return f === 'stale' ? new Date(now.getTime() - STALE_ORDER_SECONDS * 1000).toISOString() : undefined
 }
 
-/** 类型下拉：「全部类型」不带参数；值就是后端的订单种类 */
+/** 筛选抽屉里的类型：「全部类型」不带参数；值就是后端的订单种类 */
 export const ORDER_KIND_FILTERS = [
   ['all', '全部类型'],
   ['new', '新购'],
@@ -60,7 +60,7 @@ export function isOrderKindFilter(v: string | null): v is OrderKindFilter {
   return ORDER_KIND_FILTERS.some(([k]) => k === v)
 }
 
-/** 来源下拉：「全部来源」不带参数；值与后端 FilterSources 一致（旧单的空来源不单列） */
+/** 筛选抽屉里的来源：「全部来源」不带参数；值与后端 FilterSources 一致（旧单的空来源不单列） */
 export const ORDER_SOURCE_FILTERS = [
   ['all', '全部来源'],
   ['web', '网页'],
