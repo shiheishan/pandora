@@ -249,6 +249,31 @@ test('customer：换优惠码等新报价时，点按钮不下单，起的名字
   expect(placed[0]).toContain('AUTUMN26')
 })
 
+// 换线路被拒（12-25 生产：渠道查单回「订单不存在」，服务端 409 payment_unverified）时原来那笔还有效：
+// 付款按钮、二维码与「换条线路」都得留着，只多一句被拒的原因，不能只剩「换个付款方式」把客户卡死
+test('customer：换条线路被拒后，原来那笔的收银台按钮和换条线路都还在（1280）', async ({ browser }) => {
+  const page = await openApp(browser, 'customer', { path: '/orders', width: 1280 })
+  const cashier = 'http://127.0.0.1/__cashier?intent=first'
+  // 发起支付都在这里答：第一次给一笔假的意图，换线路回 409，假后端的状态一点不动（截图对比共用同一个假后端）
+  await page.route(/\/v1\/orders\/[^/]+\/pay$/, async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as { expected_total: number; replace_intent_id?: string }
+    if (body.replace_intent_id) return route.fulfill({ status: 409, json: { error: { code: 'payment_unverified', message: '请先核实付款记录，不要重复付款。' } } })
+    return route.fulfill({ status: 201, json: { intent_id: 'first', http_method: 'GET', redirect_url: cashier, form_fields: {}, amount: body.expected_total, surcharge: 0, reused: false } })
+  })
+  await page.getByRole('region', { name: '待支付' }).getByRole('button', { name: '去支付' }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: /^去支付 ¥/ }).click()
+  const open = page.getByRole('link', { name: '在这台电脑上打开收银台' })
+  await expect(open).toHaveAttribute('href', cashier)
+  await page.getByRole('button', { name: '付款遇到问题？' }).click()
+  await page.getByRole('button', { name: /^换条线路/ }).click()
+  await page.getByRole('button', { name: /^我还没付，换线路付/ }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(open).toHaveAttribute('href', cashier)
+  await expect(page.getByRole('alert')).toContainText('没换成线路')
+  await expect(page.getByRole('button', { name: /^换条线路/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '用手机扫码打开收银台' })).toBeVisible()
+})
+
 // 编辑、撤回只在消息的右键菜单里，消息上没有别的入口：鼠标、键盘、触屏长按哪一路断了都等于没这个功能
 test('admin：工单消息的菜单右键、回车、长按都打得开，打开时对话不挪位', async ({ browser }) => {
   const page = await openApp(browser, 'admin', { path: '/tickets?f=all', width: 1280 })

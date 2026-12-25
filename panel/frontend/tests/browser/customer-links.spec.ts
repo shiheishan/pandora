@@ -27,7 +27,7 @@ test('C5：超时单', async ({ browser, world }) => {
     await planCard(page, basic.name).getByRole('link', { name: `购买${basic.name}`, exact: true }).click()
     await submit(page, page.getByRole('button', { name: `买${basic.name}，付 ¥10.00` }))
     await expect(page).toHaveURL(/#\/checkout\/pay\//)
-    await expect(page.getByRole('link', { name: /在这台电脑上付款|付款页/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /在这台电脑上打开收银台/ })).toBeVisible()
     const orderId = decodeURIComponent(/#\/checkout\/pay\/([^?]+)/.exec(page.url())?.[1] ?? '')
     // SQL 夹具（时间流逝）：付款期限拨到一分钟前，订单仍是待支付（与 C5 同一做法）。
     // 只改 orders.expires_at、不动预留：释放任务按预留的到期找单，不会在测试中途把它关掉
@@ -36,7 +36,7 @@ test('C5：超时单', async ({ browser, world }) => {
     const title = await seen(page, '这张单已超过付款期限')
     const how = await seen(page, '取消它（不会扣钱），再重新下单就行。')
     await expect(page.getByRole('button', { name: '取消这张单，重新下单' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /在这台电脑上付款|付款页/ })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /在这台电脑上打开收银台/ })).toHaveCount(0)
     await narrowShot(page, 'C5-lapsed')
     return `付款页「${title}」「${how}」，只给「取消这张单，重新下单」`
   })
