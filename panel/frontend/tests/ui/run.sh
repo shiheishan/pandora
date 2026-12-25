@@ -2,7 +2,8 @@
 # 界面守卫的编排（两端，假后端，不要数据库）。说明见同目录 playwright.config.ts 文件头。
 # 用法（任意目录）：panel/frontend/tests/ui/run.sh [<base 提交> [<head 提交>]]
 #   没有 base（空、全 0、仓库里找不到）：只跑运行时检查（当前检出）
-#   有 base：base 提交的假后端先写一遍截图快照，再对 head 的假后端比截图，并跑运行时检查
+#   有 base：base 提交的假后端先写一遍截图快照，再对 head 的假后端比截图，并跑运行时检查；
+#     有声明过的不同或新截图时，head 再起一套假后端截第三遍，和第二遍比（recheck_head），截两遍不同的不管声明没声明都红
 #   给了 head 提交：head 也用一个临时 worktree，只比截图（运行时检查只对当前检出跑）
 # 用例、配置一律用当前检出的这份；被比的只是 vite 起出来的页面（UI_ROOT）。
 # 环境变量：
@@ -67,6 +68,32 @@ snapshot_base() { # snapshot_base <base 的前端目录>：base 的假后端写�
   UI_ROOT=$1 UI_OUT="$UI_OUT/base" pw --project=screens --update-snapshots=all --reporter=line
 }
 
+recheck_head() { # recheck_head <head 的前端目录>：声明过的不同与新截图，用 head 第一遍的图当快照再截一遍
+  local dir="$UI_OUT/head-snapshots" list="$UI_OUT/recheck.txt" tests=() tsv key app png verdict actual
+  mkdir -p "$dir"; : >"$list"
+  for tsv in "$UI_OUT"/shots-*.tsv; do
+    [[ -e $tsv ]] || continue
+    key=${tsv##*/shots-}; key=${key%.tsv}; app=${key%-*}
+    while IFS=$'\t' read -r png verdict actual _; do
+      case $verdict in
+        新) actual="$UI_OUT/new/$png" ;;
+        不同) [[ " $UI_ACK " == *" $app "* ]] || continue ;; # 没声明的已经红了
+        *) continue ;;
+      esac
+      [[ -f $actual ]] || continue
+      cp "$actual" "$dir/$png"; echo "$png" >>"$list"
+      [[ " ${tests[*]} " == *" $key "* ]] || tests+=("$key")
+    done <"$tsv"
+  done
+  [[ -s $list ]] || return 0
+  # 只跑涉及的用例（<端>：每页首屏 / 打开状态），用例里照样走完全部页面，只截清单里的
+  local grep=()
+  for key in "${tests[@]}"; do grep+=("${key%-*}：$([[ ${key##*-} == pages ]] && echo 每页首屏 || echo 打开状态)"); done
+  echo "== 3/3 head 再截一遍，比声明过的不同与新截图（$(grep -c . "$list") 张）是否稳定"
+  UI_SNAPSHOT_DIR=$dir UI_RECHECK=$list UI_ACK= UI_ROOT=$1 UI_OUT="$UI_OUT/recheck" \
+    pw --project=screens --grep "$(IFS='|'; echo "${grep[*]}")"
+}
+
 main() {
   BASE=$(resolve "${1:-}")
   HEAD_SHA=$(resolve "${2:-}")
@@ -92,17 +119,13 @@ main() {
   export UI_ACK
   echo "== base ${BASE:0:9} → head ${HEAD_SHA:-当前检出}；声明改动的端：${UI_ACK:-无}"
 
-  echo "== 1/2 base 写截图快照"
+  echo "== 1/3 base 写截图快照"
   snapshot_base "$BASE_FRONT"
 
-  local status=0
-  if [[ -n $HEAD_SHA ]]; then
-    echo "== 2/2 head（${HEAD_SHA:0:9}）比截图"
-    UI_ROOT=$HEAD_FRONT pw --project=screens || status=$?
-  else
-    echo "== 2/2 当前检出比截图"
-    UI_ROOT=$FRONT pw --project=screens || status=$?
-  fi
+  local status=0 head_front=${HEAD_FRONT:-$FRONT}
+  echo "== 2/3 head（$([[ -n $HEAD_SHA ]] && echo "${HEAD_SHA:0:9}" || echo 当前检出)）比截图"
+  UI_ROOT=$head_front pw --project=screens || status=$?
+  recheck_head "$head_front" || status=$?
 
   # 改动清单（job summary 用）
   {
@@ -119,6 +142,13 @@ main() {
         sed 's/^/  - /' <<<"$lines"
       fi
     done
+    local unstable
+    unstable=$(cat "$UI_OUT"/recheck/unstable-*.txt 2>/dev/null || true)
+    if [[ -n $unstable ]]; then
+      echo
+      echo "### 同一份代码截两遍不一样（UI-Changed 免不掉）：把假后端里的随机值或时间固定住"
+      sed 's/^/- /' <<<"$unstable"
+    fi
   } | tee "$UI_OUT/summary.md"
 
   # 运行时检查另起一套服务：和截图共用一个假后端时，多登录的一次会在「登录的设备」里多出一台，截图就不一样了

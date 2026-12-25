@@ -69,7 +69,11 @@ bash .agents/skills/ci-triage/scripts/triage.sh <sha 或分支> [输出目录]
 `triage.sh` 不解析这两个，在它存下的 `<id>.txt` 里自己找：`grep -n -E 'Test Storybook|UI guard|has timed out|Timed out|TimeoutError|exceeded' <输出目录>/<id>.txt`。
 
 - **Storybook**（frontend-checks 的「Test Storybook (headless Chromium)」，这一步限时 10 分钟）：看失败的 story 名和 `Error` 行。本地复现：先 `amp orb service stop storybook`，在 `panel/frontend/` 下跑 `npm run test-storybook`；2 核 orb 负载高时本身会超时，那不算 CI 失败的证据。
-- **界面守卫**（ui-guard job，限时 20 分钟；超时值看 `tests/ui/playwright.config.ts` 文件头）：截图不同而这次是有意改的，补 `UI-Changed: <端>` 尾注（`.agents/skills/verify/ci-jobs.md` 的 ui-guard 一行），红在 `dev` 上怎么补见 `panel/frontend/tests/ui/run.sh` 文件头；运行时检查红了按报错改页面或 `tests/ui/pages.ts`。产物：`gh run download <id> -n ui-guard -D <目录>`；本地复现：`UI_OUT=/tmp/pandora-ui tests/ui/run.sh <推送前的 dev 提交>`。
+- **界面守卫**（ui-guard job，限时 20 分钟；超时值看 `tests/ui/playwright.config.ts` 文件头）：先看 job summary 是哪一种红。
+  - 「截两遍不一样」（用例名带「截两遍一致」，run.sh 的第 3/3 遍）：这次的提交让同一份代码每次截图都不一样，补尾注没用。去 `dev/` 假后端把 summary 列出的那几张背后的随机值按账号或种子固定住、时间从 `mockNow()` 取，先例 be707e942（两步验证密钥）、44e7f02f5（种子订阅令牌）。改完本地跑同一条 `run.sh`，第 3/3 遍通过才算好；不加重试、不放宽像素容差。
+  - 和 base 不同：有意改的就补 `UI-Changed: <端>` 尾注（`.agents/skills/verify/ci-jobs.md` 的 ui-guard 一行），红在 `dev` 上怎么补见 `panel/frontend/tests/ui/run.sh` 文件头。没改那一端却不同，多半是更早的提交带进了随机值：在 dev 上往前找第一个声明了这一端、summary 里有同一张的提交，按上一条修。
+  - 运行时检查红了按报错改页面或 `tests/ui/pages.ts`。
+  产物：`gh run download <id> -n ui-guard -D <目录>`；本地复现：`UI_OUT=/tmp/pandora-ui tests/ui/run.sh <推送前的 dev 提交>`。
 
 ## 坑
 

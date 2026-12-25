@@ -118,7 +118,7 @@ jobs:
   # 界面守卫（两端，假后端，冻结时钟）：拦「改了共用组件，另一端也跟着变了却没人发现」。
   # 运行时检查：文字对比度、筛选选中态、长按提示、列表行不截断（.agents/rules/design-spec.md 第 11 节），一处违例都不许有；
   # 截图对比：base 提交的页面先截一遍，再和这次的比。有意改的端在提交说明里写 `UI-Changed: customer` / `admin`，
-  # 不同照样记进报告与 summary，只是不判红。编排都在 panel/frontend/tests/ui/run.sh
+  # 不同照样记进报告与 summary，只是不判红；声明过的不同和新截图再对这次截一遍，两遍不一样的照样红。编排都在 panel/frontend/tests/ui/run.sh
   ui-guard:
     name: Panel UI guard (${{ matrix.check }}, both apps)
     strategy:
@@ -212,4 +212,6 @@ jobs:
             ${{ runner.temp }}/ui/html
             ${{ runner.temp }}/ui/test-results
             ${{ runner.temp }}/ui/summary.md
+            ${{ runner.temp }}/ui/recheck/html
+            ${{ runner.temp }}/ui/recheck/test-results
           retention-days: 7
