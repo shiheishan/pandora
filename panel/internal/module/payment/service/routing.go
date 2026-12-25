@@ -13,7 +13,12 @@ import (
 )
 
 type routeKey struct{ code, method string }
-type routeMap map[routeKey]RouteHealth
+
+// routeMap 是一次快照：routes 按渠道 × 方式；unreachable 是定时连通测试连续没连通、整个渠道暂停的（渠道代号 → 最近一次没连通的时刻）。
+type routeMap struct {
+	routes      map[routeKey]RouteHealth
+	unreachable map[string]time.Time
+}
 
 type routeTracker struct {
 	mu          sync.Mutex
@@ -21,6 +26,13 @@ type routeTracker struct {
 	refreshing  bool
 	evidence    []repo.RouteEvidence
 	failures    map[routeKey]*routeFailures
+	pings       map[string]pingStreak // 渠道代号 → 定时连通测试连续没连通的记录；连通了就删
+}
+
+// pingStreak 是一个渠道定时连通测试连续没连通的次数与最近一次的时刻。
+type pingStreak struct {
+	fails int
+	last  time.Time
 }
 
 type routeFailures struct {
@@ -33,7 +45,28 @@ const (
 	failureWindow = 2 * time.Minute
 	pauseDuration = 2 * time.Minute
 	recoveryEnd   = 10 * time.Minute
+	// PingDownAfter 是定时连通测试连续没连通几次算连不通：选渠道里暂停这个渠道，系统状态判不可用、进告警。一次可能只是网络抖动。
+	PingDownAfter = 2
 )
+
+// notePings 记下一轮定时连通测试的结果：没连通的次数累加，连通的清零；这一轮没列出的渠道（停收新单、删了、改成线下）也清掉。
+// 各渠道连续没连通的次数写回 res 的 Fails。
+func (s *Service) notePings(res []ProviderPing) {
+	r := &s.routing
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := s.now()
+	next := make(map[string]pingStreak, len(res))
+	for i, p := range res {
+		if p.OK {
+			continue
+		}
+		st := pingStreak{fails: r.pings[p.Code].fails + 1, last: now}
+		next[p.Code] = st
+		res[i].Fails = st.fails
+	}
+	r.pings = next
+}
 
 // 只接明确的技术错误。仅记最近一人，单人反复重试不能触发或延长暂停。
 func (s *Service) noteRouteFailure(providerCode, method string, userID uuid.UUID) {
@@ -82,7 +115,7 @@ func (s *Service) routeSnapshot(ctx context.Context) routeMap {
 }
 
 func (r *routeTracker) snapshot(now time.Time) routeMap {
-	out := make(routeMap, len(r.evidence)+len(r.failures))
+	out := routeMap{routes: make(map[routeKey]RouteHealth, len(r.evidence)+len(r.failures))}
 	for _, e := range r.evidence {
 		k := routeKey{e.Code, e.Method}
 		h := out.health(k)
@@ -100,7 +133,7 @@ func (r *routeTracker) snapshot(now time.Time) routeMap {
 			h.State, h.Reason = "degraded", "多位用户改用其他渠道以同一方式付成，降低推荐权重"
 			h.LastIssueAt = e.LastSwitch
 		}
-		out[k] = h
+		out.routes[k] = h
 	}
 	for k, f := range r.failures {
 		age := now.Sub(f.last)
@@ -120,16 +153,33 @@ func (r *routeTracker) snapshot(now time.Time) routeMap {
 		if h.LastIssueAt == nil || last.After(*h.LastIssueAt) {
 			h.LastIssueAt = &last
 		}
-		out[k] = h
+		out.routes[k] = h
+	}
+	// 连通测试的暂停最后叠上去（health 读到时才盖住），routes 里留的是按到账与报错算的权重
+	for code, st := range r.pings {
+		if st.fails >= PingDownAfter {
+			if out.unreachable == nil {
+				out.unreachable = map[string]time.Time{}
+			}
+			out.unreachable[code] = st.last
+		}
 	}
 	return out
 }
 
+// health 是一条路线的权重；整个渠道定时连通测试连续没连通时一律暂停，复测连通后回到按到账与报错算的权重。
 func (m routeMap) health(k routeKey) RouteHealth {
-	if h, ok := m[k]; ok {
-		return h
+	h, ok := m.routes[k]
+	if !ok {
+		h = RouteHealth{Method: k.method, State: "healthy", Reason: "近期未发现异常", Weight: 50}
 	}
-	return RouteHealth{Method: k.method, State: "healthy", Reason: "近期未发现异常", Weight: 50}
+	if last, down := m.unreachable[k.code]; down {
+		h.State, h.Reason, h.Weight = "paused", "定时连通测试连续没连通，暂停使用，复测连通后恢复", 0
+		if h.LastIssueAt == nil || last.After(*h.LastIssueAt) {
+			h.LastIssueAt = &last
+		}
+	}
+	return h
 }
 
 func (m routeMap) providerRoutes(p model.Provider) []RouteHealth {
@@ -151,13 +201,14 @@ func (s *Service) routeMethods(ctx context.Context, methods []PaymentMethod, amo
 			groups[p.Method] = append(groups[p.Method], i)
 		}
 	}
-	var health routeMap
+	var health *routeMap
 	for _, slots := range groups {
 		if len(slots) < 2 {
 			continue
 		}
 		if health == nil {
-			health = s.routeSnapshot(ctx)
+			m := s.routeSnapshot(ctx)
+			health = &m
 		}
 		health.rank(methods, slots, amount, rand.IntN)
 	}

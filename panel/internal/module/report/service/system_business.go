@@ -152,16 +152,16 @@ func median(v []int64) int64 {
 	return (s[n/2-1] + s[n/2]) / 2
 }
 
-// paymentPings 是支付渠道定时连通测试的结果（进程内）。只有 serve 的告警循环写（EvaluateSystemAlerts），系统状态页只读。
+// paymentPings 是最近一次支付渠道定时连通测试的结果（进程内）。只有 serve 的告警循环写（EvaluateSystemAlerts），系统状态页只读。
+// 连续没连通的次数由 payment 记（它据此在选渠道里暂停渠道），这里只存它回的那一份，不另外计数。
 type paymentPings struct {
 	mu      sync.Mutex
 	at      time.Time // 最近一次测完的时刻；零值 = 还没测过
 	results []paymentsvc.ProviderPing
-	fails   map[string]int // 渠道代号 → 连续没连通的次数
 }
 
 // refreshPaymentPings 到点就把收新单的在线渠道测一遍：平常每小时一次；上一次有渠道没连通时，下一轮（5 分钟后）就复测，
-// 连续两次没连通才判不可用，一次网络抖动不进告警。读渠道列表失败只记日志，下一轮再试。
+// 连续两次没连通才判不可用（payment 同时在选渠道里暂停它），一次网络抖动不进告警。读渠道列表失败只记日志，下一轮再试。
 func (s *Service) refreshPaymentPings(ctx context.Context, now time.Time) {
 	p := &s.pings
 	p.mu.Lock()
@@ -179,16 +179,14 @@ func (s *Service) refreshPaymentPings(ctx context.Context, now time.Time) {
 		plog.From(ctx).Warn("支付渠道定时连通测试失败", zap.Error(err))
 		return
 	}
-	fails := map[string]int{}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	for _, r := range res {
 		if !r.OK {
-			fails[r.Code] = p.fails[r.Code] + 1
-			plog.From(ctx).Warn("支付渠道连不通", zap.String("provider", r.Code), zap.String("reason", r.Reason), zap.Int("times", fails[r.Code]))
+			plog.From(ctx).Warn("支付渠道连不通", zap.String("provider", r.Code), zap.String("reason", r.Reason), zap.Int("times", r.Fails))
 		}
 	}
-	p.at, p.results, p.fails = now, res, fails
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.at, p.results = now, res
 }
 
 // paymentChannelsComponent 由最近一次定时测试派生：某个渠道连续两次没连通为 down、刚没连通一次为 warn；
@@ -210,7 +208,7 @@ func (s *Service) paymentChannelsComponent(now time.Time) Component {
 			continue
 		}
 		what := fmt.Sprintf("%s（%s）", r.DisplayName, r.Reason)
-		if p.fails[r.Code] >= 2 {
+		if r.Fails >= paymentsvc.PingDownAfter {
 			down = append(down, what)
 		} else {
 			warn = append(warn, what)

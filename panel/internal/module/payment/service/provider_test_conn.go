@@ -137,9 +137,12 @@ type ProviderPing struct {
 	// Reason 是没连通时的简短说明，只取固定的几类（scheduledReason），连通时为空串。
 	Reason  string
 	Latency time.Duration
+	// Fails 是连同这一次在内连续没连通的次数（payment 记在进程内），连通时为 0；到 PingDownAfter 时选渠道里暂停这个渠道。
+	Fails int
 }
 
 // PingAcceptingProviders 给系统状态的定时连通测试：并发测每个启用且收新单的在线渠道，只用已保存的配置，按渠道排序返回。
+// 结果记进选渠道的权重（notePings）：连续 PingDownAfter 次没连通的渠道暂停，复测连通后恢复；ctx 被取消的一轮不记、回错误。
 // 凭据不全、配置建不出适配器的渠道直接算没连通（用户下单也会失败）；线下渠道和没有测试接口的渠道跳过。
 // 不记审计：手动测试记审计是因为管理员可能把没保存的密钥发去新地址；这里只把已保存的凭据发往已保存的地址，和查单巡检一样。
 func (s *Service) PingAcceptingProviders(ctx context.Context) ([]ProviderPing, error) {
@@ -187,6 +190,10 @@ func (s *Service) PingAcceptingProviders(ctx context.Context) ([]ProviderPing, e
 		})
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err // 停机时被取消的测试不算没连通
+	}
+	s.notePings(out)
 	return out, nil
 }
 

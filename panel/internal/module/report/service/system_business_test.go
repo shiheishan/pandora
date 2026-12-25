@@ -18,6 +18,7 @@ type businessFakes struct {
 	pulls     []int64
 	pings     []paymentsvc.ProviderPing
 	pingCalls int
+	pingFails map[string]int // 照 payment 的口径记连续没连通的次数
 }
 
 func (f *fakePorts) OnlinePaymentRhythm(context.Context, time.Time, time.Time) (paymentsvc.PaymentRhythm, error) {
@@ -26,7 +27,16 @@ func (f *fakePorts) OnlinePaymentRhythm(context.Context, time.Time, time.Time) (
 
 func (f *fakePorts) PingAcceptingProviders(context.Context) ([]paymentsvc.ProviderPing, error) {
 	f.business.pingCalls++
-	return slices.Clone(f.business.pings), f.err("PingAcceptingProviders")
+	res := slices.Clone(f.business.pings)
+	fails := map[string]int{}
+	for i, r := range res {
+		if !r.OK {
+			fails[r.Code] = f.business.pingFails[r.Code] + 1
+			res[i].Fails = fails[r.Code]
+		}
+	}
+	f.business.pingFails = fails
+	return res, f.err("PingAcceptingProviders")
 }
 
 func windowsOr(v []int64, days int) []int64 {

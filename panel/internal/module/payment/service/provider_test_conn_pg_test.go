@@ -148,6 +148,19 @@ func TestPingAcceptingProvidersPG(t *testing.T) {
 	if n := e.count(t, ctx, `SELECT count(*) FROM audit_events WHERE action = 'payment_provider.test'`); n != 0 {
 		t.Fatalf("定时测试不记审计，得 %d 条", n)
 	}
+	// 再测一轮：没连通的计数到 2，选渠道里暂停；连通的保持 0
+	if res, err = e.svc.PingAcceptingProviders(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res {
+		want := map[string]int{good: 0, bad: 2, fake.Code: 2}
+		if w, ok := want[r.Code]; ok && r.Fails != w {
+			t.Fatalf("%s 连续没连通 %d 次，期望 %d", r.Code, r.Fails, w)
+		}
+	}
+	if h := e.svc.routeSnapshot(ctx).health(routeKey{fake.Code, "alipay"}); h.Weight != 0 || h.State != "paused" {
+		t.Fatalf("连续两次没连通的渠道该暂停：%+v", h)
+	}
 }
 
 // 在线收款节奏：只数窗口 (since, until] 里在线渠道的收款，线下收款不算（算了会把 20 小时的空档切成两段）。时间放在 2001 年，避开别的用例的数据。
