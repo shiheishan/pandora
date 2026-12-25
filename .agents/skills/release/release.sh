@@ -5,7 +5,8 @@
 #                                 （与 release.yml 的 preflight 跑同一个 .github/scripts/release-gate.sh，不等没跑完的 run）；
 #                                 上个 Release 以来只改了说明、skill、测试、CI 的（NO_RELEASE_PATHS）当没有新东西（退出码 3）；
 #                                 算下一个版本号，列出要发的提交、新迁移、生产上走 upgrade 还是 install、守护期哪一档、DB-IP 钉，
-#                                 打印一页摘要。最后一行是 `ship <提交> <版本>`，原样交给下一步。
+#                                 打印一页摘要。最后一行是 `ship <提交> <版本>`，原样交给下一步：<提交> 是 main 要快进到的
+#                                 绿头，标签打在它或它之前最后一个改了发布输入、编过候选的提交上（见 tag_commit）。
 #                                 一次只有一版在路上（见 in_flight）：上一版还在出包，或已发布、生产还没有结果时退出码 4
 #                                 「已排队」；它有结果后再 plan，取那一刻最新的绿提交，期间推的提交并进这一版。
 #                                 上线由 handoff 交最新的 Release（见 migration_verdict）。
@@ -13,12 +14,15 @@
 #   release.sh ship <提交> <版本> 绿灯闸不再重跑：plan 刚跑过，
 #                                 签名之前 release.yml 还有一道（发版流水线合并第 1 步，2026-12-19）。推之前再判一次有没有
 #                                 版本在路上（有就退出码 4），
-#                                 main 快进到这个提交、推附注标签与认领标签 rel-claim/<提交>（一次原子推送：同一个提交
-#                                 两路同时 ship 只推得上一路，另一路退出码 4），打印实际推上去的标签（从 origin 读）与
-#                                 release.yml 这次 run 的地址与 id。不签名、不建 Release，那些由 release.yml 做。
+#                                 main 快进到这个提交，附注标签打在 tag_commit 给的提交上，再加认领标签 rel-claim/<提交>
+#                                 （一次原子推送：同一个提交两路同时 ship 只推得上一路，另一路退出码 4），打印实际推上去的
+#                                 标签（从 origin 读）与 release.yml 这次 run 的地址与 id。不签名、不建 Release，那些由
+#                                 release.yml 做。之后 dev 上还有会出 Release 的改动、这一版的程序又已有候选时多打印一行
+#                                 `preverify dev`：让 dev 头对着这一版补一次回滚预验证（auto-release.yml 的 preverify job）。
 #   release.sh predicted-base [提交] [--pending]  只读。回滚兼容检查对哪个版本的程序验证（见 predicted_base），缺省 HEAD；
 #                                 还没有 prod/ 标签时什么都不打印。--pending 时还在出包的那一版也算（dev 上的预验证用）。
-#   release.sh version <提交>     只读。origin 上指向这个提交的 v* 标签（回报版本号一律用它，不抄 plan 算出的号）；没有退出码 3。
+#   release.sh version <提交>     只读。origin 上指向这个提交的 v* 标签（回报版本号一律用它，不抄 plan 算出的号）；它只是不出
+#                                 Release 的尾提交时，读它之前最后一个改了发布输入的提交上的；没有退出码 3。
 #   release.sh auto               只读。自动发版的开关开着退出码 0，关着 3（见文件末尾 auto 一段）。
 #   release.sh quiet              只读。升级有了结果要不要 notify_user（夜里顺利上线不推送，出事照推），打印一行「通知：…」。
 #   release.sh handoff            自动发版（auto-release.yml）用：最新的 Release 还没交给升级、没有别的升级在进行、
@@ -375,32 +379,46 @@ plan() {
     fi
     die "${sha:0:9} 已打过标签 ${tagged}：先看那次 release.yml（gh run list --workflow release.yml），失败了就修好往 dev 推新提交"
   fi
+  # 标签也可能打在它之前最后一个改了发布输入的提交上（tag_commit）：那一版还在出包、之后只推了不出 Release 的尾提交时
+  # 同样不再打新号。出包失败的分两种：main 已在这个绿头上（那次 ship 推的，之后没有新提交）就和上面一样停下等人修，
+  # 不换个号把同一份内容自动重发一遍；之后又推了尾提交（多半是修 CI 的）照旧给它取新号重发
+  local rh
+  rh="$(release_head "$sha")"
+  [ -n "$rh" ] || rh="$sha"
+  tagged="$(git tag --points-at "$rh" -l 'v*' | paste -sd' ' -)"
+  if [ "$rh" != "$sha" ] && [ -n "$tagged" ]; then
+    building "${tagged%% *}" || rc=$?
+    [ "$rc" != 2 ] || die "查不到 ${tagged} 的 release.yml run（gh 出错），不判是否还在出包"
+    if [ "$rc" = 0 ]; then
+      echo "release: 已排队：${rh:0:9} 已打标签 ${tagged}，还在出包，之后没有会出 Release 的新提交" >&2
+      exit 4
+    fi
+    [ "$(git rev-parse origin/main)" != "$sha" ] \
+      || die "${rh:0:9} 已打过标签 ${tagged}，之后到 ${sha:0:9} 没有新提交：先看那次 release.yml（gh run list --workflow release.yml），失败了就修好往 dev 推新提交"
+  fi
   git merge-base --is-ancestor origin/main "$sha" || die "main 不能快进到 ${sha:0:9}：有人直接往 main 提交过，先把 main 合回 dev"
 
   local version
   version="$(next_version)"
   # 候选编译时已写入版本。若旧标签占号、时序倒置或查不到候选，按原流程取新号并完整编译。
-  local candidate latest head reused=""
+  # 标签打在哪个提交上（tagc，见 tag_commit）：绿头自己有候选就是它；它只是不出 Release 的尾提交（说明、skill、测试、CI）时，
+  # 看它往回最后一个改了发布输入的提交（rh），那个提交编过候选、过了绿灯闸，就用它的候选号、标签打在它身上，出包不重编。
+  # main 照样快进到绿头，尾提交里 main 要用的工作流与脚本不落下。指定提交时不换
+  local candidate latest tagc="$sha" reused="" tries=("$sha")
   latest=$(git tag -l 'v[0-9]*' --sort=-v:refname | sed -n '1p')
+  if [[ -z ${1:-} && $rh != "$sha" ]]; then tries+=("$rh"); fi
   if [[ -f .github/scripts/panel-candidate.sh ]]; then
-    # 只把仓库说明留给下次快进。脚本、工作流和随包文档都不能跳，指定提交也不换。
-    head=$sha
-    if [[ -z ${1:-} ]]; then
-      head=$(git rev-list -1 --first-parent "$base..$sha" -- . ':(exclude,glob)docs/**/*.md' ':(exclude,glob)*.md')
-    fi
-    for c in "$sha" "$head"; do
-      if [[ $c != "$sha" ]]; then
-        [[ -n $c ]] && grep -qx "$c" <<<"$heads" && git merge-base --is-ancestor origin/main "$c" &&
-          [[ -z $(git tag --points-at "$c" -l 'v*') ]] || break
-      fi
+    for c in "${tries[@]}"; do
+      # 是不是推送头、测没测过由下面的候选与绿灯闸管
+      [[ $c == "$sha" ]] || tag_before_head_ok "$c" || break
       if candidate=$(GITHUB_REPOSITORY="$repo" bash .github/scripts/panel-candidate.sh "$c" plan) &&
          [[ $candidate != "$latest" ]] && printf '%s\n' "$latest" "$candidate" "$version" | sort -V -C &&
-         { [[ $c == "$sha" ]] || gate "$c"; }; then
-        sha=$c
+         { [[ $c == "$sha" ]] || why="$(gate "$c")" ||
+           { echo "不用 ${c:0:9} 的候选：它自己过不了绿灯闸（${why%%$'\n'*}），标签打在 ${sha:0:9} 上、取新号重编"; false; }; }; then
+        tagc=$c
         version=$candidate reused=$candidate
         break
       fi
-      [[ $head != "$sha" ]] || break
     done
   fi
   # 取新号（要完整重编）时取最新标签加 1 秒，不取此刻：此刻比之前推的提交的候选号都大，下一版的候选号就不比它大，
@@ -411,13 +429,19 @@ plan() {
      [[ $(date -u -d "@$((s - 1))" +'v%Y.%-m.%s') == "$latest" ]] && ((s < ${version##*.})); then
     version=$(date -u -d "@$s" +'v%Y.%-m.%s')
   fi
+  # ship 照「提交、版本」重算标签提交（tag_commit）。上面没用 rh 的候选（它过不了绿灯闸、指定了提交、刚才没取到）而取的新号
+  # 恰好等于它的候选号时，ship 会把标签打到 rh 上：顺延 1 秒。候选号是那次构建的开始时刻，一个提交只有一个，顺延一次就错开
+  if [[ -z $reused && $(tag_commit "$sha" "$version" || true) != "$sha" ]]; then
+    version=$(date -u -d "@$((${version##*.} + 1))" +'v%Y.%-m.%s')
+  fi
   echo
   echo "== 发版计划 =="
   echo "版本：${version}（上一个 Release ${base_tag}）"
-  echo "提交：${sha:0:9} $(git log -1 --format=%s "$sha")，dev 的 CI 与 ARM64 覆盖已过绿灯闸"
-  summary "$base" "$sha"
+  echo "提交：${tagc:0:9} $(git log -1 --format=%s "$tagc")，dev 的 CI 与 ARM64 覆盖已过绿灯闸"
+  [ "$tagc" = "$sha" ] || echo "main：快进到 ${sha:0:9}（标签之后的 $(git rev-list --count "${tagc}..${sha}") 个提交不出 Release）"
+  summary "$base" "$tagc"
   local dbip floor
-  dbip="$(git show "${sha}:panel/deploy/update-geoip.sh" | sed -nE "s/^DBIP_MONTH='?([0-9]{4}-[0-9]{2})'?.*/\1/p")"
+  dbip="$(git show "${tagc}:panel/deploy/update-geoip.sh" | sed -nE "s/^DBIP_MONTH='?([0-9]{4}-[0-9]{2})'?.*/\1/p")"
   floor="$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)"
   if [[ "$dbip" < "$floor" ]]; then
     echo "阻断：DB-IP 钉在 ${dbip}，早于 ${floor}，build-release.sh 会拒绝出包；先换钉（RUNBOOK 第 20 章）"
@@ -427,8 +451,47 @@ plan() {
   echo "ship ${sha} ${version}"
 }
 
+# 这个提交往回（含它自己）最后一个改了发布输入的提交：NO_RELEASE_PATHS 以外的文件加 RELEASE_INPUTS，与 plan 判
+# 「有没有新东西」同一口径。它之后到 <提交> 的都是不出 Release 的尾提交
+release_head() { # <提交>
+  local a b
+  a="$(git rev-list -1 --first-parent "$1" -- . "${NO_RELEASE_PATHS[@]}")"
+  b="$(git rev-list -1 --first-parent "$1" -- "${RELEASE_INPUTS[@]}")"
+  if [ -n "$a" ] && [ -n "$b" ] && git merge-base --is-ancestor "$a" "$b"; then a="$b"; fi
+  echo "${a:-$b}"
+}
+
+# 标签能不能打在绿头之前的那个候选提交上。plan 选它、ship 重算标签提交用的是这同一个判断，不会一边排除、另一边又选中
+# （oracle 审查 2026-12-25：ship 原来只核候选号，plan 取的新号撞上被排除提交的候选号时，标签被打回那个提交）：
+#   它不能在 main 后面：标签提交随版本号只往前走，上一版失败的标签可能打在它之后的尾提交上、main 已跟到那里
+#   它不能已打过别的 v* 标签：那是失败的那一版，新号不打回同一个提交
+tag_before_head_ok() { # <候选提交> [这一版的版本号：ship 重跑时本地可能已经打上了]
+  git merge-base --is-ancestor origin/main "$1" || return 1
+  [ -z "$(git tag --points-at "$1" -l 'v*' | grep -vxF -- "${2:-}" || true)" ]
+}
+
+# 标签打在哪个提交上（plan 定版本号、ship 打标签，都按「提交、版本」算，结果只取决于这两样）。<提交> 是 main 要快进到的
+# 绿头：它自己的 dev 候选号正是 <版本> 就打在它身上；否则看它往回最后一个改了发布输入的提交，标签能打在它身上
+# （tag_before_head_ok）、它的候选号又正是 <版本> 时打在那里。打印那个提交、返回 0：出包直接用这份候选（release.yml 的
+# compile 按标签提交与版本取），发布包里的程序就是它。都对不上（取了新号、要完整重编）就打在 <提交> 自己身上，返回 1。
+# 12-25 连发的 8 版里 5 版的绿头是只改说明或 skill 的尾提交、没编过候选，标签打在它身上，出包各重编 2 到 3 分钟；
+# 标签留在候选提交上而不把尾提交留给下一版，是因为 main 上的工作流、新线程读到的 skill 与说明都取自 main
+tag_commit() { # <提交> <版本>
+  local c rh
+  if [ -f .github/scripts/panel-candidate.sh ]; then
+    rh="$(release_head "$1")"
+    [ "$rh" != "$1" ] || rh=""
+    for c in "$1" "$rh"; do
+      [ -n "$c" ] || continue
+      [ "$c" = "$1" ] || tag_before_head_ok "$c" "$2" || continue
+      if GITHUB_REPOSITORY="$repo" bash .github/scripts/panel-candidate.sh "$c" "$2" >/dev/null 2>&1; then echo "$c"; return 0; fi
+    done
+  fi
+  echo "$1"; return 1
+}
+
 ship() {
-  local sha version
+  local sha version tagc candidate=""
   sha="${1:?用法：release.sh ship <提交> <版本>}"
   version="${2:?用法：release.sh ship <提交> <版本>}"
   [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "版本号不合规：$version"
@@ -438,9 +501,12 @@ ship() {
   git merge-base --is-ancestor origin/main "$sha" || die "main 不能快进到 ${sha:0:9}"
   # plan 之后别的发版可能刚推了标签：一次只有一版在路上，推之前再判一次（两路同时过了这里的，由下面的原子推送只放一路）
   queue_behind_flight "不推 ${version}" "不推 ${version}"
+  # main 快进到 <提交>，标签打在 tagc 上：两者之间只隔着不出 Release 的尾提交
+  if tagc="$(tag_commit "$sha" "$version")"; then candidate=1; fi
+  git merge-base --is-ancestor "$tagc" "$sha" || die "标签提交 ${tagc:0:9} 不是 ${sha:0:9} 的祖先"
   local tagged
-  tagged="$(git tag --points-at "$sha" -l 'v*' | grep -vx "$version" | paste -sd' ' - || true)"
-  [ -z "$tagged" ] || die "${sha:0:9} 已打过标签 ${tagged}，不再打 ${version}"
+  tagged="$(git tag --points-at "$tagc" -l 'v*' | grep -vx "$version" | paste -sd' ' - || true)"
+  [ -z "$tagged" ] || die "${tagc:0:9} 已打过标签 ${tagged}，不再打 ${version}"
   [ -z "$(git ls-remote --tags origin "refs/tags/${version}")" ] || die "远端已有标签 ${version}：重跑 plan 取新版本号"
   # plan 之后别的发版可能先推了更大的号（plan 取新号是最新标签加 1 秒，比并发推上去的候选号小）：版本号只往前走
   local newest
@@ -450,9 +516,9 @@ ship() {
     exit 4
   fi
   if git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
-    [ "$(git rev-parse "refs/tags/${version}^{commit}")" = "$sha" ] || die "本地标签 ${version} 指向别的提交，先 git tag -d ${version}"
+    [ "$(git rev-parse "refs/tags/${version}^{commit}")" = "$tagc" ] || die "本地标签 ${version} 指向别的提交，先 git tag -d ${version}"
   else
-    git tag -a "$version" -m "$version" "$sha"
+    git tag -a "$version" -m "$version" "$tagc"
   fi
   # 一次原子推送：main 快进、v* 标签、认领标签 rel-claim/<提交> 要么都上去，要么都不上去。几路（自动发版、运维线程里手动发版）
   # 同时 ship 时只推得上先到的一路，两个不同名的 v* 标签不会都上去（光靠 --atomic 挡不住：两路的标签名不同、main 都是快进）：
@@ -460,14 +526,16 @@ ship() {
   #   发不同的提交：--force-with-lease 在这里不是强推（不快进的照样被规则集拒），而是「main 还是我取到的那个才推」
   # 认领标签推上去后不删、不移动；不匹配 v*、prod*、node*，不触发 workflow
   # 认领标签是附注标签、说明里有版本号：两路各建一个不同的标签对象，后到的推不上去（同名、同对象的标签 git 当成没变）
-  local main_before
+  # 认领标签按 <提交>（main 要到的绿头）记，不按标签提交记：同一个绿头的两路可能把标签落在不同的提交上（一路取到候选、
+  # 打在候选提交上，另一路没取到、取新号打在绿头上），按标签提交记两个名字就不同，两个版本都会上去
+  local main_before claim="rel-claim/${sha}"
   main_before="$(git rev-parse origin/main)"
-  git tag -f -a "rel-claim/${sha}" -m "${version} $(hostname 2>/dev/null) $$" "$sha" >/dev/null
+  git tag -f -a "$claim" -m "${version} $(hostname 2>/dev/null) $$" "$sha" >/dev/null
   if ! git push --atomic --force-with-lease="refs/heads/main:${main_before}" origin \
-    "${sha}:refs/heads/main" "refs/tags/${version}" "refs/tags/rel-claim/${sha}"; then
+    "${sha}:refs/heads/main" "refs/tags/${version}" "refs/tags/${claim}"; then
     git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' || true
-    if [ "$(git rev-parse origin/main)" != "$main_before" ] || [ -n "$(git ls-remote --tags origin "refs/tags/rel-claim/${sha}")" ]; then
-      git tag -d "$version" "rel-claim/${sha}" >/dev/null 2>&1 || true
+    if [ "$(git rev-parse origin/main)" != "$main_before" ] || [ -n "$(git ls-remote --tags origin "refs/tags/${claim}")" ]; then
+      git tag -d "$version" "$claim" >/dev/null 2>&1 || true
       echo "release: 已排队：别的发版刚把 main 推到 $(git rev-parse --short origin/main)，不推 ${version}" >&2
       exit 4
     fi
@@ -475,10 +543,19 @@ ship() {
   fi
   # 版本号以 origin 上实际指向这个提交的标签为准（回报、通知都用这一行，不抄 plan 算出的号）
   local pushed
-  pushed="$(remote_versions "$sha" | paste -sd' ' -)"
-  [ "$pushed" = "$version" ] || die "推完后 origin 上指向 ${sha:0:9} 的 v* 标签是「${pushed}」，不是只有 ${version}：先查清再继续"
-  echo "已推 main → ${sha:0:9} 与标签 ${version}"
+  pushed="$(remote_versions "$tagc" | paste -sd' ' -)"
+  [ "$pushed" = "$version" ] || die "推完后 origin 上指向 ${tagc:0:9} 的 v* 标签是「${pushed}」，不是只有 ${version}：先查清再继续"
+  if [ "$tagc" = "$sha" ]; then echo "已推 main → ${sha:0:9} 与标签 ${version}"
+  else echo "已推 main → ${sha:0:9}，标签 ${version} 打在 ${tagc:0:9}（它之后到 main 的提交不出 Release）"; fi
   echo "version ${version}"
+  # dev 上还没进这一版、会出 Release 的改动，推送时回滚预验证对着的是更早的基准；它们出包时生产已是这一版，凭据对不上就
+  # 整套重跑。这一版的程序现在就有（标签提交的候选）时让 dev 头对着它补验一次：打印这一行，auto-release.yml 的 preverify
+  # job 据此派发 rollback-compat.yml（手动 ship 时自己跑 gh workflow run rollback-compat.yml --ref dev）。
+  # 没有候选（这一版要完整重编）时程序要等出完包才有，现在补验对不上，不打印
+  if [ -n "$candidate" ] && { [ -n "$(git diff --name-only "$sha" origin/dev -- . "${NO_RELEASE_PATHS[@]}")" ] ||
+       ! git diff --quiet "$sha" origin/dev -- "${RELEASE_INPUTS[@]}"; }; then
+    echo "preverify dev"
+  fi
   local i run=""
   for i in $(seq 1 12); do
     run="$(gh run list --workflow release.yml --branch "$version" --limit 1 --json databaseId,url --jq '.[] | "\(.databaseId) \(.url)"' 2>/dev/null || true)"
@@ -733,7 +810,10 @@ case "${1:-}" in
   plan) shift; plan "$@" ;;
   version)
     [ $# -eq 2 ] || die "用法：release.sh version <提交>"
-    v="$(remote_versions "$(git rev-parse --verify "$2^{commit}")")"
+    c="$(git rev-parse --verify "$2^{commit}")"
+    v="$(remote_versions "$c")"
+    # ship 的 <提交> 是 main 快进到的绿头，标签可能打在它之前最后一个改了发布输入的提交上（tag_commit）
+    [ -n "$v" ] || v="$(remote_versions "$(release_head "$c")")"
     [ -n "$v" ] || idle "origin 上没有指向 ${2} 的 v* 标签"
     printf '%s\n' "$v" ;;
   quiet) quiet ;;

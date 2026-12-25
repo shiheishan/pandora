@@ -27,7 +27,7 @@ require '.on.workflow_dispatch.inputs.check.default == false'
 # 排队写在 job 上：if 不成立的运行（PR、别的分支的 CI 跑完）不进队列，顶不掉排着的真运行（12-24：写在 workflow 上时
 # 四次触发被空运行顶掉，只能等 30 分钟的时钟）。开关是这个 job 的第一步，不另起一台 runner；后面每一步都看它
 require 'has("concurrency") | not'
-require '(.jobs | length) == 2 and (.jobs | has("release")) and (.jobs | has("receipt"))'
+require '(.jobs | length) == 3 and (.jobs | has("release")) and (.jobs | has("receipt")) and (.jobs | has("preverify"))'
 require '.jobs.release.concurrency.group == "auto-release" and .jobs.release.concurrency.cancel-in-progress == false'
 require '.jobs.release.if | (test("github.event_name != .workflow_run.") and test("workflow_run.name == .Release.") and
   test("workflow_run.head_branch == .dev.") and test("head_repository.full_name == github.repository"))'
@@ -44,6 +44,14 @@ export -f gh
 GITHUB_REPOSITORY=test/repo bash -eo pipefail -c "$(yq -e '.jobs.wake.steps[].run' "$receipt")"
 [[ $(cat dispatch) == 'workflow run auto-release.yml -R test/repo --ref main' ]]
 require '.jobs.receipt.permissions.actions == "write" and .jobs.release.permissions.actions == "read"'
+# 打完标签后让 dev 头补验：派发要 actions: write，单独一个 job，只有这一项权限；release job（App 令牌、签名密钥）仍只读
+require '.jobs.preverify.needs == "release" and .jobs.preverify.permissions.actions == "write" and (.jobs.preverify.permissions | length) == 1 and
+  .jobs.preverify.steps[0].env.GH_TOKEN == "${{ github.token }}" and (.jobs.preverify.steps | length) == 1 and
+  .jobs.release.outputs.preverify == "${{ steps.ship.outputs.preverify }}"'
+[[ $(yq '.jobs.preverify.if' "$WORKFLOW") == "needs.release.outputs.preverify == 'true'" ]]
+: >dispatch
+GITHUB_REPOSITORY=test/repo bash -eo pipefail -c "$(yq -e '.jobs.preverify.steps[].run' "$WORKFLOW")"
+[[ $(cat dispatch) == 'workflow run rollback-compat.yml -R test/repo --ref dev' ]]
 require '.jobs.release.steps[] | select(.id == "handoff") | .env.PANEL_PULL == "${{ vars.PANEL_PULL }}"'
 require '.jobs.release.steps[] | select(.id == "sign") | (.env.VERSION == "${{ steps.handoff.outputs.version }}" and .env.SHA == "${{ steps.handoff.outputs.sha }}")'
 [[ $(step 'release.sh plan, ship' if) == "steps.switch.outputs.on == 'true' && inputs.check != true" ]]
@@ -74,7 +82,7 @@ case $1 in
     if [[ ! -f received ]]; then echo '已排队：v1.2.3 还在路上'; exit 4; fi
     [[ ! -f shipped ]] || exit 3
     echo 'ship testsha v1.2.4' ;;
-  ship) echo "$2 $3" >>shipped; echo 'version v1.2.4' ;;
+  ship) echo "$2 $3" >>shipped; echo 'version v1.2.4'; [[ ! -f pending ]] || echo 'preverify dev' ;;
   handoff) touch called; cat result; exit "$RC" ;;
   *) exit 1 ;;
 esac
@@ -89,6 +97,12 @@ touch received
 bash -eo pipefail plan.sh
 bash -eo pipefail plan.sh
 [[ $(cat shipped) == 'testsha v1.2.4' ]]
+# ship 打印 preverify dev（dev 上还有没进这一版的出包改动）才交给 preverify job；没打印就不派
+[[ ! -s output ]]
+rm shipped; touch pending
+bash -eo pipefail plan.sh
+[[ $(cat output) == 'preverify=true' ]]
+: >output; rm pending
 
 # handoff 之后会签名认领，开关未明确开启时连这一步也不能调用。
 target='v2026.12.1 0123456789abcdef0123456789abcdef01234567'

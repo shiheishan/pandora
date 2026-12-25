@@ -10,6 +10,9 @@ set -euo pipefail
 #              （12-24 12:43 到 13:09Z 在路上那一版的候选取不到，dev 的这项检查连红 7 次推送，期间一版都发不出）
 #   release：  基准必须已发布。核过发布包的来源证明后取程序算摘要，等于凭据里的摘要才复用（候选与发布包是同一个
 #              程序时才成立）；对不上、没有凭据就原地完整验证
+# candidate 跑两回：每次 dev 推送一回；打完标签后 dev 上还有没进这一版的出包改动时，在 dev 头上补跑一回
+# （workflow_dispatch，release.sh ship 打印 preverify dev、auto-release.yml 派发）。那些改动推送时对着的是更早的基准，
+# 出包时生产已是刚打标签的这一版；补跑的这回对着它验，凭据到出包时正好对上（release-proof.sh）
 mode=${1:?用法：release-rollback.sh <candidate|release>}
 [[ $mode == candidate || $mode == release ]]
 pending=""
@@ -47,8 +50,8 @@ while [ -n "$base" ]; do
       --source-ref "refs/tags/$base" --source-digest "$commit" --deny-self-hosted-runners
     tar xOzf "$RUNNER_TEMP/$name.tar.gz" "$name/bin/pandora" > "$ROLLBACK_CANDIDATE_BIN"
     digest=$(sha256sum "$ROLLBACK_CANDIDATE_BIN" | cut -c1-64)
-    # 凭据只在它记的程序摘要正是发布包里这个程序时复用
-    if [[ $mode == release ]] && reused=$(bash .github/scripts/release-proof.sh "$proof") && [[ $reused == "$digest" ]]; then
+    # 凭据只在它记的程序摘要正是发布包里这个程序时复用：按「架构-基准-基准提交-摘要」整串去找
+    if [[ $mode == release ]] && bash .github/scripts/release-proof.sh "$proof-$digest"; then
       echo "$ARCH=$base:$digest" >> "$GITHUB_OUTPUT"
       exit 0
     fi

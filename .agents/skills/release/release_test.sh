@@ -377,26 +377,77 @@ for st in in_progress:4:'v10，还在出包' fail:1:'查不到 v10' completed:1:
   else echo "FAIL plan 只有在出包的 v10（$s）：期望退出码 $want「$msg」，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 done
 rm -f "$W/run-status"; git tag -d v10 >/dev/null; git push -q origin :refs/tags/v10
-git revert --no-edit HEAD >/dev/null; git push -q origin dev
+# 标签打在候选提交上、之后只推了说明的尾提交（main 的绿头是尾提交，见下面 tag_commit）：那一版还在出包时同样已排队，
+# 不给同一份发布内容再打一个号；查不到不当成跑完了
+go_commit="$(git rev-parse HEAD)"
+GIT_COMMITTER_DATE='2020-01-01T00:00:00Z' git tag -a v10 -m v10 HEAD; git push -q origin v10
+echo note >docs/after-tag.md; git add docs/after-tag.md; git commit -q -m docs-tail; git push -q origin dev
+for st in in_progress:4:'v10，还在出包' fail:1:'查不到 v10'; do
+  IFS=: read -r s want msg <<<"$st"
+  echo "$s" >"$W/run-status"
+  rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
+  if [ "$rc" = "$want" ] && grep -q "$msg" "$W/plan.out"; then echo "PASS plan 在出包的 v10 之后只有说明尾提交（$s）：退出码 $want"
+  else echo "FAIL plan 在出包的 v10 之后只有说明尾提交（$s）：期望退出码 $want「$msg」，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+done
+# 那一版出包失败了（跑完、没有 Release）。ship 那时已把 main 推到这个绿头：之后没有新提交就和标签打在绿头上时一样停下等人修，
+# 不换个号把同一份内容自动重发一遍；之后又推了尾提交（多半是修 CI 的）照旧给它取新号重发
+echo completed >"$W/run-status"
+main_was="$(git -C "$W/origin.git" rev-parse main)"; git push -q origin dev:main
+rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
+if [ "$rc" = 1 ] && grep -q '已打过标签 v10' "$W/plan.out"; then echo 'PASS plan 出包失败的 v10 之后没有新提交：不自动换号重发'
+else echo "FAIL plan 出包失败的 v10 之后没有新提交：期望退出码 1「已打过标签 v10」，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+# 新号也不打回已经打过标签的那个提交：v10 是在它身上取的新号（那时它是绿头、main 只到它，候选还没编完）；现在它的
+# 候选有了、号比 v10 新，照样不用，标签打在尾提交上
+git push -q -f origin "$go_commit:main"
+echo fix >docs/after-fail.md; git add docs/after-fail.md; git commit -q -m docs-fix; git push -q origin dev
+printf '[[ $1 == %q ]] || exit 1\ncase $2 in plan) echo v11 ;; v11) echo 80 ;; *) exit 1 ;; esac\n' "$go_commit" >.github/scripts/panel-candidate.sh
+rc="$(bash "$RS" plan >"$W/plan.out" 2>&1 && echo 0 || echo $?)"
+if [ "$rc" = 0 ] && tail -n 1 "$W/plan.out" | grep -Eq "^ship $(git rev-parse HEAD) v20[0-9]{2}\."; then echo 'PASS plan 出包失败的 v10 之后又推了尾提交：取新号重发，不打回已有标签的提交'
+else echo "FAIL plan 出包失败的 v10 之后又推了尾提交：期望退出码 0 与取新号的 ship 行，实际 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
+rm .github/scripts/panel-candidate.sh
+git push -q -f origin "$main_was:main"
+rm -f "$W/run-status"; git tag -d v10 >/dev/null; git push -q origin :refs/tags/v10
+git revert --no-edit "$go_commit" >/dev/null; git push -q origin dev
 # 只改前端页面：统一启动检查；前端加 release.yml：统一启动检查；前端加清单外的 Go：统一启动检查
 mkdir -p panel/frontend/src; echo x >>panel/frontend/src/a.tsx; git add -A; git commit -q -m fe; git push -q origin dev
 fe_commit="$(git rev-parse HEAD)"
 rc=0; bash "$RS" plan >"$W/plan.out" 2>&1 || rc=$?
 if [ "$rc" = 0 ] && grep -q '部署：启动检查' "$W/plan.out"; then echo "PASS plan 只改前端：统一启动检查"
 else echo "FAIL plan 只改前端：期望退出码 0 与统一启动检查，实际 $rc：$(tail -n 3 "$W/plan.out")"; FAILED=1; fi
-# 上版排队时已编完前端，随后又推了说明。只复用同一提交的版本，不能跳过 main 需要的工作流。
+# 上版排队时已编完前端，随后又推了不出 Release 的尾提交（说明、CI、测试）。标签打在编过候选的那个提交上、用它的候选号
+# （出包直接用候选，不重编），main 照样跟到最新的绿提交，尾提交里 main 要用的工作流不落下（2026-12-25：12-25 连发的 8 版里
+# 5 版的标签打在没编过候选的尾提交上，出包各重编 2 到 3 分钟；之前只有 docs 与根目录的 .md 尾提交留给下一版）。
+# plan 最后一行的提交是 main 要快进到的绿头，标签打在哪由 ship 按「提交、版本」再算（见后面 ship 的用例）
 export QUEUE_HEAD=$fe_commit
-printf '[[ $1 == "$QUEUE_HEAD" ]] || exit 1\necho v2020.1.1\n' >.github/scripts/panel-candidate.sh
+printf '[[ $1 == "$QUEUE_HEAD" ]] || exit 1\ncase $2 in plan) echo v2020.1.1 ;; v2020.1.1) echo 80 ;; *) exit 1 ;; esac\n' >.github/scripts/panel-candidate.sh
+tail_plan() { # <用例> <期望的版本，new 是取新号>
+  local last
+  bash "$RS" plan >"$W/plan.out" 2>&1 || true
+  last="$(tail -n 1 "$W/plan.out")"
+  if [ "$2" = new ]; then
+    [[ $last == "ship $(git rev-parse HEAD) v"* && $last != *' v2020.1.1' ]] && grep -q "^提交：$(git rev-parse --short=9 HEAD) " "$W/plan.out"
+  else
+    [ "$last" = "ship $(git rev-parse HEAD) $2" ] && grep -q "^提交：${fe_commit:0:9} " "$W/plan.out"
+  fi && echo "PASS plan $1" || { echo "FAIL plan $1：$(grep '^提交：' "$W/plan.out" | head -n 1)｜$last"; FAILED=1; }
+}
 echo note >docs/queue.md; git add docs/queue.md; git commit -qm docs; git push -q origin dev
-bash "$RS" plan >"$W/plan.out"
-if grep -qx "ship $fe_commit v2020.1.1" "$W/plan.out"; then echo 'PASS 说明尾提交复用前端候选'
-else echo "FAIL 说明尾提交重编：$(tail -1 "$W/plan.out")"; FAILED=1; fi
-bash "$RS" plan HEAD | grep -q "^ship $(git rev-parse HEAD) "
+tail_plan '说明尾提交：标签打在编过候选的前端提交上，main 跟到绿头' v2020.1.1
+# main 已经越过候选提交（上一版失败的标签打在它之后的尾提交上，main 跟到了那里）：标签不往回打，取新号打在绿头上，
+# 标签提交和版本号一样只往前走
+main_was="$(git -C "$W/origin.git" rev-parse main)"; git push -q origin dev:main
+tail_plan 'main 已越过候选提交：标签不往回打，取新号' new
+git push -q -f origin "$main_was:main"
+# 指定提交也不换：给了哪个提交就发哪个，它没有候选就取新号
+if bash "$RS" plan HEAD | tail -n 1 | grep -q "^ship $(git rev-parse HEAD) v" && ! bash "$RS" plan HEAD | tail -n 1 | grep -q ' v2020.1.1$'; then
+  echo 'PASS plan 指定提交：不换成更早的候选提交'
+else echo "FAIL plan 指定提交：$(bash "$RS" plan HEAD 2>&1 | tail -n 1)"; FAILED=1; fi
 printf 'if [[ $1 == "$QUEUE_HEAD" ]]; then echo "::error::候选红了"; exit 1; fi\n' >.github/scripts/release-gate.sh
-bash "$RS" plan | grep -q "^ship $(git rev-parse HEAD) "
+tail_plan '候选提交过不了绿灯闸：标签打在绿头上，取新号' new
 git restore .github/scripts/release-gate.sh
 mkdir -p .github/workflows; echo ci >.github/workflows/check.yml; git add .github/workflows/check.yml; git commit -qm ci; git push -q origin dev
-bash "$RS" plan | grep -q "^ship $(git rev-parse HEAD) "
+tail_plan '尾提交改了 CI：标签仍打在候选提交上，工作流随 main 上去' v2020.1.1
+mkdir -p panel/internal/x; echo t >panel/internal/x/tail_test.go; git add panel/internal/x/tail_test.go; git commit -qm test; git push -q origin dev
+tail_plan '尾提交只改测试：标签仍打在候选提交上' v2020.1.1
 # 时序倒置（候选号不比最新标签大）就取新号完整重编；新号取最新标签加 1 秒、不取此刻：取此刻的话，比它早推的提交候选号
 # 都比它小，后面一版接一版倒置、每版都重编（12-24 连推时 1798115941、1798116106 都比下一个提交的候选号大）
 git tag v2020.1.1579046400 v1
@@ -412,6 +463,46 @@ if [ "$rc" = 4 ] && grep -q 不比已有 "$W/plan.out" && [ "$(git -C "$W/origin
   echo 'PASS ship 版本号比已有标签小：不推'
 else echo "FAIL ship 版本号比已有标签小：退出码 $rc：$(tail -n 2 "$W/plan.out")"; FAILED=1; fi
 git tag -d v2020.1.1579046400 >/dev/null
+# plan 排除了的候选提交，ship 不能凭「它的候选号恰好等于这一版的版本号」把标签打回去（oracle 审查 2026-12-25）：plan 取的
+# 新号是最新标签加 1 秒，可能正是那个候选号（两次推送只隔一两秒时）。在 main 后面的、已有别的 v* 标签的，ship 用 plan 同一个
+# 判断排除（release.sh 的 tag_before_head_ok）；plan 另外排除的（过不了绿灯闸、指定了提交）由 plan 把新号顺延 1 秒错开。
+# 每条都把 plan 的最后一行原样交给 ship，标签要打在绿头上、main 到绿头
+tag_at() { git ls-remote --tags origin "refs/tags/$1^{}" | awk '{print $1}'; }
+plan_ship() { # <用例> <期望 plan 给的版本> [给 plan 指定的提交]
+  local last rc=0 head
+  head="$(git rev-parse HEAD)"
+  bash "$RS" plan ${3:+"$3"} >"$W/plan.out" 2>&1 || true
+  last="$(tail -n 1 "$W/plan.out")"
+  : >"$W/ship.out"
+  # shellcheck disable=SC2086  # 最后一行原样照抄，就是要它分成三个词
+  if [ "$last" = "ship $head $2" ]; then bash "$RS" $last >"$W/ship.out" 2>&1 || rc=$?; else rc='没到 ship'; fi
+  if [ "$rc" = 0 ] && [ "$(tag_at "$2")" = "$head" ] && [ "$(git -C "$W/origin.git" rev-parse main)" = "$head" ]; then echo "PASS plan 到 ship $1"
+  else echo "FAIL plan 到 ship $1：plan 给「$last」（期望版本 $2），ship 退出码 $rc，标签在 $(tag_at "$2" | cut -c1-9)（期望 ${head:0:9}）：$(tail -n 1 "$W/ship.out")"; FAILED=1; fi
+  git push -q origin ":refs/tags/$2" ":refs/tags/rel-claim/$head" 2>/dev/null || true
+  git tag -d "$2" "rel-claim/$head" >/dev/null 2>&1 || true
+  git push -q -f origin "$main_was:main"
+}
+QUEUE_HEAD=$fe_commit
+printf '[[ $1 == "$QUEUE_HEAD" ]] || exit 1\ncase $2 in plan) echo v2020.1.1579046401 ;; v2020.1.1579046401) echo 80 ;; *) exit 1 ;; esac\n' >.github/scripts/panel-candidate.sh
+echo completed >"$W/run-status"
+main_was="$(git -C "$W/origin.git" rev-parse main)"
+# 上一版在候选提交之后的尾提交上取新号、出包失败了，main 已跟到那个尾提交；之后又推了尾提交
+git push -q origin dev:main; git tag v2020.1.1579046400 HEAD
+echo fix >docs/back.md; git add docs/back.md; git commit -qm docs-fix; git push -q origin dev
+plan_ship 'main 已越过候选提交而新号撞上它的候选号：标签不倒退回去' v2020.1.1579046401
+git tag -d v2020.1.1579046400 >/dev/null
+# 上一版就是在候选提交自己身上取的新号（那时它是绿头、候选还没编完）、出包失败了，main 只到它。改前 ship 把新号也选到它身上、
+# 报「已打过标签」，plan 每次又取同一个号，推多少个尾提交都发不出去
+git push -q -f origin "$fe_commit:main"; git tag v2020.1.1579046400 "$fe_commit"
+plan_ship '候选提交已有失败的标签而新号撞上它的候选号：不打回它身上，也不卡死' v2020.1.1579046401
+git tag -d v2020.1.1579046400 >/dev/null
+# 候选提交在 main 前面、没打过标签，只是自己过不了绿灯闸；指定提交时不换成它。两种 plan 都取新号，撞上就顺延 1 秒
+git tag v2020.1.1579046400 v1
+printf 'if [[ $1 == "$QUEUE_HEAD" ]]; then echo "::error::候选红了"; exit 1; fi\n' >.github/scripts/release-gate.sh
+plan_ship '候选提交过不了绿灯闸而新号撞上它的候选号：顺延 1 秒，标签打在绿头上' v2020.1.1579046402
+git restore .github/scripts/release-gate.sh
+plan_ship '指定提交而新号撞上更早候选提交的候选号：顺延 1 秒，不换提交' v2020.1.1579046402 HEAD
+git tag -d v2020.1.1579046400 >/dev/null; rm -f "$W/run-status"
 unset QUEUE_HEAD
 rm .github/scripts/panel-candidate.sh
 mkdir -p .github/workflows; echo x >>.github/workflows/release.yml; git add -A; git commit -q -m fe-rel; git push -q origin dev
@@ -519,6 +610,62 @@ rc=0; bash "$RS" plan >"$W/p.out" 2>&1 || rc=$?
 if [ "$rc" != 3 ] && ! grep -q '发版暂停' "$W/p.out"; then echo "PASS 发版暂停已撤：plan 照常（退出码 $rc）"
 else echo "FAIL 发版暂停已撤：$rc：$(tail -n 1 "$W/p.out")"; FAILED=1; fi
 echo AUTO_RELEASE=on >.github/auto-release.env; git add -A; git commit -q -m off; git push -q origin dev
+# ship 把标签打在哪（2026-12-25）：<提交> 是 main 要快进到的绿头；它往回最后一个改了发布输入的提交的候选号正是 <版本> 时，
+# 标签打在那个提交上（出包直接用它的候选），main 照样到 <提交>，认领标签仍按 <提交> 记。之后 dev 上还有会出 Release 的改动时打印
+# 「preverify dev」：它们推送时回滚预验证对着的是更早的基准，auto-release.yml 据此让 dev 头对着刚打标签的这一版补验一次
+cm2() { local f; for f in "${@:2}"; do mkdir -p "$(dirname "$f")"; echo x >>"$f"; git add "$f"; done; git commit -q -m "$1"; git rev-parse HEAD; }
+shipped() { # <用例> <ship 的提交> <版本> <期望标签打在的提交> <期望有没有 preverify：yes|no>
+  local rc=0 pre=no
+  bash "$RS" ship "$2" "$3" >"$W/ship.out" 2>&1 || rc=$?
+  ! grep -qx 'preverify dev' "$W/ship.out" || pre=yes
+  if [ "$rc" = 0 ] && grep -qx "version $3" "$W/ship.out" && [ "$(tag_at "$3")" = "$4" ] && [ "$pre" = "$5" ] &&
+     [ "$(git -C "$W/origin.git" rev-parse main)" = "$2" ] && [ -n "$(git ls-remote --tags origin "refs/tags/rel-claim/$2")" ]; then
+    echo "PASS ship $1"
+  else
+    echo "FAIL ship $1：退出码 $rc，标签在 $(tag_at "$3" | cut -c1-9)（期望 ${4:0:9}），main 在 $(git -C "$W/origin.git" rev-parse --short=9 main)（期望 ${2:0:9}），preverify $pre（期望 $5）：$(tail -n 2 "$W/ship.out" | paste -sd'|')"
+    FAILED=1
+  fi
+}
+printf '[[ $1 == "$QUEUE_HEAD" && $2 == "$CAND" ]] || exit 1\necho 80\n' >.github/scripts/panel-candidate.sh
+fe2="$(cm2 fe2 panel/frontend/src/b.tsx)"; t2="$(cm2 tail2 docs/tail.md .github/workflows/tail.yml panel/internal/x/tail2_test.go)"
+cm2 tail3 docs/tail3.md >/dev/null; git push -q origin dev
+QUEUE_HEAD=$fe2 CAND=v2099.1.4 shipped '尾提交不出 Release：标签打在候选提交上，main 到绿头；之后只有说明，不补验' "$t2" v2099.1.4 "$fe2" no
+# 版本号照样按 ship 的那个提交读得到（release skill「版本号以 git 为准」）
+got="$(bash "$RS" version "$t2" 2>&1 || true)"
+if [ "$got" = v2099.1.4 ]; then echo "PASS version：main 的绿头读到打在候选提交上的标签"; else echo "FAIL version 绿头：$got"; FAILED=1; fi
+# 之后 dev 上还有会出 Release 的改动：打印 preverify dev
+fe3="$(cm2 fe3 panel/frontend/src/c.tsx)"; t3="$(cm2 tail4 .agents/skills/x/run.sh)"; go4="$(cm2 go4 panel/internal/x/d.go)"; git push -q origin dev
+QUEUE_HEAD=$fe3 CAND=v2099.1.5 shipped '之后还有会出 Release 的改动：让 dev 头补验' "$t3" v2099.1.5 "$fe3" yes
+# 标签提交没有这一版的候选（取了新号、要完整重编）：标签打在 <提交> 自己身上，不越过改了发布输入的提交去用更早的候选；
+# 这一版的程序要等出完包才有，现在补验对不上，不打印 preverify dev
+go5="$(cm2 go5 panel/internal/x/e.go)"; git push -q origin dev
+QUEUE_HEAD=$fe3 CAND=v2099.1.6 shipped '没有候选：标签打在提交自己身上，不补验' "$go4" v2099.1.6 "$go4" no
+# 同一个绿头两路同时 ship、标签落点不同：别的发版没取到候选，取了新号 v2099.1.7 打在绿头上；这一路用候选号打在候选提交上。
+# 认领标签按 <提交>（main 要到的绿头）记，两路撞在同一个名字上，只上去一路；按标签提交记的话两个名字不同、main 又已经
+# 在这个提交上（git 当成没变、不看租约），两个版本都会上去
+fe6="$(cm2 fe6 panel/frontend/src/f.tsx)"; t6="$(cm2 tail6 docs/tail6.md)"; git push -q origin dev
+git config core.hooksPath "$W/hooks"
+cat >"$W/hooks/reference-transaction" <<HOOK
+#!/usr/bin/env bash
+[ "\$1" = committed ] && grep -q ' refs/tags/v2099.1.8\$' || exit 0
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+git -C "$W/origin.git" update-ref refs/heads/main $t6
+git -C "$W/origin.git" tag v2099.1.7 $t6
+git -C "$W/origin.git" tag -a -m other rel-claim/$t6 $t6
+rm -f -- "$W/hooks/reference-transaction"
+HOOK
+chmod +x "$W/hooks/reference-transaction"
+rc=0; QUEUE_HEAD=$fe6 CAND=v2099.1.8 bash "$RS" ship "$t6" v2099.1.8 >"$W/ship.out" 2>&1 || rc=$?
+if [ "$rc" = 4 ] && [ "$(git ls-remote --tags origin 'v2099.1.[78]' | awk '{print $2}')" = refs/tags/v2099.1.7 ]; then echo 'PASS ship 同一个绿头两路、标签落点不同：只上去一路'
+else echo "FAIL ship 同一个绿头两路、标签落点不同：期望退出码 4 且 origin 只有 v2099.1.7，实际 $rc：$(git ls-remote --tags origin 'v2099.1.[78]' | awk '{print $2}' | paste -sd' ')；$(tail -n 2 "$W/ship.out" | paste -sd'|')"; FAILED=1; fi
+git config --unset core.hooksPath; rm -f "$W/hooks/reference-transaction"
+git push -q origin :refs/tags/v2099.1.7 ":refs/tags/rel-claim/$t6" 2>/dev/null || true; git tag -d v2099.1.7 v2099.1.8 >/dev/null 2>&1 || true
+# 上一次 ship 在本地打好了这一版的标签、推送出错什么都没上去：重跑照样打在候选提交上，不把自己上次打的标签当成
+# 「候选提交已打过别的标签」而改打绿头、再报本地标签指向别的提交
+fe7="$(cm2 fe7 panel/frontend/src/g.tsx)"; t7="$(cm2 tail7 docs/tail7.md)"; git push -q origin dev
+git tag -a -m v2099.1.9 v2099.1.9 "$fe7"
+QUEUE_HEAD=$fe7 CAND=v2099.1.9 shipped '重跑：候选提交上已有这一版的本地标签，照样打在它身上' "$t7" v2099.1.9 "$fe7" no
+unset QUEUE_HEAD; rm .github/scripts/panel-candidate.sh
 # 跟进线程（尾注与 2026-12-19 之前登记的 track/）：x1 → x2 → x3 三个版本，old 在 TRACK_SINCE 之前；a 尾注 a1；
 #   b 尾注 a2 后登记接手 b2；c 是没尾注的 squash 合并、登记 c1；d 改了发布包却没有线程；e 只改说明、没有线程；
 #   f、l、m、h 各有尾注（h 与 a 同一个线程）；p 只改节点端（pdnd）；g 在 x3 里

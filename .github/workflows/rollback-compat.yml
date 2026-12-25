@@ -4,6 +4,9 @@ name: Rollback compat
 # 红了就是这一版有旧程序扛不住的迁移：拆成两步，或经用户确认在 panel/db/ROLLBACK-BREAKING 登记「这一版回滚要退库」。
 # 它和别的 dev workflow 一样进发版绿灯闸（release-gate.sh），没处理就发不出去。
 # dev 推送对预测基准（release.sh predicted-base）的两个架构真实发布包实跑，正式发版用同一基准时直接复用凭据，基准变了重跑。
+# workflow_dispatch 在 dev 上跑同一个 candidate job：打完标签后 dev 上还有没进这一版的出包改动时，auto-release.yml 的
+# preverify job 派发一次，让 dev 头对着刚打标签的这一版再验（那些改动推送时对着的是更早的基准）。这一次不进绿灯闸
+# （release-gate.sh 只认 dev 的推送），只交凭据；出包时由 release-proof.sh 认。
 # dev 推送的触发范围照 release.sh 的 NO_RELEASE_PATHS 取反：凡是会出 Release 的改动都先在这里验证（发版流水线合并第 1 步，
 # 2026-12-19；之前只改部署脚本、前端或 proto 的版本在出包时重跑 4 到 5 分钟），另加回滚兼容自己用到的测试与脚本。
 # PR 仍做源码演练，不能作发版凭据。
