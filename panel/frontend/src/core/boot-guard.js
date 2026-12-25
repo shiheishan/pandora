@@ -6,6 +6,7 @@
 // 页面 load 后再等 5 秒还没设，才把收集到的报错（最多 3 条）连同原因发到本入口的 POST v1/client-errors（source=boot）。
 // 只发报错本身与 hash 路由的模块名，发不出去就算了。
 // 老浏览器（不支持 module、入口语法错误）另在 load 时把白屏换成换浏览器的提示（见 notice）。
+// 入口页自己的脚本没拿到（缓存里的旧入口页要旧文件）时先自动整页刷新一次（见 renew），刷了还不行才上报。
 ;(function () {
   if (!window.addEventListener || !window.XMLHttpRequest) return
   var errors = [], sent = false
@@ -17,6 +18,26 @@
     return name ? 'at ' + name + ':' + (line || 0) + ':' + (col || 0) : ''
   }
 
+  // 入口页自己的脚本没拿到：多半是浏览器拿着缓存里的旧入口页，来要已被新版本换掉的文件。
+  // 后退、恢复标签页时浏览器不向服务器核对入口页（no-cache 也一样），旧文件名在新版本里是 404，用户看到的是白屏。
+  // 整页刷新会重新核对入口页、拿到新文件名，所以自动刷新一次，hash 不变，人落在原来要去的页面。
+  // 防循环与 shell/stale.ts 共用一把记号（键名与 30 秒间隔两边同改，守卫 tests/boot-guard.test.ts）：
+  // 30 秒内刷过或存储用不了就不刷，照旧 5 秒后上报。只认本入口 assets/ 下的脚本：
+  // 扩展注入、被 CSP 拦下的脚本也会走到这里，为它们刷新没有用。
+  function renew(src) {
+    try {
+      var here = String(location.href).split('#')[0].split('?')[0]
+      if (String(src).indexOf(here.slice(0, here.lastIndexOf('/') + 1) + 'assets/') !== 0) return
+      var store = window.sessionStorage, now = new Date().getTime(), last = store.getItem('pandora-stale-reload')
+      if (last !== null && now - Number(last) < 30000 && now >= Number(last)) return
+      store.setItem('pandora-stale-reload', String(now))
+      location.reload()
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    } catch (e) {
+      // 存储用不了（隐私模式、被禁用）：不自动刷，免得刷成死循环
+    }
+  }
+
   // 捕获阶段：脚本与样式表加载失败的 error 事件不冒泡，只在捕获阶段看得到
   function onError(event) {
     if (window.__pandoraBooted || errors.length >= 3) return
@@ -25,6 +46,7 @@
     if (target && target.tagName) {
       if (target.tagName !== 'SCRIPT' && target.tagName !== 'LINK') return
       errors.push({ name: 'LoadError', message: target.tagName.toLowerCase() + ' failed to load', at: where(target.src || target.href) })
+      if (target.tagName === 'SCRIPT') renew(target.src)
       return
     }
     var thrown = event.error

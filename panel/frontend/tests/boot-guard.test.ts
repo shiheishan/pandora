@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from 'acorn'
 import { describe, expect, it } from 'vitest'
 import { BOOTED_FLAG } from '../src/shell/crash-report'
+import { RELOAD_GAP_MS, RELOAD_KEY } from '../src/shell/stale'
 import { bootGuardFileName, es5Script, themeBootFileName } from '../vite.config'
 
 const source = readFileSync(new URL('../src/core/boot-guard.js', import.meta.url), 'utf8')
@@ -13,18 +14,20 @@ interface Sent {
   body: { source: string; name: string; message: string; stack: string; page: string; probe: string }
 }
 
-/** 在假的 window 里跑哨兵；返回触发事件、推进计时器的把手与发出的请求 */
-function boot(opts: { noModule?: boolean; hash?: string } = {}) {
+/** 在假的 window 里跑哨兵；返回触发事件、推进计时器的把手与发出的请求。stored 是标签页存储里已有的值，null 表示存储用不了 */
+function boot(opts: { noModule?: boolean; hash?: string; stored?: Record<string, string> | null } = {}) {
   const listeners: Record<string, ((e: unknown) => void)[]> = {}
   const timers: (() => void)[] = []
   const sent: Sent[] = []
+  const stored = opts.stored === undefined ? {} : opts.stored
+  let reloads = 0
   const window: Record<string, unknown> = {
     addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
     setTimeout: (fn: () => void, ms: number) => {
       expect(ms).toBe(5000)
       timers.push(fn)
     },
-    location: { hash: opts.hash ?? '' },
+    location: { hash: opts.hash ?? '', href: `https://x/p/${opts.hash ?? ''}`, reload: () => void (reloads += 1) },
     XMLHttpRequest: class {
       private m = ''
       private u = ''
@@ -63,10 +66,18 @@ function boot(opts: { noModule?: boolean; hash?: string } = {}) {
   // 浏览器里全局对象就是 window：脚本直接用的 XMLHttpRequest、document 都从这里取
   window.window = window
   window.document = document
+  Object.defineProperty(window, 'sessionStorage', {
+    get: () => {
+      if (!stored) throw new Error('SecurityError')
+      return { getItem: (k: string) => stored[k] ?? null, setItem: (k: string, v: string) => void (stored[k] = v) }
+    },
+  })
   runInNewContext(source, window)
   return {
     window,
     sent,
+    stored,
+    reloads: () => reloads,
     htmlAttrs,
     /** #root 里现在显示的文字（提示卡的标题与正文）；空串是没换掉 */
     shown: () => root.children.flatMap((c) => c.children.map((p) => p.textContent)).join('\n'),
@@ -124,6 +135,53 @@ describe('boot-guard.js（启动哨兵）', () => {
     g.fire('error', { target: { tagName: 'IMG', src: 'https://x/a.png' } })
     g.loadAndWait()
     expect(g.sent[0]?.body).toMatchObject({ name: 'LoadError', message: 'script failed to load', stack: 'LoadError: script failed to load at index-AB.js:0:0' })
+  })
+
+  const ENTRY = { target: { tagName: 'SCRIPT', src: 'https://x/p/assets/index-AB.js' } }
+
+  it('入口页自己的脚本没拿到（缓存里的旧入口页要旧文件）：整页刷新一次，记下时间', () => {
+    const g = boot({ hash: '#/subs' })
+    const before = Date.now()
+    g.fire('error', { target: { tagName: 'SCRIPT', src: 'https://x/p/assets/theme-boot-0a.js' } })
+    g.fire('error', ENTRY)
+    expect(g.reloads()).toBe(1)
+    expect(Object.keys(g.stored ?? {})).toEqual([RELOAD_KEY])
+    expect(Number(g.stored?.[RELOAD_KEY])).toBeGreaterThanOrEqual(before)
+  })
+
+  it('与 shell/stale.ts 同一把记号：30 秒内刷过就不再刷、照旧上报，过了 30 秒可以再刷', () => {
+    const just = boot({ stored: { [RELOAD_KEY]: String(Date.now() - RELOAD_GAP_MS + 5000) } })
+    just.fire('error', ENTRY)
+    just.loadAndWait()
+    expect(just.reloads()).toBe(0)
+    expect(just.sent.map((s) => s.body.name)).toEqual(['LoadError'])
+    const later = boot({ stored: { [RELOAD_KEY]: String(Date.now() - RELOAD_GAP_MS - 5000) } })
+    later.fire('error', ENTRY)
+    expect(later.reloads()).toBe(1)
+    // 记号坏了、时钟回拨：照 mayAutoReload 的口径，可以刷
+    for (const odd of ['abc', String(Date.now() + 60_000)]) {
+      const g = boot({ stored: { [RELOAD_KEY]: odd } })
+      g.fire('error', ENTRY)
+      expect(g.reloads()).toBe(1)
+    }
+  })
+
+  it('不为这些刷新：别处来的脚本（扩展注入的）、样式表、抛出的报错、存储用不了、入口已起来', () => {
+    const others = boot()
+    others.fire('error', { target: { tagName: 'SCRIPT', src: 'https://other.example/assets/inject.js' } })
+    others.fire('error', { target: { tagName: 'SCRIPT', src: 'https://x/assets/index-AB.js' } }) // 同源但不在本入口目录下
+    others.fire('error', { target: { tagName: 'LINK', href: 'https://x/p/assets/index-AB.css' } })
+    others.fire('error', { target: others.window, error: new Error('x'), message: 'x' })
+    expect(others.reloads()).toBe(0)
+    const noStore = boot({ stored: null })
+    noStore.fire('error', ENTRY)
+    noStore.loadAndWait()
+    expect(noStore.reloads()).toBe(0)
+    expect(noStore.sent.map((s) => s.body.name)).toEqual(['LoadError'])
+    const booted = boot()
+    booted.window[BOOTED_FLAG] = true
+    booted.fire('error', ENTRY)
+    expect(booted.reloads()).toBe(0)
   })
 
   it('没有报错：不支持 module 报 NoModule，支持就报超时；只报一次', () => {

@@ -5,9 +5,11 @@
 //    这样不会在用户填表中途突然刷新，也赶在旧分包被删、接口形状变了之前换掉。
 // 防循环：自动刷新在同一标签页内 30 秒内最多一次（sessionStorage 记时间，不含任何秘密）；
 // 刷了还取不到就交给各边界显示「刷新页面」按钮。
+// 入口还没起来时（缓存里的旧入口页要旧文件）这里的代码没机会跑，由 core/boot-guard.js 的 renew 刷新，
+// 它只能写 ES5、不能 import，所以把键名与间隔抄了一份：改这里的 RELOAD_KEY、RELOAD_GAP_MS 时那边同改。
 // ---------------------------------------------------------------------------
 
-const RELOAD_KEY = 'pandora-stale-reload'
+export const RELOAD_KEY = 'pandora-stale-reload'
 export const RELOAD_GAP_MS = 30_000
 export const CHECK_INTERVAL_MS = 10 * 60_000
 
