@@ -127,7 +127,7 @@ export async function text(l: Locator): Promise<string> {
 //  页面每 3 秒查一次订单，付完自己走到完成页——测试不替它跳
 // ----------------------------------------------------------------------------
 export async function payByCashier(scope: Page | Locator, world: World, amount: string): Promise<string> {
-  const link = scope.getByRole('link', { name: /在这台电脑上付款|^打开.+付款/ })
+  const link = scope.getByRole('link', { name: /^在这台电脑上打开收银台$|^打开.+付款$/ })
   await expect(link).toBeVisible({ timeout: 15_000 })
   const href = await link.getAttribute('href')
   if (!href) throw new Error('付款链接没有地址')

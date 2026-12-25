@@ -46,8 +46,9 @@ const intentSchema = z.object({
 
 // ---------------------------------------------------------------------------
 // 付款面板（原型 pay）：确认页的付款页与订单页、钱包的支付弹窗共用。
-//   一屏只有金额、倒计时和一件要做的事：手机点了「付款」直接去收银台（pay-launch.ts），退回来是「打开支付宝付款」（顶层 GET 跳收银台），电脑是收银台地址的二维码；
-//   放不进二维码（易支付地址带签名、回跳与商品名，常常很长）时退回「打开付款页」，收银台页面上自己有码。
+//   一屏只有金额、倒计时和一件要做的事：手机点了「付款」直接去收银台（pay-launch.ts），退回来是「打开支付宝付款」（顶层 GET 跳收银台）；
+//   电脑是「在这台电脑上打开收银台」（整页跳过去，收银台上有支付宝、微信自己的付款码），收银台网址的二维码退成次选：手机微信、支付宝扫这种第三方网址常被拦（xiaobai 12-25 定）。
+//   换线路被拒时回到原来那条线路：按它重新发起一次（同渠道同金额的在途意图服务端直接复用），照旧显示付款按钮与二维码，旁边写被拒的原因（12-25）。
 //   其余的路（我已付款、换条线路、换个付款方式、改用余额……）收进「付款遇到问题？」；发起失败时直接摊开。
 //   付完回到这里会自动更新（每 3 秒查一次订单）；打开过收银台以后「我已付款」单独露出来，点了主动查单。
 // pay 不幂等，但服务层对同渠道复用在途意图（reused=true），重进页面是安全的。
@@ -121,13 +122,13 @@ function Head({ label, amount, children }: { label: string; amount: string; chil
   )
 }
 
-/** 付款页的加载占位：金额、倒计时、二维码或按钮，位置和加载完的一样 */
+/** 付款页的加载占位：金额、倒计时、打开收银台的按钮，位置和加载完的一样 */
 export function PayPanelSkeleton() {
   return (
     <SkeletonOf label="付款信息加载中">
       <div className={PANEL}>
         <Head label="支付宝付款" amount="¥00.00">请在 00:00 内付完</Head>
-        {onPhone() ? <button type="button" className="h-14 w-full rounded-xl" /> : <svg className={QR} />}
+        <button type="button" className="h-14 w-full rounded-xl" />
         <span>付款遇到问题？</span>
       </div>
     </SkeletonOf>
@@ -156,6 +157,10 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
   const cancel = useCancelOrder()
   const methods = usePaymentMethods(amount)
   const [proposal, setProposal] = useState<Attempt | null>(null)
+  // 换线路被拒的原因：被拒后按原来那条线路重新发起（pay.mutate 换掉了 mutation 状态，原来那笔的地址跟着没了），这里留着原因给客户看
+  const [rejected, setRejected] = useState<unknown>(null)
+  // 最近一次发起成功用的方式（换线路被拒时回到它）
+  const lastOk = useRef(initial)
   const api = useApi()
   const started = useRef(false)
   // 这次发起是用户刚点出来的：拿到收银台地址就直接去（手机上的支付宝、微信）；用掉一次就没了
@@ -185,6 +190,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       return result
     },
     onSuccess: (result, { method }) => {
+      lastOk.current = method
       rememberMethod(method)
       const go = launch.current && mounted.current
       launch.current = false
@@ -194,7 +200,16 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
     },
     onError: (e, attempt) => {
       if (isApiError(e, 'price_changed')) void methods.refetch()
-      if (attempt.replaceId) return
+      if (attempt.replaceId) {
+        // 换线路被拒：按原来那条线路重新发起。原来那笔还在就原样复用（reused）；已被别处换掉时服务端回 payment_unverified 带 replace_intent_id，走「已有另一笔待付款」；
+        // 渠道建单失败（原来那笔已作废）时在原来那条线路上重建。过了付款期限的不再发起，照常给取消
+        if (isPaymentLapsed(e)) return
+        setRejected(e)
+        launch.current = false
+        if (retryTimer.current) clearTimeout(retryTimer.current)
+        retryTimer.current = setTimeout(() => pay.mutate({ method: lastOk.current }), 0)
+        return
+      }
       const action = payFailureAction(e, attemptsRef.current)
       if (action.kind === 'retry_later') {
         if (retryTimer.current) clearTimeout(retryTimer.current)
@@ -255,6 +270,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
     !isApiError(pay.error, 'payment_in_progress') &&
     !(isApiError(pay.error, 'conflict') && (superseded || conflictRefreshFailed))
   const retryPay = () => {
+    setRejected(null)
     attemptsRef.current = 0
     setAttempts(0)
     setSuperseded(false)
@@ -285,6 +301,8 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
   // 链上 USDT 的收银台上才有收款地址与它自己的二维码，钱包扫我们的码（收银台网址）没用：只给打开收银台的按钮
   const onChain = isOnChainMethod(method)
   const qr = redirect && !onChain ? <QrCode value={redirect} label={`用${method.label}扫码付款`} className={QR} /> : null
+  // 电脑上的主按钮：整页跳到收银台
+  const openLabel = onChain ? '打开收银台' : phone ? `打开${method.label}付款` : '在这台电脑上打开收银台'
 
   function check() {
     setOutcome(null)
@@ -305,6 +323,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       <Btn tone="soft" full onClick={check} busy={query.isPending}>我已付款，核实结果</Btn>
       {checked}
       <Btn full disabled={query.isPending} onClick={() => {
+        setRejected(null)
         launch.current = true
         pay.mutate({ method, replaceId: previous.replace_intent_id })
       }}>我还没付，换线路付 {formatMoney(finalAmount)}</Btn>
@@ -317,6 +336,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       <p className={cn(NOTE, 'bg-warn-soft text-warn')}>已经付了或不确定有没有扣款，请返回点「我已付款」核实。换了以后不要再用原来的付款链接或二维码。</p>
       <Btn tone="hot" full onClick={() => {
         setProposal(null)
+        setRejected(null)
         setOutcome(null)
         setOpened(false)
         launch.current = true
@@ -354,6 +374,11 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
       {onChain && !closed && (
         <p className={cn(NOTE, 'bg-warn-soft text-warn')}>付多少 USDT 以收银台上的为准。{usdtTransferNote(method)}</p>
       )}
+      {rejected !== null && !error && (
+        <p className={cn(NOTE, 'bg-destructive-soft text-destructive')} role="alert">
+          没换成线路：{isApiError(rejected, 'payment_unverified') ? '渠道还没确认原来那笔有没有付，为防重复扣款先不换。' : payErrorText(rejected).replace(/[。.]?$/, '。')}原来那条线路还能接着付。
+        </p>
+      )}
       {!inProgressWaiting && error ? (
         <>
           <p className={cn(NOTE, 'bg-destructive-soft text-destructive')} role="alert">
@@ -381,31 +406,34 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
           )}
         </>
       ) : !redirect || inProgressWaiting ? (
-        // 占着按钮或二维码的位置，备好了页面不跳
+        // 占着按钮的位置，备好了页面不跳
         <div role="status" aria-label={inProgressWaiting ? '正在发起支付，请稍候…' : '正在准备付款…'}>
-          {phone || onChain ? (
-            <Btn tone="hot" full busy>
-              打开{onChain ? '收银台' : `${method.label}付款`}
-            </Btn>
-          ) : (
-            <div className={cn(QR, 'bg-sunken')} />
-          )}
+          <Btn tone="hot" full busy>
+            {openLabel}
+          </Btn>
           {inProgressWaiting && <div className="pt-3 text-muted-foreground">正在发起支付，请稍候…</div>}
         </div>
-      ) : phone || onChain || !qr ? (
-        <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
-          打开{onChain ? '收银台' : `${method.label}${phone ? '付款' : '付款页'}`}
-        </Btn>
       ) : (
-        <div className="flex animate-enter flex-col gap-3">
-          {qr}
-          <p className="text-body font-semibold">用手机{method.label}扫码付款</p>
-          <p className="text-muted-foreground">
-            没带手机？
-            <a className={LINK} href={redirect} onClick={() => setOpened(true)} id="btn-open-pay-here">
-              在这台电脑上付款
-            </a>
-          </p>
+        <div className="flex flex-col gap-3">
+          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+            {openLabel}
+          </Btn>
+          {!phone && !onChain && (
+            <>
+              <p className="text-muted-foreground">收银台上有{method.label}付款码，用手机{method.label}扫它付款</p>
+              {qr && (
+                <button type="button" className={cn(LINK, 'mx-auto')} onClick={() => setScan((v) => !v)} aria-expanded={scan}>
+                  {scan ? '收起二维码' : '用手机扫码打开收银台'}
+                </button>
+              )}
+              {scan && qr && (
+                <div className="flex animate-enter flex-col gap-3">
+                  {qr}
+                  <p className="text-muted-foreground">手机提示风险或打不开时，改点上面的按钮</p>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
       {opened && !closed && (
@@ -425,7 +453,7 @@ export function PayPanel({ orderId, amount, method: initial, returnUrl, onPaid, 
         </Btn>
       )}
       {ways &&
-        (error ? (
+        (error || rejected !== null ? (
           ways
         ) : (
           <More label="付款遇到问题？" buttonClassName="mx-auto">
