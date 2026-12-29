@@ -21,7 +21,17 @@ import (
 	"github.com/aegispanel/nodeagent/core"
 )
 
-func rawString(m map[string]any, key string) string { s, _ := m[key].(string); return s }
+func rawStringStrict(m map[string]any, key string) (string, bool, error) {
+	v, ok := m[key]
+	if !ok {
+		return "", false, nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", true, fmt.Errorf("v6core: %s must be a string", key)
+	}
+	return s, true, nil
+}
 func rawBool(m map[string]any, key string) (bool, bool) {
 	v, ok := m[key]
 	if !ok {
@@ -32,7 +42,7 @@ func rawBool(m map[string]any, key string) (bool, bool) {
 }
 func rawBoolStrict(m map[string]any, key string) (bool, bool, error) {
 	v, ok := m[key]
-	if !ok || v == nil {
+	if !ok {
 		return false, false, nil
 	}
 	b, ok := v.(bool)
@@ -43,7 +53,7 @@ func rawBoolStrict(m map[string]any, key string) (bool, bool, error) {
 }
 func rawIntStrict(m map[string]any, key string) (int, bool, error) {
 	v, ok := m[key]
-	if !ok || v == nil {
+	if !ok {
 		return 0, false, nil
 	}
 	var n int64
@@ -89,8 +99,11 @@ func rawIntStrict(m map[string]any, key string) (int, bool, error) {
 }
 func rawDurationSecondsStrict(m map[string]any, key string, minSec, maxSec int) (int, bool, error) {
 	v, ok := m[key]
-	if !ok || v == nil {
+	if !ok {
 		return 0, false, nil
+	}
+	if v == nil {
+		return 0, true, fmt.Errorf("v6core: invalid %s", key)
 	}
 	if s, isString := v.(string); isString {
 		s = strings.TrimSpace(s)
@@ -142,6 +155,56 @@ func rawStringSlice(m map[string]any, key string) ([]string, bool) {
 		return append([]string(nil), a...), true
 	}
 	return nil, false
+}
+func validateCommonStringMap(raw map[string]any, key string) error {
+	v, ok := raw[key]
+	if !ok {
+		return nil
+	}
+	switch m := v.(type) {
+	case map[string]string:
+		if m == nil {
+			return fmt.Errorf("v6core: %s must be a string map", key)
+		}
+		return nil
+	case map[string]any:
+		if m == nil {
+			return fmt.Errorf("v6core: %s must be a string map", key)
+		}
+		for _, item := range m {
+			if _, isString := item.(string); !isString {
+				return fmt.Errorf("v6core: %s values must be strings", key)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("v6core: %s must be a string map", key)
+	}
+}
+func validateOptionalStringSlice(raw map[string]any, key string) error {
+	v, ok := raw[key]
+	if !ok {
+		return nil
+	}
+	switch s := v.(type) {
+	case []string:
+		if s == nil {
+			return fmt.Errorf("v6core: %s must be a string array", key)
+		}
+		return nil
+	case []any:
+		if s == nil {
+			return fmt.Errorf("v6core: %s must be a string array", key)
+		}
+		for _, item := range s {
+			if _, isString := item.(string); !isString {
+				return fmt.Errorf("v6core: %s must be a string array", key)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("v6core: %s must be a string array", key)
+	}
 }
 func hasNonEmpty(m map[string]any, key string) bool {
 	v, ok := m[key]
@@ -352,13 +415,16 @@ func RenderUsersFile(spec *TranslatedInbound, users []core.User) ([]byte, []stri
 			}
 			secrets = append(secrets, u.UUID)
 		}
-	case UsersProtoAnyTLS, UsersProtoHysteria2, UsersProtoHY3, UsersProtoFless, UsersProtoFraw, UsersProtoTsubasa:
+	case UsersProtoAnyTLS, UsersProtoTrojan, UsersProtoHysteria2, UsersProtoHY3, UsersProtoFless, UsersProtoFraw, UsersProtoTsubasa:
 		for _, u := range sorted {
 			line("user", fmt.Sprintf("%d", u.ID), "password", u.UUID)
 			secrets = append(secrets, u.UUID)
 		}
 	case UsersProtoNaive:
 		for _, u := range sorted {
+			if strings.ContainsRune(u.UUID, ':') {
+				return nil, nil, fmt.Errorf("v6core: naive user credential must not contain ':'")
+			}
 			line("user", fmt.Sprintf("%d", u.ID), "password", u.UUID+":"+u.UUID)
 			secrets = append(secrets, u.UUID, u.UUID+":"+u.UUID)
 		}
@@ -508,11 +574,11 @@ func writeResolvedCert(dir, certName, keyName string, pair tls.Certificate, cert
 	if err != nil {
 		return nil, err
 	}
-	kp, err := WriteSecretFileAtomic(dir, keyName, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kpem}))
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kpem})
+	kp, err := WriteSecretFileAtomic(dir, keyName, keyPEM)
 	if err != nil {
 		return nil, err
 	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kpem})
 	return &ResolvedCert{CertPath: cp, KeyPath: kp, KeyPEM: keyPEM, NotAfter: leaf.NotAfter, Digest: certDigest(certPEM, keyPEM)}, nil
 }
 func certDigest(certPEM, keyPEM []byte) string {

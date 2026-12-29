@@ -2,6 +2,7 @@ package v6core
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"log/slog"
 	"strconv"
@@ -10,10 +11,12 @@ import (
 )
 
 const (
-	stderrQueueSize            = 16384
-	maxTrafficFrameRows uint64 = 8192
-	maxOnlineFrameRows  uint64 = 16384
-	maxPreallocRows            = 4096
+	stderrStructQueueSize        = 32768
+	stderrLogQueueSize           = 4096
+	maxStderrLineBytes           = 1024 * 1024
+	maxTrafficFrameRows   uint64 = 8192
+	maxOnlineFrameRows    uint64 = 16384
+	maxPreallocRows              = 4096
 )
 
 type trafficSnapshotRow struct {
@@ -41,29 +44,39 @@ type onlineSnapshot struct {
 }
 
 type reloadResult struct {
-	OK     bool
-	Reason string
+	OK       bool
+	Reason   string
+	SourceID string
 }
 
-// stderrParser owns no engine mutex. The reader only transfers lines, while
-// this parser validates complete frames before invoking callbacks.
+// stderrParser 不持有任何 Engine 互斥锁。读协程仅负责把行分流到结构化/日志两条独立队列，
+// 解析协程按 FIFO 顺序校验完整帧后触发回调。
 type stderrParser struct {
-	lines       chan string
-	priority    chan string
-	activeEpoch uint64
-	redactor    Redactor
-	logger      *slog.Logger
-	onTraffic   func(trafficSnapshot)
-	onOnline    func(onlineSnapshot)
-	onReload    func(reloadResult)
+	structCh            chan string
+	logCh               chan string
+	activeEpoch         uint64
+	redactor            Redactor
+	logger              *slog.Logger
+	onTraffic           func(trafficSnapshot)
+	onOnline            func(onlineSnapshot)
+	onReload            func(reloadResult)
+	onDefense           func(defenseSnapshot)
+	onDefenseReload     func(defenseReloadResult)
 	traffic             *trafficFrameState
 	online              *onlineFrameState
+	defense             *defenseFrameState
 	multiWorker         bool
 	lastTraffic         uint64
 	lastOnline          uint64
+	lastDefense         uint64
 	lastTrafficBySource map[string]uint64
 	lastOnlineBySource  map[string]uint64
+	lastDefenseBySource map[string]uint64
 	discarded           atomic.Uint64
+	discardedTraffic    atomic.Uint64
+	discardedOnline     atomic.Uint64
+	discardedDefense    atomic.Uint64
+	readDone            chan struct{}
 	done                chan struct{}
 }
 
@@ -93,77 +106,130 @@ func newStderrParserWithWorkers(epoch uint64, redactor Redactor, logger *slog.Lo
 		redactor = noopRedactor{}
 	}
 	p := &stderrParser{
-		lines: make(chan string, stderrQueueSize), priority: make(chan string, 1024), activeEpoch: epoch, redactor: redactor, logger: logger,
-		onTraffic: onTraffic, onOnline: onOnline, onReload: onReload,
+		structCh:            make(chan string, stderrStructQueueSize),
+		logCh:               make(chan string, stderrLogQueueSize),
+		activeEpoch:         epoch,
+		redactor:            redactor,
+		logger:              logger,
+		onTraffic:           onTraffic,
+		onOnline:            onOnline,
+		onReload:            onReload,
 		multiWorker:         multiWorker,
 		lastTrafficBySource: make(map[string]uint64),
 		lastOnlineBySource:  make(map[string]uint64),
+		lastDefenseBySource: make(map[string]uint64),
+		readDone:            make(chan struct{}),
 		done:                make(chan struct{}),
 	}
 	return p
 }
 
-// start attaches an OS stderr reader. ReadLine never waits for the parser.
+// start 绑定 OS stderr 管道；读循环绝不阻塞在解析回调上。
+// 单行超过 maxStderrLineBytes 时丢弃至下一个换行符，不关闭管道。
 func (p *stderrParser) start(reader io.ReadCloser) {
 	go func() {
 		defer reader.Close()
-		scanner := bufio.NewScanner(reader)
-		scanner.Buffer(make([]byte, 4096), 1024*1024)
-		for scanner.Scan() {
-			line := strings.TrimSuffix(scanner.Text(), "\r")
-			select {
-			case p.lines <- line:
-			default:
-				if isStructuredLine(line) {
-					select {
-					case p.priority <- line:
-					default:
-						p.discarded.Add(1)
+		defer close(p.readDone)
+		defer close(p.structCh)
+		defer close(p.logCh)
+		br := bufio.NewReaderSize(reader, 64*1024)
+		var lineBuf []byte
+		overflow := false
+		for {
+			frag, err := br.ReadSlice('\n')
+			if errors.Is(err, bufio.ErrBufferFull) {
+				if !overflow {
+					if len(lineBuf)+len(frag) > maxStderrLineBytes {
+						overflow = true
+						lineBuf = lineBuf[:0]
+					} else {
+						lineBuf = append(lineBuf, frag...)
 					}
-				} else {
-					p.discarded.Add(1)
 				}
+				continue
+			}
+			if len(frag) > 0 || len(lineBuf) > 0 {
+				if overflow {
+					p.discarded.Add(1)
+					p.logger.Warn("discarding oversized v6 stderr line", "max_bytes", maxStderrLineBytes)
+					overflow = false
+					lineBuf = lineBuf[:0]
+				} else if len(lineBuf)+len(frag) > maxStderrLineBytes {
+					p.discarded.Add(1)
+					p.logger.Warn("discarding oversized v6 stderr line", "max_bytes", maxStderrLineBytes)
+					lineBuf = lineBuf[:0]
+				} else {
+					var raw string
+					if len(lineBuf) == 0 {
+						raw = string(frag)
+					} else {
+						lineBuf = append(lineBuf, frag...)
+						raw = string(lineBuf)
+						lineBuf = lineBuf[:0]
+					}
+					raw = strings.TrimSuffix(raw, "\n")
+					raw = strings.TrimSuffix(raw, "\r")
+					p.enqueueLine(raw)
+				}
+			} else if overflow {
+				p.discarded.Add(1)
+				p.logger.Warn("discarding oversized v6 stderr line", "max_bytes", maxStderrLineBytes)
+				overflow = false
+			}
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					p.logger.Warn("v6 stderr reader stopped with error", "err", redactError(p.redactor, err))
+				}
+				return
 			}
 		}
-		close(p.lines)
 	}()
 	go p.run()
 }
 
+func (p *stderrParser) enqueueLine(line string) {
+	if isStructuredLine(line) {
+		// 结构化帧绝不静默丢账；普通日志仍保持非阻塞满即丢弃。
+		// 读协程与 p.run() 独立运行，消费端绝不反阻塞读协程。
+		p.structCh <- line
+		return
+	}
+	select {
+	case p.logCh <- line:
+	default:
+		p.discarded.Add(1)
+	}
+}
+
 func (p *stderrParser) run() {
 	defer close(p.done)
-	for {
-		// Drain already queued ordinary lines first so priority delivery does
-		// not reorder the rows of a structured frame behind older log lines.
-		select {
-		case line, ok := <-p.lines:
-			if !ok {
-				for {
-					select {
-					case line := <-p.priority:
-						p.parseLine(line)
-					default:
-						return
-					}
+	structCh := p.structCh
+	logCh := p.logCh
+	for structCh != nil || logCh != nil {
+		// 始终优先消费唯一的有序结构化通道，绝不与普通日志混排乱序。
+		if structCh != nil {
+			select {
+			case line, ok := <-structCh:
+				if !ok {
+					structCh = nil
+					continue
 				}
+				p.parseLine(line)
+				continue
+			default:
 			}
-			p.parseLine(line)
-			continue
-		default:
 		}
 		select {
-		case line := <-p.priority:
-			p.parseLine(line)
-		case line, ok := <-p.lines:
+		case line, ok := <-structCh:
 			if !ok {
-				for {
-					select {
-					case line := <-p.priority:
-						p.parseLine(line)
-					default:
-						return
-					}
-				}
+				structCh = nil
+				continue
+			}
+			p.parseLine(line)
+		case line, ok := <-logCh:
+			if !ok {
+				logCh = nil
+				continue
 			}
 			p.parseLine(line)
 		}
@@ -172,7 +238,10 @@ func (p *stderrParser) run() {
 
 func isStructuredLine(line string) bool {
 	line = strings.TrimSpace(line)
-	return strings.HasPrefix(line, "user_traffic_snap") || strings.HasPrefix(line, "user_online") || strings.HasPrefix(line, "users_reload")
+	return strings.HasPrefix(line, "user_traffic_snap") ||
+		strings.HasPrefix(line, "user_online") ||
+		strings.HasPrefix(line, "users_reload") ||
+		isDefenseStructuredLine(line)
 }
 
 func (p *stderrParser) parseLine(line string) {
@@ -190,6 +259,14 @@ func (p *stderrParser) parseLine(line string) {
 	}
 	if strings.HasPrefix(line, "users_reload") {
 		p.parseReloadLine(line)
+		return
+	}
+	if line == "defense_reload" || strings.HasPrefix(line, "defense_reload ") {
+		p.parseDefenseReloadLine(line)
+		return
+	}
+	if strings.HasPrefix(line, "defense_snap") || strings.HasPrefix(line, "defense_bucket ") {
+		p.parseDefenseLine(line)
 		return
 	}
 	p.logger.Debug("v6 child stderr", "line", p.redactor.Redact(line))
@@ -383,19 +460,26 @@ func (p *stderrParser) parseReloadLine(line string) {
 		p.logger.Debug("v6 child stderr", "line", p.redactor.Redact(line))
 		return
 	}
+	sourceID, srcOK := parseReloadSourceID(fields)
+	if !srcOK {
+		p.logger.Warn("discarding malformed v6 users_reload line", "line", p.redactor.Redact(line))
+		return
+	}
 	if p.onReload != nil {
-		p.onReload(reloadResult{OK: value == "1", Reason: p.redactor.Redact(fields["reason"])})
+		p.onReload(reloadResult{OK: value == "1", Reason: p.redactor.Redact(fields["reason"]), SourceID: sourceID})
 	}
 }
 
 func (p *stderrParser) discardTraffic(reason string) {
 	p.discarded.Add(1)
+	p.discardedTraffic.Add(1)
 	p.logger.Warn("discarding malformed v6 traffic snapshot", "reason", reason)
 	p.traffic = nil
 }
 
 func (p *stderrParser) discardOnline(reason string) {
 	p.discarded.Add(1)
+	p.discardedOnline.Add(1)
 	p.logger.Warn("discarding malformed v6 online snapshot", "reason", reason)
 	p.online = nil
 }

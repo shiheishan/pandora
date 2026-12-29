@@ -380,6 +380,9 @@ func serveHelperSignals(out *os.File, readIDs func() []uint64, workerLabel strin
 	sigs := make(chan os.Signal, 8)
 	signal.Notify(sigs, sigHUP, sigWINCH, sigURG, sigTERM)
 	defer signal.Stop(sigs)
+	if workerLabel != "" {
+		_, _ = fmt.Fprintln(out, "worker_ready")
+	}
 	emitTraffic := func(final int, offUp, offDown uint64) {
 		tSeq++
 		ids := readIDs()
@@ -392,7 +395,7 @@ func serveHelperSignals(out *os.File, readIDs func() []uint64, workerLabel strin
 	for sig := range sigs {
 		switch sig {
 		case sigHUP:
-			_, _ = fmt.Fprintln(out, "users_reload ok=1")
+			_, _ = fmt.Fprintf(out, "users_reload ok=1%s\n", suffix)
 		case sigWINCH:
 			emitTraffic(0, 0, 0)
 		case sigURG:
@@ -449,14 +452,14 @@ func TestV6MultiWorkerHelperProcess(t *testing.T) {
 	}
 	appendLine(os.Getenv("V6_MC_ARGS_LOG"), os.Getenv("V6_MC_ARGV"))
 	appendLine(os.Getenv("V6_MC_PIDS_LOG"), fmt.Sprintf("master:%d", os.Getpid()))
-	ln, err := net.Listen("tcp", os.Getenv("V6_MC_LISTEN"))
-	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "mc master listen failed: %v\n", err)
-		os.Exit(1)
-	}
-	defer ln.Close()
 	workers, _ := strconv.Atoi(os.Getenv("V6_MC_WORKERS"))
 	if workers <= 1 {
+		ln, err := net.Listen("tcp", os.Getenv("V6_MC_LISTEN"))
+		if err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "mc master listen failed: %v\n", err)
+			os.Exit(1)
+		}
+		defer ln.Close()
 		if parent := os.NewFile(uintptr(3), "parent-death"); parent != nil {
 			go func() {
 				_, _ = parent.Read(make([]byte, 1))
@@ -470,6 +473,7 @@ func TestV6MultiWorkerHelperProcess(t *testing.T) {
 	var outMu sync.Mutex
 	var cmds []*exec.Cmd
 	var relayWG sync.WaitGroup
+	readyCh := make(chan struct{}, workers)
 	for i := 0; i < workers; i++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestV6MultiWorkerHelperProcess$")
 		cmd.Env = append(os.Environ(), "V6_MC_ROLE=worker", "V6_MC_WORKER_ID="+strconv.Itoa(i))
@@ -485,6 +489,10 @@ func TestV6MultiWorkerHelperProcess(t *testing.T) {
 			var frame []string
 			for sc := bufio.NewScanner(stdout); sc.Scan(); {
 				line := sc.Text()
+				if line == "worker_ready" {
+					readyCh <- struct{}{}
+					continue
+				}
 				if strings.HasPrefix(line, "users_reload ") {
 					outMu.Lock()
 					_, _ = fmt.Fprintln(os.Stderr, line)
@@ -503,6 +511,15 @@ func TestV6MultiWorkerHelperProcess(t *testing.T) {
 			}
 		}()
 	}
+	for i := 0; i < workers; i++ {
+		<-readyCh
+	}
+	ln, err := net.Listen("tcp", os.Getenv("V6_MC_LISTEN"))
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "mc master listen failed: %v\n", err)
+		os.Exit(1)
+	}
+	defer ln.Close()
 	stopWorkers := func() {
 		for _, c := range cmds {
 			if c.Process != nil {

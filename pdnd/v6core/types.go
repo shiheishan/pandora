@@ -20,6 +20,7 @@ type UsersProto string
 const (
 	UsersProtoVLESS     UsersProto = "vless"
 	UsersProtoAnyTLS    UsersProto = "anytls"
+	UsersProtoTrojan    UsersProto = "trojan"
 	UsersProtoHysteria2 UsersProto = "hysteria2"
 	UsersProtoSS2022AES UsersProto = "ss2022_aes"
 	UsersProtoTUIC      UsersProto = "tuic"
@@ -50,7 +51,7 @@ type SecretFile struct {
 
 // TranslatedInbound 是严格白名单校验与翻译后的 V6 入站启动规格。
 type TranslatedInbound struct {
-	Protocol        string     // 规范化后的面板协议名（vless / anytls / hysteria2 / shadowsocks / tuic / hy3 / fless / fraw / naive / mieru / tsubasa）
+	Protocol        string     // 规范化后的面板协议名（vless / anytls / trojan / hysteria2 / shadowsocks / tuic / hy3 / fless / fraw / naive / mieru / tsubasa）
 	UsersProto      UsersProto // --users-file 凭据格式种类
 	ListenIP        string     // IPv4 地址（0.0.0.0 或具体 IPv4）
 	Port            int        // 主监听端口
@@ -61,7 +62,7 @@ type TranslatedInbound struct {
 	SecretFiles     []SecretFile
 	ExtraSecrets    []string
 	RealityDest     string // REALITY dest（domain:port 或 ipv4:port），启动前解析为 IPv4:port 传给 --reality-fallback
-	VLESSFlow       string // 仅 vless REALITY 使用："" 或 "xtls-rprx-vision"
+	VLESSFlow       string // 仅 vless（REALITY 或 TLS）使用：""、"none" 或 "xtls-rprx-vision"
 	SS2022Method    string // 仅 shadowsocks 2022 使用
 	SS2022KeyLen    int    // 16 或 32
 	SS2022ServerB64 string // 服务端 iPSK base64（严禁进日志）

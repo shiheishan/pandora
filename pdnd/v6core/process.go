@@ -46,6 +46,14 @@ type processSpec struct {
 	OnTraffic          func(trafficSnapshot)
 	OnOnline           func(onlineSnapshot)
 	OnReload           func(reloadResult)
+	OnDefense          func(defenseSnapshot)
+	OnDefenseReload    func(defenseReloadResult)
+}
+
+// sourceNotify 携带帧序号与唯一来源标识（worker/pid），用于按唯一 worker 收齐快照。
+type sourceNotify struct {
+	seq      uint64
+	sourceID string
 }
 
 type childProcess struct {
@@ -121,6 +129,8 @@ func startChild(ctx context.Context, spec processSpec) (*childProcess, error) {
 	} else {
 		p.parser = newStderrParser(spec.Epoch, spec.Redactor, spec.Logger, spec.OnTraffic, spec.OnOnline, spec.OnReload)
 	}
+	p.parser.onDefense = spec.OnDefense
+	p.parser.onDefenseReload = spec.OnDefenseReload
 	started := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
@@ -174,15 +184,48 @@ func (p *childProcess) signal(sig syscall.Signal) error {
 	return p.cmd.Process.Signal(sig)
 }
 
+func (p *childProcess) waitParserDone(timeout time.Duration) {
+	if p == nil || p.parser == nil {
+		return
+	}
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+	// 先等待读协程收完管道 EOF，超时再强杀子进程树强制关闭管道，避免截断已入队尾帧。
+	if p.parser.readDone != nil {
+		timer := time.NewTimer(timeout)
+		select {
+		case <-p.parser.readDone:
+			timer.Stop()
+		case <-timer.C:
+			if runtime.GOOS != "windows" && p.cmd != nil && p.cmd.Process != nil && p.cmd.Process.Pid > 0 {
+				killProcessTree(p.cmd.Process.Pid)
+			}
+			if p.logger != nil {
+				p.logger.Warn("timed out waiting for v6 stderr pipe EOF", "timeout", timeout)
+			}
+		}
+	}
+	// 再额外等待消费协程把已入队 structCh 的尾帧全部处理入账。
+	const drainExtra = 5 * time.Second
+	drainTimer := time.NewTimer(drainExtra)
+	defer drainTimer.Stop()
+	select {
+	case <-p.parser.done:
+	case <-drainTimer.C:
+		if p.logger != nil {
+			p.logger.Warn("timed out waiting for v6 stderr parser drain", "timeout", drainExtra)
+		}
+	}
+}
+
 func (p *childProcess) stop(grace time.Duration) error {
 	if p == nil {
 		return nil
 	}
 	select {
 	case <-p.done:
-		if p.parser != nil {
-			<-p.parser.done
-		}
+		p.waitParserDone(3 * time.Second)
 		return nil
 	default:
 	}
@@ -191,9 +234,7 @@ func (p *childProcess) stop(grace time.Duration) error {
 	defer timer.Stop()
 	select {
 	case <-p.done:
-		if p.parser != nil {
-			<-p.parser.done
-		}
+		p.waitParserDone(3 * time.Second)
 		return p.error()
 	case <-timer.C:
 		if p.cmd != nil && p.cmd.Process != nil {
@@ -204,9 +245,7 @@ func (p *childProcess) stop(grace time.Duration) error {
 			}
 		}
 		<-p.done
-		if p.parser != nil {
-			<-p.parser.done
-		}
+		p.waitParserDone(3 * time.Second)
 		return p.error()
 	}
 }
@@ -264,17 +303,52 @@ func redactError(redactor Redactor, err error) string {
 	if err == nil {
 		return ""
 	}
+	msg := sanitizeFileErr(err)
 	if redactor == nil {
-		return err.Error()
+		return msg
 	}
-	return redactor.Redact(err.Error())
+	return redactor.Redact(msg)
 }
 
 func notifyUint(ch chan uint64, value uint64) {
+	if ch == nil {
+		return
+	}
 	select {
 	case ch <- value:
 	default:
 	}
+}
+
+func notifySource(ch chan sourceNotify, seq uint64, sourceID string) {
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- sourceNotify{seq: seq, sourceID: sourceID}:
+	default:
+	}
+}
+
+func drainSourceChan(ch chan sourceNotify) {
+	if ch == nil {
+		return
+	}
+	for {
+		select {
+		case <-ch:
+		default:
+			return
+		}
+	}
+}
+
+func notifyChanCap(effective int) int {
+	c := effective * 4
+	if c < 16 {
+		return 16
+	}
+	return c
 }
 
 func takePending(state *inboundState) []core.UserTraffic {

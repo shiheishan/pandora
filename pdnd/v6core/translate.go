@@ -38,6 +38,24 @@ func rejectUnknown(raw map[string]any, allowed map[string]bool) error {
 	return nil
 }
 func validateCommonRaw(raw map[string]any) error {
+	// 即使 cfg.Protocol 已设，也先严格校验公共元数据字段，拒绝 null/非字符串/非布尔/非整数/非法容器。
+	for _, key := range []string{"protocol", "listen_ip", "server_name", "fingerprint", "public_key", "cert_challenge", "dns_provider"} {
+		if _, _, err := rawStringStrict(raw, key); err != nil {
+			return err
+		}
+	}
+	if _, _, err := rawBoolStrict(raw, "allow_insecure"); err != nil {
+		return err
+	}
+	if _, _, err := rawIntStrict(raw, "server_port"); err != nil {
+		return err
+	}
+	if err := validateCommonStringMap(raw, "dns_env"); err != nil {
+		return err
+	}
+	if err := validateOptionalStringSlice(raw, "candidate_ips"); err != nil {
+		return err
+	}
 	for _, key := range []string{"speed_limit_kbps", "bandwidth_limit_mbps"} {
 		value, present, err := rawIntStrict(raw, key)
 		if err != nil {
@@ -47,32 +65,33 @@ func validateCommonRaw(raw map[string]any) error {
 			return fmt.Errorf("v6core: %s unsupported", key)
 		}
 	}
-	if value, ok := raw["final"]; ok {
-		s, isString := value.(string)
-		if !isString || (strings.TrimSpace(s) != "" && strings.TrimSpace(s) != "direct") {
-			return fmt.Errorf("v6core: routing final must be direct")
-		}
+	if finalRaw, present, err := rawStringStrict(raw, "final"); err != nil {
+		return err
+	} else if present && strings.TrimSpace(finalRaw) != "" && strings.TrimSpace(finalRaw) != "direct" {
+		return fmt.Errorf("v6core: routing final must be direct")
 	}
 	for _, key := range []string{"outbounds", "routes", "rule_sets"} {
 		value, ok := raw[key]
-		if !ok || value == nil {
+		if !ok {
 			continue
 		}
+		var isNil bool
+		var n int
 		switch x := value.(type) {
 		case []any:
-			if len(x) != 0 {
-				return fmt.Errorf("v6core: %s unsupported", key)
-			}
+			isNil, n = x == nil, len(x)
 		case []string:
-			if len(x) != 0 {
-				return fmt.Errorf("v6core: %s unsupported", key)
-			}
+			isNil, n = x == nil, len(x)
 		case []map[string]any:
-			if len(x) != 0 {
-				return fmt.Errorf("v6core: %s unsupported", key)
-			}
+			isNil, n = x == nil, len(x)
 		default:
 			return fmt.Errorf("v6core: %s must be an empty array", key)
+		}
+		if isNil {
+			return fmt.Errorf("v6core: %s must be an empty array", key)
+		}
+		if n != 0 {
+			return fmt.Errorf("v6core: %s unsupported", key)
 		}
 	}
 	return nil
@@ -112,11 +131,45 @@ func rejectRouting(r *core.Routing) error {
 	}
 	return nil
 }
-func certFromRaw(raw map[string]any) CertSpec {
-	return CertSpec{Mode: strings.ToLower(strings.TrimSpace(rawString(raw, "cert_mode"))), CertPath: rawString(raw, "cert_path"), KeyPath: rawString(raw, "key_path"), CertPEM: []byte(rawString(raw, "cert_pem")), KeyPEM: []byte(rawString(raw, "key_pem")), Identifier: rawString(raw, "cert_identifier")}
+func certFromRaw(raw map[string]any) (CertSpec, error) {
+	mode, _, err := rawStringStrict(raw, "cert_mode")
+	if err != nil {
+		return CertSpec{}, err
+	}
+	certPath, _, err := rawStringStrict(raw, "cert_path")
+	if err != nil {
+		return CertSpec{}, err
+	}
+	keyPath, _, err := rawStringStrict(raw, "key_path")
+	if err != nil {
+		return CertSpec{}, err
+	}
+	certPEM, _, err := rawStringStrict(raw, "cert_pem")
+	if err != nil {
+		return CertSpec{}, err
+	}
+	keyPEM, _, err := rawStringStrict(raw, "key_pem")
+	if err != nil {
+		return CertSpec{}, err
+	}
+	identifier, _, err := rawStringStrict(raw, "cert_identifier")
+	if err != nil {
+		return CertSpec{}, err
+	}
+	return CertSpec{
+		Mode:       strings.ToLower(strings.TrimSpace(mode)),
+		CertPath:   certPath,
+		KeyPath:    keyPath,
+		CertPEM:    []byte(certPEM),
+		KeyPEM:     []byte(keyPEM),
+		Identifier: identifier,
+	}, nil
 }
 func requireCert(raw map[string]any) (CertSpec, error) {
-	c := certFromRaw(raw)
+	c, err := certFromRaw(raw)
+	if err != nil {
+		return CertSpec{}, err
+	}
 	if c.Mode == "" {
 		c.Mode = "file"
 	}
@@ -155,8 +208,16 @@ func privateBytes(value string) ([]byte, error) {
 	}
 	return nil, fmt.Errorf("v6core: invalid private key")
 }
-func secretField(raw map[string]any, key string) ([]byte, error) {
-	return privateBytes(rawString(raw, key))
+func secretField(raw map[string]any, key string) ([]byte, string, error) {
+	s, _, err := rawStringStrict(raw, key)
+	if err != nil {
+		return nil, "", err
+	}
+	b, err := privateBytes(s)
+	if err != nil {
+		return nil, "", err
+	}
+	return b, s, nil
 }
 func topologyArgs(raw map[string]any, args *[]string, secret *[]SecretFile, extra *[]string, hy3 bool) error {
 	if v := raw["obfs"]; v != nil {
@@ -164,8 +225,15 @@ func topologyArgs(raw map[string]any, args *[]string, secret *[]SecretFile, extr
 		if !ok {
 			return fmt.Errorf("v6core: invalid obfs")
 		}
-		typ := strings.ToLower(strings.TrimSpace(rawString(o, "type")))
-		p := rawString(o, "password")
+		typRaw, _, err := rawStringStrict(o, "type")
+		if err != nil {
+			return err
+		}
+		p, _, err := rawStringStrict(o, "password")
+		if err != nil {
+			return err
+		}
+		typ := strings.ToLower(strings.TrimSpace(typRaw))
 		if typ == "salamander" {
 			if p == "" {
 				return fmt.Errorf("v6core: obfs password is required")
@@ -188,11 +256,9 @@ func topologyArgs(raw map[string]any, args *[]string, secret *[]SecretFile, extr
 	} else if present {
 		*args = append(*args, "--hy3-hop-interval", strconv.Itoa(n))
 	}
-	if hasNonEmpty(raw, "hop_ports") {
-		s := rawString(raw, "hop_ports")
-		if s == "" {
-			return fmt.Errorf("v6core: invalid hop_ports")
-		}
+	if s, present, err := rawStringStrict(raw, "hop_ports"); err != nil {
+		return err
+	} else if present && strings.TrimSpace(s) != "" {
 		*args = append(*args, "--hy3-hop-ports", s)
 	}
 	return nil
@@ -220,7 +286,12 @@ func TranslateInbound(cfg *core.InboundConfig, routing *core.Routing) (*Translat
 	for k, v := range cfg.Raw {
 		raw[k] = v
 	}
-	if hasNonEmpty(raw, "chain") || hasNonEmpty(raw, "ech_keys") {
+	if chainRaw, _, err := rawStringStrict(raw, "chain"); err != nil {
+		return nil, err
+	} else if strings.TrimSpace(chainRaw) != "" {
+		return nil, fmt.Errorf("v6core: unsupported top-level field")
+	}
+	if hasNonEmpty(raw, "ech_keys") {
 		return nil, fmt.Errorf("v6core: unsupported top-level field")
 	}
 	if e := validateCommonRaw(raw); e != nil {
@@ -228,7 +299,11 @@ func TranslateInbound(cfg *core.InboundConfig, routing *core.Routing) (*Translat
 	}
 	p := strings.ToLower(strings.TrimSpace(cfg.Protocol))
 	if p == "" {
-		p = strings.ToLower(strings.TrimSpace(rawString(raw, "protocol")))
+		rawProto, _, err := rawStringStrict(raw, "protocol")
+		if err != nil {
+			return nil, err
+		}
+		p = strings.ToLower(strings.TrimSpace(rawProto))
 	}
 	if p == "" {
 		return nil, fmt.Errorf("v6core: protocol is required")
@@ -239,6 +314,8 @@ func TranslateInbound(cfg *core.InboundConfig, routing *core.Routing) (*Translat
 		e = translateVLESS(raw, spec)
 	case "anytls":
 		e = translateAnyTLS(raw, spec)
+	case "trojan":
+		e = translateTrojan(raw, spec)
 	case "hysteria2", "hy2":
 		spec.Protocol = "hysteria2"
 		e = translateHY(raw, spec, false)
@@ -281,86 +358,146 @@ func translateVLESS(r map[string]any, s *TranslatedInbound) error {
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	if forbiddenMetadata(r, "cert_mode", "cert_path", "key_path", "cert_pem", "key_pem", "cert_identifier", "cert_challenge", "dns_provider", "dns_env") {
-		return fmt.Errorf("v6core: certificate fields unsupported")
-	}
-	if tls, present, err := rawBoolStrict(r, "tls"); err != nil {
+	tlsBool, tlsPresent, err := rawBoolStrict(r, "tls")
+	if err != nil {
 		return err
-	} else if present && tls {
-		return fmt.Errorf("v6core: vless tls unsupported")
 	}
-	if strings.ToLower(rawString(r, "security")) != "reality" {
-		return fmt.Errorf("v6core: vless requires reality")
+	secRaw, _, err := rawStringStrict(r, "security")
+	if err != nil {
+		return err
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "tcp" {
+	sec := strings.ToLower(strings.TrimSpace(secRaw))
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "tcp" {
 		return fmt.Errorf("v6core: vless network unsupported")
-	}
-	names, ok := rawStringSlice(r, "server_names")
-	if !ok || len(names) != 1 {
-		return fmt.Errorf("v6core: exactly one server name is required")
-	}
-	dest := strings.TrimSpace(rawString(r, "dest"))
-	if dest == "" {
-		return fmt.Errorf("v6core: reality destination is required")
-	}
-	if _, portStr, err := net.SplitHostPort(dest); err != nil {
-		return fmt.Errorf("v6core: invalid reality destination")
-	} else if p, err := strconv.Atoi(portStr); err != nil || p < 1 || p > 65535 {
-		return fmt.Errorf("v6core: invalid reality destination port")
-	}
-	priv, e := secretField(r, "private_key")
-	if e != nil {
-		return e
-	}
-	ids, ok := rawStringSlice(r, "short_ids")
-	if !ok || len(ids) > 1 {
-		return fmt.Errorf("v6core: at most one short id is allowed")
-	}
-	if len(ids) > 0 {
-		b, er := hex.DecodeString(ids[0])
-		if er != nil || len(b) < 1 || len(b) > 8 {
-			return fmt.Errorf("v6core: invalid short id")
-		}
 	}
 	if n, present, err := rawIntStrict(r, "xver"); err != nil {
 		return err
 	} else if present && n != 0 {
 		return fmt.Errorf("v6core: xver unsupported")
 	}
-	if hasNonEmpty(r, "fallback") {
+	if fb, _, err := rawStringStrict(r, "fallback"); err != nil {
+		return err
+	} else if strings.TrimSpace(fb) != "" {
 		return fmt.Errorf("v6core: fallback unsupported")
 	}
-	flow := strings.ToLower(rawString(r, "flow"))
+	flowRaw, _, err := rawStringStrict(r, "flow")
+	if err != nil {
+		return err
+	}
+	flow := strings.ToLower(strings.TrimSpace(flowRaw))
 	if flow != "" && flow != "none" && flow != "xtls-rprx-vision" {
 		return fmt.Errorf("v6core: unsupported vless flow")
 	}
-	s.Protocol = "vless"
-	s.UsersProto = UsersProtoVLESS
-	s.RealityDest = dest
-	s.VLESSFlow = flow
-	s.NeedsTLS = false
-	s.Args = []string{"--tls13-mode", "vless", "--listen", net.JoinHostPort(s.ListenIP, strconv.Itoa(s.Port)), "--allow-non-loopback", "--reality-sni", names[0], "--reality-fallback", dest}
-	if len(ids) > 0 {
-		s.Args = append(s.Args, "--reality-short-id", ids[0])
-	}
-	s.SecretFiles = []SecretFile{{Flag: "--reality-private-key-file", Name: "reality.key", Content: priv}}
-	s.ExtraSecrets = append(s.ExtraSecrets, strings.TrimSpace(rawString(r, "private_key")))
-	if n, present, err := rawIntStrict(r, "max_time_diff"); err != nil {
-		return err
-	} else if present {
-		if n < 1 || n > 3600 {
-			return fmt.Errorf("v6core: max_time_diff out of range")
+
+	// REALITY 与 TLS 互斥；二者均未启用则拒绝明文 VLESS。
+	if sec == "reality" {
+		if forbiddenMetadata(r, "cert_mode", "cert_path", "key_path", "cert_pem", "key_pem", "cert_identifier", "cert_challenge", "dns_provider", "dns_env") {
+			return fmt.Errorf("v6core: certificate fields unsupported")
 		}
-		s.Args = append(s.Args, "--reality-max-time-diff-s", strconv.Itoa(n))
+		if tlsPresent && tlsBool {
+			return fmt.Errorf("v6core: vless tls and reality are mutually exclusive")
+		}
+		names, ok := rawStringSlice(r, "server_names")
+		if !ok || len(names) != 1 {
+			return fmt.Errorf("v6core: exactly one server name is required")
+		}
+		destRaw, _, err := rawStringStrict(r, "dest")
+		if err != nil {
+			return err
+		}
+		dest := strings.TrimSpace(destRaw)
+		if dest == "" {
+			return fmt.Errorf("v6core: reality destination is required")
+		}
+		if _, portStr, err := net.SplitHostPort(dest); err != nil {
+			return fmt.Errorf("v6core: invalid reality destination")
+		} else if p, err := strconv.Atoi(portStr); err != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("v6core: invalid reality destination port")
+		}
+		priv, privRaw, e := secretField(r, "private_key")
+		if e != nil {
+			return e
+		}
+		ids, ok := rawStringSlice(r, "short_ids")
+		if !ok || len(ids) > 1 {
+			return fmt.Errorf("v6core: at most one short id is allowed")
+		}
+		if len(ids) > 0 {
+			b, er := hex.DecodeString(ids[0])
+			if er != nil || len(b) < 1 || len(b) > 8 {
+				return fmt.Errorf("v6core: invalid short id")
+			}
+		}
+		s.Protocol = "vless"
+		s.UsersProto = UsersProtoVLESS
+		s.RealityDest = dest
+		s.VLESSFlow = flow
+		s.NeedsTLS = false
+		s.Network = "tcp"
+		s.Args = []string{"--tls13-mode", "vless", "--listen", net.JoinHostPort(s.ListenIP, strconv.Itoa(s.Port)), "--allow-non-loopback", "--reality-sni", names[0], "--reality-fallback", dest}
+		if len(ids) > 0 {
+			s.Args = append(s.Args, "--reality-short-id", ids[0])
+		}
+		s.SecretFiles = []SecretFile{{Flag: "--reality-private-key-file", Name: "reality.key", Content: priv}}
+		s.ExtraSecrets = append(s.ExtraSecrets, strings.TrimSpace(privRaw))
+		if n, present, err := rawIntStrict(r, "max_time_diff"); err != nil {
+			return err
+		} else if present {
+			if n < 1 || n > 3600 {
+				return fmt.Errorf("v6core: max_time_diff out of range")
+			}
+			s.Args = append(s.Args, "--reality-max-time-diff-s", strconv.Itoa(n))
+		}
+		return nil
 	}
-	return nil
+	if (tlsPresent && tlsBool) || sec == "tls" {
+		if tlsPresent && !tlsBool {
+			return fmt.Errorf("v6core: vless tls conflicts with security=tls")
+		}
+		if sec != "" && sec != "none" && sec != "tls" {
+			return fmt.Errorf("v6core: unsupported vless security %q", sec)
+		}
+		for _, k := range []string{"dest", "private_key"} {
+			if val, _, err := rawStringStrict(r, k); err != nil {
+				return err
+			} else if strings.TrimSpace(val) != "" {
+				return fmt.Errorf("v6core: vless tls rejects reality field %q", k)
+			}
+		}
+		for _, k := range []string{"server_names", "short_ids", "max_time_diff"} {
+			if hasNonEmpty(r, k) {
+				return fmt.Errorf("v6core: vless tls rejects reality field %q", k)
+			}
+		}
+		c, e := requireCert(r)
+		if e != nil {
+			return e
+		}
+		s.Protocol = "vless"
+		s.UsersProto = UsersProtoVLESS
+		s.NeedsTLS = true
+		s.Cert = c
+		s.VLESSFlow = flow
+		s.Network = "tcp"
+		s.Args = []string{"--tls13-mode", "vless", "--listen", net.JoinHostPort(s.ListenIP, strconv.Itoa(s.Port)), "--allow-non-loopback"}
+		return nil
+	}
+	return fmt.Errorf("v6core: vless requires tls or reality")
 }
 func translateAnyTLS(r map[string]any, s *TranslatedInbound) error {
 	allowed := map[string]bool{"network": true, "security": true, "tls": true, "padding_scheme": true, "fallback": true}
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "tcp" {
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "tcp" {
 		return fmt.Errorf("v6core: anytls network unsupported")
 	}
 	if b, present, err := rawBoolStrict(r, "tls"); err != nil {
@@ -368,10 +505,19 @@ func translateAnyTLS(r map[string]any, s *TranslatedInbound) error {
 	} else if present && !b {
 		return fmt.Errorf("v6core: anytls requires tls")
 	}
-	if strings.ToLower(rawString(r, "security")) == "reality" {
+	secRaw, _, err := rawStringStrict(r, "security")
+	if err != nil {
+		return err
+	}
+	if strings.ToLower(strings.TrimSpace(secRaw)) == "reality" {
 		return fmt.Errorf("v6core: anytls reality unsupported")
 	}
-	if hasNonEmpty(r, "padding_scheme") || hasNonEmpty(r, "fallback") || hasNonEmpty(r, "reality_settings") {
+	if fb, _, err := rawStringStrict(r, "fallback"); err != nil {
+		return err
+	} else if strings.TrimSpace(fb) != "" {
+		return fmt.Errorf("v6core: anytls field unsupported")
+	}
+	if hasNonEmpty(r, "padding_scheme") || hasNonEmpty(r, "reality_settings") {
 		return fmt.Errorf("v6core: anytls field unsupported")
 	}
 	c, e := requireCert(r)
@@ -390,7 +536,11 @@ func translateHY(r map[string]any, s *TranslatedInbound, hy3 bool) error {
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "udp" {
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "udp" {
 		return fmt.Errorf("v6core: hy2/hy3 network unsupported")
 	}
 	for _, k := range []string{"up_mbps", "down_mbps", "bandwidth_cap_mbps"} {
@@ -421,13 +571,21 @@ func translateHY(r map[string]any, s *TranslatedInbound, hy3 bool) error {
 	if !hy3 && hasNonEmpty(r, "hy3_caps") {
 		return fmt.Errorf("v6core: hy3 capabilities unsupported")
 	}
-	if !hy3 && hasNonEmpty(r, "hy3_mode") {
-		return fmt.Errorf("v6core: hy3 mode unsupported")
+	if !hy3 {
+		if m, _, err := rawStringStrict(r, "hy3_mode"); err != nil {
+			return err
+		} else if strings.TrimSpace(m) != "" {
+			return fmt.Errorf("v6core: hy3 mode unsupported")
+		}
 	}
 	hasTCPFallback := false
 	hasPortpool, hasObfs2 := false, false
 	if hy3 {
-		mode := strings.ToLower(rawString(r, "hy3_mode"))
+		modeRaw, _, err := rawStringStrict(r, "hy3_mode")
+		if err != nil {
+			return err
+		}
+		mode := strings.ToLower(strings.TrimSpace(modeRaw))
 		if mode != "" && mode != "turbo" {
 			return fmt.Errorf("v6core: hy3 mode unsupported")
 		}
@@ -472,12 +630,23 @@ func translateHY(r map[string]any, s *TranslatedInbound, hy3 bool) error {
 			}
 		}
 	}
-	if hasPortpool && !hasNonEmpty(r, "hop_ports") {
+	hopPorts, _, err := rawStringStrict(r, "hop_ports")
+	if err != nil {
+		return err
+	}
+	if hasPortpool && strings.TrimSpace(hopPorts) == "" {
 		return fmt.Errorf("v6core: hy3 portpool requires hop_ports")
 	}
 	if hasObfs2 {
 		o, ok := r["obfs"].(map[string]any)
-		if !ok || strings.ToLower(strings.TrimSpace(rawString(o, "type"))) != "obfs2" {
+		if !ok {
+			return fmt.Errorf("v6core: hy3 obfs2 requires obfs type obfs2")
+		}
+		typ, _, err := rawStringStrict(o, "type")
+		if err != nil {
+			return err
+		}
+		if strings.ToLower(strings.TrimSpace(typ)) != "obfs2" {
 			return fmt.Errorf("v6core: hy3 obfs2 requires obfs type obfs2")
 		}
 	}
@@ -516,9 +685,17 @@ func translateSS(r map[string]any, s *TranslatedInbound) error {
 	if forbiddenMetadata(r, "cert_mode", "cert_path", "key_path", "cert_pem", "key_pem", "cert_identifier", "cert_challenge", "dns_provider", "dns_env") {
 		return fmt.Errorf("v6core: certificate fields unsupported")
 	}
-	method := rawString(r, "method")
+	// 先分别完成 method 与 cipher 类型校验，防止 method 合法时跳过畸形 cipher。
+	method, _, err := rawStringStrict(r, "method")
+	if err != nil {
+		return err
+	}
+	cipher, _, err := rawStringStrict(r, "cipher")
+	if err != nil {
+		return err
+	}
 	if method == "" {
-		method = rawString(r, "cipher")
+		method = cipher
 	}
 	keyLen := 0
 	if method == "2022-blake3-aes-128-gcm" {
@@ -530,16 +707,24 @@ func translateSS(r map[string]any, s *TranslatedInbound) error {
 	if keyLen == 0 {
 		return fmt.Errorf("v6core: unsupported shadowsocks method")
 	}
-	p := rawString(r, "password")
+	p, _, err := rawStringStrict(r, "password")
+	if err != nil {
+		return err
+	}
+	// Go 的 base64.StdEncoding 会静默忽略 \r/\n，必须在解码前拒绝空白与控制字符以防 users.tab 注入。
+	if strings.ContainsAny(p, " \t\r\n\x00") {
+		return fmt.Errorf("v6core: invalid shadowsocks key")
+	}
 	b, e := base64.StdEncoding.DecodeString(p)
 	if e != nil || len(b) != keyLen {
 		return fmt.Errorf("v6core: invalid shadowsocks key")
 	}
+	norm := base64.StdEncoding.EncodeToString(b)
 	s.Protocol = "shadowsocks"
 	s.UsersProto = UsersProtoSS2022AES
 	s.SS2022Method = method
 	s.SS2022KeyLen = keyLen
-	s.SS2022ServerB64 = p
+	s.SS2022ServerB64 = norm
 	s.ExtraSecrets = append(s.ExtraSecrets, p)
 	s.Network = "tcp"
 	s.Args = []string{"--proto", "ss2022", "--ss-method", method, "--udp", "--listen", net.JoinHostPort(s.ListenIP, strconv.Itoa(s.Port)), "--allow-non-loopback"}

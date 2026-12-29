@@ -24,6 +24,9 @@ func drainUintChan(ch chan uint64) {
 }
 
 func drainReloadChan(ch chan reloadResult) {
+	if ch == nil {
+		return
+	}
 	for {
 		select {
 		case <-ch:
@@ -31,6 +34,34 @@ func drainReloadChan(ch chan reloadResult) {
 			return
 		}
 	}
+}
+
+// waitSourceACKs 按唯一来源收齐 expected 条通知；多核（expected > 1）严禁使用空 SourceID 凑数。
+// 返回实际收齐的唯一来源数。
+func waitSourceACKs(ctx context.Context, ch chan sourceNotify, expected int, timeout time.Duration) int {
+	if expected < 1 {
+		expected = 1
+	}
+	seen := make(map[string]struct{}, expected)
+	anon := 0
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for len(seen)+anon < expected {
+		select {
+		case ev := <-ch:
+			if ev.sourceID != "" {
+				seen[ev.sourceID] = struct{}{}
+			} else if expected == 1 {
+				anon++
+			}
+			// 多核（expected > 1）忽略空 sourceID，禁止匿名帧凑数。
+		case <-ctx.Done():
+			return len(seen) + anon
+		case <-timer.C:
+			return len(seen) + anon
+		}
+	}
+	return len(seen) + anon
 }
 
 func (e *Engine) commitTraffic(tag string, epoch uint64, snapshot trafficSnapshot) {
@@ -75,6 +106,7 @@ func (e *Engine) commitTraffic(tag string, epoch uint64, snapshot trafficSnapsho
 	state.trafficSeq = snapshot.Seq
 	state.trafficRecvSeq++
 	notifyUint(state.trafficNotify, state.trafficRecvSeq)
+	notifySource(state.trafficSourceNotify, state.trafficRecvSeq, snapshot.SourceID)
 }
 
 func ensureTrafficMaps(state *inboundState, sourceID string) (map[uint64]seenTraffic, map[uint64]uint64) {
@@ -278,6 +310,21 @@ func flattenOnlineMap(online map[int64]map[string]struct{}) map[int64][]string {
 	return result
 }
 
+func unionOnlineBySource(bySource map[string]map[int64]map[string]struct{}) map[int64]map[string]struct{} {
+	union := make(map[int64]map[string]struct{})
+	for _, srcMap := range bySource {
+		for uid, devs := range srcMap {
+			if union[uid] == nil {
+				union[uid] = make(map[string]struct{})
+			}
+			for dev := range devs {
+				union[uid][dev] = struct{}{}
+			}
+		}
+	}
+	return union
+}
+
 func (e *Engine) commitOnline(tag string, epoch uint64, snapshot onlineSnapshot) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -290,50 +337,29 @@ func (e *Engine) commitOnline(tag string, epoch uint64, snapshot onlineSnapshot)
 		expected = 1
 	}
 	if expected > 1 {
-		if snapshot.SourceID != "" {
+		if snapshot.SourceID == "" {
+			// 多核下严禁接受空 SourceID，杜绝匿名帧污染或重复发布。
+			e.logger.Warn("discarding anonymous v6 online snapshot in multi-worker mode", "tag", tag, "seq", snapshot.Seq)
+			return
+		}
+		perSource := make(map[int64]map[string]struct{})
+		mergeOnlineSnapshot(perSource, snapshot.Rows)
+		if state.onlineRoundActive {
+			if state.onlineRoundBySource == nil {
+				state.onlineRoundBySource = make(map[string]map[int64]map[string]struct{})
+			}
+			state.onlineRoundBySource[snapshot.SourceID] = perSource
+		} else {
 			if state.onlineBySource == nil {
 				state.onlineBySource = make(map[string]map[int64]map[string]struct{})
 			}
-			perSource := make(map[int64]map[string]struct{})
-			mergeOnlineSnapshot(perSource, snapshot.Rows)
 			state.onlineBySource[snapshot.SourceID] = perSource
-			union := make(map[int64]map[string]struct{})
-			for _, srcMap := range state.onlineBySource {
-				for uid, devs := range srcMap {
-					if union[uid] == nil {
-						union[uid] = make(map[string]struct{})
-					}
-					for dev := range devs {
-						union[uid][dev] = struct{}{}
-					}
-				}
-			}
-			state.online = flattenOnlineMap(union)
-			if state.onlineCollecting {
-				state.onlineCollectCount++
-				if state.onlineCollectCount >= expected {
-					state.onlineCollecting = false
-					state.onlineCollectCount = 0
-					state.onlineCollectMap = nil
-				}
-			}
-		} else if state.onlineCollecting {
-			mergeOnlineSnapshot(state.onlineCollectMap, snapshot.Rows)
-			state.onlineCollectCount++
-			if state.onlineCollectCount >= expected {
-				state.online = flattenOnlineMap(state.onlineCollectMap)
-				state.onlineCollecting = false
-				state.onlineCollectCount = 0
-				state.onlineCollectMap = nil
-			}
-		} else {
-			merged := make(map[int64]map[string]struct{})
-			mergeOnlineSnapshot(merged, snapshot.Rows)
-			state.online = flattenOnlineMap(merged)
+			state.online = flattenOnlineMap(unionOnlineBySource(state.onlineBySource))
 		}
 		state.onlineSeq = snapshot.Seq
 		state.onlineRecvSeq++
 		notifyUint(state.onlineNotify, state.onlineRecvSeq)
+		notifySource(state.onlineSourceNotify, state.onlineRecvSeq, snapshot.SourceID)
 		return
 	}
 	online := make(map[int64]map[string]struct{})
@@ -342,6 +368,7 @@ func (e *Engine) commitOnline(tag string, epoch uint64, snapshot onlineSnapshot)
 	state.onlineSeq = snapshot.Seq
 	state.onlineRecvSeq++
 	notifyUint(state.onlineNotify, state.onlineRecvSeq)
+	notifySource(state.onlineSourceNotify, state.onlineRecvSeq, snapshot.SourceID)
 }
 
 func (e *Engine) commitReload(tag string, epoch uint64, result reloadResult) {
@@ -370,34 +397,45 @@ func (e *Engine) GetTraffic(tag string) ([]core.UserTraffic, error) {
 		e.mu.Unlock()
 		return nil, fmt.Errorf("v6core: inbound %q not found", tag)
 	}
+	e.mu.Unlock()
+
+	state.trafficPollMu.Lock()
+	defer state.trafficPollMu.Unlock()
+
+	e.mu.Lock()
+	if e.inbounds[tag] != state || state.stopping || e.stopping {
+		if pending := e.carryPending[tag]; len(pending) > 0 {
+			mergePendingMap(state.pending, pending)
+			delete(e.carryPending, tag)
+		}
+		traffic := takePending(state)
+		e.mu.Unlock()
+		return traffic, nil
+	}
 	p := state.process
-	before := state.trafficRecvSeq
-	want := uint64(state.workerDecision.Effective)
+	ctx := e.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	want := state.workerDecision.Effective
 	if want < 1 {
 		want = 1
 	}
-	if p != nil {
-		drainUintChan(state.trafficNotify)
+	if state.trafficSourceNotify == nil {
+		state.trafficSourceNotify = make(chan sourceNotify, notifyChanCap(want))
 	}
+	if p != nil {
+		drainSourceChan(state.trafficSourceNotify)
+	}
+	notifyCh := state.trafficSourceNotify
 	e.mu.Unlock()
 	if p != nil {
 		if err := p.signal(sigWINCH); err == nil {
-			target := before + want
-			timer := time.NewTimer(2 * time.Second)
-			for {
-				select {
-				case seq := <-state.trafficNotify:
-					if seq >= target {
-						timer.Stop()
-						goto drained
-					}
-				case <-timer.C:
-					goto drained
-				}
+			if got := waitSourceACKs(ctx, notifyCh, want, 2*time.Second); got < want {
+				e.warnLog("v6 traffic snapshot poll incomplete", "tag", tag, "got", got, "want", want, "missing", want-got)
 			}
 		}
 	}
-drained:
 	e.mu.Lock()
 	if pending := e.carryPending[tag]; len(pending) > 0 {
 		mergePendingMap(state.pending, pending)

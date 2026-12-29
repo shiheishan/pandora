@@ -13,7 +13,11 @@ func translateTUIC(r map[string]any, s *TranslatedInbound) error {
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "udp" {
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "udp" {
 		return fmt.Errorf("v6core: tuic network unsupported")
 	}
 	if b, present, err := rawBoolStrict(r, "zero_rtt"); err != nil {
@@ -24,7 +28,11 @@ func translateTUIC(r map[string]any, s *TranslatedInbound) error {
 	if hasNonEmpty(r, "auth_timeout") || hasNonEmpty(r, "heartbeat") {
 		return fmt.Errorf("v6core: tuic timeout field unsupported")
 	}
-	cc := strings.ToLower(rawString(r, "congestion_control"))
+	ccRaw, _, err := rawStringStrict(r, "congestion_control")
+	if err != nil {
+		return err
+	}
+	cc := strings.ToLower(strings.TrimSpace(ccRaw))
 	if cc == "" {
 		cc = "bbr"
 	}
@@ -97,30 +105,48 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 	if forbiddenMetadata(r, "cert_mode", "cert_path", "key_path", "cert_pem", "key_pem", "cert_identifier", "cert_challenge", "dns_provider", "dns_env") {
 		return fmt.Errorf("v6core: certificate fields unsupported")
 	}
-	if strings.ToLower(rawString(r, "security")) != "reality" {
+	secRaw, _, err := rawStringStrict(r, "security")
+	if err != nil {
+		return err
+	}
+	if strings.ToLower(strings.TrimSpace(secRaw)) != "reality" {
 		return fmt.Errorf("v6core: fless requires reality")
 	}
 	if n, present, err := rawIntStrict(r, "wire_version"); err != nil || !present || n != 1 {
 		return fmt.Errorf("v6core: unsupported fless wire version")
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "tcp" {
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "tcp" {
 		return fmt.Errorf("v6core: fless network unsupported")
 	}
 	if n, present, err := rawIntStrict(r, "server_port"); err != nil || !present || n != 443 {
 		return fmt.Errorf("v6core: fless requires port 443")
 	}
-	carrier := strings.ToLower(rawString(r, "carrier"))
+	carrierRaw, _, err := rawStringStrict(r, "carrier")
+	if err != nil {
+		return err
+	}
+	carrier := strings.ToLower(strings.TrimSpace(carrierRaw))
 	if carrier != "ftps" && carrier != "webdav" && carrier != "direct" {
 		return fmt.Errorf("v6core: unsupported fless carrier")
 	}
-	if hasNonEmpty(r, "relay") {
+	if relayRaw, _, err := rawStringStrict(r, "relay"); err != nil {
+		return err
+	} else if strings.TrimSpace(relayRaw) != "" {
 		return fmt.Errorf("v6core: fless relay unsupported")
 	}
 	names, ok := rawStringSlice(r, "server_names")
 	if !ok || len(names) != 1 {
 		return fmt.Errorf("v6core: exactly one server name is required")
 	}
-	dest := strings.TrimSpace(rawString(r, "dest"))
+	destRaw, _, err := rawStringStrict(r, "dest")
+	if err != nil {
+		return err
+	}
+	dest := strings.TrimSpace(destRaw)
 	if dest == "" {
 		return fmt.Errorf("v6core: reality destination is required")
 	}
@@ -129,7 +155,7 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 	} else if p, err := strconv.Atoi(portStr); err != nil || p < 1 || p > 65535 {
 		return fmt.Errorf("v6core: invalid reality destination port")
 	}
-	priv, e := secretField(r, "private_key")
+	priv, privRaw, e := secretField(r, "private_key")
 	if e != nil {
 		return e
 	}
@@ -156,12 +182,18 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 	if len(ids) > 0 {
 		s.Args = append(s.Args, "--reality-short-id", ids[0])
 	}
-	top := strings.ToLower(rawString(r, "topology"))
+	topRaw, _, err := rawStringStrict(r, "topology")
+	if err != nil {
+		return err
+	}
+	top := strings.ToLower(strings.TrimSpace(topRaw))
 	if top != "" && top != "standard" && top != "asymmetric" {
 		return fmt.Errorf("v6core: unsupported fless topology")
 	}
 	if top == "" || top == "standard" {
-		if hasNonEmpty(r, "scope") || hasNonEmpty(r, "additional_listeners") {
+		if scopeRaw, _, err := rawStringStrict(r, "scope"); err != nil {
+			return err
+		} else if strings.TrimSpace(scopeRaw) != "" || hasNonEmpty(r, "additional_listeners") {
 			return fmt.Errorf("v6core: scope and additional listeners require asymmetric topology")
 		}
 	}
@@ -169,7 +201,10 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 		if s.ListenIP == "0.0.0.0" {
 			return fmt.Errorf("v6core: asymmetric fless requires an explicit listen IPv4 address")
 		}
-		scope := rawString(r, "scope")
+		scope, _, err := rawStringStrict(r, "scope")
+		if err != nil {
+			return err
+		}
 		decoded, err := hex.DecodeString(scope)
 		if err != nil || len(decoded) != 16 || allZero(decoded) {
 			return fmt.Errorf("v6core: invalid fless scope")
@@ -186,7 +221,11 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 					return fmt.Errorf("v6core: unsupported additional listener field %q", key)
 				}
 			}
-			address, err := flessListenerAddress(rawString(entry, "listen"))
+			listenRaw, _, err := rawStringStrict(entry, "listen")
+			if err != nil {
+				return err
+			}
+			address, err := flessListenerAddress(listenRaw)
 			if err != nil {
 				return err
 			}
@@ -194,7 +233,11 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 				return fmt.Errorf("v6core: duplicate fless listener %s", address)
 			}
 			seen[address] = true
-			entryCarrier := strings.ToLower(rawString(entry, "carrier"))
+			entryCarrierRaw, _, err := rawStringStrict(entry, "carrier")
+			if err != nil {
+				return err
+			}
+			entryCarrier := strings.ToLower(strings.TrimSpace(entryCarrierRaw))
 			if entryCarrier != "ftps" && entryCarrier != "webdav" && entryCarrier != "direct" {
 				return fmt.Errorf("v6core: unsupported fless carrier")
 			}
@@ -214,7 +257,7 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 		}
 	}
 	s.SecretFiles = []SecretFile{{Flag: "--reality-private-key-file", Name: "reality.key", Content: priv}}
-	s.ExtraSecrets = append(s.ExtraSecrets, strings.TrimSpace(rawString(r, "private_key")))
+	s.ExtraSecrets = append(s.ExtraSecrets, strings.TrimSpace(privRaw))
 	if n, present, err := rawIntStrict(r, "max_time_diff"); err != nil {
 		return err
 	} else if present {
@@ -225,6 +268,53 @@ func translateFless(r map[string]any, s *TranslatedInbound) error {
 	}
 	return nil
 }
+func translateTrojan(r map[string]any, s *TranslatedInbound) error {
+	allowed := map[string]bool{"network": true, "security": true, "tls": true, "fallback": true}
+	if e := rejectUnknown(r, allowed); e != nil {
+		return e
+	}
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "tcp" {
+		return fmt.Errorf("v6core: trojan network unsupported")
+	}
+	if fb, _, err := rawStringStrict(r, "fallback"); err != nil {
+		return err
+	} else if strings.TrimSpace(fb) != "" {
+		return fmt.Errorf("v6core: trojan fallback unsupported")
+	}
+	secRaw, _, err := rawStringStrict(r, "security")
+	if err != nil {
+		return err
+	}
+	sec := strings.ToLower(strings.TrimSpace(secRaw))
+	if sec != "" && sec != "none" && sec != "tls" {
+		return fmt.Errorf("v6core: trojan security unsupported")
+	}
+	b, present, err := rawBoolStrict(r, "tls")
+	if err != nil {
+		return err
+	}
+	if present && !b {
+		return fmt.Errorf("v6core: trojan requires tls")
+	}
+	if !present && sec != "tls" {
+		return fmt.Errorf("v6core: trojan requires tls")
+	}
+	c, e := requireCert(r)
+	if e != nil {
+		return e
+	}
+	s.Protocol = "trojan"
+	s.UsersProto = UsersProtoTrojan
+	s.NeedsTLS = true
+	s.Cert = c
+	s.Network = "tcp"
+	s.Args = []string{"--tls13-mode", "trojan", "--listen", net.JoinHostPort(s.ListenIP, strconv.Itoa(s.Port)), "--allow-non-loopback"}
+	return nil
+}
 func translateFraw(r map[string]any, s *TranslatedInbound) error {
 	allowed := map[string]bool{"wire_version": true, "mode": true, "tls": true, "network": true}
 	if e := rejectUnknown(r, allowed); e != nil {
@@ -233,13 +323,21 @@ func translateFraw(r map[string]any, s *TranslatedInbound) error {
 	if n, present, err := rawIntStrict(r, "wire_version"); err != nil || !present || n != 1 {
 		return fmt.Errorf("v6core: unsupported fraw wire version")
 	}
-	if strings.ToLower(rawString(r, "mode")) != "datachannel" {
+	modeRaw, _, err := rawStringStrict(r, "mode")
+	if err != nil {
+		return err
+	}
+	if strings.ToLower(strings.TrimSpace(modeRaw)) != "datachannel" {
 		return fmt.Errorf("v6core: unsupported fraw mode")
 	}
 	if b, ok := rawBool(r, "tls"); !ok || !b {
 		return fmt.Errorf("v6core: fraw tls is required")
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "tcp" {
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "tcp" {
 		return fmt.Errorf("v6core: fraw network unsupported")
 	}
 	c, e := requireCert(r)
@@ -258,17 +356,27 @@ func translateNaive(r map[string]any, s *TranslatedInbound) error {
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	if n := rawString(r, "network"); n != "" && strings.ToLower(n) != "tcp" {
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
+	}
+	if n := strings.ToLower(strings.TrimSpace(netRaw)); n != "" && n != "tcp" {
 		return fmt.Errorf("v6core: naive network unsupported")
 	}
 	if b, ok := rawBool(r, "tls"); !ok || !b {
 		return fmt.Errorf("v6core: naive tls is required")
 	}
-	sec := strings.ToLower(rawString(r, "security"))
+	secRaw, _, err := rawStringStrict(r, "security")
+	if err != nil {
+		return err
+	}
+	sec := strings.ToLower(strings.TrimSpace(secRaw))
 	if sec != "" && sec != "none" {
 		return fmt.Errorf("v6core: naive security unsupported")
 	}
-	if hasNonEmpty(r, "fallback") {
+	if fb, _, err := rawStringStrict(r, "fallback"); err != nil {
+		return err
+	} else if strings.TrimSpace(fb) != "" {
 		return fmt.Errorf("v6core: naive fallback unsupported")
 	}
 	c, e := requireCert(r)
@@ -287,7 +395,11 @@ func translateMieru(r map[string]any, s *TranslatedInbound) error {
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	t := strings.ToLower(rawString(r, "transport"))
+	tRaw, _, err := rawStringStrict(r, "transport")
+	if err != nil {
+		return err
+	}
+	t := strings.ToLower(strings.TrimSpace(tRaw))
 	if t != "" && t != "tcp" && t != "udp" {
 		return fmt.Errorf("v6core: mieru transport unsupported")
 	}
@@ -309,62 +421,51 @@ func translateTsubasa(r map[string]any, s *TranslatedInbound) error {
 	if e := rejectUnknown(r, allowed); e != nil {
 		return e
 	}
-	if rawVal, ok := r["network"]; ok && rawVal != nil {
-		v, isString := rawVal.(string)
-		if !isString {
-			return fmt.Errorf("v6core: tsubasa network must be a string")
-		}
-		if netName := strings.ToLower(strings.TrimSpace(v)); netName != "" && netName != "udp" {
-			return fmt.Errorf("v6core: tsubasa network unsupported")
-		}
+	netRaw, _, err := rawStringStrict(r, "network")
+	if err != nil {
+		return err
 	}
-	obfs := ""
-	if rawVal, ok := r["obfs"]; ok && rawVal != nil {
-		v, isString := rawVal.(string)
-		if !isString {
-			return fmt.Errorf("v6core: tsubasa obfs must be a string")
-		}
-		obfs = strings.ToLower(strings.TrimSpace(v))
-		if obfs != "" && obfs != "none" && obfs != "plain" && obfs != "tls" {
-			return fmt.Errorf("v6core: unsupported tsubasa obfs %q", obfs)
-		}
+	if netName := strings.ToLower(strings.TrimSpace(netRaw)); netName != "" && netName != "udp" {
+		return fmt.Errorf("v6core: tsubasa network unsupported")
+	}
+	obfsRaw, _, err := rawStringStrict(r, "obfs")
+	if err != nil {
+		return err
+	}
+	obfs := strings.ToLower(strings.TrimSpace(obfsRaw))
+	if obfs != "" && obfs != "none" && obfs != "plain" && obfs != "tls" {
+		return fmt.Errorf("v6core: unsupported tsubasa obfs %q", obfs)
 	}
 	fec, _, err := rawBoolStrict(r, "fec")
 	if err != nil {
 		return err
 	}
-	upstream := ""
-	if rawVal, ok := r["upstream"]; ok && rawVal != nil {
-		v, isString := rawVal.(string)
-		if !isString {
-			return fmt.Errorf("v6core: tsubasa upstream must be a string")
+	upstreamRaw, _, err := rawStringStrict(r, "upstream")
+	if err != nil {
+		return err
+	}
+	upstream := strings.TrimSpace(upstreamRaw)
+	if upstream != "" {
+		host, portStr, splitErr := net.SplitHostPort(upstream)
+		if splitErr != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, " \t\r\n") || !isASCIIDigits(portStr) {
+			return fmt.Errorf("v6core: invalid tsubasa upstream")
 		}
-		upstream = strings.TrimSpace(v)
-		if upstream != "" {
-			host, portStr, splitErr := net.SplitHostPort(upstream)
-			if splitErr != nil || strings.TrimSpace(host) == "" || strings.ContainsAny(host, " \t\r\n") || !isASCIIDigits(portStr) {
-				return fmt.Errorf("v6core: invalid tsubasa upstream")
-			}
-			if p, convErr := strconv.Atoi(portStr); convErr != nil || p < 1 || p > 65535 {
-				return fmt.Errorf("v6core: invalid tsubasa upstream")
-			}
+		if p, convErr := strconv.Atoi(portStr); convErr != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("v6core: invalid tsubasa upstream")
 		}
 	}
-	dns := ""
-	if rawVal, ok := r["dns"]; ok && rawVal != nil {
-		v, isString := rawVal.(string)
-		if !isString {
-			return fmt.Errorf("v6core: tsubasa dns must be a string")
+	dnsRaw, _, err := rawStringStrict(r, "dns")
+	if err != nil {
+		return err
+	}
+	dns := strings.TrimSpace(dnsRaw)
+	if dns != "" {
+		host, portStr, splitErr := net.SplitHostPort(dns)
+		if splitErr != nil || net.ParseIP(host) == nil || !isASCIIDigits(portStr) {
+			return fmt.Errorf("v6core: invalid tsubasa dns")
 		}
-		dns = strings.TrimSpace(v)
-		if dns != "" {
-			host, portStr, splitErr := net.SplitHostPort(dns)
-			if splitErr != nil || net.ParseIP(host) == nil || !isASCIIDigits(portStr) {
-				return fmt.Errorf("v6core: invalid tsubasa dns")
-			}
-			if p, convErr := strconv.Atoi(portStr); convErr != nil || p < 1 || p > 65535 {
-				return fmt.Errorf("v6core: invalid tsubasa dns")
-			}
+		if p, convErr := strconv.Atoi(portStr); convErr != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("v6core: invalid tsubasa dns")
 		}
 	}
 	s.Protocol = "tsubasa"

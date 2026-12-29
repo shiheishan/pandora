@@ -36,6 +36,7 @@ type Options struct {
 	PinWorkers              bool
 	PinWorkersSet           bool
 	NumCPU                  func() int
+	DisableDefenseFlags     bool
 }
 type Engine struct {
 	opts         Options
@@ -54,6 +55,7 @@ type Engine struct {
 	certDone     chan struct{}
 	certSource   core.CertSource
 	nextInst     uint64
+	defense      *v6DefenseManager
 }
 type inboundState struct {
 	tag             string
@@ -71,27 +73,40 @@ type inboundState struct {
 	epoch           uint64
 	stopping        bool
 
-	lastSeen      map[uint64]seenTraffic
-	ended         map[uint64]uint64
-	pending       map[uint64]core.UserTraffic
-	online        map[int64][]string
-	trafficSeq    uint64
-	onlineSeq     uint64
-	trafficNotify chan uint64
-	onlineNotify  chan uint64
-	reloadNotify  chan reloadResult
-	reloadMu      sync.Mutex
+	lastSeen            map[uint64]seenTraffic
+	ended               map[uint64]uint64
+	pending             map[uint64]core.UserTraffic
+	online              map[int64][]string
+	trafficSeq          uint64
+	onlineSeq           uint64
+	trafficNotify       chan uint64
+	onlineNotify        chan uint64
+	trafficSourceNotify chan sourceNotify
+	onlineSourceNotify  chan sourceNotify
+	defenseNotify       chan sourceNotify
+	reloadNotify        chan reloadResult
+	defenseReloadNotify chan defenseReloadResult
+	reloadMu            sync.Mutex
+	// 锁序：trafficPollMu / onlinePollMu -> e.mu；绝不在 applyMu / reloadMu 内持有。
+	trafficPollMu     sync.Mutex
+	onlinePollMu      sync.Mutex
+	starting             bool
+	defenseAppliedSeq    uint64
+	defenseSkipReplay    bool
+	defenseBundleEnabled bool
 
-	workerDecision     WorkerDecision
-	lastSeenBySource   map[string]map[uint64]seenTraffic
-	endedBySource      map[string]map[uint64]uint64
-	anonSlots          map[uint64][]anonTrafficSlot
-	trafficRecvSeq     uint64
-	onlineRecvSeq      uint64
-	onlineBySource     map[string]map[int64]map[string]struct{}
-	onlineCollecting   bool
-	onlineCollectCount int
-	onlineCollectMap   map[int64]map[string]struct{}
+	workerDecision       WorkerDecision
+	lastSeenBySource     map[string]map[uint64]seenTraffic
+	endedBySource        map[string]map[uint64]uint64
+	anonSlots            map[uint64][]anonTrafficSlot
+	trafficRecvSeq       uint64
+	onlineRecvSeq        uint64
+	defenseRecvSeq       uint64
+	onlineBySource       map[string]map[int64]map[string]struct{}
+	onlineRoundActive    bool
+	onlineRoundBySource  map[string]map[int64]map[string]struct{}
+	defenseStatsOffset   defenseStatsCounters
+	defenseStatsBySource map[string]defenseStatsCounters
 }
 type seenTraffic struct{ gen, up, down uint64 }
 
@@ -125,7 +140,14 @@ func NewEngine(opts Options) *Engine {
 	if opts.NumCPU == nil {
 		opts.NumCPU = runtime.NumCPU
 	}
-	return &Engine{opts: opts, logger: opts.Logger, root: filepath.Join(opts.StateDir, "v6core-run"), inbounds: make(map[string]*inboundState), carryPending: make(map[string]map[uint64]core.UserTraffic)}
+	return &Engine{
+		opts:         opts,
+		logger:       opts.Logger,
+		root:         filepath.Join(opts.StateDir, "v6core-run"),
+		inbounds:     make(map[string]*inboundState),
+		carryPending: make(map[string]map[uint64]core.UserTraffic),
+		defense:      newV6DefenseManager(),
+	}
 }
 
 func (e *Engine) Type() string { return "v6core" }
@@ -192,6 +214,15 @@ func (e *Engine) Start(ctx context.Context) error {
 			return err
 		}
 	}
+	// 先加锁并确认未启动，避免重复 Start() 误清运行中入站目录（PDND-08）。
+	e.applyMu.Lock()
+	defer e.applyMu.Unlock()
+	e.mu.Lock()
+	if e.started {
+		e.mu.Unlock()
+		return nil
+	}
+	e.mu.Unlock()
 	if err := os.MkdirAll(e.root, 0700); err != nil {
 		return fmt.Errorf("create v6core state: %w", err)
 	}
@@ -208,10 +239,6 @@ func (e *Engine) Start(ctx context.Context) error {
 		}
 	}
 	e.mu.Lock()
-	if e.started {
-		e.mu.Unlock()
-		return nil
-	}
 	runCtx, cancel := context.WithCancel(ctx)
 	certStop := make(chan struct{})
 	certDone := make(chan struct{})
@@ -267,9 +294,9 @@ func (e *Engine) DelUsers(tag string, uuids []string) error {
 	state.reloadMu.Lock()
 	defer state.reloadMu.Unlock()
 	e.mu.Lock()
-	if e.inbounds[tag] != state || state.stopping || e.stopping {
+	if e.inbounds[tag] != state || state.stopping || state.starting || e.stopping {
 		e.mu.Unlock()
-		return fmt.Errorf("v6core: inbound %q is stopping", tag)
+		return fmt.Errorf("v6core: inbound %q is stopping or starting", tag)
 	}
 	nextUsers, nextByID := cloneUsers(state.users), cloneUsersByID(state.byID)
 	for _, uuid := range uuids {
@@ -335,9 +362,9 @@ func (e *Engine) updateUsers(tag string, users []core.User, mode userUpdateMode)
 		}
 	}()
 	e.mu.Lock()
-	if e.inbounds[tag] != state || state.stopping || e.stopping {
+	if e.inbounds[tag] != state || state.stopping || state.starting || e.stopping {
 		e.mu.Unlock()
-		return fmt.Errorf("v6core: inbound %q is stopping", tag)
+		return fmt.Errorf("v6core: inbound %q is stopping or starting", tag)
 	}
 	nextUsers, nextByID, nextList := mergeUserUpdate(state.users, state.byID, part, mode)
 	prevWorkers := state.workerDecision.Effective
@@ -378,9 +405,9 @@ func (e *Engine) downgradeForDeviceLimit(tag string, users []core.User, mode use
 	state.reloadMu.Lock()
 	defer state.reloadMu.Unlock()
 	e.mu.Lock()
-	if e.inbounds[tag] != state || state.stopping || e.stopping {
+	if e.inbounds[tag] != state || state.stopping || state.starting || e.stopping {
 		e.mu.Unlock()
-		return fmt.Errorf("v6core: inbound %q is stopping", tag)
+		return fmt.Errorf("v6core: inbound %q is stopping or starting", tag)
 	}
 	nextUsers, nextByID, nextList := mergeUserUpdate(state.users, state.byID, part, mode)
 	if state.workerDecision.Effective <= 1 {
@@ -398,13 +425,17 @@ func (e *Engine) reloadUsers(state *inboundState, nextUsers map[string]core.User
 		return err
 	}
 	e.mu.Lock()
-	if e.inbounds[state.tag] != state || state.stopping || e.stopping {
+	if e.inbounds[state.tag] != state || state.stopping || state.starting || e.stopping {
 		e.mu.Unlock()
-		return errors.New("v6core: inbound is stopping")
+		return errors.New("v6core: inbound is stopping or starting")
 	}
 	ctx := e.ctx
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	expected := state.workerDecision.Effective
+	if expected < 1 {
+		expected = 1
 	}
 	oldRaw := append([]byte(nil), state.usersRaw...)
 	oldUsers := usersFromMap(state.users)
@@ -418,13 +449,13 @@ func (e *Engine) reloadUsers(state *inboundState, nextUsers map[string]core.User
 		p.parser.redactor.SetSecrets(union)
 		p.redactor.SetSecrets(union)
 	}
-	valid := e.inbounds[state.tag] == state && !state.stopping && !e.stopping && (p == nil || (state.process == p && p.alive()))
+	valid := e.inbounds[state.tag] == state && !state.stopping && !state.starting && !e.stopping && (p == nil || (state.process == p && p.alive()))
 	if valid {
 		_, err = WriteSecretFileAtomic(state.dir, "users.tab", raw)
 	}
 	e.mu.Unlock()
 	if !valid {
-		return errors.New("v6core: inbound is stopping")
+		return errors.New("v6core: inbound is stopping or starting")
 	}
 	if err != nil {
 		return err
@@ -457,42 +488,42 @@ func (e *Engine) reloadUsers(state *inboundState, nextUsers map[string]core.User
 		return nil
 	}
 	if err := p.signal(sigHUP); err != nil {
-		_ = e.rollbackUsersFile(state, p, oldRaw)
-		restore()
+		e.forceRollbackRestartUsers(state, p, oldRaw)
 		return err
 	}
-	e.mu.Lock()
-	expected := state.workerDecision.Effective
-	e.mu.Unlock()
-	if expected < 1 {
-		expected = 1
-	}
-	okCount := 0
+	seenOK := make(map[string]struct{}, expected)
+	anonOK := 0
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
-	for okCount < expected {
+	for len(seenOK)+anonOK < expected {
 		select {
 		case result := <-state.reloadNotify:
 			if result.OK {
-				okCount++
+				if result.SourceID != "" {
+					seenOK[result.SourceID] = struct{}{}
+				} else if expected == 1 {
+					anonOK++
+				}
+				// 多核（expected > 1）严禁把空 SourceID 计入成功数。
 				continue
 			}
-			_ = e.rollbackUsersFile(state, p, oldRaw)
-			if expected > 1 && okCount > 0 {
-				_ = p.signal(sigHUP)
+			// 仅单核明确收到唯一拒绝回执（无在途行）时走二次 SIGHUP 回滚确认；
+			// 多核遇拒绝直接回写 oldRaw 并强制重启子进程，杜绝迟到 ACK 伪造回滚确认。
+			if expected == 1 {
+				e.rollbackAndConfirmUsers(state, p, oldRaw, restore, 1)
+			} else {
+				e.forceRollbackRestartUsers(state, p, oldRaw)
 			}
-			restore()
 			return fmt.Errorf("v6 users reload rejected: %s", result.Reason)
 		case <-p.done:
+			// 子进程已退出：若入站/引擎未在停止中，仍回写 oldRaw 防止重启读到未提交名单，且不提前收窄脱敏。
+			e.rollbackUsersFileIfActive(state, p, oldRaw)
 			return errors.New("v6 users reload interrupted: child exited")
 		case <-ctx.Done():
+			e.rollbackUsersFileIfActive(state, p, oldRaw)
 			return errors.New("v6 users reload interrupted: engine stopped")
 		case <-timer.C:
-			_ = e.rollbackUsersFile(state, p, oldRaw)
-			if expected > 1 && okCount > 0 {
-				_ = p.signal(sigHUP)
-			}
-			restore()
+			e.forceRollbackRestartUsers(state, p, oldRaw)
 			return errors.New("v6 users reload timed out")
 		}
 	}
@@ -502,60 +533,138 @@ func (e *Engine) reloadUsers(state *inboundState, nextUsers map[string]core.User
 	return nil
 }
 
-func (e *Engine) rollbackUsersFile(state *inboundState, p *childProcess, oldRaw []byte) error {
+// forceRollbackRestartUsers 在超时、多核拒绝或信号失败时回写 oldRaw，保持并集脱敏直到旧子进程 stderr 排空，
+// 并强制停止旧子进程交由 watchInbound 按已提交的 oldRaw 重建一致状态。
+func (e *Engine) forceRollbackRestartUsers(state *inboundState, p *childProcess, oldRaw []byte) {
+	if err := e.rollbackUsersFileIfActive(state, p, oldRaw); err != nil {
+		e.warnLog("v6 users rollback write failed, stopping child", "tag", state.tag, "err", sanitizeFileErr(err))
+	}
+	if p != nil {
+		_ = p.stop(5 * time.Second)
+	}
+}
+
+// rollbackAndConfirmUsers 仅在单核明确收到唯一拒绝回执后写回旧用户名单并补发回滚 SIGHUP；
+// 多核或回滚失败/超时一律转走 forceRollbackRestartUsers 保持并集脱敏并强制重启。
+func (e *Engine) rollbackAndConfirmUsers(state *inboundState, p *childProcess, oldRaw []byte, restore func(), expected int) {
+	if expected < 1 {
+		expected = 1
+	}
+	if expected > 1 {
+		e.forceRollbackRestartUsers(state, p, oldRaw)
+		return
+	}
+	drainReloadChan(state.reloadNotify)
+	if err := e.rollbackUsersFileIfActive(state, p, oldRaw); err != nil {
+		e.warnLog("v6 users rollback write failed, restarting child", "tag", state.tag, "err", sanitizeFileErr(err))
+		if p != nil {
+			_ = p.stop(5 * time.Second)
+		}
+		return
+	}
+	e.mu.Lock()
+	active := e.inbounds[state.tag] == state && !state.stopping && !e.stopping && state.process == p
+	e.mu.Unlock()
+	if !active || p == nil || !p.alive() {
+		return
+	}
+	if err := p.signal(sigHUP); err != nil {
+		e.warnLog("v6 users rollback signal failed, restarting child", "tag", state.tag, "err", err)
+		_ = p.stop(5 * time.Second)
+		return
+	}
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	select {
+	case res := <-state.reloadNotify:
+		if !res.OK {
+			e.warnLog("v6 users rollback rejected, restarting child", "tag", state.tag, "reason", res.Reason)
+			_ = p.stop(5 * time.Second)
+			return
+		}
+		restore()
+	case <-p.done:
+		return
+	case <-timer.C:
+		e.warnLog("v6 users rollback timed out, restarting child", "tag", state.tag)
+		_ = p.stop(5 * time.Second)
+		return
+	}
+}
+
+func (e *Engine) rollbackUsersFileIfActive(state *inboundState, p *childProcess, oldRaw []byte) error {
+	_ = p
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.inbounds[state.tag] != state || state.stopping || e.stopping || state.process != p || p == nil || !p.alive() {
+	// 仅检查入站仍归属活跃且未进入停止中，防止 watchInbound 先置 state.process=nil 漏回写 oldRaw。
+	if e.inbounds[state.tag] != state || state.stopping || e.stopping {
 		return nil
 	}
+	if _, err := os.Stat(state.dir); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		e.warnLog("v6 users rollback stat dir failed", "tag", state.tag, "err", sanitizeFileErr(err))
+		return err
+	}
 	_, err := WriteSecretFileAtomic(state.dir, "users.tab", oldRaw)
+	if err != nil {
+		e.warnLog("v6 users rollback write failed", "tag", state.tag, "err", sanitizeFileErr(err))
+	}
 	return err
 }
 
 func (e *Engine) OnlineIPs(tag string) map[int64][]string {
 	e.mu.Lock()
 	state := e.inbounds[tag]
+	e.mu.Unlock()
 	if state == nil {
-		e.mu.Unlock()
 		return map[int64][]string{}
 	}
+	state.onlinePollMu.Lock()
+	defer state.onlinePollMu.Unlock()
+
+	e.mu.Lock()
+	if e.inbounds[tag] != state || state.stopping || e.stopping {
+		result := cloneOnline(state.online)
+		e.mu.Unlock()
+		return result
+	}
 	p := state.process
-	before := state.onlineRecvSeq
+	ctx := e.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	expected := state.workerDecision.Effective
 	if expected < 1 {
 		expected = 1
 	}
 	if expected > 1 && p != nil {
-		state.onlineCollecting = true
-		state.onlineCollectCount = 0
-		state.onlineCollectMap = make(map[int64]map[string]struct{})
+		state.onlineRoundActive = true
+		state.onlineRoundBySource = make(map[string]map[int64]map[string]struct{})
 	}
-	drainUintChan(state.onlineNotify)
+	if state.onlineSourceNotify == nil {
+		state.onlineSourceNotify = make(chan sourceNotify, notifyChanCap(expected))
+	}
+	drainSourceChan(state.onlineSourceNotify)
+	notifyCh := state.onlineSourceNotify
 	e.mu.Unlock()
+	signaled := false
 	if p != nil && p.signal(sigURG) == nil {
-		want := before + uint64(expected)
-		timer := time.NewTimer(time.Second)
-		for {
-			select {
-			case seq := <-state.onlineNotify:
-				if seq >= want {
-					timer.Stop()
-					goto onlineDone
-				}
-			case <-timer.C:
-				goto onlineDone
-			}
+		signaled = true
+		if got := waitSourceACKs(ctx, notifyCh, expected, time.Second); got < expected {
+			e.warnLog("v6 online snapshot poll incomplete", "tag", tag, "got", got, "want", expected, "missing", expected-got)
 		}
 	}
-onlineDone:
 	e.mu.Lock()
-	if expected > 1 && state.onlineCollecting {
-		if state.onlineCollectCount > 0 && len(state.onlineBySource) == 0 {
-			state.online = flattenOnlineMap(state.onlineCollectMap)
+	if expected > 1 && state.onlineRoundActive {
+		if signaled {
+			// 仅用本轮唯一来源集合覆盖，防止上一轮超时未回复的 worker 残留过期在线设备。
+			state.onlineBySource = state.onlineRoundBySource
+			state.online = flattenOnlineMap(unionOnlineBySource(state.onlineBySource))
 		}
-		state.onlineCollecting = false
-		state.onlineCollectCount = 0
-		state.onlineCollectMap = nil
+		state.onlineRoundActive = false
+		state.onlineRoundBySource = nil
 	}
 	result := cloneOnline(state.online)
 	e.mu.Unlock()
