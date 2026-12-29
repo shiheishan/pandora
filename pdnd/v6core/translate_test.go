@@ -234,8 +234,16 @@ func TestPartitionUsers(t *testing.T) {
 }
 
 func TestPartitionUsersRejectsInvalidIDAndDeviceLimit(t *testing.T) {
-	part := PartitionUsers([]core.User{{ID: 0, UUID: "zero"}, {ID: 2, UUID: "huge", DeviceLimit: int(^uint32(0)) + 1}})
-	if len(part.Accepted) != 0 || len(part.Rejected) != 2 {
+	users := []core.User{{ID: 0, UUID: "zero"}}
+	wantRejected := 1
+	// 仅在 64 位平台上 DeviceLimit(int) 可能超过 uint32 上限。
+	if ^uint(0) > uint(^uint32(0)) {
+		huge := uint64(^uint32(0)) + 1
+		users = append(users, core.User{ID: 2, UUID: "huge", DeviceLimit: int(huge)})
+		wantRejected = 2
+	}
+	part := PartitionUsers(users)
+	if len(part.Accepted) != 0 || len(part.Rejected) != wantRejected {
 		t.Fatalf("partition=%#v", part)
 	}
 	if _, _, err := RenderUsersFile(&TranslatedInbound{UsersProto: UsersProtoVLESS}, []core.User{{ID: 0, UUID: "zero"}}); err == nil {

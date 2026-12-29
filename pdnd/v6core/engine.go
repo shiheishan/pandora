@@ -517,10 +517,14 @@ func (e *Engine) reloadUsers(state *inboundState, nextUsers map[string]core.User
 			return fmt.Errorf("v6 users reload rejected: %s", result.Reason)
 		case <-p.done:
 			// 子进程已退出：若入站/引擎未在停止中，仍回写 oldRaw 防止重启读到未提交名单，且不提前收窄脱敏。
-			e.rollbackUsersFileIfActive(state, p, oldRaw)
+			if err := e.rollbackUsersFileIfActive(state, p, oldRaw); err != nil {
+				e.warnLog("v6 users rollback write failed after child exit", "tag", state.tag, "err", sanitizeFileErr(err))
+			}
 			return errors.New("v6 users reload interrupted: child exited")
 		case <-ctx.Done():
-			e.rollbackUsersFileIfActive(state, p, oldRaw)
+			if err := e.rollbackUsersFileIfActive(state, p, oldRaw); err != nil {
+				e.warnLog("v6 users rollback write failed after engine stop", "tag", state.tag, "err", sanitizeFileErr(err))
+			}
 			return errors.New("v6 users reload interrupted: engine stopped")
 		case <-timer.C:
 			e.forceRollbackRestartUsers(state, p, oldRaw)

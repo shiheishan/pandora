@@ -12,11 +12,11 @@ type redactor struct {
 	secrets []string
 }
 
-var uuidPattern = regexp.MustCompile("(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b")
-var bearerPattern = regexp.MustCompile("(?i)\\bBearer\\s+[^\\s,;]+")
-var assignmentPattern = regexp.MustCompile("(?i)(?:password|token|psk|key|secret|obfs)=([^\\s,;]+)")
-var hexKeyPattern = regexp.MustCompile("(?i)\\b[0-9a-f]{64}\\b")
-var base64KeyPattern = regexp.MustCompile("[A-Za-z0-9+/_-]+={0,2}")
+var uuidPattern = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+var bearerPattern = regexp.MustCompile(`(?i)\bBearer\s+[^\s,;]+`)
+var assignmentPattern = regexp.MustCompile(`(?i)(?:password|token|psk|key|secret|obfs)=([^\s,;]+)`)
+var hexKeyPattern = regexp.MustCompile(`(?i)\b[0-9a-f]{64}\b`)
+var base64KeyPattern = regexp.MustCompile(`[A-Za-z0-9+/_-]+={0,2}`)
 
 // redactBase64Candidate 屏蔽 24 字符 Base64 AES-128 PSK 及 43/44 字符 32 字节 Base64/Base64URL 密钥，
 // 避免 RE2 的 \b 在 '='、'-'、'_' 边界失效导致填充符或 URL-safe 密钥漏脱敏。

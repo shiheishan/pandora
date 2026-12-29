@@ -322,11 +322,12 @@ func TestEngineConcurrentUserReloads(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			user := core.User{ID: int64(100 + i), UUID: fmt.Sprintf("concurrent-%d", i)}
-			if i%3 == 0 {
+			switch i % 3 {
+			case 0:
 				_ = e.AddUsers("test", []core.User{user})
-			} else if i%3 == 1 {
+			case 1:
 				_ = e.UpsertUsers("test", []core.User{user})
-			} else {
+			default:
 				_ = e.DelUsers("test", []string{user.UUID})
 			}
 		}(i)

@@ -51,10 +51,6 @@ type v6DefenseConsumer struct {
 	dropped             uint64
 }
 
-func (c *v6DefenseConsumer) enforceRulesEnabled() bool {
-	return c.enforceRulesEnabledAt(time.Now())
-}
-
 func (c *v6DefenseConsumer) enforceRulesEnabledAt(now time.Time) bool {
 	return c.enforceRulesForEntries(c.entries, now)
 }

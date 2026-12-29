@@ -13,16 +13,6 @@ import (
 	"github.com/aegispanel/nodeagent/core"
 )
 
-func drainUintChan(ch chan uint64) {
-	for {
-		select {
-		case <-ch:
-		default:
-			return
-		}
-	}
-}
-
 func drainReloadChan(ch chan reloadResult) {
 	if ch == nil {
 		return
