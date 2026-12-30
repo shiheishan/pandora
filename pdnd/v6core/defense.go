@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os/exec"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,7 +30,34 @@ var (
 	errV6RulesNoKey      = errors.New("rules: 还没钉住面板的签名公钥，且这次也没带")
 	errV6RulesKeyChanged = errors.New("rules: 面板的签名公钥与已钉住的不一致")
 	errV6RulesKeyID      = errors.New("rules: key_id 与公钥对不上")
+
+	// defenseLevelsProbe 可由单测替换；生产探测结果按二进制路径缓存，避免每次起入站都执行 --help。
+	defenseLevelsProbe = probeDefenseLevels
+	defenseLevelsCache sync.Map
 )
+
+// WarmupDefenseLevels 在启动阶段探测一次，确保运行期只命中缓存，不同步 fork 外部命令。
+func WarmupDefenseLevels(bin string) bool { return supportsDefenseLevels(bin) }
+
+func probeDefenseLevels(bin string) bool {
+	// 测试辅助脚本和 Go 测试二进制的 --help 可能启动真实子流程，不能把探测变成副作用。
+	if strings.HasSuffix(bin, ".sh") || strings.HasSuffix(bin, ".test") {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
+	return strings.Contains(string(out), "--defense-levels-file")
+}
+
+func supportsDefenseLevels(bin string) bool {
+	if v, ok := defenseLevelsCache.Load(bin); ok {
+		return v.(bool)
+	}
+	ok := defenseLevelsProbe(bin)
+	actual, _ := defenseLevelsCache.LoadOrStore(bin, ok)
+	return actual.(bool)
+}
 
 type v6DefenseConsumer struct {
 	prefix              string
@@ -77,6 +106,48 @@ func (c *v6DefenseConsumer) enforceRulesForEntries(entries map[uint64]defrules.E
 		}
 	}
 	return true
+}
+
+func bundleEnabledForEntries(c *v6DefenseConsumer, entries map[uint64]defrules.Entry, now time.Time, levelsSupported bool) bool {
+	if !c.hasSettings {
+		return true
+	}
+	seen := false
+	allEnforce := true
+	anyActive := false
+	for _, entry := range entries {
+		if !now.Before(entry.Deadline) {
+			continue
+		}
+		seen = true
+		level := c.settings.Level5
+		if entry.Level == defrules.LevelTemp {
+			level = c.settings.Level4
+		}
+		mode := effectiveDefenseMode(c.settings.Mode, level)
+		if mode == "off" {
+			if !levelsSupported {
+				return false
+			}
+			continue
+		}
+		anyActive = true
+		if mode != "enforce" {
+			allEnforce = false
+		}
+	}
+	if !seen {
+		for _, level := range []string{c.settings.Level2, c.settings.Level3, c.settings.Level4, c.settings.Level5} {
+			mode := effectiveDefenseMode(c.settings.Mode, level)
+			if mode != "off" {
+				anyActive = true
+			}
+			if mode != "enforce" {
+				allEnforce = false
+			}
+		}
+	}
+	return anyActive && (levelsSupported || allEnforce)
 }
 
 func (c *v6DefenseConsumer) chainCanReplay(now time.Time) bool {
@@ -151,23 +222,29 @@ func (e *Engine) ApplyPanelDefense(consumer string, s core.PanelDefenseSettings)
 	}
 	oldSettings := c.settings
 	oldHasSettings := c.hasSettings
-	wasEnforce := c.enforceRulesEnabledAt(now)
+	levelsSupported := supportsDefenseLevels(e.opts.BinPath)
+	wasEnforce := bundleEnabledForEntries(c, c.entries, now, levelsSupported)
 	c.settings = s
 	c.hasSettings = true
-	nowEnforce := c.enforceRulesEnabledAt(now)
+	nowEnforce := bundleEnabledForEntries(c, c.entries, now, levelsSupported)
 	prefix := c.prefix
 	hasUnexpiredSnap := c.chainCanReplay(now)
+	settingsChanged := !oldHasSettings || oldSettings != s
 	dm.mu.Unlock()
 
-	if wasEnforce != nowEnforce {
-		if err := e.syncDefenseModeToggleLocked(prefix, nowEnforce, hasUnexpiredSnap); err != nil {
-			// 切换失败时回退旧设置与修订号，不向面板虚报已生效。
+	var diskBackup []defenseDiskBackup
+	if wasEnforce != nowEnforce || (levelsSupported && settingsChanged) {
+		diskBackup = e.snapshotDefenseFiles(prefix)
+		if err := e.syncDefenseModeToggleLocked(prefix, nowEnforce, hasUnexpiredSnap || (levelsSupported && settingsChanged)); err != nil {
+			// 切换失败时先回退内存与磁盘，再用旧设置重建子进程基线，避免三者分裂。
 			dm.mu.Lock()
 			c = dm.getOrCreateLocked(consumer)
 			c.settings = oldSettings
 			c.hasSettings = oldHasSettings
 			dm.mu.Unlock()
-			return err
+			e.restoreDefenseFiles(diskBackup)
+			recoverErr := e.syncDefenseModeToggleLocked(prefix, wasEnforce, hasUnexpiredSnap)
+			return errors.Join(err, recoverErr)
 		}
 	}
 	return nil
@@ -294,7 +371,8 @@ func (e *Engine) ApplyPanelRules(consumer string, r core.PanelDefenseRules) (cor
 	// 第三步：仅在 enforceRules 对候选规则表全部生效时下发至子进程；
 	// 任一入站失败对所有已 signaled 且尚未回滚的入站恢复快照并重启重建一致基线。
 	dm.mu.Lock()
-	enforceRules := dm.getOrCreateLocked(consumer).enforceRulesForEntries(nextEntries, now)
+	consumerState := dm.getOrCreateLocked(consumer)
+	enforceRules := bundleEnabledForEntries(consumerState, nextEntries, now, supportsDefenseLevels(e.opts.BinPath))
 	dm.mu.Unlock()
 	if enforceRules {
 		targets := e.matchingInbounds(prefix)
@@ -347,7 +425,33 @@ func (e *Engine) ApplyPanelRules(consumer string, r core.PanelDefenseRules) (cor
 		c.deltaEnvs = append(c.deltaEnvs, append([]byte(nil), envBytes...))
 	}
 	dm.mu.Unlock()
+	if !enforceRules {
+		res.Rules = 0
+	}
 	return res, nil
+}
+
+func activeDenyRulesCountForSettings(c *v6DefenseConsumer, now time.Time) uint32 {
+	if c == nil || len(c.entries) == 0 {
+		return 0
+	}
+	if !c.hasSettings {
+		return activeDenyRulesCount(c.entries, now)
+	}
+	filtered := make(map[uint64]defrules.Entry, len(c.entries))
+	for id, entry := range c.entries {
+		if !now.Before(entry.Deadline) {
+			continue
+		}
+		level := c.settings.Level5
+		if entry.Level == defrules.LevelTemp {
+			level = c.settings.Level4
+		}
+		if effectiveDefenseMode(c.settings.Mode, level) == "enforce" {
+			filtered[id] = entry
+		}
+	}
+	return activeDenyRulesCount(filtered, now)
 }
 
 func (e *Engine) matchingInbounds(prefix string) []*inboundState {
@@ -550,14 +654,15 @@ func (e *Engine) defenseStatsForConsumer(consumer string) core.DefenseStats {
 		stats.AppliedSettingsRevision = c.settings.Revision
 	}
 	fallbackSeq := c.rulesSeq
-	enforceRules := c.enforceRulesEnabledAt(now)
+	levelsSupported := supportsDefenseLevels(e.opts.BinPath)
+	enforceRules := bundleEnabledForEntries(c, c.entries, now, levelsSupported)
 	precheckRejected := c.precheckRejected
 	childReloadRejected := c.childReloadRejected
 	stats.BreakerTrips = c.breakerTrips
 	// 按 core/defense.go 契约统计全进程所有 enforceRulesEnabled 为真的 consumer 有效 Deny 规则之和。
 	for _, item := range dm.consumers {
-		if item.enforceRulesEnabledAt(now) {
-			stats.RulesActive += activeDenyRulesCount(item.entries, now)
+		if bundleEnabledForEntries(item, item.entries, now, levelsSupported) {
+			stats.RulesActive += activeDenyRulesCountForSettings(item, now)
 		}
 	}
 	dm.mu.Unlock()

@@ -104,6 +104,8 @@ ARTIFACTS=(
 
 # 可选伴生 V6 rn_server_bin 工件：仅当显式设置 V6_CORE_DIR 时纳入发布目录与 manifest.json；
 # 未设置时产出与现行 Go-only 发布逐字节一致。
+# 缺省 ABI 标识必须与 pdnd/v6core/types.go 中的 ExpectedManifestABIVersion 保持一致
+# （manifest "v6-abi-1" <-> 二进制 --abi-version "0x00010000"），由 abi_test.go 双向校验。
 V6_CORE_DIR="${V6_CORE_DIR:-}"
 V6_ABI_VERSION="${V6_ABI_VERSION:-v6-abi-1}"
 V6_ARTIFACTS=()
@@ -112,6 +114,13 @@ if [[ -n "${V6_CORE_DIR}" ]]; then
     echo "invalid V6_ABI_VERSION: ${V6_ABI_VERSION}" >&2
     exit 1
   fi
+  case "${V6_ABI_VERSION}" in
+    v6-abi-1) ;;
+    *)
+      echo "unsupported V6_ABI_VERSION: ${V6_ABI_VERSION} (expected: v6-abi-1)" >&2
+      exit 1
+      ;;
+  esac
   for arch in amd64 arm64; do
     v6_name="rn-server-linux-${arch}"
     v6_src="${V6_CORE_DIR}/${v6_name}"

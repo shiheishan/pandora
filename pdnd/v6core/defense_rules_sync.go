@@ -8,10 +8,58 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/aegispanel/nodeagent/core"
 	"github.com/aegispanel/nodeapi/defrules"
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 	"google.golang.org/protobuf/proto"
 )
+
+type defenseDiskBackup struct {
+	state     *inboundState
+	levels    []byte
+	hadLevels bool
+	bundle    []byte
+	hadBundle bool
+}
+
+func (e *Engine) snapshotDefenseFiles(prefix string) []defenseDiskBackup {
+	var out []defenseDiskBackup
+	for _, state := range e.matchingInbounds(prefix) {
+		b := defenseDiskBackup{state: state}
+		if data, err := os.ReadFile(filepath.Join(state.dir, "defense_levels.tab")); err == nil {
+			b.levels, b.hadLevels = data, true
+		}
+		if data, err := os.ReadFile(filepath.Join(state.dir, defenseBundleFilename)); err == nil {
+			b.bundle, b.hadBundle = data, true
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+func (e *Engine) restoreDefenseFiles(backups []defenseDiskBackup) {
+	for _, b := range backups {
+		if b.state == nil {
+			continue
+		}
+		levelsPath := filepath.Join(b.state.dir, "defense_levels.tab")
+		if b.hadLevels {
+			if _, err := WriteSecretFileAtomic(b.state.dir, "defense_levels.tab", b.levels); err != nil {
+				e.warnLog("v6 defense levels rollback failed", "tag", b.state.tag, "err", sanitizeFileErr(err))
+			}
+		} else if err := os.Remove(levelsPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			e.warnLog("v6 defense levels rollback remove failed", "tag", b.state.tag, "err", sanitizeFileErr(err))
+		}
+		bundlePath := filepath.Join(b.state.dir, defenseBundleFilename)
+		if b.hadBundle {
+			if _, err := WriteSecretFileAtomic(b.state.dir, defenseBundleFilename, b.bundle); err != nil {
+				e.warnLog("v6 defense bundle rollback failed", "tag", b.state.tag, "err", sanitizeFileErr(err))
+			}
+		} else if err := os.Remove(bundlePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			e.warnLog("v6 defense bundle rollback remove failed", "tag", b.state.tag, "err", sanitizeFileErr(err))
+		}
+	}
+}
 
 type appliedBundleBackup struct {
 	state      *inboundState
@@ -328,6 +376,8 @@ func (e *Engine) prepareDefenseArgs(tag, dir string, args []string, skipDefense 
 	now := time.Now()
 	dm := e.defenseMgr()
 	var pinHex string
+	var settings core.PanelDefenseSettings
+	var hasSettings bool
 	var snapEnv []byte
 	var snapSeq uint64
 	var deltas [][]byte
@@ -340,6 +390,9 @@ func (e *Engine) prepareDefenseArgs(tag, dir string, args []string, skipDefense 
 		}
 		if c.pubHex != "" && pinHex == "" {
 			pinHex = c.pubHex
+		}
+		if c.hasSettings && !hasSettings {
+			settings, hasSettings = c.settings, true
 		}
 		if !c.enforceRulesEnabledAt(now) {
 			enforceRules = false
@@ -354,6 +407,16 @@ func (e *Engine) prepareDefenseArgs(tag, dir string, args []string, skipDefense 
 		}
 	}
 	dm.mu.Unlock()
+	if hasSettings && supportsDefenseLevels(e.opts.BinPath) {
+		levels := []string{settings.Level2, settings.Level3, settings.Level4, settings.Level5}
+		enforceRules = false
+		for _, level := range levels {
+			if !skipDefense && effectiveDefenseMode(settings.Mode, level) != "off" {
+				enforceRules = true
+				break
+			}
+		}
+	}
 
 	bundlePath := filepath.Join(dir, defenseBundleFilename)
 	shouldWrite := enforceRules && canReplay && len(snapEnv) > 0
@@ -369,6 +432,18 @@ func (e *Engine) prepareDefenseArgs(tag, dir string, args []string, skipDefense 
 		snapSeq = 0
 	}
 	out := append([]string(nil), args...)
+	levelsPath := filepath.Join(dir, "defense_levels.tab")
+	if supportsDefenseLevels(e.opts.BinPath) && hasSettings {
+		levels := fmt.Sprintf("L2=%s\nL3=%s\nL4=%s\nL5=%s\n",
+			effectiveDefenseMode(settings.Mode, settings.Level2), effectiveDefenseMode(settings.Mode, settings.Level3),
+			effectiveDefenseMode(settings.Mode, settings.Level4), effectiveDefenseMode(settings.Mode, settings.Level5))
+		if _, err := WriteSecretFileAtomic(dir, "defense_levels.tab", []byte(levels)); err != nil {
+			return defenseLaunchPlan{}, fmt.Errorf("write defense levels: %s", sanitizeFileErr(err))
+		}
+		out = append(out, "--defense-levels-file", levelsPath)
+	} else {
+		_ = os.Remove(levelsPath)
+	}
 	out = append(out,
 		"--defense-telemetry",
 		"--defense-telemetry-interval-s", defenseTelemetryIntervalSec,

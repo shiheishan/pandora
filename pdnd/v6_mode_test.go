@@ -23,16 +23,17 @@ import (
 
 	"github.com/aegispanel/nodeagent/core"
 	"github.com/aegispanel/nodeagent/panel"
+	"github.com/aegispanel/nodeagent/upgrade"
 	"github.com/aegispanel/nodeagent/v6core"
 )
 
 func TestV6SessionFeaturesExact(t *testing.T) {
 	want := []string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureHy2Hop, panel.FeatureProtoHY3, panel.FeatureProtoFless, panel.FeatureProtoFraw, panel.FeatureListenIP, panel.FeatureDefense}
-	if got := v6SessionFeatures(); !slices.Equal(got, want) {
+	if got := v6SessionFeatures(nil); !slices.Equal(got, want) {
 		t.Fatalf("features=%v", got)
 	}
 	for _, unsupported := range []string{panel.FeatureFrawMedia, panel.FeatureBandwidthLimit, panel.FeatureConnLimit, panel.FeatureSniff, panel.FeatureRuleSets, panel.FeatureOutboundGroup, panel.FeatureUpgrade} {
-		if slices.Contains(v6SessionFeatures(), unsupported) {
+		if slices.Contains(v6SessionFeatures(nil), unsupported) {
 			t.Fatalf("unsupported feature advertised: %s", unsupported)
 		}
 	}
@@ -257,7 +258,7 @@ func TestInitV6TenantDoesNotStartCacheOnSessionFailure(t *testing.T) {
 		log:      slog.New(slog.DiscardHandler),
 	}
 	wantErr := errors.New("session boom")
-	if _, err := initV6Tenant(ten, kernel, "sha", func(panel.SessionOptions) (*panel.Session, error) {
+	if _, err := initV6Tenant(ten, kernel, "sha", nil, nil, func(panel.SessionOptions) (*panel.Session, error) {
 		return nil, wantErr
 	}); !errors.Is(err, wantErr) {
 		t.Fatalf("expected session error, got %v", err)
@@ -301,4 +302,30 @@ func TestResolveV6BinPrecedenceAndDropInTemplate(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestV6SessionFeaturesUpgradeCapabilities(t *testing.T) {
+	features := v6SessionFeatures(&upgrade.Agent{})
+	for _, want := range []string{panel.FeatureUpgrade, panel.FeatureRevert, panel.FeatureUpgradePreflight} {
+		if !slices.Contains(features, want) {
+			t.Fatalf("missing %s in %v", want, features)
+		}
+	}
+}
+
+func TestV6ProcessHealthHelloFiltersOldExits(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	state := processState{Started: now.Unix(), Exits: []int64{now.Add(-25 * time.Hour).Unix(), now.Add(-time.Hour).Unix()}, LastAt: now.Add(-time.Hour).Unix(), LastReason: exitKilled, LastDetail: "old detail"}
+	data, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := (v6ProcessHealth{path: filepath.Join(dir, "state.json")}).Hello()
+	if got.UncleanExits_24H != 1 || got.LastExitUnix != state.LastAt || got.LastExitReason != exitKilled || got.LastExitDetail != state.LastDetail {
+		t.Fatalf("health=%#v", got)
+	}
 }
