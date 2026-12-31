@@ -67,6 +67,7 @@ make down                                                      # 用完就停，
 
 - `make test-pg` 在数据基座里建维护库 `pandora_test`（没有才建），以超级用户连、带 `TZ=UTC`、`CGO_ENABLED=1` 跑 `go test -p 4 -count=1`，与 CI 的 test job 同口径，只差 `-race`。CGO 与裸 `go test`、`go vet`、golangci-lint 的缺省一致，几样共用一套构建缓存。
 - 改到哪些包跑哪些；迁移改了带上 `./db/migrations/`（含 `TestRoundTrip` 往返）。testkit 给每个测试进程从模板库复制一个自己的库，包之间可以并行。
+- 耗时（orb 实测）：全量 `make test-pg` 缓存热约 140 秒、冷约 576 秒；panel 全量 golangci-lint 热约 3 秒、冷约 225 秒。新 orb 开机后几分钟内缓存可能还没热：`~/.cache/amp/logs/prewarm.log` 最后一行不是「结束」时后台还在补，这时慢是正常的，等它跑完，不当卡死。
 - `docker` 报 permission denied（当前会话还没拿到 docker 组）时，命令包一层：`sg docker -c 'make test-pg …'`。
 - orb 里数据基座由 `.agents/setup` 起好（叠了 `docker-compose.orb.yml`），跳过 `make up` 与 `make down`：`make down` 会停掉真面板正在用的库。
 - 起真面板：orb 里 `bash .agents/skills/dev-server/ensure-dev-server.sh`（dev-server skill）；本机 `make up` 后 `make migrate`、`make serve`，见 run-pandora。
