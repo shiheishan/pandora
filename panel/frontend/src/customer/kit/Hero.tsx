@@ -4,8 +4,6 @@ import css from './Hero.module.css'
 
 export interface HeroProps extends Pick<HTMLAttributes<HTMLElement>, 'aria-label' | 'aria-labelledby' | 'id'> {
   tone?: 'live' | 'off' | 'empty'
-  pill?: ReactNode
-  pillTone?: 'plain' | 'bad'
   as?: 'section' | 'div' | 'article'
   className?: string
   children: ReactNode
@@ -14,8 +12,6 @@ export interface HeroProps extends Pick<HTMLAttributes<HTMLElement>, 'aria-label
 /** 对应样稿 .hero / .hero.off / .hero.empty */
 export function Hero({
   tone = 'live',
-  pill,
-  pillTone = 'plain',
   as = 'div',
   className,
   children,
@@ -26,12 +22,7 @@ export function Hero({
   const toneClass = tone === 'off' ? css.heroOff : undefined
 
   return (
-    <Component className={cx(css.hero, toneClass, pill != null && css.withPill, className)} {...rest}>
-      {pill != null && (
-        <span className={cx(css.pill, pillTone === 'bad' && css.pillBad)}>
-          {pill}
-        </span>
-      )}
+    <Component className={cx(css.hero, toneClass, className)} {...rest}>
       {children}
     </Component>
   )

@@ -20,25 +20,6 @@
   background: var(--surface);
 }
 
-.pill {
-  position: absolute;
-  top: 30px;
-  right: 30px;
-  font-size: var(--fs-body-sm);
-  padding: var(--space-4) var(--space-12);
-  border-radius: 99px;
-  background: var(--surface);
-  box-shadow: 0 4px 10px -6px color-mix(in srgb, var(--shade) 35%, transparent);
-  color: var(--text);
-}
-
-.pillBad {
-  background: var(--danger-soft);
-  color: var(--danger);
-  box-shadow: none;
-  font-weight: var(--fw-semibold);
-}
-
 /* 档位前缀 eyebrow */
 .eyebrow {
   font-family: var(--font-ui);
@@ -198,19 +179,7 @@
     border-radius: 24px;
   }
 
-  .pill {
-    top: 24px;
-    right: 20px;
-  }
-
-
   .linkChip {
     justify-content: space-between;
   }
-}
-
-/* 补回：withPill（对应 TSX 里补回的结构，默认界面也用） */
-/* 右上有角标（「N 天后到期」）时给它让出位置：长套餐名折行时不压在角标下面（11-09 真站手机） */
-.withPill .eyebrow {
-  padding-right: 110px; /* 几何：给右上角标让位 */
 }

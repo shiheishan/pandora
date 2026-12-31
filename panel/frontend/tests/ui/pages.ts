@@ -147,7 +147,7 @@ const CUSTOMER_STATES: OpenState[] = [
   { name: 'account-menu', path: '/subs', widths: [WIDE], steps: [press('button', /^张伟/)], shows: menu('账户') },
   { name: 'notices', path: '/subs', widths: BOTH, steps: [press('button', /^展开(全部|提醒)/)], shows: (p) => p.getByRole('region', { name: '全部提醒' }) },
   { name: 'notice-read', path: '/subs', widths: BOTH, steps: [press('button', /^展开(全部|提醒)/), press('button', /香港节点维护/)], shows: dialog(/香港节点维护/) },
-  { name: 'subs-rotate', path: '/subs', widths: BOTH, steps: [press('button', /^换新链接/)], shows: dialog('换一个新链接？') },
+  { name: 'subs-rotate', path: '/subs', widths: BOTH, steps: [press('button', '管理'), press('menuitem', '换新链接')], shows: dialog('换一个新链接？') },
   { name: 'subs-add', path: '/subs', widths: BOTH, steps: [press('button', '添加到 App')], shows: dialog('把这份添加到 App') },
   { name: 'subs-import', path: '/subs', widths: BOTH, steps: [press('button', '添加到 App')], shows: dialog('把这份添加到 App') },
   { name: 'wallet-redeem', path: '/wallet', widths: BOTH, steps: [press('button', '兑换卡')], shows: dialog('兑换卡') },

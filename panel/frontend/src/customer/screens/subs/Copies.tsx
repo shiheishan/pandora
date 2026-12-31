@@ -26,7 +26,7 @@ interface CopiesProps {
 
 /**
  * 几份之间的页签。鼠标按住直接拖、手指长按后拖、键盘 Alt+←/→ 都能换顺序；
- * 不想拖的用卡片下面「排到最前」那一行。一行放不下就换行，不横着滑：滑出去的那几份看不见，也不知道还有。
+ * 不想拖的用卡片「管理」菜单里的「排到最前」。一行放不下就换行，不横着滑：滑出去的那几份看不见，也不知道还有。
  */
 export function Copies({ held, naming, selected, onPick, onDrag, onDrop }: CopiesProps) {
   const [now, setNow] = useState(() => new Date())
@@ -71,7 +71,7 @@ export function Copies({ held, naming, selected, onPick, onDrag, onDrop }: Copie
       data-slot="copies"
       values={ids}
       onReorder={onDrag}
-      className="-mx-3 -mt-2 mb-5 flex flex-wrap gap-y-1"
+      className="-mx-3 -mt-2 mb-1 flex flex-wrap gap-y-1"
     >
       {held.map((s) => (
         <Tab

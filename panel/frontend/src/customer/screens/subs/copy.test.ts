@@ -5,9 +5,8 @@ import { ToastProvider } from '../../../ui'
 import { makeNaming } from '../common/purchase'
 import { link, sub, GIB } from '../common/testing'
 import { Copy, type CopyActions } from './Copy'
-import { weekUsage } from './logic'
 
-// 7 天用量图取按日用量接口；静态渲染里没有运行时，按「还在读」渲染骨架
+// 「节点和每天用量」行取按日用量接口；静态渲染里没有运行时，按「还在读」渲染
 vi.mock('../common/subscriptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/subscriptions')>()),
   useSubscriptionUsage: () => ({ isPending: true, isError: false }),
@@ -43,7 +42,6 @@ describe('Copy', () => {
           sub: s,
           naming: makeNaming([s], []),
           link: link('o1', 'a3f9'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -68,7 +66,6 @@ describe('Copy', () => {
           sub: s,
           naming: makeNaming([s], []),
           link: link('r1', 'b7c2'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -94,7 +91,6 @@ describe('Copy', () => {
           sub: s,
           naming: makeNaming([s], []),
           link: link('s-low', 'c8d3'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -119,7 +115,6 @@ describe('Copy', () => {
           sub: s,
           naming: makeNaming([s], []),
           link: link('s-exp', 'd9e4'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -130,27 +125,14 @@ describe('Copy', () => {
     expect(html).not.toContain('添加到 App')
   })
 
-  it('5. 多份且没起名：有「起个名字，好分清是谁的」，且 html 里「起个名字」只出现在这条提示里（没有起名行）', () => {
+  it('5. 多份且没起名：名字旁边直接有「起名字」；起过名的那份没有', () => {
     const s1 = sub({ id: 's1', label: null, ...far })
     const s2 = sub({ id: 's2', label: '家里的', ...far })
     const naming = makeNaming([s1, s2], [])
-    const html = renderToStaticMarkup(
-      createElement(
-        ToastProvider,
-        null,
-        createElement(Copy, {
-          sub: s1,
-          naming,
-          link: link('s1', 'e1f2'),
-          site: 'Pandora',
-          actions,
-        }),
-      ),
-    )
-    expect(html).toContain('起个名字，好分清是谁的')
-    // 「起个名字」在 html 中只出现一次（提示条按钮里的文字），起名行不画
-    const matches = html.match(/起个名字/g)
-    expect(matches?.length).toBe(1)
+    const render = (s: typeof s1) =>
+      renderToStaticMarkup(createElement(ToastProvider, null, createElement(Copy, { sub: s, naming, link: link(s.id, 'e1f2'), actions })))
+    expect(render(s1)).toContain('起名字')
+    expect(render(s2)).not.toContain('起名字')
   })
 
   it('6. hidden: true 时 html 的 article 带 hidden', () => {
@@ -163,7 +145,6 @@ describe('Copy', () => {
           sub: s,
           naming: makeNaming([s], []),
           link: link('s-hid', 'f3a4'),
-          site: 'Pandora',
           actions,
           hidden: true,
         }),
@@ -183,7 +164,6 @@ describe('Copy', () => {
           sub: trialSub,
           naming: makeNaming([trialSub], []),
           link: link('s-trial', 't1a2'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -198,7 +178,6 @@ describe('Copy', () => {
           sub: regularSub,
           naming: makeNaming([regularSub], []),
           link: link('s-reg', 'r1a2'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -220,7 +199,6 @@ describe('Copy', () => {
           sub: nextSub,
           naming: makeNaming([nextSub], []),
           link: link('s-next', 'n1a2'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -236,7 +214,6 @@ describe('Copy', () => {
           sub: defaultSub,
           naming: makeNaming([defaultSub], []),
           link: link('s-def', 'd1a2'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -262,7 +239,6 @@ describe('Copy', () => {
           sub: expiredSub,
           naming: makeNaming([expiredSub], []),
           link: link('s-exp-next', 'e9f4'),
-          site: 'Pandora',
           actions,
         }),
       ),
@@ -276,7 +252,7 @@ describe('Copy', () => {
         createElement(
           ToastProvider,
           null,
-          createElement(Copy, { sub: s, naming: makeNaming([s], []), link: l, linkPending, site: 'Pandora', actions }),
+          createElement(Copy, { sub: s, naming: makeNaming([s], []), link: l, linkPending, actions }),
         ),
       )
     const without = render(undefined)
@@ -287,42 +263,15 @@ describe('Copy', () => {
     expect(render(undefined, true)).not.toContain('这一份的链接暂时用不了')
   })
 
-  it('10. 新版式：生效中有「流量」组、链接行带尾号与「复制链接」、标题不是贴纸；已到期没有「流量」组', () => {
-    const live = sub({ id: 'l1', reset_price: 500, reset_limit: null, resets_used: 0, ...far })
+  it('10. 主卡上直接有链接尾号与「复制链接」，生效中和已到期都有；重置只在生效中', () => {
     const render = (s: ReturnType<typeof sub>) =>
-      renderToStaticMarkup(
-        createElement(ToastProvider, null, createElement(Copy, { sub: s, naming: makeNaming([s], [link(s.id, 'a1b2')]), link: link(s.id, 'a1b2'), site: 'Pandora', actions })),
-      )
-    const html = render(live)
-    expect(html).toMatch(/<h3[^>]*>流量<\/h3>/)
-    expect(html).toContain('Pandora · 按时间')
+      renderToStaticMarkup(createElement(ToastProvider, null, createElement(Copy, { sub: s, naming: makeNaming([s], [link(s.id, 'a1b2')]), link: link(s.id, 'a1b2'), actions })))
+    const html = render(sub({ id: 'l1', reset_price: 500, reset_limit: null, resets_used: 0, ...far }))
     expect(html).toMatch(/<code[^>]*>····a1b2<\/code>/)
     expect(html.match(/复制链接/g)?.length).toBe(1)
-    // 重置在「流量」组里、「这一份」之前
-    expect(html.indexOf('重置本期流量')).toBeLessThan(html.indexOf('这一份'))
-    const off = render(sub({ id: 'x1', status: 'expired', current_period_end: '2020-01-01T00:00:00Z', renew_until: '2099-02-19T12:00:00Z' }))
-    expect(off).not.toMatch(/<h3[^>]*>流量<\/h3>/)
+    expect(html).toContain('重置本期流量')
+    const off = render(sub({ id: 'x1', status: 'expired', current_period_end: '2020-01-01T00:00:00Z', renew_until: '2099-02-19T12:00:00Z', reset_price: 500 }))
     expect(off).toContain('复制链接')
-  })
-})
-
-describe('weekUsage', () => {
-  it('取最后 7 天，最后一天叫「今天」，其余按星期；合计、日均与柱高相对最多的一天', () => {
-    const days = ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'].map((date, i) => ({ date, bytes: (i + 1) * GIB }))
-    const w = weekUsage(days)!
-    expect(w.days.map((d) => d.label)).toEqual(['五', '六', '日', '一', '二', '三', '今天'])
-    expect(w.days.filter((d) => d.today).map((d) => d.date)).toEqual(['2026-12-03'])
-    expect(w.total).toBe(35 * GIB)
-    expect(w.avg).toBe(5 * GIB)
-    expect(w.days[6]!.ratio).toBe(1)
-    expect(w.avgRatio).toBeCloseTo(5 / 8)
-  })
-
-  it('本期不足 7 天只有这几天；全是 0 时柱高为 0、不除以 0；没有数据返回 null', () => {
-    const w = weekUsage([{ date: '2026-12-02', bytes: 0 }, { date: '2026-12-03', bytes: 0 }])!
-    expect(w.days).toHaveLength(2)
-    expect(w.days.map((d) => d.ratio)).toEqual([0, 0])
-    expect(w.avgRatio).toBe(0)
-    expect(weekUsage([])).toBeNull()
+    expect(off).not.toContain('reset=x1')
   })
 })

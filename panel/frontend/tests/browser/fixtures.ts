@@ -187,6 +187,12 @@ export async function openCard(page: Page, title: string): Promise<Locator> {
   return c
 }
 
+/** 打开一张卡的「管理」菜单，拿到里面的一项（改名字、排到最前、换新链接） */
+export async function manage(c: Locator, name: string): Promise<Locator> {
+  await c.getByRole('button', { name: '管理', exact: true }).click()
+  return c.getByRole('menuitem', { name, exact: true })
+}
+
 /** 选购页、再买一份页里的一张套餐卡（<section>，标题是套餐名，里面有按钮链接） */
 export function planCard(page: Page, name: string): Locator {
   return page

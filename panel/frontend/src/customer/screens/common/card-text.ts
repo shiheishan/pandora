@@ -2,7 +2,7 @@ import { gbParts, throttleNote } from './catalog'
 import { day, dayTime, daysLeft, gb, isLow, leftOf, moneyShort, perPeriod, resetsLeft } from './purchase'
 import type { Subscription, SubscriptionLink } from './subscriptions'
 
-// 我的套餐里一份的文字（样稿 v5 #p-subs 的主卡、切换条、「这一份」操作行）；只拼字，不取数
+// 我的套餐里一份的文字（样稿 v5 #p-subs 的主卡、切换条、操作行）；只拼字，不取数
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
@@ -21,7 +21,7 @@ interface ExpiryText {
 }
 
 /**
- * 到期（主卡右上角的胶囊）：7 天以上「还剩 23 天」，7 天内「5 天后到期」（警示），
+ * 到期（主卡的「有效期」）：7 天以上「还剩 23 天」，7 天内「5 天后到期」（警示），
  * 最后 24 小时「还剩 6 小时」，过了「已过期 3 天」；第二行是精确到分钟的到期时刻。
  */
 export function expiryText(
@@ -55,12 +55,6 @@ export function leakSources(sub: Subscription, link: SubscriptionLink | undefine
 // 主卡（样稿 .hero）
 // ---------------------------------------------------------------------------
 
-/** 眉标（展示稿 .eyebrow）：有备注名时写「站点 · 套餐名」（标题是备注名），否则写套餐类型「站点 · 按时间 / 一次性」 */
-export function eyebrowText(site: string, sub: Pick<Subscription, 'label' | 'plan_name' | 'plan_kind'>): string {
-  if (sub.label) return `${site} · ${sub.plan_name}`
-  return `${site} · ${sub.plan_kind === 'one_time' ? '一次性' : '按时间'}`
-}
-
 /** 贴纸上的名字（卡片标题，浏览器测试按它找卡片）：备注名，没有就是套餐名 */
 export const titleOf = (sub: Pick<Subscription, 'label' | 'plan_name'>) => sub.label || sub.plan_name
 
@@ -86,11 +80,6 @@ export function nextUsageText(sub: Pick<Subscription, 'plan_kind' | 'usage' | 'n
     parts.push(throttleNote(next.throttle_kbps) ?? '不限速')
   }
   return parts.length ? `下期起${parts.join('，')}` : null
-}
-
-/** 右上角胶囊：过期写「已到期」，其余同 expiryText 的主句 */
-export function pillText(sub: Pick<Subscription, 'status' | 'current_period_end' | 'permanent'>, now: Date = new Date(), timeZone?: string): string {
-  return isExpiredNow(sub, now) ? '已到期' : expiryText(sub, now, timeZone).main
 }
 
 export interface HeroTraffic {
@@ -162,11 +151,9 @@ export function trafficPace(
   return Math.min(1, (end - t) / (end - start))
 }
 
-/** 主卡底下那行灰字：「11月27日 16:03 到期 · 3 / 5 台设备在线」；永久「没有到期日 · …」；不限台数「3 台设备在线 · 不限台数」 */
-export function metaLine(sub: Pick<Subscription, 'permanent' | 'current_period_end' | 'online_devices' | 'device_limit'>, now: Date = new Date(), timeZone?: string): string {
-  const when = sub.permanent ? '没有到期日' : sub.current_period_end ? `${dayTime(sub.current_period_end, now, timeZone)} 到期` : '长期有效'
-  const devices = sub.device_limit === null ? `${sub.online_devices} 台设备在线 · 不限台数` : `${sub.online_devices} / ${sub.device_limit} 台设备在线`
-  return `${when} · ${devices}`
+/** 主卡的「在线设备」：「3 / 5 台」；不限台数「3 台 · 不限台数」 */
+export function devicesText(sub: Pick<Subscription, 'online_devices' | 'device_limit'>): string {
+  return sub.device_limit === null ? `${sub.online_devices} 台 · 不限台数` : `${sub.online_devices} / ${sub.device_limit} 台`
 }
 
 /** 已到期的大字（样稿 .gone）：「10月2日到期了」 */
@@ -228,17 +215,17 @@ export function noRenewNote(sub: Subscription, now: Date = new Date()): string |
 }
 
 /**
- * 已到期主卡的说明（note）与「链接」行的小字（link）：按卡上真有的那个恢复按钮说，先后同按钮——
+ * 已到期主卡的说明：按卡上真有的那个恢复按钮说，先后同按钮——
  * 续费 → 再买同款叠加 → 换个套餐（三种都不换链接）；都没有时只剩「另买一份」，那是新链接（12-23 走查第 3 条）。
  */
-export function goneHelp(sub: Pick<Subscription, 'renewable' | 'plan_kind' | 'stackable' | 'changeable'>): { note: string; link: string } {
+export function goneHelp(sub: Pick<Subscription, 'renewable' | 'plan_kind' | 'stackable' | 'changeable'>): string {
   // 一次性本来就不能续，只有订阅套餐才说「不再续费」
   const why = sub.plan_kind === 'subscription' ? '这个套餐不再续费，' : ''
-  const keep = (how: string, short: string) => ({ note: `节点已经停了。${how}链接不变，App 里更新一次就能接着用。`, link: `${short}后照旧能用，不用重新添加` })
-  if (sub.renewable) return keep('续费后', '续费')
-  if (sub.plan_kind === 'one_time' && sub.stackable) return keep('再买同款叠加上去，', '叠加')
-  if (sub.changeable) return keep(`${why}换个套餐后`, '换套餐')
-  return { note: `节点已经停了。${why}另买一份会是新链接，要在 App 里重新添加。`, link: '这条链接不会再恢复，另买一份要重新添加' }
+  const keep = (how: string) => `节点已经停了。${how}链接不变，App 里更新一次就能接着用。`
+  if (sub.renewable) return keep('续费后')
+  if (sub.plan_kind === 'one_time' && sub.stackable) return keep('再买同款叠加上去，')
+  if (sub.changeable) return keep(`${why}换个套餐后`)
+  return `节点已经停了。${why}另买一份会是新链接，要在 App 里重新添加。`
 }
 
 // ---------------------------------------------------------------------------
@@ -261,7 +248,7 @@ export function copyTabText(sub: Subscription, now: Date = new Date()): { text: 
 }
 
 // ---------------------------------------------------------------------------
-// 「这一份」操作行（样稿 .rows）
+// 主卡下面的操作行（样稿 .rows）
 // ---------------------------------------------------------------------------
 
 export interface BoostRowText {

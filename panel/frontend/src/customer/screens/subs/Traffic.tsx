@@ -56,8 +56,7 @@ function TrafficBody({ sub, naming }: { sub: Subscription; naming: ReturnType<ty
     <div data-slot="traffic" className="flex w-full flex-col gap-4">
       <Hero>
         {naming.multi && <Meta>{naming.dn(sub)}</Meta>}
-        {/* 没有名字那行时去掉流量块自带的上边距 */}
-        <div className={naming.multi ? undefined : '-mt-6'}>
+        <div className={naming.multi ? 'mt-6' : undefined}>
           <TrafficMeter sub={sub} pace={trafficPace(sub)} />
         </div>
         {sub.plan_kind === 'subscription' && nextCycle && sub.traffic_limit !== null && (

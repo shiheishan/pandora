@@ -7,17 +7,16 @@ import { Reveal, Tag, useToast } from '../../../ui'
 import { Bar, Btn, Icon, Rows, SectionTitle, Sheet } from '../../kit'
 import { ChoiceList } from '../common/Flow'
 import type { Holdings } from '../common/holdings'
-import { grantExpiry, grantStatus, grantTrafficView, useBindNodeGrant, usedUpLastPeriod, useMyNodeGrants, type MyNodeGrant } from '../common/node-shop'
+import { grantExpiry, grantStatus, grantTrafficView, useBindNodeGrant, resetsAtExpiry, useMyNodeGrants, type MyNodeGrant } from '../common/node-shop'
 import { useSubscriptionUsage } from '../common/subscriptions'
 import css from './NodeGrants.module.css'
 import sheetCss from './Sheets.module.css'
-import subsCss from './Subs.module.css'
 
 const FORM_ID = 'node-bind-form'
 
 /**
- * 我的套餐里的「我的独立节点」：和上下的操作行同一种白底列表，还能用的一行一个，写到期、状态，
- * 有几份订阅时再写放在哪一份；买的节点再画这一期的流量（剩多少 / 每月多少，进度条画的也是剩余，清零日期就是后端的 reset_at）。
+ * 我的套餐里的「我的独立节点」：和上下的操作行同一种白底列表，还能用的一行一个：左边名字、状态与到期，
+ * 有几份订阅时再写放在哪一份；中间是买的节点这一期的流量（剩多少 / 每月多少，进度条画的也是剩余，清零日期就是后端的 reset_at）；右边是动作。
  * 已到期的收成一行「已到期 N 个」，点开只列名字与日期，「再买」只给一个（都去选购页的独立节点）。
  * 没有节点或读失败时整块不画，不挡我的套餐。那份订阅用不了时可以换一份放（不自动换）。
  */
@@ -33,9 +32,7 @@ export function NodeGrants({ h }: { h: Holdings }) {
   const subOf = (id: string | null) => (id ? h.subs.data?.find((x) => x.id === id) : undefined)
   return (
     <section aria-label="我的独立节点">
-      <SectionTitle as="h3" className={subsCss.moreTitle}>
-        我的独立节点
-      </SectionTitle>
+      <SectionTitle as="h3">我的独立节点</SectionTitle>
       <Rows>
         {live.length > 0 && (
           <ul className={css.list}>
@@ -44,28 +41,31 @@ export function NodeGrants({ h }: { h: Holdings }) {
               const t = grantTrafficView(g, tz)
               const where = subOf(g.subscription_id)
               // 只有一份订阅时「放在哪」不用说；还没放进的照样写
-              const place = g.subscription_id === null ? '还没放进订阅' : where && h.naming.multi ? `放在${h.naming.who(where)}` : null
+              const place = g.subscription_id === null ? '还没放进订阅' : where && h.naming.multi ? `放在「${h.naming.sn(where)}」` : null
               const facts = [grantExpiry(g, tz), place].filter(Boolean).join(' · ')
               return (
                 <li key={g.id} className={css.item} aria-label={g.node_name}>
-                  <div className={css.head}>
+                  <div className={css.who}>
                     <h4 className={css.name}>{g.node_name}</h4>
-                    <GrantActions g={g} onBind={() => setBinding(g)} />
+                    {/* 状态标签在第二行行首：固定位置，不跟着长短不一的节点名走（12-06 xiaobai） */}
+                    <p className={css.facts}>
+                      <Tag tone={st.tone}>{st.label}</Tag>
+                      <span>{facts}</span>
+                    </p>
                   </div>
-                  {/* 状态标签在第二行行首：固定位置，不跟着长短不一的节点名走（12-06 xiaobai） */}
-                  <p className={css.facts}>
-                    <Tag tone={st.tone}>{st.label}</Tag>
-                    <span>{facts}</span>
-                  </p>
                   {t && (
                     <div className={css.traffic}>
                       <p className={css.used}>
-                        本期剩 <b>{t.remaining}</b> / {t.limit}
-                        <span className={css.reset}>{t.reset}</span>
+                        <span>
+                          剩 <b>{t.remaining}</b> / {t.limit}
+                        </span>
+                        {/* 清零日就是到期日（只买了一个月）、或下面的说明里已经写了，就不再写一遍 */}
+                        {!st.note && !resetsAtExpiry(g) && <span>{t.reset}</span>}
                       </p>
                       <Bar className={css.bar} value={t.left} low={t.low} label={`${g.node_name}剩余流量`} />
                     </div>
                   )}
+                  <GrantActions g={g} onBind={() => setBinding(g)} />
                   {st.note && <p className={css.note}>{st.note}</p>}
                 </li>
               )
@@ -101,19 +101,21 @@ export function NodeGrants({ h }: { h: Holdings }) {
   )
 }
 
-/** 行尾的动作：能换就给「换一份放」；有到期日的给「续费」，去选购页的独立节点。长期有效且在用的不给按钮 */
+/** 行尾的动作：能换就给「换一份放」；有到期日的给「续费」，去选购页的独立节点。能让它恢复的那个是按钮，另一个退成文字 */
 function GrantActions({ g, onBind }: { g: MyNodeGrant; onBind: () => void }) {
   const renew = g.expires_at !== null
   if (!g.can_rebind && !renew) return null
+  const usedUp = g.traffic !== null && g.traffic.used_bytes >= g.traffic.limit_bytes
+  const rebindFirst = g.can_rebind && (!renew || (g.state === 'paused' && !usedUp))
   return (
     <div className={css.acts}>
       {g.can_rebind && (
-        <Btn size="sm" tone={g.state === 'paused' && !g.traffic ? 'primary' : 'soft'} onClick={onBind}>
+        <Btn size="sm" tone={rebindFirst ? 'soft' : 'text'} onClick={onBind}>
           换一份放
         </Btn>
       )}
       {renew && (
-        <Btn size="sm" tone={g.state === 'paused' && usedUpLastPeriod(g) ? 'primary' : 'soft'} href={href('/plans', { kind: 'node' })}>
+        <Btn size="sm" tone={rebindFirst ? 'text' : 'soft'} href={href('/plans', { kind: 'node' })}>
           续费
         </Btn>
       )}

@@ -157,10 +157,13 @@ export function grantTrafficView(g: Pick<MyNodeGrant, 'traffic' | 'state'>, time
  * 最后一期的流量用完了：清零日不早于到期日（Go 按购买日加一个月算清零日，只买一个月时恒等于到期日），
  * 不续就到期，不会「清零后接着用」，恢复的办法是续费
  */
-export function usedUpLastPeriod(g: Pick<MyNodeGrant, 'traffic' | 'expires_at'>): boolean {
-  const t = g.traffic
-  if (!t || t.used_bytes < t.limit_bytes || forever(g.expires_at)) return false
-  return Date.parse(t.reset_at) >= Date.parse(g.expires_at!)
+function usedUpLastPeriod(g: Pick<MyNodeGrant, 'traffic' | 'expires_at'>): boolean {
+  return g.traffic !== null && g.traffic.used_bytes >= g.traffic.limit_bytes && resetsAtExpiry(g)
+}
+
+/** 这一期就是最后一期：清零日不早于到期日 */
+export function resetsAtExpiry(g: Pick<MyNodeGrant, 'traffic' | 'expires_at'>): boolean {
+  return g.traffic !== null && !forever(g.expires_at) && Date.parse(g.traffic.reset_at) >= Date.parse(g.expires_at!)
 }
 
 /** 状态标签与原因；「在用」只写字、不用状态色（最少样式版只有 warn / danger 两种状态色） */

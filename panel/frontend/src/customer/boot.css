@@ -1,6 +1,6 @@
 /* 用户端首帧占位的形状（机制见 styles/boot.css），照用户端外框（Shell.module.css）：
    ≥ 960 左侧导航 232 宽、内容列 960 居中；< 960 没有侧栏，顶上一个字标、底部悬浮标签栏。
-   内容列画「页标题 + 一张主卡 + 小标题 + 一张次卡」：我的套餐、钱包、邀请返利都是这个骨架，换成真页面时位置不跳。
+   内容列画「页标题 + 一张主卡 + 一张次卡」：我的套餐、钱包、邀请返利都是这个骨架，换成真页面时位置不跳。
    没有登录标志（要看首页或登录页）不画。 */
 html[data-app='customer'][data-boot] .boot-skel,
 html[data-app='customer'] .boot-skel[data-on] {
@@ -80,15 +80,13 @@ html[data-app='customer'] .boot-skel[data-on] {
 }
 
 .cboot-hero {
-  height: 392px;
+  height: 360px;
 }
 
 .cboot-card {
-  height: 252px;
-}
-
-.cboot-chart {
-  height: 105px;
+  height: 124px;
+  justify-content: center;
+  gap: var(--space-32);
 }
 
 .cboot-fig {
@@ -104,12 +102,6 @@ html[data-app='customer'] .boot-skel[data-on] {
 .cboot-btn {
   height: 50px;
   margin-top: auto;
-}
-
-.cboot-h {
-  width: 72px;
-  height: 22px;
-  margin: var(--space-8) 0 calc(-1 * var(--space-8));
 }
 
 .cboot-tabbar {
