@@ -73,7 +73,7 @@ func (s *Service) MySubscriptions(ctx context.Context) (MySubscriptions, error) 
 	return out, nil
 }
 
-// fillOnlineDevices 按订阅批量取在线设备数（一次调用）。计数口没装配或读失败时记 warn、照常返回 0：
+// fillOnlineDevices 按订阅批量取在线设备数（一次调用）。计数口没装配或读失败时照常返回 0（读失败记 warn，请求已取消的只记 debug）：
 // 在线数只是展示，不能让「我的套餐」整页失败。
 func (s *Service) fillOnlineDevices(ctx context.Context, subs []MySubscription) {
 	if len(subs) == 0 || s.online == nil {
@@ -85,7 +85,12 @@ func (s *Service) fillOnlineDevices(ctx context.Context, subs []MySubscription) 
 	}
 	counts, err := s.online.OnlineDeviceCounts(ctx, ids)
 	if err != nil {
-		plog.From(ctx).Warn("读取在线设备数失败，按 0 显示", zap.Error(err))
+		// 客户端断开（请求已取消）不是读失败，降到 debug；库错误、查询超时照记 warn
+		if errs.IsCanceled(ctx, err) {
+			plog.From(ctx).Debug("请求已取消，在线设备数按 0 显示", zap.Error(err))
+		} else {
+			plog.From(ctx).Warn("读取在线设备数失败，按 0 显示", zap.Error(err))
+		}
 		return
 	}
 	for i := range subs {

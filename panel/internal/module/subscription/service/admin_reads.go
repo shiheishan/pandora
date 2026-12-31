@@ -6,6 +6,7 @@ import (
 	"context"
 
 	contract "github.com/aegispanel/aegis/internal/module/subscription/contract"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -69,7 +70,12 @@ func (s *Service) adminOnlineCounts(ctx context.Context, summaries map[uuid.UUID
 	}
 	counts, err := s.online.OnlineDeviceCounts(ctx, ids)
 	if err != nil {
-		plog.From(ctx).Warn("读取在线设备数失败，按 0 显示", zap.Error(err))
+		// 客户端断开（请求已取消）不是读失败，降到 debug；库错误、查询超时照记 warn
+		if errs.IsCanceled(ctx, err) {
+			plog.From(ctx).Debug("请求已取消，在线设备数按 0 显示", zap.Error(err))
+		} else {
+			plog.From(ctx).Warn("读取在线设备数失败，按 0 显示", zap.Error(err))
+		}
 		return map[uuid.UUID]int{}
 	}
 	return counts

@@ -7,6 +7,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 type fakeOnline struct {
@@ -169,5 +173,47 @@ func TestOpsOnlineDevicesPG(t *testing.T) {
 	fo.err = errors.New("在线计数读失败")
 	if _, err := e.svc.OnlineDevices(ctx, []uuid.UUID{a}); err == nil {
 		t.Fatal("在线计数读失败应照实返回错误，不能当成全部为 0")
+	}
+}
+
+// 在线数读失败：客户端断开（请求 ctx 已取消、错误是取消的结果）不是服务端问题，不记 warn；
+// 真读失败（ctx 还活着，或 ctx 取消了但错误是别的）照记 warn。用户端与后台两个出口各测一遍。
+func TestOnlineDevicesCanceledNotWarn(t *testing.T) {
+	sub := uuid.New()
+	live := context.Background()
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	cases := []struct {
+		name string
+		ctx  context.Context
+		err  error
+		warn bool
+	}{
+		{"客户端断开", canceled, context.Canceled, false},
+		{"库错误", live, errors.New("boom"), true},
+		{"ctx 取消但错误与取消无关", canceled, errors.New("boom"), true},
+		{"查询超时", live, context.DeadlineExceeded, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			core, logs := observer.New(zap.DebugLevel)
+			ctx := plog.With(tc.ctx, zap.New(core))
+			s := &Service{online: &fakeOnline{err: tc.err}}
+			subs := []MySubscription{{Summary: Summary{Subscription: Subscription{ID: sub}}}}
+			s.fillOnlineDevices(ctx, subs)
+			if got := s.adminOnlineCounts(ctx, map[uuid.UUID]UserSubscriptions{uuid.New(): {Subscriptions: []Summary{{Subscription: Subscription{ID: sub}}}}}); len(got) != 0 {
+				t.Fatalf("后台在线数应全按 0：%v", got)
+			}
+			if subs[0].OnlineDevices != 0 {
+				t.Fatalf("用户端在线数应按 0：%d", subs[0].OnlineDevices)
+			}
+			want := 0
+			if tc.warn {
+				want = 2
+			}
+			if got := logs.FilterLevelExact(zap.WarnLevel).Len(); got != want {
+				t.Fatalf("warn %d 条，要 %d：%v", got, want, logs.All())
+			}
+		})
 	}
 }
