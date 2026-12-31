@@ -41,17 +41,23 @@ const STATE_VIEW: Record<TokenState, { label: string; tone: 'ok' | 'neutral' }> 
 
 /** 设置 › AI 运维：给 AI 客户端建令牌，经 MCP 调后台。发布开关关着时只给一句和去打开的入口 */
 export function AiTab() {
-  const switches = useSwitches()
-  const row = switches.data?.find((s) => s.code === RELEASE)
-  // 与 Go 的 SwitchEnabled 同口径：缺行按开着算
-  if (row && !row.enabled) {
-    return (
-      <Callout action={<Button variant="secondary" size="sm" onClick={() => navigate('/system/switches')}>去打开</Button>}>
-        AI 运维（MCP）还没打开：在「降级开关」里打开后才能建令牌。
-      </Callout>
-    )
-  }
-  return <TokensView />
+  // 开关读回来之前不渲染令牌列表：它一挂上就取 v1/api-tokens，开关关着时那一下回 503（12-31 生产报错）
+  return (
+    <QueryView query={useSwitches()} rows={3} empty={null} isEmpty={() => false}>
+      {(switches) => {
+        const row = switches.find((s) => s.code === RELEASE)
+        // 与 Go 的 SwitchEnabled 同口径：缺行按开着算
+        if (row && !row.enabled) {
+          return (
+            <Callout action={<Button variant="secondary" size="sm" onClick={() => navigate('/system/switches')}>去打开</Button>}>
+              AI 运维（MCP）还没打开：在「降级开关」里打开后才能建令牌。
+            </Callout>
+          )
+        }
+        return <TokensView />
+      }}
+    </QueryView>
+  )
 }
 
 function TokensView() {
