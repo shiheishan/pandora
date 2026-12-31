@@ -137,6 +137,9 @@ const (
 	// SwitchReleaseResellerStorefront 是分销商分站的发布开关（00262 种成关）：关着时分销中心不显示「分站」、公开分站页回 404、
 	// 不建新的分站单；已建的分站单照常付款、结算、开通。按分销商账号读（全站关着时后台名单里的分销商照样能用）。
 	SwitchReleaseResellerStorefront = "release.reseller.storefront"
+	// SwitchReleaseResellerDiscountQuota 是分销商折扣额度的发布开关（00265 种成关）：关着时开、续、礼品卡兑换、分站拿货价都按平时折扣算，
+	// 不读不写额度与用量，后台不能发额度。按分销商账号读（全站关着时后台名单里的分销商照样能用）。
+	SwitchReleaseResellerDiscountQuota = "release.reseller.discount_quota"
 	// SwitchReleaseResellerShopManaged 只为回滚保留迁移种下的行，不再提供读写入口。
 	SwitchReleaseResellerShopManaged = "release.reseller.shop_managed"
 	// SwitchReleaseLegacyLink 是旧版（Xboard）订阅地址 /api/v1/client/subscribe?token= 的发布开关：迁移 00186 按库里有没有从 Xboard 迁入的数据来种（有就开，新装的库关），之后在后台可改。
@@ -173,6 +176,7 @@ var SeedSwitches = []string{
 	SwitchReleaseOnchain,
 	SwitchReleaseTrafficBoost,
 	SwitchReleaseCouponOffers,
+	SwitchReleaseResellerDiscountQuota,
 	SwitchReleaseResellerGiftCards,
 	SwitchReleaseResellerShopManaged,
 	SwitchReleaseResellerStorefront,

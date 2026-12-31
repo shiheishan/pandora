@@ -341,18 +341,22 @@ type renewalDraft struct {
 	DiscountBP int
 	// ShopAmount 非 nil 是分站续费单（channel = shop）：单价是分站售价，拿货价按 DiscountBP 从零售价算，记进 draft.ShopCost
 	ShopAmount *decimal.Decimal
+	// Pool 是分销商可用的折扣额度（分销续费的单价、分站续费的拿货价先吃它，discount_quota.go）；nil 按 DiscountBP
+	Pool *quotaPool
+	// QuotaList 非 nil 时把这单用掉的额度原价加上去（批量续费的审计用）
+	QuotaList *decimal.Decimal
 }
 
 // placeRenewal 在调用方事务里建一张续费单：订阅未停用、没有未完结的续费或变更单，价格档属于订阅的套餐。
 func (s *Service) placeRenewal(ctx context.Context, d renewalDraft) (Created, model.Order, error) {
 	sub := d.Sub
-	offer, price, err := s.priceRenewal(ctx, d, s.clock())
+	offer, price, takes, err := s.priceRenewal(ctx, d, s.clock())
 	if err != nil {
 		return Created{}, model.Order{}, err
 	}
 	var shopCost *decimal.Decimal
 	if d.ShopAmount != nil {
-		if price, shopCost, err = shopPricing(price, *d.ShopAmount, d.DiscountBP); err != nil {
+		if price, shopCost, takes, err = shopPricing(price, *d.ShopAmount, d.DiscountBP, d.Pool); err != nil {
 			return Created{}, model.Order{}, err
 		}
 	}
@@ -362,7 +366,7 @@ func (s *Service) placeRenewal(ctx context.Context, d renewalDraft) (Created, mo
 		return Created{}, model.Order{}, err
 	}
 	subID := sub.ID
-	return s.place(ctx, draft{
+	created, o, err := s.place(ctx, draft{
 		Kind:           KindRenewal,
 		Reseller:       d.Reseller,
 		ShopCost:       shopCost,
@@ -380,23 +384,34 @@ func (s *Service) placeRenewal(ctx context.Context, d renewalDraft) (Created, mo
 			"price_id":        price.ID.String(),
 		},
 	})
+	if err != nil {
+		return Created{}, model.Order{}, err
+	}
+	if err := s.saveQuotaTakes(ctx, o.ID, takes); err != nil {
+		return Created{}, model.Order{}, err
+	}
+	if d.QuotaList != nil {
+		*d.QuotaList = d.QuotaList.Add(quotaListTotal(takes))
+	}
+	return created, o, nil
 }
 
-// priceRenewal 判一份现在能不能续、按哪个价（分销的已打折）：建续费单与分销续费报价共用，只读。
-func (s *Service) priceRenewal(ctx context.Context, d renewalDraft, now time.Time) (catalogsvc.Offer, catalogsvc.Price, error) {
+// priceRenewal 判一份现在能不能续、按哪个价（分销的已打折，先吃 d.Pool 的额度，返回这单用到的额度）：建续费单与分销续费报价共用，
+// 不写库（报价传的是一次性的池）。
+func (s *Service) priceRenewal(ctx context.Context, d renewalDraft, now time.Time) (catalogsvc.Offer, catalogsvc.Price, []quotaTake, error) {
 	sub := d.Sub
 	if !sub.StateAt(now).AcceptsChange() {
-		return catalogsvc.Offer{}, catalogsvc.Price{}, subsvc.ErrRenewalWindowClosed
+		return catalogsvc.Offer{}, catalogsvc.Price{}, nil, subsvc.ErrRenewalWindowClosed
 	}
 	if err := s.openChangeConflict(ctx, sub.ID, now); err != nil {
-		return catalogsvc.Offer{}, catalogsvc.Price{}, err
+		return catalogsvc.Offer{}, catalogsvc.Price{}, nil, err
 	}
 	priceID := d.PriceID
 	if priceID == nil {
 		priceID = sub.Price.PriceID
 	}
 	if priceID == nil {
-		return catalogsvc.Offer{}, catalogsvc.Price{}, errs.Newf(errs.Conflict, "这一份没有记录原来的价格，请选一个时长再续费")
+		return catalogsvc.Offer{}, catalogsvc.Price{}, nil, errs.Newf(errs.Conflict, "这一份没有记录原来的价格，请选一个时长再续费")
 	}
 	uid := d.UserID
 	// 续费不锁套餐行（Lock: false）：价格行由冻结触发器钉死不可改，
@@ -411,13 +426,14 @@ func (s *Service) priceRenewal(ctx context.Context, d renewalDraft, now time.Tim
 		Now:    now,
 	})
 	if err != nil {
-		return catalogsvc.Offer{}, catalogsvc.Price{}, err
+		return catalogsvc.Offer{}, catalogsvc.Price{}, nil, err
 	}
 	price := offer.Price
+	var takes []quotaTake
 	if d.Reseller {
-		price.UnitAmount = resellerPrice(price.UnitAmount, d.DiscountBP)
+		price.UnitAmount, takes = d.Pool.price(price.UnitAmount, d.DiscountBP)
 	}
-	return offer, price, nil
+	return offer, price, takes, nil
 }
 
 // CreateTopup 用户端充值。

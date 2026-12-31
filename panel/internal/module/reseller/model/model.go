@@ -91,3 +91,21 @@ type GiftCard struct {
 
 // TableName 固定表名。
 func (GiftCard) TableName() string { return "reseller_gift_cards" }
+
+// DiscountQuota 是 reseller_discount_quotas 表的一行（一笔折扣额度，00265）：按 DiscountBP 能买 Amount 元原价，ExpiresAt 前有效。
+// 用了多少记在 order 的用量表，这里不存。
+type DiscountQuota struct {
+	ID         uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	ResellerID uuid.UUID       `gorm:"column:reseller_id;type:uuid"`
+	DiscountBP int             `gorm:"column:discount_bp"`
+	Amount     decimal.Decimal `gorm:"column:amount"`
+	ExpiresAt  time.Time       `gorm:"column:expires_at"`
+	Note       string          `gorm:"column:note"`
+	CreatedBy  uuid.UUID       `gorm:"column:created_by;type:uuid"`
+	CreatedAt  time.Time       `gorm:"column:created_at"`
+	RevokedAt  *time.Time      `gorm:"column:revoked_at"`
+	RevokedBy  *uuid.UUID      `gorm:"column:revoked_by;type:uuid"`
+}
+
+// TableName 固定表名。
+func (DiscountQuota) TableName() string { return "reseller_discount_quotas" }

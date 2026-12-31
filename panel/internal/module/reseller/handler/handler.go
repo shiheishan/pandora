@@ -57,6 +57,9 @@ type Service interface {
 	Reject(ctx context.Context, id uuid.UUID, reason string) error
 	AdminResellers(ctx context.Context, status string, limit, offset int) (service.ResellerPage, error)
 	AdminResellerStats(ctx context.Context, userID uuid.UUID) (service.Stats, error)
+	AdminDiscountQuotas(ctx context.Context, resellerID uuid.UUID) (service.AdminQuotas, error)
+	GrantDiscountQuota(ctx context.Context, resellerID uuid.UUID, in service.QuotaGrant, reply func(uuid.UUID) (idemsvc.Response, error)) (uuid.UUID, error)
+	RevokeDiscountQuota(ctx context.Context, resellerID, quotaID uuid.UUID) error
 	AdminUpdateReseller(ctx context.Context, userID uuid.UUID, in service.ResellerUpdate) error
 	GiftService
 	StorefrontService
@@ -71,6 +74,8 @@ const (
 	ScopeRenew   = "reseller_renew"
 	ScopeDestroy = "reseller_destroy"
 	ScopeRotate  = "reseller_rotate"
+	// ScopeQuotaGrant 是后台发折扣额度（discount_quota.go）
+	ScopeQuotaGrant = "reseller_quota_grant"
 )
 
 // Handler 是 reseller 模块的 HTTP 入口。
@@ -146,6 +151,9 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/resellers", k.RequireAuth, h.adminResellers)
 	v1.GET("/resellers/:id/stats", k.RequireAuth, h.adminResellerStats)
 	v1.PATCH("/resellers/:id", k.RequireAuth, h.updateReseller)
+	v1.GET("/resellers/:id/discount-quotas", k.RequireAuth, h.adminDiscountQuotas)
+	v1.POST("/resellers/:id/discount-quotas", k.RequireAuth, k.Idempotency(ScopeQuotaGrant), h.grantDiscountQuota)
+	v1.POST("/resellers/:id/discount-quotas/:qid/revoke", k.RequireAuth, h.revokeDiscountQuota)
 }
 
 // pathID 解析路径里的 :id；格式不对按不存在处理。
@@ -227,7 +235,9 @@ type meResponse struct {
 	GiftReleased bool `json:"gift_released"`
 	// StorefrontReleased：分站的发布开关对这个账号开着
 	StorefrontReleased bool `json:"storefront_released"`
-	GiftAny      bool `json:"gift_any"`
+	GiftAny            bool `json:"gift_any"`
+	// DiscountQuotas：生效中、还有剩余的折扣额度（按先用哪笔排）；开关关着时为空
+	DiscountQuotas []myQuotaDTO `json:"discount_quotas"`
 }
 
 func (h *Handler) me(c *gin.Context) {
@@ -244,6 +254,7 @@ func (h *Handler) me(c *gin.Context) {
 		Counts:       countsDTO{Pending: m.Counts.Pending, Live: m.Counts.Live, Expired: m.Counts.Expired, Ended: m.Counts.Ended},
 		GiftReleased: m.GiftReleased, GiftAny: m.GiftAny, StorefrontReleased: m.StorefrontReleased,
 	}
+	out.DiscountQuotas = myQuotaDTOs(&cc, m.Quotas)
 	if m.Application != nil {
 		a := toApplicationDTO(*m.Application, false)
 		out.Application = &a

@@ -62,6 +62,35 @@ export function resellerUnitPrice(retail: number, bp: number): number {
   return Math.trunc((retail * (10000 - off)) / 10000)
 }
 
+/** 一笔折扣额度：剩多少原价（分）、几折 */
+export interface QuotaLeft {
+  discount_bp: number
+  remaining: number
+}
+
+/**
+ * 开 n 份原价 retail（分）的合计（分）：先吃额度，用完回到平时折扣 bp（Go order 的 quotaPool.price）。
+ * 跨边界那一份拆开算：额度剩多少原价就有多少按额度折扣，其余按平时折扣，整份只截一次分。比平时折扣不优惠的额度不用。
+ */
+export function quotaBatchTotal(retail: number, bp: number, quotas: readonly QuotaLeft[], n: number): number {
+  const normal = Math.min(Math.max(bp, 0), DISCOUNT_BP_MAX)
+  const left = quotas.map((q) => ({ bp: Math.min(Math.max(q.discount_bp, 0), DISCOUNT_BP_MAX), left: Math.max(q.remaining, 0) })).filter((q) => q.bp > normal)
+  let total = 0
+  for (let i = 0; i < n; i++) {
+    let rest = retail
+    let num = 0
+    for (const q of left) {
+      const take = Math.min(rest, q.left)
+      if (take <= 0) continue
+      q.left -= take
+      rest -= take
+      num += take * (10000 - q.bp)
+    }
+    total += rest === retail ? resellerUnitPrice(retail, bp) : Math.trunc((num + rest * (10000 - normal)) / 10000)
+  }
+  return total
+}
+
 /** 粘贴来的多行文字：按行拆、去空白、去空行 */
 const lines = (text: string) =>
   text

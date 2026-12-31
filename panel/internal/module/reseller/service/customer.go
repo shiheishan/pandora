@@ -74,6 +74,8 @@ type Me struct {
 	GiftReleased, GiftAny bool
 	// StorefrontReleased 是分站的发布开关对他开着（分销中心显示「分站」标签）
 	StorefrontReleased bool
+	// Quotas 是生效中、还有剩余的折扣额度（按先用哪笔排）；开关关着时为空
+	Quotas []QuotaView
 }
 
 func toApplicationView(a model.Application) ApplicationView {
@@ -118,6 +120,9 @@ func (s *Service) MyReseller(ctx context.Context) (Me, error) {
 		return Me{}, err
 	}
 	if out.Counts, err = s.subs.ResellerCountsOf(ctx, p.UserID); err != nil {
+		return Me{}, err
+	}
+	if out.Quotas, err = s.myQuotas(ctx, p.UserID, out.DiscountBP); err != nil {
 		return Me{}, err
 	}
 	out.GiftReleased = s.giftReleased(ctx, p.UserID)

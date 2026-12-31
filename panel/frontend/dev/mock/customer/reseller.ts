@@ -109,6 +109,9 @@ export interface ResellerState {
   tagline: string
   intro: string
   discountBP: number
+  /** 生效中的折扣额度（Go 的 release.reseller.discount_quota 开着、还有剩余的），按先用哪笔排；金额是原价（分）。
+   * 假后端只有开通先吃额度；续费、兑换码、分站仍按平时折扣，销毁也不还额度（真后端都做） */
+  quotas: { id: string; discount_bp: number; amount: number; remaining: number; expires_at: string }[]
   dailyLimit: number
   openedToday: number
   /** 销毁退回流水（统计用） */
@@ -158,6 +161,8 @@ function seed(userId: string): ResellerState {
     tagline: '',
     intro: '',
     discountBP: 2000,
+    // 5 折额度只剩 ¥25 原价：开 3 份 ¥10 的，第 3 份跨过额度边界
+    quotas: [{ id: '0193a000-0000-7000-8000-0000000a0001', discount_bp: 5000, amount: 100_000, remaining: 2500, expires_at: iso(now + 9 * DAY_MS) }],
     dailyLimit: 200,
     openedToday: 0,
     refunds: [{ at: iso(now - 5 * DAY_MS), amount: 1200 }],
@@ -355,6 +360,7 @@ export const reseller: MockModule = {
         gift_released: r.giftReleased,
         gift_any: isReseller && giftAny(r),
         storefront_released: storefrontReleased(r),
+        discount_quotas: isReseller ? r.quotas.filter((q) => q.remaining > 0 && q.discount_bp > r.discountBP) : [],
       })
     },
 
@@ -560,8 +566,24 @@ export const reseller: MockModule = {
           const price = plan && findPrice(plan, body.price_id)
           if (!plan || !price || !plan.allowNew) throw new Refuse(404, 'not_found', '资源不存在或无权访问')
           const unit = unitPrice(price.unit_amount, r.discountBP)
-          const total = unit * count
+          // 先吃额度（同 Go quotaPool 与用户端 quotaBatchTotal）：逐份拆开，跨边界那份整份只截一次分
+          const live = r.quotas.filter((q) => q.discount_bp > r.discountBP).map((q) => ({ q, left: q.remaining }))
+          const paid: number[] = []
+          for (let i = 0; i < count; i++) {
+            let rest = price.unit_amount
+            let num = 0
+            for (const l of live) {
+              const take = Math.min(rest, l.left)
+              if (take <= 0) continue
+              l.left -= take
+              rest -= take
+              num += take * (10000 - l.q.discount_bp)
+            }
+            paid.push(rest === price.unit_amount ? unit : Math.trunc((num + rest * (10000 - r.discountBP)) / 10000))
+          }
+          const total = paid.reduce((a, b) => a + b, 0)
           if (state.balance < total) throw new Refuse(409, 'conflict', '余额不够，请先充值')
+          for (const l of live) l.q.remaining = l.left
           const now = mockDate().toISOString()
           const ids: string[] = []
           for (let i = 0; i < count; i++) {
@@ -570,7 +592,7 @@ export const reseller: MockModule = {
             r.subs.unshift({
               id, label: labels[i] ?? '', planId: plan.id, priceId: price.id, periodEnd: null,
               permanent: price.billing_interval === 'one_time' && price.validity_days === null,
-              activationPending: true, ended: false, token: newToken(), lastFetchedAt: null, trafficUsed: 0, createdAt: now, paid: unit, account: '', password: null, sessions: [],
+              activationPending: true, ended: false, token: newToken(), lastFetchedAt: null, trafficUsed: 0, createdAt: now, paid: paid[i]!, account: '', password: null, sessions: [],
             })
           }
           r.openedToday += count

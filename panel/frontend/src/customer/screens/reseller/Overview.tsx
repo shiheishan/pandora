@@ -1,19 +1,23 @@
 import type { ReactNode } from 'react'
-import { formatMoney } from '../../../core/format'
+import { formatDate, formatMoney } from '../../../core/format'
 import { EmptyValue } from '../../../ui'
 import { Num } from '../../kit'
-import { discountText } from './logic'
+import { discountText, type QuotaLeft } from './logic'
 
 // 分销中心顶上的总览：余额是这一页唯一的大数字，右边（手机在下面）是动作，底下一行写拿货条件。
 // 各状态的份数不在这里，写在列表的状态筛选上（点了就能看是哪几份）。
 
-export function Overview({ balance, discountBp, dailyLimit, left, actions }: {
+export function Overview({ balance, discountBp, dailyLimit, left, quotas, tz, actions }: {
   /** 整数分 */
   balance: number
   discountBp: number
   dailyLimit: number
   /** 今天还能开几份；统计还没回来为 null */
   left: number | null
+  /** 生效中、还有剩余的折扣额度（原价，分），按先用哪笔排 */
+  quotas: ReadonlyArray<QuotaLeft & { id: string; expires_at: string }>
+  /** 站点时区（到期日按它写） */
+  tz: string | undefined
   actions: ReactNode
 }) {
   // 符号单独做小字；欠款时负号在「¥」前面，同 formatMoney
@@ -43,6 +47,15 @@ export function Overview({ balance, discountBp, dailyLimit, left, actions }: {
           <dt className="text-muted-foreground">你的折扣</dt>
           <dd className="font-semibold">{discountText(discountBp)}</dd>
         </div>
+        {quotas.map((q) => (
+          <div key={q.id} className="flex gap-2">
+            <dt className="text-muted-foreground">折扣额度</dt>
+            <dd className="font-semibold">
+              {discountText(q.discount_bp)} · 还剩 <Num>{formatMoney(q.remaining)}</Num>
+              <span className="font-normal text-muted-foreground"> 原价 · {formatDate(q.expires_at, tz)} 到期</span>
+            </dd>
+          </div>
+        ))}
         <div className="flex gap-2">
           <dt className="text-muted-foreground">今天还能开</dt>
           <dd className={left === 0 ? 'font-semibold text-warn' : 'font-semibold'}>

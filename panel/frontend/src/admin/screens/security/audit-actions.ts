@@ -194,6 +194,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['reseller.custom_lines_changed', '改分销商自定义线路'],
   ['reseller.daily_limit_changed', '改分销商每天上限'],
   ['reseller.discount_changed', '改分销商专属折扣'],
+  ['reseller.discount_quota_granted', '给分销商发折扣额度'],
+  ['reseller.discount_quota_revoked', '撤销分销商折扣额度'],
   ['reseller.gift_card_redeemed', '客户使用分销兑换码'],
   ['reseller.gift_cards_opened', '分销商批量生成兑换码'],
   ['reseller.gift_cards_refunded', '分销兑换码作废或退款'],

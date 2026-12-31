@@ -45,6 +45,8 @@ function CenterSkeleton() {
           discountBp={2000}
           dailyLimit={200}
           left={200}
+          quotas={[]}
+          tz={undefined}
           actions={
             <>
               <Btn>开订阅</Btn>
@@ -151,6 +153,7 @@ function Center({ me }: { me: ResellerMe }) {
   const [exporting, setExporting] = useState<ExportSource | null>(null)
   const [freshGift, setFreshGift] = useState<RevealCard[] | null>(null)
   // 今天还能开：每日上限减去今天已开的（统计的 today.opened 与开通时数上限同口径：站点时区今天的新开份数）
+  const tz = useSiteTimeZone()
   const stats = useResellerStats(true)
   const left = stats.data ? Math.max(me.daily_limit - stats.data.today.opened, 0) : null
   const total = me.counts.pending + me.counts.live + me.counts.expired + me.counts.ended
@@ -173,6 +176,8 @@ function Center({ me }: { me: ResellerMe }) {
         discountBp={me.discount_bp}
         dailyLimit={me.daily_limit}
         left={left}
+        quotas={me.discount_quotas}
+        tz={tz}
         actions={
           <>
             <Btn tone="hot" disabled={!canSell} onClick={() => setSheet('open')}>

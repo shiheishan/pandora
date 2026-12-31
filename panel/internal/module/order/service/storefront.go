@@ -23,13 +23,15 @@ import (
 var ErrShopPriceBelowCost = errs.Newf(errs.Conflict, "这个套餐暂时不能买了，请刷新页面")
 
 // shopPricing 把零售价档换成分站单的价：单价是分站售价，拿货价 = resellerPrice(零售价, 折扣)；售价低于拿货价回 ErrShopPriceBelowCost。
-func shopPricing(list catalogsvc.Price, amount decimal.Decimal, discountBP int) (catalogsvc.Price, *decimal.Decimal, error) {
-	cost := resellerPrice(list.UnitAmount, discountBP)
-	if !amount.IsPositive() || amount.LessThan(cost) {
-		return catalogsvc.Price{}, nil, ErrShopPriceBelowCost
+// 能不能卖只按平时折扣的拿货价判（与分站价格表同一口径，额度用完也不会冒出卖不了的档）；记下的拿货价先吃 pool 的额度，
+// 返回这单用到的额度（建单后记进用量）。
+func shopPricing(list catalogsvc.Price, amount decimal.Decimal, discountBP int, pool *quotaPool) (catalogsvc.Price, *decimal.Decimal, []quotaTake, error) {
+	if !amount.IsPositive() || amount.LessThan(resellerPrice(list.UnitAmount, discountBP)) {
+		return catalogsvc.Price{}, nil, nil, ErrShopPriceBelowCost
 	}
+	cost, takes := pool.price(list.UnitAmount, discountBP)
 	list.UnitAmount = amount
-	return list, &cost, nil
+	return list, &cost, takes, nil
 }
 
 // ShopCost 是一档价现在给 owner 的拿货价（分站价格表显示用，只读）。
@@ -46,7 +48,9 @@ type ShopCheckout struct {
 	// Amount 是分站售价；DiscountBP 是分销商此刻的生效折扣（reseller 读设置传入）
 	Amount     decimal.Decimal
 	DiscountBP int
-	Origin     RequestOrigin
+	// Quotas 是分销商生效中的折扣额度（拿货价先吃它；开关关着时为空）。分站单待付时先占着，付款超时关单就放回
+	Quotas []DiscountQuota
+	Origin RequestOrigin
 }
 
 // ShopOrder 是一张分站单给客户与分销商看的样子。
@@ -74,6 +78,10 @@ func (s *Service) PlaceShopOrder(ctx context.Context, in ShopCheckout) (ShopOrde
 		}
 		actor := Actor{Kind: ActorSystem}
 		checkout := Checkout{Origin: in.Origin}
+		pool, err := s.loadQuotaPool(ctx, in.Quotas, in.DiscountBP)
+		if err != nil {
+			return err
+		}
 		var o model.Order
 		if in.SubscriptionID != nil {
 			sub, err := s.subs.LockReseller(ctx, *in.SubscriptionID, in.Owner)
@@ -84,7 +92,7 @@ func (s *Service) PlaceShopOrder(ctx context.Context, in ShopCheckout) (ShopOrde
 			amount := in.Amount
 			if _, o, err = s.placeRenewal(ctx, renewalDraft{
 				Sub: sub, PriceID: &priceID, UserID: in.Owner, Checkout: checkout, Actor: actor,
-				DiscountBP: in.DiscountBP, ShopAmount: &amount,
+				DiscountBP: in.DiscountBP, ShopAmount: &amount, Pool: pool,
 			}); err != nil {
 				return err
 			}
@@ -96,7 +104,7 @@ func (s *Service) PlaceShopOrder(ctx context.Context, in ShopCheckout) (ShopOrde
 			if err != nil {
 				return err
 			}
-			price, cost, err := shopPricing(offer.Price, in.Amount, in.DiscountBP)
+			price, cost, takes, err := shopPricing(offer.Price, in.Amount, in.DiscountBP, pool)
 			if err != nil {
 				return err
 			}
@@ -108,6 +116,9 @@ func (s *Service) PlaceShopOrder(ctx context.Context, in ShopCheckout) (ShopOrde
 				Kind: KindNew, UserID: in.Owner, Subtotal: price.UnitAmount, CouponPlanID: &in.PlanID,
 				Item: item, Checkout: checkout, Actor: actor, ShopCost: cost,
 			}); err != nil {
+				return err
+			}
+			if err := s.saveQuotaTakes(ctx, o.ID, takes); err != nil {
 				return err
 			}
 		}

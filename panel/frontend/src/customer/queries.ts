@@ -359,6 +359,10 @@ export const resellerMeSchema = z.object({
   gift_any: z.boolean().default(false),
   // 分站发布开关（release.reseller.storefront）对这个账号开着：开着才有「分站」标签
   storefront_released: z.boolean(),
+  // 生效中、还有剩余的折扣额度（release.reseller.discount_quota），按先用哪笔排；金额是原价（分）。老版本后端没有，缺省为空
+  discount_quotas: z
+    .array(z.object({ id: z.string(), discount_bp: z.number().int(), amount: z.number().int(), remaining: z.number().int(), expires_at: z.string() }))
+    .default([]),
 })
 export type ResellerMe = z.output<typeof resellerMeSchema>
 

@@ -217,9 +217,13 @@ func (s *Service) settleGift(ctx context.Context, c *model.GiftCard, owner model
 	if err != nil {
 		return err
 	}
+	quotas, err := s.activeQuotas(ctx, c.ResellerID)
+	if err != nil {
+		return err
+	}
 	got, err := s.orders.OpenResellerBatch(ctx, ordersvc.ResellerBatch{
 		UserID: c.ResellerID, PlanID: b.PlanID, PriceID: q.PriceID, Labels: []string{""},
-		DiscountBP: discount, DailyLimit: dailyLimitOf(owner, cfg), DayStart: start, Actor: ordersvc.Actor{Kind: ordersvc.ActorSystem},
+		DiscountBP: discount, DailyLimit: dailyLimitOf(owner, cfg), Quotas: quotas, DayStart: start, Actor: ordersvc.Actor{Kind: ordersvc.ActorSystem},
 	})
 	if err != nil {
 		if errors.Is(err, ordersvc.ErrResellerBalance) {
@@ -227,7 +231,8 @@ func (s *Service) settleGift(ctx context.Context, c *model.GiftCard, owner model
 		}
 		return err
 	}
-	c.SubscriptionID, c.UnitPrice = got.SubscriptionIDs[0], got.UnitPrice
+	// 卡上记实扣：只开一份，用了折扣额度时 Total 比平时单价 UnitPrice 少
+	c.SubscriptionID, c.UnitPrice = got.SubscriptionIDs[0], got.Total
 	return nil
 }
 

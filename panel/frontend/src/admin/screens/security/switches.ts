@@ -39,6 +39,7 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'release.billing.traffic_boost': { title: '用户端购买流量加油包', desc: '关着时用户端不能购买流量加油包', optional: true, whenMissing: true },
   'release.billing.onchain': { title: '链上 USDT 支付方式', desc: '关着时用户端不显示 usdt 开头的支付方式', optional: true, whenMissing: true },
   // 分销礼品卡（迁移 00231 种成关）：只管开新卡，已开出的照常取卡密、退款、兑换
+  'release.reseller.discount_quota': { title: '分销折扣额度', desc: '关着时开、续、兑换、分站拿货都按平时折扣算', optional: true, whenMissing: true },
   'release.reseller.gift_cards': { title: '生成分销兑换码', desc: '关着时分销商不能生成兑换码，已有的照常使用', optional: true, whenMissing: true },
   // 券在用户端展示（迁移 00264 种成关）：打开后勾了展示对象的券才弹给用户、出现在选购页顶部
   'release.marketing.coupon_offers': { title: '用户端展示优惠券', desc: '关着时用户端不弹券，选购页顶部也没有券', optional: true, whenMissing: true },
