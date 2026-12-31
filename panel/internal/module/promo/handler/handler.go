@@ -1,4 +1,4 @@
-// Package handler 是 promo 模块的 HTTP 层：后台优惠券管理。
+// Package handler 是 promo 模块的 HTTP 层：后台优惠券管理，和用户端的展示券。
 package handler
 
 import (
@@ -19,6 +19,8 @@ type Service interface {
 	Redemptions(ctx context.Context, id uuid.UUID) ([]service.Redemption, error)
 	DeleteCoupon(ctx context.Context, id uuid.UUID) (string, error)
 	PreviewDelete(ctx context.Context, id uuid.UUID) (service.DeletePreview, error)
+	SetDisplay(ctx context.Context, id uuid.UUID, audience []string) error
+	Offers(ctx context.Context, userID uuid.UUID) ([]service.Offer, error)
 }
 
 var _ Service = (*service.Service)(nil)
@@ -37,9 +39,13 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/coupons", k.RequireAuth, h.createCoupon)
 	v1.POST("/coupons/batch", k.RequireAuth, k.Idempotency("coupon_batch_generate"), h.generateCoupons)
 	v1.POST("/coupons/:id/status", k.RequireAuth, h.setCouponStatus)
+	v1.POST("/coupons/:id/display", k.RequireAuth, h.setCouponDisplay)
 	v1.DELETE("/coupons/:id", k.RequireAuth, k.Idempotency("coupon_delete"), h.deleteCoupon)
 	v1.GET("/coupons/:id/delete-preview", k.RequireAuth, h.couponDeletePreview)
 }
 
-// RegisterPublic 用户端不挂优惠券接口（报价走 order 的 v1/me/checkout/quote）。
-func (h *Handler) RegisterPublic(_ *gin.RouterGroup, _ route.Kit) {}
+// RegisterPublic 注册用户端路由：只有展示券这一个读口。券的金额照旧只走 order 的 v1/me/checkout/quote。
+func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
+	// 展示券对这个账号关着（发布开关 release.marketing.coupon_offers，service 里按账号判）时回空列表
+	v1.GET("/me/coupon-offers", k.RequireAuth, h.couponOffers)
+}

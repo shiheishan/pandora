@@ -32,7 +32,10 @@ type Service struct {
 	audit   auditWriter
 	catalog CatalogReader // UseCatalog 注入
 	users   UserDirectory // UseUsers 注入
-	now     func() time.Time
+	// buyers、offerGate 只有用户端展示券（offers.go）用，经 UseBuyers、UseOfferGate 注入
+	buyers    BuyerReader
+	offerGate OfferGate
+	now       func() time.Time
 }
 
 // New 构造 promo service。
@@ -86,6 +89,8 @@ func (s *Service) MissingPorts() []string {
 	}{
 		{"CatalogReader", s.catalog != nil},
 		{"UserDirectory", s.users != nil},
+		{"BuyerReader", s.buyers != nil},
+		{"OfferGate", s.offerGate != nil},
 	} {
 		if !p.ok {
 			out = append(out, p.name)

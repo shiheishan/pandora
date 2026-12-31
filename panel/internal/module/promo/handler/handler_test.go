@@ -93,6 +93,7 @@ func newEngine(svc Service, p *authn.Principal) *gin.Engine {
 	}
 	h := New(svc)
 	h.RegisterAdmin(e.Group("/v1"), kit)
+	h.RegisterPublic(e.Group("/v1"), kit)
 	return e
 }
 

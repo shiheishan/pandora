@@ -128,6 +128,9 @@ const (
 	SwitchReleaseOnchain = "release.billing.onchain"
 	// SwitchReleaseTrafficBoost 管用户端买流量加油包：报价与建单。
 	SwitchReleaseTrafficBoost = "release.billing.traffic_boost"
+	// SwitchReleaseCouponOffers 是券在用户端展示的发布开关（00264 种成关）：关着时 GET /v1/me/coupon-offers 回空列表，
+	// 用户端不弹券、选购页没有横条；券本身照常能在确认页手输使用。按账号读（全站关着时名单里的账号照样看得到）。
+	SwitchReleaseCouponOffers = "release.marketing.coupon_offers"
 	// SwitchReleaseResellerGiftCards 是分销礼品卡的发布开关（00231 种成关）：只管开新卡。关着时新版也不写礼品卡订阅，
 	// 回滚到不认识礼品卡的旧程序只换程序时，旧的分销入口里不会冒出客户的订阅；已开出的卡照常取卡密、退款、兑换。
 	SwitchReleaseResellerGiftCards = "release.reseller.gift_cards"
@@ -169,6 +172,7 @@ var SeedSwitches = []string{
 	SwitchReleaseNodeShop,
 	SwitchReleaseOnchain,
 	SwitchReleaseTrafficBoost,
+	SwitchReleaseCouponOffers,
 	SwitchReleaseResellerGiftCards,
 	SwitchReleaseResellerShopManaged,
 	SwitchReleaseResellerStorefront,

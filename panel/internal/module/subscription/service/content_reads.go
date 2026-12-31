@@ -28,3 +28,22 @@ func (s *Service) LivePlanIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUI
 	}
 	return out, nil
 }
+
+// LivePrices 返回用户名下生效中（StateLive）的订阅各自买的那一档价（不含分销订阅）；没有返回空切片。一条 SQL。
+// promo 判展示券的对象（是不是只在月付、每月付多少）用。
+func (s *Service) LivePrices(ctx context.Context, userID uuid.UUID) ([]PriceSnapshot, error) {
+	rows, err := s.repo.SubscriptionsByUsers(ctx, []uuid.UUID{userID})
+	if err != nil {
+		return nil, subErr(err)
+	}
+	now := s.clock()
+	out := make([]PriceSnapshot, 0, len(rows))
+	for _, m := range rows {
+		sub := toSubscription(m)
+		if sub.Reseller || sub.StateAt(now) != StateLive {
+			continue
+		}
+		out = append(out, sub.Price)
+	}
+	return out, nil
+}

@@ -35,6 +35,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['coupon.batch_generated', '批量生成优惠券'],
   ['coupon.created', '新建优惠券'],
   ['coupon.deleted', '删除优惠券'],
+  ['coupon.display_change', '改优惠券展示对象'],
   ['coupon.status_change', '优惠券启停'],
   ['devices.settings_changed', '改设备策略'],
   ['domain.node_changed', '改通信域名'],

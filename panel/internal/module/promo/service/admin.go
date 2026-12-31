@@ -229,6 +229,7 @@ func (s *Service) ListCoupons(ctx context.Context, f ListFilter, limit, offset i
 			Status:          row.Status,
 			CreatedAt:       row.CreatedAt,
 			DiscountedTotal: row.DiscountedTotal,
+			Display:         displayOf(row.Coupon),
 			DeletedAt:       row.DeletedAt,
 			DeletedBy:       row.DeletedBy,
 		})
