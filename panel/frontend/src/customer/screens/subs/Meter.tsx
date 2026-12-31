@@ -9,8 +9,9 @@ export function TrafficMeter({ sub, pace = null }: { sub: Parameters<typeof hero
   if (!t.big || t.ratio === null)
     return (
       <>
-        <BigNumber size="lg" value="不限" unit="流量" />
-        <Meta className={css.scope}>{sub.plan_kind === 'subscription' ? '每期不限流量' : '不限流量，不清零'}</Meta>
+        <Meta><b>{t.scope}</b></Meta>
+        <BigNumber size="lg" value="不限" />
+        <Meta className={css.scope}>已用 {t.used}</Meta>
       </>
     )
   const low = isLow(sub)
