@@ -10,7 +10,7 @@ export function rotateWaitText(error: unknown): string | null {
   return m ? `刚换过，${m[1]} 分钟后才能再换` : '刚换过，稍后才能再换'
 }
 
-/** 起名的叫法（卡上的按钮、「这一份」那一行、弹层标题同一个，用户端不叫「备注」）：没起过「起名字」，起过「改名字」 */
+/** 起名的叫法（卡上的按钮、「管理」菜单、弹层标题同一个，用户端不叫「备注」）：没起过「起名字」，起过「改名字」 */
 export const nameAction = (sub: Pick<Subscription, 'label'>) => (sub.label ? '改名字' : '起名字')
 
 /** 改名失败落到输入框下：422 的 fields.label 优先；其余按写失败口径（5xx 带排障编号） */
@@ -19,52 +19,7 @@ export function renameError(error: unknown): string {
   return failureText(error, '没改成，请稍后再试')
 }
 
-// ---------------------------------------------------------------------------
-// 「流量」组的 7 天用量图（展示稿 .uc-*）：取按日用量接口（与「节点和每天用量」同一查询）的最后 7 天。
-// 接口按切日时区把本期每天补 0、最后一天是今天；本期不足 7 天时只有这几天，图上靠右放、今天总在最右。
-// ---------------------------------------------------------------------------
-const WEEKDAY = '日一二三四五六'
-
-export interface WeekDay {
-  date: string
-  bytes: number
-  /** 柱下标签：「一」…「日」，最后一天「今天」 */
-  label: string
-  today: boolean
-  /** 柱高：相对这几天里最多的一天，0–1 */
-  ratio: number
-}
-
-export interface WeekUsage {
-  days: WeekDay[]
-  total: number
-  avg: number
-  /** 日均虚线的高度，与柱高同一口径 */
-  avgRatio: number
-}
-
-export function weekUsage(days: ReadonlyArray<{ date: string; bytes: number }>): WeekUsage | null {
-  const last = days.slice(-7)
-  if (last.length === 0) return null
-  const total = last.reduce((s, d) => s + Math.max(0, d.bytes), 0)
-  const avg = total / last.length
-  const max = Math.max(0, ...last.map((d) => d.bytes))
-  const ratio = (b: number) => (max > 0 ? Math.max(0, b) / max : 0)
-  return {
-    days: last.map((d, i) => ({
-      date: d.date,
-      bytes: Math.max(0, d.bytes),
-      label: i === last.length - 1 ? '今天' : (WEEKDAY[new Date(`${d.date}T00:00:00Z`).getUTCDay()] ?? ''),
-      today: i === last.length - 1,
-      ratio: ratio(d.bytes),
-    })),
-    total,
-    avg,
-    avgRatio: ratio(avg),
-  }
-}
-
-/** 用量图上的数：「8.6G」「320M」，一点没用写「0」 */
+/** 一天的用量：「8.6G」「320M」，一点没用写「0」 */
 export const usageAmount = (bytes: number): string => (bytes <= 0 ? '0' : gb(bytes))
 
 /**

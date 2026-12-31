@@ -17,6 +17,7 @@ import { useSheets } from './sheets'
 import { Copy } from './Copy'
 import { Copies } from './Copies'
 import { SubsSkeleton } from './Loading'
+import { Tiles } from './Tiles'
 import { useOrder } from './order'
 import css from './Subs.module.css'
 import { useSubDomainProbe } from './probe'
@@ -141,7 +142,6 @@ function MySubs() {
                   naming={h.naming}
                   link={h.linkOf(sub.id)}
                   linkPending={h.links.isPending}
-                  site={h.site}
                   timeZone={timeZone}
                   actions={actions}
                   hidden={multi && sub.id !== selected}
@@ -158,15 +158,10 @@ function MySubs() {
             </>
           )}
           <NodeGrants h={h} />
-          <div>
-            <SectionTitle as="h3">更多</SectionTitle>
-            <Rows>
-              {h.held.length > 0 && (
-                <Row icon="plus" title="再买一份，分开用" href={href('/subs/new', { c: multi ? selected : undefined })} />
-              )}
-              <Row icon="card" title="有卡？去兑换" href={href('/wallet/redeem')} />
-            </Rows>
-          </div>
+          <Tiles className="mt-4">
+            {h.held.length > 0 && <Row icon="plus" title="再买一份，分开用" href={href('/subs/new', { c: multi ? selected : undefined })} />}
+            <Row icon="card" title="有卡？去兑换" href={href('/wallet/redeem')} />
+          </Tiles>
         </div>
       </SkeletonReveal>
       <Slot name="customer.home.aside" />

@@ -82,7 +82,7 @@ function Unavailable({ sub }: { sub: Subscription }) {
       <Empty
         bare
         title="现在没有可用节点"
-        description={`这一份已经到期了，${goneHelp(sub).note.replace(/^节点已经停了。/, '')}`}
+        description={`这一份已经到期了，${goneHelp(sub).replace(/^节点已经停了。/, '')}`}
         action={<Btn href={to.href}>{to.label}</Btn>}
       />
     )

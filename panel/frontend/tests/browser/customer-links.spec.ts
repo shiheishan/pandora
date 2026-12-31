@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expireOrderSql, grant, newUser, sql } from './api.ts'
-import { backToSubs, card, expect, happened, isWriteResponse, openCard, nav, narrowShot, openCustomer, payByCashier, planCard, seen, step, tailOf, test, text, submit } from './fixtures.ts'
+import { backToSubs, card, expect, happened, isWriteResponse, manage, openCard, nav, narrowShot, openCustomer, payByCashier, planCard, seen, step, tailOf, test, text, submit } from './fixtures.ts'
 
 /**
  * 长按确认（ui/HoldButton，design-spec-customer 第 9 节）：按住直到这次写请求的响应回来再松开。
@@ -63,7 +63,7 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
   const rotate = page.getByRole('dialog', { name: '换一个新链接？' })
 
   await step(page, 'C8', async () => {
-    // 两份都没起名：切换条点到基础版，主卡上有「起个名字，好分清是谁的」+「起名字」
+    // 两份都没起名：切换条点到基础版，名字旁边有「起名字」
     await (await openCard(page, basic.name)).getByRole('button', { name: '起名字', exact: true }).click()
     await naming.getByLabel('名字', { exact: true }).fill('妈妈的')
     await submit(page, naming.getByRole('button', { name: '保存' }))
@@ -87,7 +87,7 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
     const names = async () => (await tabs.allInnerTexts()).map((t) => t.split('\n')[0]!.trim())
     const before = await names()
     const last = before.at(-1)!
-    await submit(page, (await openCard(page, last)).getByRole('button', { name: /^排到最前/ }))
+    await submit(page, await manage(await openCard(page, last), '排到最前'))
     await expect(page.getByText(`「${last}」排到第 1 个`)).toBeVisible()
     await page.reload()
     await expect(tabs.first()).toHaveText(new RegExp(`^${last}`))
@@ -96,7 +96,7 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
 
   await step(page, 'C8b', async () => {
     const before = await tailOf(await openCard(page, '我的手机'))
-    await card(page, '我的手机').getByRole('button', { name: /^换新链接/ }).click()
+    await (await manage(card(page, '我的手机'), '换新链接')).click()
     const warn = await text(rotate.getByText(/旧链接马上失效/))
     await hold(page, rotate.getByRole('button', { name: '按住换新链接' }))
     await expect(page.getByRole('heading', { name: '已换新链接' })).toBeVisible()
@@ -106,14 +106,14 @@ test('C8：改名与按份换新链接', async ({ browser, world }) => {
     const lines = await happened(page)
     await narrowShot(page, 'C8b-rotated')
     await backToSubs(page)
-    await (await openCard(page, '我的手机')).getByRole('button', { name: /^换新链接/ }).click()
+    await (await manage(await openCard(page, '我的手机'), '换新链接')).click()
     await hold(page, rotate.getByRole('button', { name: '按住换新链接' }))
     const wait = rotate.getByRole('button', { name: /^刚换过，\d+ 分钟后才能再换$/ })
     await expect(wait).toBeDisabled()
     const waitText = await text(wait)
     await rotate.getByRole('button', { name: '不换了' }).click()
     const momBefore = await tailOf(await openCard(page, '妈妈的'))
-    await card(page, '妈妈的').getByRole('button', { name: /^换新链接/ }).click()
+    await (await manage(card(page, '妈妈的'), '换新链接')).click()
     await hold(page, rotate.getByRole('button', { name: '按住换新链接' }))
     await expect(page.getByRole('heading', { name: '已换新链接' })).toBeVisible()
     await expect(page.getByRole('main').getByText(/^····\S{4}$/).first()).not.toHaveText(`····${momBefore}`)

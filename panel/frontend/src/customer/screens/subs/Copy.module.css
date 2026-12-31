@@ -1,54 +1,15 @@
 .copy {
   display: flex;
   flex-direction: column;
-  gap: 0;
-}
-
-.apart {
-  margin-top: var(--space-16);
+  gap: var(--space-16);
 }
 
 .copy[hidden] {
   display: none;
 }
 
-.titleRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.trial {
-  flex: none;
-}
-
 .nextUsage {
   margin-top: var(--space-2);
-}
-
-/* 眉标：小字（展示稿 .eyebrow），右上角是胶囊 */
-.eyebrow {
-  font-size: var(--fs-body-sm);
-  line-height: var(--lh-heading);
-  color: var(--text-2);
-  letter-spacing: 0.02em;
-  padding-right: 120px; /* 几何：给右上角胶囊让位 */
-}
-
-/* 档位名：普通粗体标题，不用贴纸 */
-.title {
-  margin: var(--space-8) 0 0;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-  letter-spacing: -0.02em;
-  line-height: var(--lh-heading);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.big {
-  margin-top: var(--space-24);
 }
 
 .trafficRow {
@@ -62,14 +23,6 @@
 /* 流量快用完：数字与进度条同用 low 色 */
 .bigLow > span {
   color: var(--warn);
-}
-
-.metaLine {
-  margin-top: var(--space-12);
-}
-
-.nowrap {
-  white-space: nowrap;
 }
 
 .scope {
@@ -90,12 +43,13 @@
   background: var(--warn-soft);
   color: var(--warn);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
 }
 
 .tipText {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
   font-size: var(--fs-body-sm);
 }
@@ -135,23 +89,6 @@
   flex: 1;
 }
 
-.nudge {
-  margin-top: var(--space-16);
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-16);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
-  color: var(--text-2);
-  font-size: var(--fs-body-sm);
-}
-
-.nudge span {
-  flex: 1;
-}
-
 .heroFoot {
   display: flex;
   gap: var(--space-12);
@@ -187,10 +124,10 @@
   display: inline-flex;
   align-items: center;
   align-self: center;
-  /* 点击区 40 高；没有底色，上下各收回 5px，行高与字的位置不变 */
+  /* 点击区 40 高；没有底色，上下各收回 8px，行高与字的位置不变 */
   height: 40px;
-  margin-block: -5px;
-  padding: 0 var(--space-12);
+  margin: -8px calc(-1 * var(--space-8)) -8px 0;
+  padding: 0 var(--space-8);
   border-radius: 8px;
   cursor: pointer;
   color: var(--link);
@@ -222,7 +159,6 @@
 }
 
 .gone {
-  margin-top: var(--space-32);
   font-size: var(--fs-h1);
   font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
@@ -231,7 +167,7 @@
 .aside {
   font-size: var(--fs-body-sm);
   color: var(--text-2);
-  margin: var(--space-12) var(--space-8) 0;
+  margin: 0 var(--space-8);
 }
 
 @media (max-width: 959px) {
@@ -239,12 +175,12 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
 
-  .lowTip {
-    flex-wrap: wrap;
-  }
-
-  .tipText {
-    flex-basis: 100%;
+/* 电脑上按钮不拉满整张卡：主按钮一眼看得出是按钮，不是横幅 */
+@media (min-width: 960px) {
+  .copy .heroFoot > * {
+    flex: none;
+    min-width: 200px;
   }
 }

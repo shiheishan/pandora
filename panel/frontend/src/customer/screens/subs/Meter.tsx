@@ -9,7 +9,7 @@ export function TrafficMeter({ sub, pace = null }: { sub: Parameters<typeof hero
   if (!t.big || t.ratio === null)
     return (
       <>
-        <BigNumber size="lg" className={css.big} value="不限" unit="流量" />
+        <BigNumber size="lg" value="不限" unit="流量" />
         <Meta className={css.scope}>{sub.plan_kind === 'subscription' ? '每期不限流量' : '不限流量，不清零'}</Meta>
       </>
     )
@@ -17,7 +17,7 @@ export function TrafficMeter({ sub, pace = null }: { sub: Parameters<typeof hero
   const note = [t.bonus && `含送的 ${t.bonus}`, t.bonusNote, t.tail].filter(Boolean).join('，')
   return (
     <>
-      <Meta className={css.big}><b>{t.scope}</b></Meta>
+      <Meta><b>{t.scope}</b></Meta>
       <BigNumber size="lg" className={cx(low && css.bigLow)} value={t.big.value} unit={t.big.unit} />
       <PaceBar left={t.ratio} pace={pace} low={low} />
       <Meta className={cx(css.trafficRow, css.scope)}>

@@ -10,7 +10,7 @@ import css from './Sheets.module.css'
 const FORM_ID = 'rename-form'
 
 /**
- * 弹层「起名字 / 改名字」（原型 sheetRename；与卡上的按钮、「这一份」那一行同一个叫法 nameAction）：候选名排除别的份已用的（不排除自己）；
+ * 弹层「起名字 / 改名字」（原型 sheetRename；与卡上的按钮、「管理」菜单同一个叫法 nameAction）：候选名排除别的份已用的（不排除自己）；
  * 写明不填显示什么、填了只显示这个名字、在 App 里更新一次就能看到。空着保存就是清除名字、恢复默认名。
  * 关掉后焦点由 ui/useModalDialog 还给点开它的按钮；
  * 底部「保存」用 form 属性提交里面那张表单，表单按这一份重建（key）。

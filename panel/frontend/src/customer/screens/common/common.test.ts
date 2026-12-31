@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { copyTabText, eyebrowText, expiryText, goneHelp, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow, boostRow, trafficPace } from './card-text'
+import { copyTabText, devicesText, expiryText, goneHelp, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, nextUsageText, renewText, resetRow, boostRow, trafficPace } from './card-text'
 import { paceText } from '../../kit/PaceBar'
 import { APP_UPDATE, guideApps, parseGuideDevice } from './app-update'
 import { appLink } from './apps'
@@ -333,25 +333,16 @@ describe('subscriptions', () => {
 
   it('已到期主卡的说明对得上卡上的按钮：续费、叠加、换套餐都不换链接，只剩另买一份时是新链接（走查第 3 条）', () => {
     const gone = (over: Partial<Subscription>) => goneHelp(card({ status: 'expired', ...over }))
-    expect(gone({ renewable: true })).toEqual({ note: '节点已经停了。续费后链接不变，App 里更新一次就能接着用。', link: '续费后照旧能用，不用重新添加' })
-    expect(gone({ renewable: false, changeable: true })).toEqual({
-      note: '节点已经停了。这个套餐不再续费，换个套餐后链接不变，App 里更新一次就能接着用。',
-      link: '换套餐后照旧能用，不用重新添加',
-    })
-    expect(gone({ renewable: false, plan_kind: 'one_time', stackable: true, changeable: true }).note).toBe('节点已经停了。再买同款叠加上去，链接不变，App 里更新一次就能接着用。')
-    expect(gone({ renewable: false, plan_kind: 'one_time', changeable: true }).note).toBe('节点已经停了。换个套餐后链接不变，App 里更新一次就能接着用。')
-    expect(gone({ renewable: false, changeable: false })).toEqual({
-      note: '节点已经停了。这个套餐不再续费，另买一份会是新链接，要在 App 里重新添加。',
-      link: '这条链接不会再恢复，另买一份要重新添加',
-    })
+    expect(gone({ renewable: true })).toBe('节点已经停了。续费后链接不变，App 里更新一次就能接着用。')
+    expect(gone({ renewable: false, changeable: true })).toBe('节点已经停了。这个套餐不再续费，换个套餐后链接不变，App 里更新一次就能接着用。')
+    expect(gone({ renewable: false, plan_kind: 'one_time', stackable: true, changeable: true })).toBe('节点已经停了。再买同款叠加上去，链接不变，App 里更新一次就能接着用。')
+    expect(gone({ renewable: false, plan_kind: 'one_time', changeable: true })).toBe('节点已经停了。换个套餐后链接不变，App 里更新一次就能接着用。')
+    expect(gone({ renewable: false, changeable: false })).toBe('节点已经停了。这个套餐不再续费，另买一份会是新链接，要在 App 里重新添加。')
   })
 
-  it('主卡文字：眉标、灰字行、续费按钮带价只在那档还在卖时', () => {
-    expect(eyebrowText('Pandora', card())).toBe('Pandora · 按时间')
-    expect(eyebrowText('Pandora', card({ label: '家里用' }))).toBe('Pandora · 专业版')
-    expect(eyebrowText('Pandora', card({ plan_kind: 'one_time' }))).toBe('Pandora · 一次性')
-    expect(metaLine(card({ online_devices: 2, current_period_end: '2026-11-05T12:03:00Z' }), NOW)).toMatch(/^11月5日 \d\d:03 到期 · 2 \/ 3 台设备在线$/)
-    expect(metaLine(card({ permanent: true, device_limit: null }), NOW)).toBe('没有到期日 · 1 台设备在线 · 不限台数')
+  it('主卡文字：在线设备、续费按钮带价只在那档还在卖时', () => {
+    expect(devicesText(card({ online_devices: 2 }))).toBe('2 / 3 台')
+    expect(devicesText(card({ device_limit: null }))).toBe('1 台 · 不限台数')
     expect(renewText(card(), NOW)).toBe('续费 · 到 12月5日')
     const gone = card({ status: 'expired', renewable: true, current_period_end: '2026-09-21T11:00:00Z', renew_until: '2026-10-24T12:00:00Z' })
     expect(renewText(gone, NOW)).toBe('续费，恢复使用 · ¥30/月')
@@ -360,7 +351,6 @@ describe('subscriptions', () => {
     expect(renewText(card({ renew_until: null, renewal_price: null }), NOW)).toBe('续费')
     expect(renewText({ ...gone, renew_until: null, renewal_price: null }, NOW)).toBe('续费，恢复使用')
     expect(renewText(card({ renewable: false, renew_until: null }), NOW)).toBeNull()
-    expect(pillText(gone, NOW)).toBe('已到期')
     expect(goneText(gone, NOW)).toBe('9月21日到期了')
   })
 
