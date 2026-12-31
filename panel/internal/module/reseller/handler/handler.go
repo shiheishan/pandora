@@ -58,6 +58,7 @@ type Service interface {
 	AdminResellers(ctx context.Context, status string, limit, offset int) (service.ResellerPage, error)
 	AdminResellerStats(ctx context.Context, userID uuid.UUID) (service.Stats, error)
 	AdminDiscountQuotas(ctx context.Context, resellerID uuid.UUID) (service.AdminQuotas, error)
+	SetMonthlyTier(ctx context.Context, resellerID uuid.UUID, in *service.TierSetting) error
 	GrantDiscountQuota(ctx context.Context, resellerID uuid.UUID, in service.QuotaGrant, reply func(uuid.UUID) (idemsvc.Response, error)) (uuid.UUID, error)
 	RevokeDiscountQuota(ctx context.Context, resellerID, quotaID uuid.UUID) error
 	AdminUpdateReseller(ctx context.Context, userID uuid.UUID, in service.ResellerUpdate) error
@@ -154,6 +155,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/resellers/:id/discount-quotas", k.RequireAuth, h.adminDiscountQuotas)
 	v1.POST("/resellers/:id/discount-quotas", k.RequireAuth, k.Idempotency(ScopeQuotaGrant), h.grantDiscountQuota)
 	v1.POST("/resellers/:id/discount-quotas/:qid/revoke", k.RequireAuth, h.revokeDiscountQuota)
+	v1.PUT("/resellers/:id/monthly-tier", k.RequireAuth, h.setMonthlyTier)
 }
 
 // pathID 解析路径里的 :id；格式不对按不存在处理。
@@ -238,6 +240,8 @@ type meResponse struct {
 	GiftAny            bool `json:"gift_any"`
 	// DiscountQuotas：生效中、还有剩余的折扣额度（按先用哪笔排）；开关关着时为空
 	DiscountQuotas []myQuotaDTO `json:"discount_quotas"`
+	// MonthlyTier：本月阶梯进度；开关关着、没配、不比平时优惠或读出错时为 null
+	MonthlyTier *tierDTO `json:"monthly_tier"`
 }
 
 func (h *Handler) me(c *gin.Context) {
@@ -255,6 +259,7 @@ func (h *Handler) me(c *gin.Context) {
 		GiftReleased: m.GiftReleased, GiftAny: m.GiftAny, StorefrontReleased: m.StorefrontReleased,
 	}
 	out.DiscountQuotas = myQuotaDTOs(&cc, m.Quotas)
+	out.MonthlyTier = tierDTOOf(&cc, m.Tier)
 	if m.Application != nil {
 		a := toApplicationDTO(*m.Application, false)
 		out.Application = &a

@@ -305,7 +305,7 @@ func (s *Service) ShopPlace(ctx context.Context, code string, priceID uuid.UUID,
 			return ordersvc.ErrShopPriceBelowCost
 		}
 		in.Amount, in.DiscountBP = amount, discountOf(locked, cfg)
-		if in.Quotas, err = s.activeQuotas(ctx, owner); err != nil {
+		if in.Quotas, in.Tier, err = s.pricingTerms(ctx, locked); err != nil {
 			return err
 		}
 		o, err := s.orders.PlaceShopOrder(ctx, in)

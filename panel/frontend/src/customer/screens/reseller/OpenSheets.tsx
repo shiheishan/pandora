@@ -36,8 +36,9 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
   const price = plan?.prices.find((pr) => pr.id === priceId)
   const parsed = parseOpen(count, labels)
   // 有折扣额度时先吃额度，与扣钱同一个算法
-  const sum = price && 'count' in parsed ? quotaBatchTotal(price.unit_amount, me.discount_bp, me.discount_quotas, parsed.count) : null
+  const sum = price && 'count' in parsed ? quotaBatchTotal(price.unit_amount, me.discount_bp, me.discount_quotas, parsed.count, me.monthly_tier) : null
   const quota = me.discount_quotas[0]
+  const tier = me.monthly_tier
 
   // 换套餐时尽量留住同样的时长（「1 年」换个套餐还是「1 年」）；只有一档就直接选上
   function pickPlan(id: string) {
@@ -134,6 +135,13 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
         {quota && (
           <p className={css.p} role="note">
             先按额度的 {discountText(quota.discount_bp)}算，额度用完{me.discount_bp > 0 ? `回到 ${discountText(me.discount_bp)}` : '后按零售价'}。
+          </p>
+        )}
+        {tier && (
+          <p className={css.p} role="note">
+            {tier.remaining > 0
+              ? `本月再开 ${formatMoney(tier.remaining)} 原价，超出的部分按 ${discountText(tier.discount_bp)}算。`
+              : `本月已过门槛，${quota ? '额度之外' : ''}按 ${discountText(tier.discount_bp)}算。`}
           </p>
         )}
         <Input label="开几份" inputMode="numeric" hint={`一次最多 ${BATCH_MAX} 份，每天最多 ${me.daily_limit} 份`} value={count} onChange={(e) => setCount(e.target.value)} error={errors.count} />
