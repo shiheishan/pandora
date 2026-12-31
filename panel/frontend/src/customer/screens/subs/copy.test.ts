@@ -12,6 +12,12 @@ vi.mock('../common/subscriptions', async (importOriginal) => ({
   useSubscriptionUsage: () => ({ isPending: true, isError: false }),
 }))
 
+// 暂停提示里的「恢复使用」要发请求，静态渲染里只看长相
+vi.mock('./queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./queries')>()),
+  useResume: () => ({ isPending: false, mutate: () => {} }),
+}))
+
 describe('Copy', () => {
   const noop = () => {}
   const actions: CopyActions = {
@@ -273,5 +279,16 @@ describe('Copy', () => {
     const off = render(sub({ id: 'x1', status: 'expired', current_period_end: '2020-01-01T00:00:00Z', renew_until: '2099-02-19T12:00:00Z', reset_price: 500 }))
     expect(off).toContain('复制链接')
     expect(off).not.toContain('reset=x1')
+  })
+
+  it('11. 链接被客服或服务商暂停时「添加到 App」是次要按钮，没暂停时是主按钮', () => {
+    const tone = (paused_by: 'admin' | 'reseller' | null) => {
+      const s = sub({ id: 'p1', paused_by, ...far })
+      const html = renderToStaticMarkup(createElement(ToastProvider, null, createElement(Copy, { sub: s, naming: makeNaming([s], []), link: link('p1', 'a1b2'), actions })))
+      return /<button[^>]*class="([^"]*)"[^>]*>(?:<span[^>]*><\/span>)?添加到 App/.exec(html)?.[1]
+    }
+    expect(tone(null)).toMatch(/hot/)
+    expect(tone('admin')).toMatch(/soft/)
+    expect(tone('reseller')).toMatch(/soft/)
   })
 })

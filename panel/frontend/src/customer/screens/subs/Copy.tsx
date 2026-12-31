@@ -67,8 +67,8 @@ export function Copy(props: {
   const renewBtnText = renewText(sub, now, tz)
   // 本期流量用完：主按钮换成马上能恢复的那个办法（12-23 走查第 2 条），「添加到 App」退成次要
   const fix = !expired && leftOf(sub).left === 0 ? quickFix(sub, now) : null
-  // 自己能恢复的暂停：主按钮是提示里的「恢复使用」，一张卡只留一个实心按钮
-  const resumeFirst = sub.paused_by === 'system'
+  // 链接暂停时加进 App 也更新不到节点：「添加到 App」退成次要；自己能恢复的，主按钮是提示里的「恢复使用」
+  const paused = Boolean(sub.paused_by)
   // 已到期、不能续也不能叠加时，「换个套餐」就是恢复使用的主按钮
   const changeMain = !renewBtnText && !(sub.plan_kind === 'one_time' && sub.stackable)
   const tail = naming.tail(sub)
@@ -237,7 +237,7 @@ export function Copy(props: {
                   换更大的，马上恢复
                 </Btn>
               )}
-              <Btn tone={fix || resumeFirst ? 'soft' : 'hot'} grow={!fix} disabled={!link?.url} onClick={() => actions.onImport(sub)}>
+              <Btn tone={fix || paused ? 'soft' : 'hot'} grow={!fix} disabled={!link?.url} onClick={() => actions.onImport(sub)}>
                 添加到 App
               </Btn>
               {renewBtnText && (
