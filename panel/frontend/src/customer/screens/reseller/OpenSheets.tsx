@@ -131,10 +131,10 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
             error={errors.plan}
           />
         )}
-        <PeriodField legend="买多久" name="reseller-price" plans={openable} plan={plan} priceId={priceId} onPick={setPriceId} discountBp={me.discount_bp} retail error={errors.price} />
+        <PeriodField legend="买多久" name="reseller-price" plans={openable} plan={plan} priceId={priceId} onPick={setPriceId} discountBp={me.discount_bp} priceOf={(retail) => quotaBatchTotal(retail, me.discount_bp, me.discount_quotas, 1, me.monthly_tier)} retail error={errors.price} />
         {quota && (
           <p className={css.p} role="note">
-            先按额度的 {discountText(quota.discount_bp)}算，额度用完{me.discount_bp > 0 ? `回到 ${discountText(me.discount_bp)}` : '后按零售价'}。
+            先用送的 {discountText(quota.discount_bp)}（还能用在零售价合计 {formatMoney(quota.remaining)} 的订阅上），上面是现在开 1 份的价；送的用完按{me.discount_bp > 0 ? ` ${discountText(me.discount_bp)}` : '零售价'}算。
           </p>
         )}
         {tier && (

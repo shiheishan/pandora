@@ -4,15 +4,65 @@ import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, Input, QueryView, Switch, useToast } from '../../../ui'
 import { resellerSettingsSchema, useFailure, useInvalidateReseller, useResellerSettings, type ResellerSettings } from './queries'
-import { discountText, settingsBody, settingsToForm, type SettingsForm } from './logic'
+import { discountText, levelBp, LEVELS_MAX, settingsBody, settingsToForm, type LevelRow, type SettingsForm } from './logic'
 import css from './reseller.module.css'
 
 export function SettingsTab() {
   const settings = useResellerSettings()
   return (
     <QueryView query={settings} rows={3} isEmpty={() => false} empty={null}>
-      {(s) => <SettingsCard key={`${s.enabled}-${s.discount_bp}-${s.daily_limit}-${s.gift_card_prefix}`} saved={s} />}
+      {(s) => <SettingsCard key={JSON.stringify(s)} saved={s} />}
     </QueryView>
+  )
+}
+
+/** 等级表：一档一行「上月花满多少元 → 优惠百分之几」，旁边写出是几折（少敲一个零一眼看得出）；一档都没有 = 不分等级 */
+function LevelsField({ rows, errors, onChange }: { rows: LevelRow[]; errors: Record<string, string>; onChange: (rows: LevelRow[]) => void }) {
+  const set = (i: number, patch: Partial<LevelRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  return (
+    <fieldset className={css.levels}>
+      <legend className={css.levelsTitle}>分销等级</legend>
+      <div className={css.muted}>所有分销商都按这张表：上个月开订阅花满多少，这个月整月按这一档，比他自己的折扣更优惠才用。保存后马上生效，只影响之后的开通与续费。</div>
+      {rows.map((row, i) => {
+        const bp = levelBp(row.discount)
+        return (
+          <div key={i} className={css.levelRow}>
+            <Input
+              label={`第 ${i + 1} 档 · 上月花满`}
+              suffix="元"
+              inputMode="decimal"
+              value={row.spend}
+              onChange={(e) => set(i, { spend: e.target.value })}
+              error={errors[`levels.${i}.spend`]}
+            />
+            <Input
+              label={`第 ${i + 1} 档 · 优惠`}
+              suffix="%"
+              inputMode="decimal"
+              value={row.discount}
+              onChange={(e) => set(i, { discount: e.target.value })}
+              error={errors[`levels.${i}.discount_bp`]}
+              hint={bp === null ? undefined : `即零售价${discountText(bp)}`}
+            />
+            <Button type="button" variant="text" size="sm" aria-label={`去掉第 ${i + 1} 档`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+              去掉
+            </Button>
+          </div>
+        )
+      })}
+      {errors.levels && (
+        <div className={css.levelsError} role="alert">
+          {errors.levels}
+        </div>
+      )}
+      {rows.length < LEVELS_MAX && (
+        <div>
+          <Button type="button" size="sm" onClick={() => onChange([...rows, { spend: '', discount: '' }])}>
+            加一档
+          </Button>
+        </div>
+      )}
+    </fieldset>
   )
 }
 
@@ -95,6 +145,15 @@ function SettingsCard({ saved }: { saved: ResellerSettings }) {
               hint="只是显示，可留空"
             />
           </div>
+          <LevelsField
+            rows={form.levels}
+            errors={errors}
+            onChange={(levels) => {
+              setForm({ ...form, levels })
+              // 行号会变：等级表的报错整组收掉，别的字段的留着
+              setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('levels'))))
+            }}
+          />
         </div>
       </Card>
     </form>

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../core/api-error'
-import { aboveUnified, aboveUnifiedText, approveBody, dayDetail, discountText, memberDailyLimit, memberDiscount, memberIncome, memberSold, noteProblem, ownDailyLimitBody, ownDiscountBody, parseFilter, quotaGrantBody, resellerRowEntries, settingsBody, settingsToForm, unifiedFromConflict } from './logic'
+import { aboveUnified, aboveUnifiedText, approveBody, dayDetail, discountText, levelBp, memberDailyLimit, memberDiscount, memberIncome, memberSold, noteProblem, ownDailyLimitBody, ownDiscountBody, parseFilter, quotaGrantBody, resellerRowEntries, settingsBody, settingsToForm, unifiedFromConflict } from './logic'
 
 describe('分销设置表单', () => {
   it('万分比与百分数互转；折扣说法', () => {
-    expect(settingsToForm({ enabled: true, discount_bp: 1250, daily_limit: 200, gift_card_prefix: 'PD' })).toEqual({ enabled: true, discount: '12.5', dailyLimit: '200', prefix: 'PD' })
+    expect(settingsToForm({ enabled: true, discount_bp: 1250, daily_limit: 200, gift_card_prefix: 'PD', levels: [] })).toEqual({ enabled: true, discount: '12.5', dailyLimit: '200', prefix: 'PD', levels: [] })
     expect(discountText(0)).toBe('不打折')
     expect(discountText(2000)).toBe('打 8 折')
     expect(discountText(1250)).toBe('打 8.75 折')
@@ -12,16 +12,49 @@ describe('分销设置表单', () => {
   })
 
   it('整份请求体：合法时按万分比发', () => {
-    expect(settingsBody({ enabled: false, discount: '12.5', dailyLimit: '300', prefix: ' gc9 ' })).toEqual({ body: { enabled: false, discount_bp: 1250, daily_limit: 300, gift_card_prefix: 'GC9' } })
-    expect(settingsBody({ enabled: true, discount: ' 0 ', dailyLimit: '1', prefix: '' })).toEqual({ body: { enabled: true, discount_bp: 0, daily_limit: 1, gift_card_prefix: '' } })
+    expect(settingsBody({ enabled: false, discount: '12.5', dailyLimit: '300', prefix: ' gc9 ', levels: [] })).toEqual({ body: { enabled: false, discount_bp: 1250, daily_limit: 300, gift_card_prefix: 'GC9', levels: [] } })
+    expect(settingsBody({ enabled: true, discount: ' 0 ', dailyLimit: '1', prefix: '', levels: [] })).toEqual({ body: { enabled: true, discount_bp: 0, daily_limit: 1, gift_card_prefix: '', levels: [] } })
   })
 
   it('越界与格式错误标到与后端同名的键，文案同 Go', () => {
-    expect(settingsBody({ enabled: true, discount: '90.01', dailyLimit: '2001', prefix: 'PD-1' })).toEqual({
+    expect(settingsBody({ enabled: true, discount: '90.01', dailyLimit: '2001', prefix: 'PD-1', levels: [] })).toEqual({
       errors: { discount_bp: '折扣要在 0 到 90% 之间', daily_limit: '每天上限要在 1 到 2000 份之间', gift_card_prefix: '卡密前缀最多 8 位，只能是字母和数字' },
     })
-    expect(settingsBody({ enabled: true, discount: '1.234', dailyLimit: '1.5', prefix: 'ABCDEFGHI' })).toMatchObject({ errors: { discount_bp: expect.any(String), daily_limit: expect.any(String), gift_card_prefix: expect.any(String) } })
-    expect(settingsBody({ enabled: true, discount: '', dailyLimit: '', prefix: '' })).toMatchObject({ errors: { discount_bp: expect.any(String), daily_limit: expect.any(String) } })
+    expect(settingsBody({ enabled: true, discount: '1.234', dailyLimit: '1.5', prefix: 'ABCDEFGHI', levels: [] })).toMatchObject({ errors: { discount_bp: expect.any(String), daily_limit: expect.any(String), gift_card_prefix: expect.any(String) } })
+    expect(settingsBody({ enabled: true, discount: '', dailyLimit: '', prefix: '', levels: [] })).toMatchObject({ errors: { discount_bp: expect.any(String), daily_limit: expect.any(String) } })
+  })
+
+  it('等级表：元与百分数换成分与万分比，回填成编辑框里的原文；一档都没有就发空数组', () => {
+    const form = { enabled: true, discount: '20', dailyLimit: '200', prefix: '' }
+    expect(settingsBody({ ...form, levels: [{ spend: ' 5000 ', discount: '38' }, { spend: '10000.5', discount: '40' }] })).toEqual({
+      body: { enabled: true, discount_bp: 2000, daily_limit: 200, gift_card_prefix: '', levels: [{ spend: 500_000, discount_bp: 3800 }, { spend: 1_000_050, discount_bp: 4000 }] },
+    })
+    expect(settingsToForm({ enabled: true, discount_bp: 2000, daily_limit: 200, gift_card_prefix: '', levels: [{ spend: 500_000, discount_bp: 3800 }, { spend: 1_000_050, discount_bp: 3850 }] }).levels).toEqual([
+      { spend: '5000', discount: '38' },
+      { spend: '10000.5', discount: '38.5' },
+    ])
+    expect(levelBp('38')).toBe(3800)
+    expect(levelBp('0')).toBeNull()
+    expect(levelBp('90.01')).toBeNull()
+    expect(levelBp('')).toBeNull()
+  })
+
+  it('等级表的错标到那一档，键与文案同 Go：门槛逐档更高、折扣逐档更优惠、最多 5 档', () => {
+    const form = { enabled: true, discount: '20', dailyLimit: '200', prefix: '' }
+    expect(settingsBody({ ...form, levels: [{ spend: '5000', discount: '38' }, { spend: '5000', discount: '38' }, { spend: '1000000.01', discount: '90.01' }, { spend: '', discount: '0' }] })).toEqual({
+      errors: {
+        'levels.1.spend': '门槛要比上一档高',
+        'levels.1.discount_bp': '折扣要比上一档更优惠',
+        'levels.2.spend': '门槛要在 0.01 到 1000000 元之间',
+        'levels.2.discount_bp': '折扣要在 0.01% 到 90% 之间',
+        'levels.3.spend': '门槛要在 0.01 到 1000000 元之间',
+        'levels.3.discount_bp': '折扣要在 0.01% 到 90% 之间',
+      },
+    })
+    // 上一档填错时不拿它比（只报上一档自己的错）
+    expect(settingsBody({ ...form, levels: [{ spend: 'x', discount: '38' }, { spend: '100', discount: '40' }] })).toEqual({ errors: { 'levels.0.spend': '门槛要在 0.01 到 1000000 元之间' } })
+    const six = Array.from({ length: 6 }, (_, i) => ({ spend: String((i + 1) * 1000), discount: String(30 + i) }))
+    expect(settingsBody({ ...form, levels: six })).toEqual({ errors: { levels: '最多 5 档' } })
   })
 
   it('备注选填、最多 200 字', () => {

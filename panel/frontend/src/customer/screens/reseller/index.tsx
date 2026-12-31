@@ -47,6 +47,7 @@ function CenterSkeleton() {
           left={200}
           quotas={[]}
           tier={null}
+          level={null}
           tz={undefined}
           actions={
             <>
@@ -179,6 +180,7 @@ function Center({ me }: { me: ResellerMe }) {
         left={left}
         quotas={me.discount_quotas}
         tier={me.monthly_tier}
+        level={me.level}
         tz={tz}
         actions={
           <>

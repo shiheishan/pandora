@@ -127,4 +127,45 @@ describe('mock api · admin reseller', () => {
     const ok = await call('POST', '/v1/settings/reseller', { ...cur, discount_bp: 1500 })
     expect(resellerSettingsSchema.parse(await ok.json()).discount_bp).toBe(1500)
   })
+
+  it('等级表随分销设置整份存：缺省空、省掉不改、[] 清空，校验的键与文案同 Go', async () => {
+    const get = async () => resellerSettingsSchema.parse(await (await call('GET', '/v1/settings/reseller')).json())
+    const cur = await get()
+    expect(cur.levels).toEqual([])
+    const base = { enabled: cur.enabled, discount_bp: cur.discount_bp, daily_limit: cur.daily_limit }
+    const table = [
+      { spend: 500_000, discount_bp: 3800 },
+      { spend: 1_000_000, discount_bp: 4000 },
+    ]
+    expect(resellerSettingsSchema.parse(await (await call('POST', '/v1/settings/reseller', { ...base, levels: table })).json()).levels).toEqual(table)
+    // 不带 levels（老页面、prod-admin 配方）不动等级表
+    expect((await call('POST', '/v1/settings/reseller', { ...base, daily_limit: 300 })).status).toBe(200)
+    expect((await get()).levels).toEqual(table)
+    // 门槛没更高、折扣没更优惠、越界各标到那一档；整份都不存
+    const bad = await call('POST', '/v1/settings/reseller', {
+      ...base,
+      levels: [
+        { spend: 500_000, discount_bp: 3800 },
+        { spend: 500_000, discount_bp: 3800 },
+        { spend: 100_000_001, discount_bp: 9001 },
+      ],
+    })
+    expect(bad.status).toBe(422)
+    expect(await bad.json()).toMatchObject({
+      error: {
+        fields: {
+          'levels.1.spend': '门槛要比上一档高',
+          'levels.1.discount_bp': '折扣要比上一档更优惠',
+          'levels.2.spend': '门槛要在 0.01 到 1000000 元之间',
+          'levels.2.discount_bp': '折扣要在 0.01% 到 90% 之间',
+        },
+      },
+    })
+    const six = Array.from({ length: 6 }, (_, i) => ({ spend: (i + 1) * 100_000, discount_bp: 3000 + i * 100 }))
+    expect(await (await call('POST', '/v1/settings/reseller', { ...base, levels: six })).json()).toMatchObject({ error: { fields: { levels: '最多 5 档' } } })
+    expect((await call('POST', '/v1/settings/reseller', { ...base, levels: [{ spend: '5000', discount_bp: 3800 }] })).status).toBe(400)
+    expect((await get()).levels).toEqual(table)
+    expect((await call('POST', '/v1/settings/reseller', { ...base, levels: [] })).status).toBe(200)
+    expect((await get()).levels).toEqual([])
+  })
 })

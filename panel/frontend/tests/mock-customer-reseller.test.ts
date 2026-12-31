@@ -1,6 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
+import { resellerMeSchema } from '../src/customer/queries'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · customer reseller destroy-preview', () => {
@@ -131,6 +132,20 @@ describe('mock api · customer reseller center', () => {
     const random = (await (await call('POST', path, { password: '' })).json()) as { password: string }
     expect(random.password).not.toBe(long)
     expect(random.password.length).toBeGreaterThanOrEqual(8)
+  })
+
+  it('等级表缺省没有；演示开关打开后总览的折扣是含等级的生效值、带等级表与本月已花，关上折扣回到原来的', async () => {
+    const lv = async () => resellerMeSchema.parse(await (await call('GET', '/v1/me/reseller')).json())
+    const before = await lv()
+    expect(before.level).toBeNull()
+    expect((await call('POST', '/v1/__mock/reseller', { level: 'yes' })).status).toBe(422)
+    await call('POST', '/v1/__mock/reseller', { level: true })
+    expect(await lv()).toMatchObject({
+      discount_bp: 3800,
+      level: { tiers: [{ spend: 500_000, discount_bp: 3800 }, { spend: 1_000_000, discount_bp: 4000 }], base_discount_bp: 3500, month_spent: 320_000 },
+    })
+    await call('POST', '/v1/__mock/reseller', { level: false })
+    expect(await lv()).toMatchObject({ discount_bp: before.discount_bp, level: null })
   })
 
   it('每月阶梯缺省为 null，演示开关打开后带本月进度，关上复原', async () => {

@@ -369,6 +369,17 @@ export const resellerMeSchema = z.object({
     .object({ threshold: z.number().int(), discount_bp: z.number().int(), month_amount: z.number().int(), remaining: z.number().int(), resets_at: z.string() })
     .nullable()
     .default(null),
+  // 分销等级：全站一张表（spend 是上个月开订阅花满多少，分，升序），这个月整月的折扣已经算进 discount_bp；
+  // month_spent 是本月到现在花的（减销毁退回），定下个月的折扣。没配等级表时为 null；老版本后端没有，缺省为 null
+  level: z
+    .object({
+      tiers: z.array(z.object({ spend: z.number().int(), discount_bp: z.number().int() })),
+      base_discount_bp: z.number().int(),
+      month_spent: z.number().int(),
+      resets_at: z.string(),
+    })
+    .nullable()
+    .default(null),
 })
 export type ResellerMe = z.output<typeof resellerMeSchema>
 

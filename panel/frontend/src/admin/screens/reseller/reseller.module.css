@@ -114,3 +114,39 @@
   padding-block: var(--space-8);
   white-space: pre-line;
 }
+
+/* 分销设置里的等级表：一档一行，两格加「去掉」 */
+.levels {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+  padding: var(--space-16) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.levelsTitle {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+}
+
+.levelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 220px) auto;
+  gap: var(--space-12);
+  align-items: start;
+}
+
+/* 「去掉」紧跟在第二格后面，对齐输入框那一行（标签在上面占一行） */
+.levelRow > button {
+  justify-self: start;
+  /* 标签行 27.5 高，按钮比输入框矮 5：落在输入框那一行的正中 */
+  margin-top: 30px;
+}
+
+.levelsError {
+  color: var(--danger);
+  font-size: var(--fs-body-sm);
+}

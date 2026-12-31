@@ -114,6 +114,8 @@ export const resellerSettingsSchema = z.object({
   daily_limit: z.number().int(),
   // 礼品卡卡密前缀（只是显示）；老版本后端没有，缺省没有前缀
   gift_card_prefix: z.string().default(''),
+  // 分销等级表（全站一张）：上个月开订阅花满 spend（实付，分）这个月整月按 discount_bp；按门槛升序，空 = 不分等级。老版本后端没有，缺省为空
+  levels: z.array(z.object({ spend: z.number().int(), discount_bp: z.number().int() })).default([]),
 })
 export type ResellerSettings = z.output<typeof resellerSettingsSchema>
 

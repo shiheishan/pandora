@@ -1,4 +1,4 @@
-import { formatMoney, trimDecimals } from '../../../core/format'
+import { formatDate, formatMoney, trimDecimals } from '../../../core/format'
 import type { StatusTagTone } from '../../../ui'
 import { gb } from '../common/catalog'
 import type { DestroyPreview, RenewQuote, ResellerItem, ResellerState } from './schemas'
@@ -54,6 +54,42 @@ export function discountText(bp: number): string {
   if (bp <= 0) return '按零售价'
   const zhe = (10000 - Math.min(bp, DISCOUNT_BP_MAX)) / 1000
   return `${trimDecimals(zhe, 2)} 折`
+}
+
+/**
+ * 分销等级：全站一张表，上个月开订阅花满多少（spend，分，升序）这个月整月就是几折。
+ * month_spent 是本月到现在花的（减掉销毁退回的，充值不算），它定下个月的折扣；base_discount_bp 是一档都没到时的折扣。
+ */
+export interface ResellerLevel {
+  tiers: ReadonlyArray<{ spend: number; discount_bp: number }>
+  base_discount_bp: number
+  month_spent: number
+  resets_at: string
+}
+
+/** 按本月已花的，下个月是几折（nextBp）；离更优惠的一档还差多少钱（gap，已到最高一档为 null） */
+function levelOutlook(level: ResellerLevel): { nextBp: number; gap: { more: number; bp: number } | null } {
+  let nextBp = level.base_discount_bp
+  for (const t of level.tiers) if (t.spend <= level.month_spent) nextBp = Math.max(nextBp, t.discount_bp)
+  const up = level.tiers.find((t) => t.spend > level.month_spent && t.discount_bp > nextBp)
+  return { nextBp, gap: up ? { more: up.spend - level.month_spent, bp: up.discount_bp } : null }
+}
+
+/** resets_at（下月一号零点）在站点时区是几月，和它的上一个月：页面写「1 月整月」「2 月整月」用 */
+export function levelMonths(resetsAt: string, timeZone?: string): { now: number; next: number } {
+  // formatDate 给 YYYY-MM-DD，时区名无效时它自己落到浏览器本地时区
+  const next = Number(formatDate(resetsAt, timeZone).slice(5, 7)) || 1
+  return { now: next === 1 ? 12 : next - 1, next }
+}
+
+/** 下个月会怎样的半句：已经够几折、再花多少到更优惠的一档（总览「本月已花」后面与权益弹窗共用）。金额都是实际要花的钱 */
+export function levelAhead(level: ResellerLevel, timeZone?: string): string {
+  const { nextBp, gap } = levelOutlook(level)
+  const { next } = levelMonths(level.resets_at, timeZone)
+  const secured = nextBp > level.base_discount_bp ? `${next} 月已够 ${discountText(nextBp)}` : ''
+  if (!gap) return secured
+  const more = `再花 ${formatMoney(gap.more)}`
+  return secured ? `${secured}，${more} 到 ${discountText(gap.bp)}` : `${more}，${next} 月整月 ${discountText(gap.bp)}`
 }
 
 /** 分销单价（分）：零售价 ×（10000 − 折扣）÷ 10000，向零截断到分（Go order resellerPrice 的 Truncate(2)） */

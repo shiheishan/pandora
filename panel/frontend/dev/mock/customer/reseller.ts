@@ -6,6 +6,7 @@ import { findPlan, findPrice, GIB, PLANS } from './catalog.ts'
 import { customerState, gate, linkUrl, newToken, type CustomerState } from './fixtures.ts'
 import { mockNow, mockDate } from '../clock.ts'
 import { seedId } from '../ids.ts'
+import { perksView, setDemoPerks } from './reseller-perks.ts'
 import { onScenarioChange } from './scenario.ts'
 
 // 分销中心（Go reseller handler 的 RegisterPublic）。形状、错误码、文案照 Go：
@@ -21,9 +22,11 @@ import { onScenarioChange } from './scenario.ts'
 //   GET  /v1/me/reseller/stats                   统计 statsResponse（今天、近 7 天、本月、累计 + 近 30 天每天）
 //   GET  …/:id/destroy-preview、POST …/:id/destroy（幂等 reseller_destroy）、POST …/:id/rotate（幂等 reseller_rotate）
 // 演示账号缺省是 active 的分销商、总开关开着；名下三份固定 id 的分销订阅各演示一种退款情形（守卫 tests/mock-customer-reseller.test.ts）。
-// 只在假后端里：POST /v1/__mock/reseller {enabled?, status?: '' | 'active' | 'suspended' | 'pending' | 'rejected', quota_remaining?, tier?} 切开关与身份，切场景复原。
+// 只在假后端里：POST /v1/__mock/reseller {enabled?, status?: '' | 'active' | 'suspended' | 'pending' | 'rejected', quota_remaining?, tier?, level?} 切开关与身份，切场景复原。
 //   quota_remaining（原价，分）：给本人一笔 5 折、共 ¥1,000 原价、9 天后到期的演示额度，还剩这么多；0 收回。缺省没有额度。
 //   tier：true 配一档「本月已 ¥15、过 ¥30 原价后 5 折」的演示每月阶梯，false 清掉。缺省没有阶梯（monthly_tier 为 null）。
+//   level：true 配演示等级表「花满 ¥5,000 → 6.2 折、花满 ¥10,000 → 6 折」，本人平时 6.5 折、上月花了 ¥6,707（所以这个月 6.2 折）、
+//     本月已花 ¥3,200；false 清掉、折扣回到原来的。缺省没有等级表（level 为 null）。
 
 const DAY = 86400
 const DAY_MS = DAY * 1000
@@ -116,6 +119,9 @@ export interface ResellerState {
   quotas: { id: string; discount_bp: number; amount: number; remaining: number; expires_at: string }[]
   /** 每月阶梯（同一个开关）：本月原价累计过 threshold 的部分按 discount_bp；金额是原价（分）。假后端只有开通算它、推进累计 */
   tier: { threshold: number; discount_bp: number; month_amount: number } | null
+  /** 分销等级（全站一张表，上月花满多少这个月整月几折；金额是实付，分）。配了它时 discountBP 已经是算进等级的生效折扣，
+   * base 是不看等级的平时折扣，prevBP 是配之前的折扣（清掉时还原）。假后端只有开通推进 month_spent，上月花的不变 */
+  level: { tiers: { spend: number; discount_bp: number }[]; base: number; month_spent: number; prevBP: number } | null
   dailyLimit: number
   openedToday: number
   /** 销毁退回流水（统计用） */
@@ -174,6 +180,7 @@ function seed(userId: string): ResellerState {
     // 缺省没有折扣额度（= 发布开关对他关着）：外框的分销权益弹窗不出来，已有的浏览器用例与逐页截图不被挡住。POST /v1/__mock/reseller {quota_remaining} 发一笔
     quotas: [],
     tier: null,
+    level: null,
     dailyLimit: 200,
     openedToday: 0,
     refunds: [{ at: iso(now - 5 * DAY_MS), amount: 1200 }],
@@ -343,9 +350,6 @@ function renewalOf(r: ResellerState, body: Record<string, unknown>): { subs: Res
   return { subs, total }
 }
 
-// 演示折扣额度（__mock/reseller 的 quota_remaining 发）：5 折、共 ¥1,000 原价
-const DEMO_QUOTA = { id: '0193a000-0000-7000-8000-0000000a0001', discount_bp: 5000, amount: 100_000 }
-
 const renewedEnd = (s: ResellerSub, now: number) => (s.periodEnd !== null && s.periodEnd > now ? s.periodEnd : now) + 30 * DAY_MS
 
 export const reseller: MockModule = {
@@ -374,11 +378,7 @@ export const reseller: MockModule = {
         gift_released: r.giftReleased,
         gift_any: isReseller && giftAny(r),
         storefront_released: storefrontReleased(r),
-        discount_quotas: isReseller ? r.quotas.filter((q) => q.remaining > 0 && q.discount_bp > r.discountBP) : [],
-        monthly_tier:
-          isReseller && r.tier && r.tier.discount_bp > r.discountBP
-            ? { ...r.tier, remaining: Math.max(0, r.tier.threshold - r.tier.month_amount), resets_at: nextMonthStart() }
-            : null,
+        ...perksView(r, isReseller, nextMonthStart()),
       })
     },
 
@@ -611,6 +611,7 @@ export const reseller: MockModule = {
           if (state.balance < total) throw new Refuse(409, 'conflict', '余额不够，请先充值')
           for (const l of live) l.q.remaining = l.left
           if (r.tier) r.tier.month_amount = month
+          if (r.level) r.level.month_spent += total
           const now = mockDate().toISOString()
           const ids: string[] = []
           for (let i = 0; i < count; i++) {
@@ -740,20 +741,11 @@ export const reseller: MockModule = {
 
     // 只在假后端里：切分销总开关与演示账号的分销身份（'pending' / 'rejected' 是「还不是分销商、申请待审 / 被驳回」）
     'POST /v1/__mock/reseller': async (ctx) => {
-      const body = await readStrict(ctx, ['enabled', 'status', 'gift_released', 'quota_remaining', 'tier'])
+      const body = await readStrict(ctx, ['enabled', 'status', 'gift_released', 'quota_remaining', 'tier', 'level'])
       if (!body) return
       const r = rs(ctx.user.userId)
-      if (body.quota_remaining !== undefined) {
-        const left = body.quota_remaining
-        if (typeof left !== 'number' || !Number.isInteger(left) || left < 0 || left > DEMO_QUOTA.amount) {
-          return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { quota_remaining: `必须是 0 到 ${DEMO_QUOTA.amount} 的整数（分）` })
-        }
-        r.quotas = left === 0 ? [] : [{ ...DEMO_QUOTA, remaining: left, expires_at: new Date(mockNow() + 9 * DAY_MS).toISOString() }]
-      }
-      if (body.tier !== undefined) {
-        if (typeof body.tier !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { tier: '必须是布尔值' })
-        r.tier = body.tier ? { threshold: 3000, discount_bp: 5000, month_amount: 1500 } : null
-      }
+      const bad = setDemoPerks(r, body)
+      if (bad) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', bad)
       if (body.gift_released !== undefined) {
         if (typeof body.gift_released !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { gift_released: '必须是布尔值' })
         r.giftReleased = body.gift_released

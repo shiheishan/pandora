@@ -25,15 +25,59 @@ export function discountText(bp: number): string {
   return `打 ${trimDecimals(zhe, 2)} 折`
 }
 
+/** 等级表最多几档（同 Go settings 的 reseller.levels） */
+export const LEVELS_MAX = 5
+const LEVEL_SPEND_CENTS_MAX = 100_000_000
+
+/** 等级表的一档：上月花满多少元、优惠百分之几（编辑框里的原文） */
+export interface LevelRow {
+  spend: string
+  discount: string
+}
+
 export interface SettingsForm {
   enabled: boolean
   discount: string
   dailyLimit: string
   prefix: string
+  levels: LevelRow[]
 }
 
 export function settingsToForm(s: ResellerSettings): SettingsForm {
-  return { enabled: s.enabled, discount: bpToPercent(s.discount_bp), dailyLimit: String(s.daily_limit), prefix: s.gift_card_prefix }
+  return {
+    enabled: s.enabled,
+    discount: bpToPercent(s.discount_bp),
+    dailyLimit: String(s.daily_limit),
+    prefix: s.gift_card_prefix,
+    levels: s.levels.map((l) => ({ spend: String(l.spend / 100), discount: bpToPercent(l.discount_bp) })),
+  }
+}
+
+/**
+ * 等级表的每一档 → 请求里的 levels；错误键与后端 422 同名（levels.<序号>.spend / discount_bp）。
+ * 门槛 0.01–1000000 元、逐档更高；折扣 0.01%–90%、逐档更优惠；最多 LEVELS_MAX 档。
+ */
+function levelsBody(rows: readonly LevelRow[], errors: Record<string, string>): ResellerSettings['levels'] {
+  if (rows.length > LEVELS_MAX) errors.levels = `最多 ${LEVELS_MAX} 档`
+  const out: ResellerSettings['levels'] = []
+  rows.forEach((row, i) => {
+    const text = row.spend.trim()
+    const spend = /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : NaN
+    const bp = percentToBp(row.discount)
+    const prev = out[i - 1]
+    if (!Number.isSafeInteger(spend) || spend < 1 || spend > LEVEL_SPEND_CENTS_MAX) errors[`levels.${i}.spend`] = '门槛要在 0.01 到 1000000 元之间'
+    else if (prev && Number.isFinite(prev.spend) && spend <= prev.spend) errors[`levels.${i}.spend`] = '门槛要比上一档高'
+    if (!Number.isFinite(bp) || bp < 1 || bp > DISCOUNT_BP_MAX) errors[`levels.${i}.discount_bp`] = `折扣要在 0.01% 到 ${DISCOUNT_BP_MAX / 100}% 之间`
+    else if (prev && Number.isFinite(prev.discount_bp) && bp <= prev.discount_bp) errors[`levels.${i}.discount_bp`] = '折扣要比上一档更优惠'
+    out.push({ spend, discount_bp: bp })
+  })
+  return out
+}
+
+/** 等级表一档的优惠（万分比）；还没填好回 null（页面这时不写「即几折」） */
+export function levelBp(discount: string): number | null {
+  const bp = percentToBp(discount)
+  return Number.isFinite(bp) && bp >= 1 && bp <= DISCOUNT_BP_MAX ? bp : null
 }
 
 /** 表单 → 整份请求体；不合法的项回字段错误（键与后端 422 同名） */
@@ -46,8 +90,9 @@ export function settingsBody(f: SettingsForm): { body: ResellerSettings } | { er
   if (!Number.isInteger(limit) || limit < 1 || limit > DAILY_LIMIT_MAX) errors.daily_limit = `每天上限要在 1 到 ${DAILY_LIMIT_MAX} 份之间`
   const prefix = f.prefix.trim().toUpperCase()
   if (!/^[0-9A-Z]{0,8}$/.test(prefix)) errors.gift_card_prefix = '卡密前缀最多 8 位，只能是字母和数字'
+  const levels = levelsBody(f.levels, errors)
   if (Object.keys(errors).length > 0) return { errors }
-  return { body: { enabled: f.enabled, discount_bp: bp, daily_limit: limit, gift_card_prefix: prefix } }
+  return { body: { enabled: f.enabled, discount_bp: bp, daily_limit: limit, gift_card_prefix: prefix, levels } }
 }
 
 /** 百分数文字 → 万分比；不合法回 NaN（与统一折扣同口径：最多两位小数） */

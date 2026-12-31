@@ -103,7 +103,30 @@ let members: Member[] = [
   { user_id: u(9).id, status: 'suspended', brand_name: '', telegram_url: 'https://t.me/old_shop_group', telegram_label: '', renew_url: '', custom_lines: [], note: '客户投诉多，先暂停', discount_bp: null, daily_limit: null, approved_at: dayAgo(39),
     sales: { all: { opened: 75, renewed: 4, spent: 189600, refunded: 48000 }, month: { opened: 0, renewed: 0, spent: 0, refunded: 4800 } } },
 ]
-const settings = { enabled: true, discount_bp: 2000, daily_limit: 200, gift_card_prefix: 'PD' }
+const settings: { enabled: boolean; discount_bp: number; daily_limit: number; gift_card_prefix: string; levels: { spend: number; discount_bp: number }[] } = {
+  enabled: true,
+  discount_bp: 2000,
+  daily_limit: 200,
+  gift_card_prefix: 'PD',
+  // 分销等级表（上月花满 spend 分 → 这个月整月 discount_bp）；缺省空 = 不分等级（同 Go）
+  levels: [],
+}
+
+// 等级表的校验（同 Go settings 的 reseller.levels）：最多 5 档，门槛 0.01–1000000 元逐档更高，折扣 1–9000 逐档更优惠
+const LEVELS_MAX = 5
+const LEVEL_SPEND_MAX = 100_000_000
+function levelProblems(levels: { spend: number; discount_bp: number }[]): Record<string, string> {
+  const fields: Record<string, string> = {}
+  if (levels.length > LEVELS_MAX) fields.levels = `最多 ${LEVELS_MAX} 档`
+  levels.forEach((l, i) => {
+    const prev = levels[i - 1]
+    if (l.spend < 1 || l.spend > LEVEL_SPEND_MAX) fields[`levels.${i}.spend`] = '门槛要在 0.01 到 1000000 元之间'
+    else if (prev && l.spend <= prev.spend) fields[`levels.${i}.spend`] = '门槛要比上一档高'
+    if (l.discount_bp < 1 || l.discount_bp > DISCOUNT_BP_MAX) fields[`levels.${i}.discount_bp`] = `折扣要在 0.01% 到 ${DISCOUNT_BP_MAX / 100}% 之间`
+    else if (prev && l.discount_bp <= prev.discount_bp) fields[`levels.${i}.discount_bp`] = '折扣要比上一档更优惠'
+  })
+  return fields
+}
 
 // 专属折扣的范围（同 Go 的 ownDiscountProblem）
 const OWN_DISCOUNT_RANGE = `折扣要在 0 到 ${DISCOUNT_BP_MAX / 100}% 之间`
@@ -443,11 +466,19 @@ export const reseller: MockModule = {
       ctx.send(204)
     },
     'GET /v1/settings/reseller': (ctx) => {
-      ctx.send(200, { ...settings })
+      ctx.send(200, { ...settings, levels: [...settings.levels] })
     },
     'POST /v1/settings/reseller': async (ctx) => {
       const body = await ctx.body()
-      if (!strictBody(ctx, body, ['enabled', 'discount_bp', 'daily_limit', 'gift_card_prefix'])) return
+      if (!strictBody(ctx, body, ['enabled', 'discount_bp', 'daily_limit', 'gift_card_prefix', 'levels'])) return
+      // 等级表可省（省了保留原值），给了就要是 {spend, discount_bp} 整数的数组
+      const rawLevels: unknown = body.levels
+      const isLevel = (l: unknown): l is { spend: number; discount_bp: number } =>
+        typeof l === 'object' && l !== null && Object.keys(l).every((k) => k === 'spend' || k === 'discount_bp') &&
+        Number.isInteger((l as { spend?: unknown }).spend) && Number.isInteger((l as { discount_bp?: unknown }).discount_bp)
+      if (rawLevels !== undefined && rawLevels !== null && !(Array.isArray(rawLevels) && rawLevels.every(isLevel))) {
+        return ctx.fail(400, 'bad_request', '字段 "levels" 类型不正确')
+      }
       if (body.enabled !== undefined && body.enabled !== null && typeof body.enabled !== 'boolean') return ctx.fail(400, 'bad_request', '字段 "enabled" 类型不正确')
       for (const k of ['discount_bp', 'daily_limit'] as const) {
         const v = body[k]
@@ -464,7 +495,10 @@ export const reseller: MockModule = {
       // 卡密前缀可省（省了保留原值），同 Go setResellerSettingsRequest
       const prefix = typeof body.gift_card_prefix === 'string' ? body.gift_card_prefix.trim().toUpperCase() : settings.gift_card_prefix
       if (!/^[0-9A-Z]{0,8}$/.test(prefix)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { gift_card_prefix: '卡密前缀最多 8 位，只能是字母和数字' })
-      const next = { enabled: body.enabled as boolean, discount_bp: bp, daily_limit: limit, gift_card_prefix: prefix }
+      const levels = Array.isArray(rawLevels) ? rawLevels.map((l) => ({ spend: l.spend, discount_bp: l.discount_bp })) : settings.levels
+      const levelFields = levelProblems(levels)
+      if (Object.keys(levelFields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', levelFields)
+      const next = { enabled: body.enabled as boolean, discount_bp: bp, daily_limit: limit, gift_card_prefix: prefix, levels }
       if (JSON.stringify(next) !== JSON.stringify(settings)) {
         Object.assign(settings, next)
         recordAdminAudit(ctx, { action: 'settings.reseller_updated', resource_type: null, resource_id: null })
