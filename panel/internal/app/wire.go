@@ -569,6 +569,9 @@ func buildServices(r *runtime) (*services, error) {
 	orderSvc.UseOrderSourceRules(settingsSvc)
 	// 独立节点、流量加油包的用户端售卖入口看发布开关（release.billing.*，迁移种为关闭）
 	orderSvc.UseSwitches(settingsSvc)
+	// 用户端展示券：对象按 order 的付费记录与 subscription 的生效订阅判，开没开看发布开关 release.marketing.coupon_offers（按账号）
+	promoSvc.UseBuyers(promoBuyers{orders: orderSvc, subs: subSvc})
+	promoSvc.UseOfferGate(promoOfferGate{s: settingsSvc})
 	// 分销中心：分销商与申请归 reseller；开、续、退款走 order，订阅列表与换链接走 subscription，设置每次现查 settings；
 	// 分销订阅在 App 里的配置名取分销商的品牌名（subscription 的 ResellerBrands 端口）
 	subSvc.UseResellerBrands(resellerSvc)

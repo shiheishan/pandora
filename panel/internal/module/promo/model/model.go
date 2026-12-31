@@ -37,6 +37,11 @@ type Coupon struct {
 	UpdatedAt             time.Time        `gorm:"column:updated_at;autoUpdateTime"`
 	DeletedAt             *time.Time       `gorm:"column:deleted_at"`
 	DeletedBy             *uuid.UUID       `gorm:"column:deleted_by;type:uuid"`
+	// 在用户端展示给哪几类人（00264）；四个都是 false = 不展示
+	ShowNew     bool `gorm:"column:show_new"`
+	ShowLapsed  bool `gorm:"column:show_lapsed"`
+	ShowMonthly bool `gorm:"column:show_monthly"`
+	ShowOther   bool `gorm:"column:show_other"`
 }
 
 // TableName 固定表名。

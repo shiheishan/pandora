@@ -98,6 +98,8 @@ type Coupon struct {
 	Status          string
 	CreatedAt       time.Time
 	DiscountedTotal decimal.Decimal // 未释放的占用（held + captured）减掉的总额
+	// Display 是在用户端展示给哪几类人（Audience* 常量，按固定顺序）；空为不展示，永不为 nil
+	Display []string
 	// DeletedAt 非空是已删除（软删）；DeletedBy 是删的管理员，DeletedByEmail 经 UserDirectory 补（账号已删为 nil）
 	DeletedAt      *time.Time
 	DeletedBy      *uuid.UUID

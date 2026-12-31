@@ -140,6 +140,8 @@ type couponResponse struct {
 	Status                string     `json:"status"`
 	CreatedAt             time.Time  `json:"created_at"`
 	DiscountedTotal       int64      `json:"discounted_total"`
+	// DisplayAudience 是在用户端展示给哪几类人（new / lapsed / monthly / other）；空数组为不展示
+	DisplayAudience []string `json:"display_audience"`
 	// DeletedAt、DeletedByEmail 只在已删除（软删）的券上有值
 	DeletedAt      *time.Time `json:"deleted_at"`
 	DeletedByEmail *string    `json:"deleted_by_email"`
@@ -193,6 +195,7 @@ func couponFrom(c service.Coupon) couponResponse {
 		Status:                c.Status,
 		CreatedAt:             c.CreatedAt,
 		DiscountedTotal:       money.MustCents(c.DiscountedTotal),
+		DisplayAudience:       append([]string{}, c.Display...),
 		DeletedAt:             c.DeletedAt,
 		DeletedByEmail:        c.DeletedByEmail,
 	}
