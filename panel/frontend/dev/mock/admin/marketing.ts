@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Json, MockModule } from '../types.ts'
 import { mockNow, mockDate } from '../clock.ts'
 import { WITHDRAW_METHODS, awaitingReview, commission, reviewEntries, usdtPaidErrors, withdrawals } from './marketing-commission.ts'
-import { COUPON_FIELDS, coupons, normalizeCoupon, randomCode, redemptions, safePrefix } from './marketing-coupons.ts'
+import { AUDIENCES, COUPON_FIELDS, coupons, normalizeCoupon, randomCode, redemptions, safePrefix } from './marketing-coupons.ts'
 import type { Coupon } from './marketing-coupons.ts'
 import {
   CONDITION_FIELDS,
@@ -59,7 +59,7 @@ export const marketing: MockModule = {
       const norm = normalizeCoupon(body, true)
       if ('status' in norm) return reply(ctx, norm)
       if (coupons.some((c) => c.code === norm.code)) return ctx.fail(409, 'conflict', '这个优惠码已经存在（可能是已删除的券），换一个')
-      const c: Coupon = { ...norm, id: randomUUID(), redeemed_count: 0, status: 'active', created_at: mockDate().toISOString() }
+      const c: Coupon = { ...norm, id: randomUUID(), redeemed_count: 0, status: 'active', created_at: mockDate().toISOString(), display_audience: [] }
       coupons.unshift(c)
       ctx.send(200, { id: c.id, code: c.code })
     },
@@ -81,7 +81,7 @@ export const marketing: MockModule = {
         for (let i = 0; i < count; i++) {
           const code = prefix + randomCode(10)
           made.push(code)
-          coupons.unshift({ ...norm, code, name, id: randomUUID(), redeemed_count: 0, status: 'active', created_at: mockDate().toISOString() })
+          coupons.unshift({ ...norm, code, name, id: randomUUID(), redeemed_count: 0, status: 'active', created_at: mockDate().toISOString(), display_audience: [] })
         }
         return { status: 200, body: { count, codes: made, name } }
       })
@@ -93,6 +93,22 @@ export const marketing: MockModule = {
       const c = coupons.find((x) => x.id === ctx.params.id)
       if (!c) return reply(ctx, notFound())
       c.status = body.status
+      ctx.send(200, { ok: true })
+    },
+    // 改展示对象（Go promo SetDisplay）：audience 必填，空数组 = 不展示；存下来的顺序固定
+    'POST /v1/coupons/:id/display': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const extra = unknownField(body, ['audience'])
+      if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
+      const audience = body.audience
+      if (!Array.isArray(audience)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { audience: '必填' })
+      if (audience.some((a) => !AUDIENCES.includes(String(a)))) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { audience: '展示对象只能是 new、lapsed、monthly、other' })
+      }
+      const c = coupons.find((x) => x.id === ctx.params.id)
+      if (!c) return reply(ctx, notFound())
+      c.display_audience = AUDIENCES.filter((a) => audience.includes(a))
       ctx.send(200, { ok: true })
     },
 

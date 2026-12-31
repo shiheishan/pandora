@@ -48,10 +48,14 @@ describe('确认页地址（约定地址）', () => {
   })
 
   it('landingHref 四种模式', () => {
-    expect(landingHref('std', { mode: 'new' }, null)).toBe('#/checkout?new=std')
-    expect(landingHref('std', { mode: 'renew', subscription_id: 'a' }, 'std1')).toBe('#/checkout?renew=a&price=std1')
-    expect(landingHref('once', { mode: 'stack', subscription_id: 's1' }, null)).toBe('#/checkout?stack=s1')
-    expect(landingHref('pro', { mode: 'change', subscription_id: 'b' }, null)).toBe('#/checkout?change=b&plan=pro')
+    const NONE = { price: null, coupon: null }
+    expect(landingHref('std', { mode: 'new' }, NONE)).toBe('#/checkout?new=std')
+    expect(landingHref('std', { mode: 'renew', subscription_id: 'a' }, { price: 'std1', coupon: null })).toBe('#/checkout?renew=a&price=std1')
+    expect(landingHref('once', { mode: 'stack', subscription_id: 's1' }, NONE)).toBe('#/checkout?stack=s1')
+    expect(landingHref('pro', { mode: 'change', subscription_id: 'b' }, NONE)).toBe('#/checkout?change=b&plan=pro')
+    // 选购页点了「使用」的券要过落点页带进确认页，四种去处都带
+    expect(landingHref('std', { mode: 'new' }, { price: 'std1', coupon: 'NY25' })).toBe('#/checkout?new=std&price=std1&coupon=NY25')
+    expect(landingHref('pro', { mode: 'change', subscription_id: 'b' }, { price: null, coupon: 'NY25' })).toBe('#/checkout?change=b&plan=pro&coupon=NY25')
   })
 
   it('异常地址', () => {

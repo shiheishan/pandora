@@ -243,3 +243,28 @@
   background: var(--surface-3);
   color: var(--text);
 }
+
+/* 详情里的「在用户端展示」 */
+.displayBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  font-size: var(--fs-body-sm);
+}
+
+.displayAudience {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-left: var(--space-4);
+}
+
+.displayNote {
+  color: var(--text-2);
+}
+
+.displayActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}

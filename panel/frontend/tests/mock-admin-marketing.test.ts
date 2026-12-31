@@ -82,6 +82,29 @@ describe('mock api · admin marketing', () => {
     expect(await bad.json()).toMatchObject({ error: { code: 'validation_failed', fields: { rate_percent: '佣金比例需在 0 到 50 之间' } } })
   })
 
+  it('sets who a coupon is shown to, like the backend (POST /coupons/:id/display)', async () => {
+    const list = async () => ((await (await fetch(`${base}/v1/coupons?limit=200`, { headers: auth })).json()) as { coupons: Array<{ id: string; code: string; display_audience: string[] }> }).coupons
+    const before = await list()
+    // 种子：AUTUMN26 展示给三类人，其余不展示
+    expect(before.find((c) => c.code === 'AUTUMN26')!.display_audience).toEqual(['new', 'lapsed', 'monthly'])
+    const welcome = before.find((c) => c.code === 'WELCOME')!
+    expect(welcome.display_audience).toEqual([])
+
+    const path = `/v1/coupons/${welcome.id}/display`
+    expect((await post(path, {})).status).toBe(422)
+    expect((await post(path, { audience: ['new'], extra: 1 })).status).toBe(400)
+    const bad = await post(path, { audience: ['new', 'vip'] })
+    expect(bad.status).toBe(422)
+    expect(await bad.json()).toMatchObject({ error: { fields: { audience: '展示对象只能是 new、lapsed、monthly、other' } } })
+    expect((await post('/v1/coupons/00000000-0000-4000-8000-000000000000/display', { audience: [] })).status).toBe(404)
+
+    // 存下来的顺序固定，不按请求里的先后
+    expect((await post(path, { audience: ['other', 'new'] })).status).toBe(200)
+    expect((await list()).find((c) => c.id === welcome.id)!.display_audience).toEqual(['new', 'other'])
+    expect((await post(path, { audience: [] })).status).toBe(200)
+    expect((await list()).find((c) => c.id === welcome.id)!.display_audience).toEqual([])
+  })
+
   it('serves RMB-only coupons with a start time and rejects the dropped fields', async () => {
     const listed = await (await fetch(`${base}/v1/coupons?limit=200`, { headers: auth })).json()
     expect(couponsResponse.safeParse(listed).success).toBe(true)

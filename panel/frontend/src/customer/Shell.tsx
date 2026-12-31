@@ -18,6 +18,7 @@ import { Skeleton } from '../ui'
 import { useRealtime } from '../shell/realtime'
 import { signOut, useRuntime } from '../shell/runtime'
 import { reportDevice } from './device-probe'
+import { CouponPopup } from './CouponPopup'
 import { Notices } from './Notices'
 import { PageHeadProvider, type PageHead } from './head'
 import { Avatar, Chip, Icon, Num, cx, type IconName } from './kit'
@@ -441,6 +442,8 @@ function Frame() {
         })}
       </nav>
       {!desktop && showNotices && <Notices placement="float" />}
+      {/* 弹券和角落提醒同一个口径：订单页、确认页正在付钱，不打断 */}
+      {showNotices && <CouponPopup />}
     </div>
   )
 }

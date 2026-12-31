@@ -11,10 +11,12 @@ import { Button, FilterTabs, Menu, Modal, Pager, QueryView, Switch, Table, Tag, 
 import { BulkAction, BulkBar, PageActions } from '../../kit'
 import { runBulk } from '../users/row-actions'
 import { COUPON_BULK_LABEL, couponBulkPlan, couponCodesText, couponOutcomeText, couponRowEntries, type CouponBulkKind, type CouponRowKey } from './coupon-actions'
+import { CouponDisplay } from './CouponDisplay'
 import { CouponFormModal, type BatchResult } from './CouponForm'
 import local from './Coupons.module.css'
 import css from './marketing.module.css'
 import {
+  audienceLabel,
   couponBatchLabel,
   couponPeriodLabel,
   couponState,
@@ -165,9 +167,17 @@ export function Coupons({ rest }: { rest: string[] }) {
                   header: '优惠码',
                   render: (c) => {
                     const batchLabel = couponBatchLabel(c)
+                    const shownTo = audienceLabel(c.display_audience)
                     return (
                       <span className={local.codeCell}>
-                        <span className={local.codeMain}>{c.code}</span>
+                        <span className={local.codeMain}>
+                          {c.code}
+                          {shownTo && (
+                            <Tag tone="info" title={`在用户端展示给：${shownTo}`}>
+                              展示中
+                            </Tag>
+                          )}
+                        </span>
                         {batchLabel && <span className={local.codeSub}>{batchLabel}</span>}
                         {/* 手机上隐藏了优惠、使用与有效期三列，挪到这里一行（改前优惠列在 375 宽只剩 18 px，被挤成 4 行） */}
                         <span className={`${local.codeSub} m-only`}>
@@ -362,6 +372,9 @@ function CouponDetailModal({
           <span className={local.summaryLabel}>有效期</span>
           <span className={`${local.summaryValue} ${local.summaryValueMono}`}>{period.full}</span>
         </div>
+
+        {/* 按券和它现在的展示对象做 key：保存成功、列表刷新后重置成新的初值 */}
+        <CouponDisplay key={`${coupon.id}:${coupon.display_audience.join(',')}`} coupon={coupon} />
 
         <div className={local.section}>兑换记录（最近 200 条）</div>
         <QueryView

@@ -60,7 +60,7 @@ function PlanConfirm() {
   if (t.kind === 'choose') {
     const plan = plans.data!.find((p) => p.id === t.planId)
     if (!plan) return <Problem kind="plan_gone" />
-    return <LandingChooser planId={t.planId} plan={plan} h={h} price={query.get('price')} />
+    return <LandingChooser planId={t.planId} plan={plan} h={h} keep={{ price: query.get('price'), coupon: query.get('coupon') }} />
   }
   // 目标变了就整块重建：选项、余额开关与幂等键都从头来
   const identity = `${t.kind}:${'subId' in t ? t.subId : ''}:${'planId' in t ? t.planId : ''}`

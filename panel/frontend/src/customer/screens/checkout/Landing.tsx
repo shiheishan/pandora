@@ -12,10 +12,10 @@ import type { Holdings } from '../common/holdings'
 import { useLandings, type Landing } from './landings'
 import { isLive, type Subscription } from '../common/subscriptions'
 import { compactBytes, pickTrafficQuota, trafficSummary } from '../common/traffic'
-import { landingChoice, landingHref } from './logic'
+import { landingChoice, landingHref, type Carried } from './logic'
 
 /** 买这个套餐前选「放到哪里」：点一项就进确认页，不预选；只有一个可选项且没有置灰项时自动跳转；新开一份到了每人份数上限时置灰写原因 */
-export function LandingChooser({ planId, plan, h, price }: { planId: string; plan: Plan; h: Holdings; price: string | null }) {
+export function LandingChooser({ planId, plan, h, keep }: { planId: string; plan: Plan; h: Holdings; keep: Carried }) {
   const landings = useLandings(planId)
   usePageHead(`买${plan.name}`, '/plans')
 
@@ -30,8 +30,8 @@ export function LandingChooser({ planId, plan, h, price }: { planId: string; pla
 
   const options = (landings.data ?? []).filter((l) => l.mode === 'new' || h.held.some((s) => s.id === l.subscription_id))
   const choice = landingChoice(options)
-  if (choice.auto) return <AutoLanding option={choice.auto} planId={planId} price={price} />
-  return <PurchaseChoices options={options} plan={plan} h={h} to={(l) => landingHref(planId, l, price)} />
+  if (choice.auto) return <AutoLanding option={choice.auto} planId={planId} keep={keep} />
+  return <PurchaseChoices options={options} plan={plan} h={h} to={(l) => landingHref(planId, l, keep)} />
 }
 
 const LIST = 'max-w-[560px] divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card'
@@ -161,10 +161,10 @@ function optionDesc(l: Landing, plan: Plan, h: Holdings): string {
 }
 
 /** 只有一个去处：直接换成确认页的地址，不留一条历史 */
-function AutoLanding({ option, planId, price }: { option: Landing; planId: string; price: string | null }) {
+function AutoLanding({ option, planId, keep: { price, coupon } }: { option: Landing; planId: string; keep: Carried }) {
   useEffect(() => {
-    const [path, search] = landingHref(planId, option, price).slice(1).split('?')
+    const [path, search] = landingHref(planId, option, { price, coupon }).slice(1).split('?')
     navigate(path ?? '', { query: Object.fromEntries(new URLSearchParams(search)), replace: true })
-  }, [option, planId, price])
+  }, [option, planId, price, coupon])
   return <LandingSkeleton />
 }

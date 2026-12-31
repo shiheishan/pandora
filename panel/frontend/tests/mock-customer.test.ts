@@ -2,6 +2,7 @@ import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { planSchema } from '../src/customer/screens/common/catalog-schema'
+import { couponOffersSchema } from '../src/customer/screens/common/coupon-offers'
 import { close, serve } from './mock-helpers'
 
 describe('mock api · customer', () => {
@@ -33,6 +34,25 @@ describe('mock api · customer', () => {
     // 关了新购的经典版照样列出（Go 目录 DTO 没有开关字段）
     expect(plans.some((p) => p.name === '经典版')).toBe(true)
     for (const raw of res.plans) for (const gone of ['highlights', 'currency', 'quotas', 'code']) expect(Object.keys(raw)).not.toContain(gone)
+  })
+
+  it('serves no coupon offers by default (release switch off) and the demo offer once switched on', async () => {
+    const login = await fetch(`${base}/v1/auth/login`, { method: 'POST', body: JSON.stringify(MOCK_ACCOUNTS.customer) })
+    const auth = { Authorization: `Bearer ${((await login.json()) as { access_token: string }).access_token}` }
+    const offers = async () => couponOffersSchema.parse(await (await fetch(`${base}/v1/me/coupon-offers`, { headers: auth })).json()).offers
+    const show = (body: unknown) => fetch(`${base}/v1/__mock/coupon-offers`, { method: 'POST', headers: auth, body: JSON.stringify(body) })
+    expect((await fetch(`${base}/v1/me/coupon-offers`)).status).toBe(401)
+    // 缺省不发券：现有页面、浏览器用例和截图都不该看到弹窗
+    expect(await offers()).toEqual([])
+    expect((await show({ shown: 'yes' })).status).toBe(422)
+    expect((await show({ shown: true })).status).toBe(200)
+    const [ny] = await offers()
+    expect(ny).toMatchObject({ code: 'NY25', discount_type: 'percent', discount_value: 2000, min_order_amount: 2500, max_discount: null, applicable_plan_ids: [] })
+    // 这张券带进报价真的能用：季付 ¥45 够门槛，打 8 折减 ¥9
+    const quote = await fetch(`${base}/v1/me/checkout/quote`, { method: 'POST', headers: auth, body: JSON.stringify({ action: 'new', plan_id: '6f1c2a10-0000-4000-8000-000000000001', coupon_code: ny!.code }) })
+    expect(quote.status).toBe(200)
+    expect((await show({ shown: false })).status).toBe(200)
+    expect(await offers()).toEqual([])
   })
 
   it('binds quick-login tokens to the issuing session: regenerating voids the previous one', async () => {

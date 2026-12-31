@@ -40,6 +40,8 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'release.billing.onchain': { title: '链上 USDT 支付方式', desc: '关着时用户端不显示 usdt 开头的支付方式', optional: true, whenMissing: true },
   // 分销礼品卡（迁移 00231 种成关）：只管开新卡，已开出的照常取卡密、退款、兑换
   'release.reseller.gift_cards': { title: '生成分销兑换码', desc: '关着时分销商不能生成兑换码，已有的照常使用', optional: true, whenMissing: true },
+  // 券在用户端展示（迁移 00264 种成关）：打开后勾了展示对象的券才弹给用户、出现在选购页顶部
+  'release.marketing.coupon_offers': { title: '用户端展示优惠券', desc: '关着时用户端不弹券，选购页顶部也没有券', optional: true, whenMissing: true },
   // 站内行为记录（迁移 00250 种成关）：打开后才记用户端的落地与页面访问，不记 IP、输入内容与地址原文
   // AI 运维（迁移 00259 种成关）：打开后才能建 AI 运维令牌、经 MCP 让 AI 调后台
   'release.admin.mcp': { title: 'AI 运维（MCP）', desc: '关着时不能建令牌，AI 客户端连不上', optional: true, whenMissing: true },

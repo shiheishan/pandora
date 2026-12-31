@@ -26,7 +26,12 @@ export interface Coupon {
   valid_until: string | null
   status: string
   created_at: string
+  /** 在用户端展示给哪几类人（promo couponResponse.DisplayAudience）；空数组 = 不展示 */
+  display_audience: string[]
 }
+
+/** 展示对象的固定顺序（Go promo/service/offers.go 的 audienceOrder） */
+export const AUDIENCES = ['new', 'lapsed', 'monthly', 'other']
 
 export const COUPON_FIELDS = [
   'code',
@@ -57,11 +62,12 @@ const coupon = (c: Partial<Coupon> & Pick<Coupon, 'code' | 'discount_type' | 'di
   valid_until: null,
   status: 'active',
   created_at: days(-ageDays),
+  display_audience: [],
   ...c,
 })
 
 export const coupons: Coupon[] = [
-  coupon({ code: 'AUTUMN26', discount_type: 'percent', discount_value: 2000, max_redemptions: 1000, redeemed_count: 412, valid_until: days(13) }, 1),
+  coupon({ code: 'AUTUMN26', discount_type: 'percent', discount_value: 2000, max_redemptions: 1000, redeemed_count: 412, valid_until: days(13), min_order_amount: 2500, display_audience: ['new', 'lapsed', 'monthly'] }, 1),
   coupon({ code: 'PROYEAR', discount_type: 'fixed', discount_value: 10000, applicable_plan_ids: [PLAN_IDS[1]!], max_redemptions: 200, redeemed_count: 38, valid_until: days(98), min_order_amount: 50000 }, 3),
   coupon({ code: 'WELCOME', discount_type: 'percent', discount_value: 1000, max_discount: 3000, redeemed_count: 2204 }, 120),
   coupon({ code: 'KOLA7Q2M8X', name: 'KOL 渠道 09', discount_type: 'percent', discount_value: 1500, max_redemptions: 1, redeemed_count: 1, valid_until: days(38) }, 5),
@@ -88,7 +94,7 @@ coupons.forEach((c) => {
 })
 
 /** normalizeCouponReq 的复刻：返回错误或规范化后的字段 */
-export function normalizeCoupon(body: Json, needCode: boolean): MockResult | Omit<Coupon, 'id' | 'redeemed_count' | 'status' | 'created_at'> {
+export function normalizeCoupon(body: Json, needCode: boolean): MockResult | Omit<Coupon, 'id' | 'redeemed_count' | 'status' | 'created_at' | 'display_audience'> {
   const code = text(body.code).trim().toUpperCase()
   const fields: Record<string, string> = {}
   if (needCode && code === '') fields.code = '必填'

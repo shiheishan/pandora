@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GB, basisPointsToPercent, buildCouponRequest, couponBatchLabel, couponLimitSummary, couponPeriodLabel, couponState, couponUnusable, discountLabel, emptyCouponForm, formatGB, minorToYuan, parseCount, percentHint, percentToBasisPoints, planScopeLabel, usage, yuanToMinor, unshownCouponErrors, keepErrors } from './logic'
+import { GB, audienceLabel, sameAudience, toggleAudience, basisPointsToPercent, buildCouponRequest, couponBatchLabel, couponLimitSummary, couponPeriodLabel, couponState, couponUnusable, discountLabel, emptyCouponForm, formatGB, minorToYuan, parseCount, percentHint, percentToBasisPoints, planScopeLabel, usage, yuanToMinor, unshownCouponErrors, keepErrors } from './logic'
 import { couponSchema, type Plan } from './schemas'
 
 const PLANS: Plan[] = [
@@ -36,6 +36,19 @@ describe('input conversion', () => {
 })
 
 describe('coupons', () => {
+  it('names who a coupon is shown to, in a fixed order', () => {
+    expect(audienceLabel([])).toBe('')
+    expect(audienceLabel(['monthly', 'new'])).toBe('新客、月付在用')
+    expect(audienceLabel(['other', 'monthly', 'lapsed', 'new'])).toBe('所有人')
+    // 勾选的结果按固定顺序排，和后端回来的一样，才比得出改没改
+    expect(toggleAudience(['monthly'], 'new', true)).toEqual(['new', 'monthly'])
+    expect(toggleAudience(['new', 'monthly'], 'monthly', false)).toEqual(['new'])
+    expect(toggleAudience(['new'], 'new', true)).toEqual(['new'])
+    expect(sameAudience(['new', 'monthly'], ['monthly', 'new'])).toBe(true)
+    expect(sameAudience(['new'], ['new', 'monthly'])).toBe(false)
+    expect(sameAudience([], [])).toBe(true)
+  })
+
   it('labels discounts: basis points as percent, fixed in CNY', () => {
     expect(discountLabel({ discount_type: 'percent', discount_value: 1500 })).toBe('15% 折扣')
     expect(discountLabel({ discount_type: 'fixed', discount_value: 1000 })).toBe('立减 ¥10.00')
@@ -168,6 +181,7 @@ describe('coupons', () => {
       status: 'active',
       created_at: '2026-09-24T00:00:00Z',
       discounted_total: 0,
+      display_audience: [],
     })
     expect(row.applicable_plan_ids).toEqual([])
   })
