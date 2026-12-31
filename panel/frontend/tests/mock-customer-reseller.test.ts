@@ -62,7 +62,10 @@ describe('mock api · customer reseller center', () => {
 
   it('开一份按折扣从余额扣，列表多一份待激活；销毁待激活的原数退回', async () => {
     const me0 = (await (await call('GET', '/v1/me/reseller')).json()) as { balance: number; discount_bp: number; counts: { pending: number } }
-    // 标准版月付 ¥29.00，平时 8 折 ¥23.20 一份；种子里 5 折额度只剩 ¥25 原价，这一份跨过边界：
+    // 缺省没有折扣额度（外框的权益弹窗不出来）；发一笔 5 折、只剩 ¥25 原价的
+    expect(((await (await call('GET', '/v1/me/reseller')).json()) as { discount_quotas: unknown[] }).discount_quotas).toEqual([])
+    expect((await call('POST', '/v1/__mock/reseller', { quota_remaining: 2500 })).status).toBe(200)
+    // 标准版月付 ¥29.00，平时 8 折 ¥23.20 一份；5 折额度只剩 ¥25 原价，这一份跨过边界：
     // 25 × 0.5 + 4 × 0.8 = 12.50 + 3.20 = ¥15.70（unit_price 仍报平时单价）
     const open = await call('POST', '/v1/me/reseller/open', { plan_id: '6f1c2a10-0000-4000-8000-000000000001', price_id: '6f1c2a10-0000-4000-8000-000000000011', count: 1, labels: ['X1'] }, 'k-open-1')
     expect(open.status).toBe(201)

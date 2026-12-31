@@ -20,6 +20,7 @@ import { signOut, useRuntime } from '../shell/runtime'
 import { reportDevice } from './device-probe'
 import { CouponPopup } from './CouponPopup'
 import { Notices } from './Notices'
+import { ResellerPerkPopup } from './ResellerPerkPopup'
 import { PageHeadProvider, type PageHead } from './head'
 import { Avatar, Chip, Icon, Num, cx, type IconName } from './kit'
 import {
@@ -442,8 +443,8 @@ function Frame() {
         })}
       </nav>
       {!desktop && showNotices && <Notices placement="float" />}
-      {/* 弹券和角落提醒同一个口径：订单页、确认页正在付钱，不打断 */}
-      {showNotices && <CouponPopup />}
+      {/* 弹窗和角落提醒同一个口径：订单页、确认页正在付钱，不打断。一次只弹一个：分销权益在前，没有才轮到弹券 */}
+      {showNotices && <ResellerPerkPopup onReseller={page === 'reseller'} fallback={<CouponPopup />} />}
     </div>
   )
 }

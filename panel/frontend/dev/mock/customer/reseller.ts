@@ -21,7 +21,8 @@ import { onScenarioChange } from './scenario.ts'
 //   GET  /v1/me/reseller/stats                   统计 statsResponse（今天、近 7 天、本月、累计 + 近 30 天每天）
 //   GET  …/:id/destroy-preview、POST …/:id/destroy（幂等 reseller_destroy）、POST …/:id/rotate（幂等 reseller_rotate）
 // 演示账号缺省是 active 的分销商、总开关开着；名下三份固定 id 的分销订阅各演示一种退款情形（守卫 tests/mock-customer-reseller.test.ts）。
-// 只在假后端里：POST /v1/__mock/reseller {enabled?, status?: '' | 'active' | 'suspended' | 'pending' | 'rejected'} 切开关与身份，切场景复原。
+// 只在假后端里：POST /v1/__mock/reseller {enabled?, status?: '' | 'active' | 'suspended' | 'pending' | 'rejected', quota_remaining?} 切开关与身份，切场景复原。
+//   quota_remaining（原价，分）：给本人一笔 5 折、共 ¥1,000 原价、9 天后到期的演示额度，还剩这么多；0 收回。缺省没有额度。
 
 const DAY = 86400
 const DAY_MS = DAY * 1000
@@ -161,8 +162,8 @@ function seed(userId: string): ResellerState {
     tagline: '',
     intro: '',
     discountBP: 2000,
-    // 5 折额度只剩 ¥25 原价：开 3 份 ¥10 的，第 3 份跨过额度边界
-    quotas: [{ id: '0193a000-0000-7000-8000-0000000a0001', discount_bp: 5000, amount: 100_000, remaining: 2500, expires_at: iso(now + 9 * DAY_MS) }],
+    // 缺省没有折扣额度（= 发布开关对他关着）：外框的分销权益弹窗不出来，已有的浏览器用例与逐页截图不被挡住。POST /v1/__mock/reseller {quota_remaining} 发一笔
+    quotas: [],
     dailyLimit: 200,
     openedToday: 0,
     refunds: [{ at: iso(now - 5 * DAY_MS), amount: 1200 }],
@@ -331,6 +332,9 @@ function renewalOf(r: ResellerState, body: Record<string, unknown>): { subs: Res
   }
   return { subs, total }
 }
+
+// 演示折扣额度（__mock/reseller 的 quota_remaining 发）：5 折、共 ¥1,000 原价
+const DEMO_QUOTA = { id: '0193a000-0000-7000-8000-0000000a0001', discount_bp: 5000, amount: 100_000 }
 
 const renewedEnd = (s: ResellerSub, now: number) => (s.periodEnd !== null && s.periodEnd > now ? s.periodEnd : now) + 30 * DAY_MS
 
@@ -713,9 +717,16 @@ export const reseller: MockModule = {
 
     // 只在假后端里：切分销总开关与演示账号的分销身份（'pending' / 'rejected' 是「还不是分销商、申请待审 / 被驳回」）
     'POST /v1/__mock/reseller': async (ctx) => {
-      const body = await readStrict(ctx, ['enabled', 'status', 'gift_released'])
+      const body = await readStrict(ctx, ['enabled', 'status', 'gift_released', 'quota_remaining'])
       if (!body) return
       const r = rs(ctx.user.userId)
+      if (body.quota_remaining !== undefined) {
+        const left = body.quota_remaining
+        if (typeof left !== 'number' || !Number.isInteger(left) || left < 0 || left > DEMO_QUOTA.amount) {
+          return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { quota_remaining: `必须是 0 到 ${DEMO_QUOTA.amount} 的整数（分）` })
+        }
+        r.quotas = left === 0 ? [] : [{ ...DEMO_QUOTA, remaining: left, expires_at: new Date(mockNow() + 9 * DAY_MS).toISOString() }]
+      }
       if (body.gift_released !== undefined) {
         if (typeof body.gift_released !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { gift_released: '必须是布尔值' })
         r.giftReleased = body.gift_released

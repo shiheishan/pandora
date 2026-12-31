@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { moneyShort } from './purchase'
+import { markSeen, readSeen } from './seen'
 
 // 展示券（GET v1/me/coupon-offers，Go promo/handler/offers.go 的 couponOffersResponse）：
 // 管理员勾了展示对象、当前登录用户此刻用得了的券。发布开关对这个账号关着时是空数组，页面就和没有这个功能一样。
@@ -76,25 +77,10 @@ export function withCoupon(link: string, code: string | null): string {
 // 弹过的券记在本机：每张券每人只弹一次，之后只在选购页顶部
 const SEEN_KEY = 'pandora-customer-seen-offers'
 
-export function readSeenOffers(): string[] {
-  try {
-    const v: unknown = JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
+export const readSeenOffers = () => readSeen(SEEN_KEY)
 
-/** 记下这张券弹过了，返回新的名单（只留最近 20 个，够认出还没过期的券） */
-export function markOfferSeen(seen: readonly string[], code: string): string[] {
-  const next = [...seen.filter((c) => c !== code), code].slice(-20)
-  try {
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify(next))
-  } catch {
-    // 存储不可用时只在本页内存里记
-  }
-  return next
-}
+/** 记下这张券弹过了，返回新的名单 */
+export const markOfferSeen = (seen: readonly string[], code: string) => markSeen(SEEN_KEY, seen, [code])
 
 /** 该弹的那一张：第一张没弹过的 */
 export const unseenOffer = (offers: readonly CouponOffer[], seen: readonly string[]) => offers.find((o) => !seen.includes(o.code)) ?? null

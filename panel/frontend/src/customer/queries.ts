@@ -368,9 +368,11 @@ export type ResellerMe = z.output<typeof resellerMeSchema>
 
 export const RESELLER_KEY = ['customer', 'reseller'] as const
 
-export function useResellerMe() {
+/** enabled：外框的分销权益弹窗只在站点开了分销时才取 */
+export function useResellerMe(enabled = true) {
   const api = useApi()
   return useQuery({
+    enabled,
     queryKey: RESELLER_KEY,
     queryFn: ({ signal }) => api.get('v1/me/reseller', resellerMeSchema, { signal }),
     // 余额与各状态份数随开、续、销毁（都是订单）变
