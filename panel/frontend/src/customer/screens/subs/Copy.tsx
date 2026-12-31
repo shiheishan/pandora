@@ -161,61 +161,67 @@ export function Copy(props: {
         /* A. 生效中的那份 */
         <Hero tone="live">
           {head}
-          {/* 左边：流量、提示、按钮；右边：到期、设备、链接。手机上依次往下排，按钮在前，不被底部的浮条盖住 */}
-          <div data-slot="copy-main" className="mt-6 grid gap-x-12 gap-y-6 min-[960px]:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="min-w-0">
+          {/* 电脑上按钮和大数字同一行、靠右；手机上依次往下排，按钮在有效期那几项前面，不被底部的浮条盖住 */}
+          <div data-slot="copy-main" className="mt-6 grid grid-cols-1 gap-y-6">
+            <div className="min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-1">
               <TrafficMeter sub={sub} pace={trafficPace(sub, now)} />
-            {(() => {
-              const next = nextUsageText(sub)
-              return next ? <Meta size="sm" className={css.nextUsage}>{next}</Meta> : null
-            })()}
-            {(() => {
-              const note = noRenewNote(sub, now)
-              return note ? <p className={css.note}>{note}</p> : null
-            })()}
-            {/* 提示块都排在流量下面：换一种状态，流量数字不挪位 */}
-            {sub.paused_by && <PausedNote sub={sub} />}
-            {(() => {
-              const tip = lowTip(sub, now, tz)
-              if (!tip) return null
-              return (
-                <div className={css.lowTip} role="status">
-                  <span className={css.tipText}>
-                    <b>{tip.title}</b>
-                    {tip.text}
+              {(() => {
+                const next = nextUsageText(sub)
+                return next ? <Meta size="sm" className={css.nextUsage}>{next}</Meta> : null
+              })()}
+              {(() => {
+                const note = noRenewNote(sub, now)
+                return note ? <p className={css.note}>{note}</p> : null
+              })()}
+              {/* 提示块都排在流量下面：换一种状态，流量数字不挪位 */}
+              {sub.paused_by && <PausedNote sub={sub} />}
+              {(() => {
+                const tip = lowTip(sub, now, tz)
+                if (!tip) return null
+                return (
+                  <div className={css.lowTip} role="status">
+                    <span className={css.tipText}>
+                      <b>{tip.title}</b>
+                      {tip.text}
+                    </span>
+                    {reset?.open && fix !== 'reset' && (
+                      <Btn tone="soft" size="sm" href={href('/checkout', { reset: sub.id })}>
+                        重置 · {reset.price}
+                      </Btn>
+                    )}
+                    {boost && fix !== 'boost' && (
+                      <Btn tone="soft" size="sm" href={href('/checkout', { boost: sub.id })}>
+                        加油包 · {boost.price}
+                      </Btn>
+                    )}
+                    {sub.changeable && fix !== 'change' && (
+                      <a className={css.tipGo} href={href(`/subs/${sub.id}/change`)}>
+                        换更大的 ›
+                      </a>
+                    )}
+                  </div>
+                )
+              })()}
+              {leak !== null && (
+                <div className={css.leak}>
+                  <span>
+                    近 24 小时有 {leak} 个地方在用，超过 {sub.device_limit} 台的上限，可能泄露了。
+                    {guard && <>如需换新链接，请到<a href={href('/tickets')}>工单支持</a>联系我们。</>}
                   </span>
-                  {reset?.open && fix !== 'reset' && (
-                    <Btn tone="soft" size="sm" href={href('/checkout', { reset: sub.id })}>
-                      重置 · {reset.price}
+                  {!guard && (
+                    <Btn tone="danger" size="sm" onClick={() => actions.onRotate(sub)}>
+                      换新链接
                     </Btn>
-                  )}
-                  {boost && fix !== 'boost' && (
-                    <Btn tone="soft" size="sm" href={href('/checkout', { boost: sub.id })}>
-                      加油包 · {boost.price}
-                    </Btn>
-                  )}
-                  {sub.changeable && fix !== 'change' && (
-                    <a className={css.tipGo} href={href(`/subs/${sub.id}/change`)}>
-                      换更大的 ›
-                    </a>
                   )}
                 </div>
-              )
-            })()}
-            {leak !== null && (
-              <div className={css.leak}>
-                <span>
-                  近 24 小时有 {leak} 个地方在用，超过 {sub.device_limit} 台的上限，可能泄露了。
-                  {guard && <>如需换新链接，请到<a href={href('/tickets')}>工单支持</a>联系我们。</>}
-                </span>
-                {!guard && (
-                  <Btn tone="danger" size="sm" onClick={() => actions.onRotate(sub)}>
-                    换新链接
-                  </Btn>
-                )}
-              </div>
-            )}
-            <div className={css.heroFoot}>
+              )}
+              {!link?.url && !linkPending && (
+                <p className={css.note} role="status">
+                  这一份的链接暂时用不了，请到<a href={href('/tickets')}>工单支持</a>告诉我们。
+                </p>
+              )}
+            </div>
+            <div className={css.heroActs}>
               {fix === 'reset' && reset && (
                 <Btn tone="hot" grow href={href('/checkout', { reset: sub.id })}>
                   重置本期流量，马上恢复 · {reset.price}
@@ -245,12 +251,6 @@ export function Copy(props: {
                 </Btn>
               )}
             </div>
-            {!link?.url && !linkPending && (
-              <p className={css.note} role="status">
-                这一份的链接暂时用不了，请到<a href={href('/tickets')}>工单支持</a>告诉我们。
-              </p>
-            )}
-            </div>
             <Facts>
               <Fact label="有效期" note={expiry.sub} warn={expiry.tone !== 'ok'}>
                 {expiry.main}
@@ -264,12 +264,9 @@ export function Copy(props: {
         /* B. 已到期的那份 */
         <Hero tone="off">
           {head}
-          <div data-slot="copy-main" className="mt-6 grid gap-x-12 gap-y-6 min-[960px]:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="min-w-0">
-              <div className={css.gone}>{goneText(sub, now, tz)}</div>
-              <Meta className={css.scope}>{goneHelp(sub)}</Meta>
-            </div>
-            <Facts>{linkFact}</Facts>
+          <div className="mt-6">
+            <div className={css.gone}>{goneText(sub, now, tz)}</div>
+            <Meta className={css.scope}>{goneHelp(sub)}</Meta>
           </div>
           <div className={css.heroFoot}>
             {renewBtnText && (
@@ -300,6 +297,9 @@ export function Copy(props: {
             <Btn tone="soft" href={href('/subs/new')}>
               另买一份
             </Btn>
+          </div>
+          <div className="mt-6">
+            <Facts>{linkFact}</Facts>
           </div>
         </Hero>
       )}

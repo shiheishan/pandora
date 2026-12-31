@@ -32,15 +32,15 @@ export function SubsSkeleton({ multi }: { multi: boolean }) {
               <h2 className="min-w-0 flex-1 text-heading font-semibold">套餐名称</h2>
               <span className="text-label">管理</span>
             </div>
-            <div data-slot="copy-main" className="mt-6 grid gap-x-12 gap-y-6 min-[960px]:grid-cols-[minmax(0,1fr)_20rem]">
-              <div>
+            <div data-slot="copy-main" className="mt-6 grid grid-cols-1 gap-y-6">
+              <div className="min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-1">
                 <TrafficMeter sub={SAMPLE} />
-                <div className={css.heroFoot}>
-                  <Btn tone="hot" grow>
-                    添加到 App
-                  </Btn>
-                  <Btn tone="soft">续费 · 到 2026年1月1日</Btn>
-                </div>
+              </div>
+              <div className={css.heroActs}>
+                <Btn tone="hot" grow>
+                  添加到 App
+                </Btn>
+                <Btn tone="soft">续费 · 到 2026年1月1日</Btn>
               </div>
               <Facts>
                 <Fact label="有效期" note="2026年1月1日 00:00 到期">
