@@ -143,3 +143,38 @@ func (r *Repo) ShopOrders(ctx context.Context, owner uuid.UUID, limit int) ([]mo
 	).Scan(&out).Error
 	return out, mapErr(err)
 }
+
+// ResellerSpentBetween 是本人 [from, to) 建的分销单（channel = reseller，已付、已履约）的实付合计，口径同 ResellerTotals 的 spent；没有为 0。
+// 走 orders_reseller_user_created_idx。
+func (r *Repo) ResellerSpentBetween(ctx context.Context, userID uuid.UUID, from, to time.Time) (decimal.Decimal, error) {
+	var out struct {
+		Sum decimal.Decimal `gorm:"column:sum"`
+	}
+	err := r.d.Conn(ctx).Raw(`
+		SELECT coalesce(sum(total_amount), 0) AS sum
+		  FROM orders
+		 WHERE user_id = ? AND channel = 'reseller' AND status IN ('paid', 'fulfilled') AND created_at >= ? AND created_at < ?`,
+		userID, from, to).Scan(&out).Error
+	return out.Sum, mapErr(err)
+}
+
+// ResellerRefund 是一笔分销销毁退款：退给哪份订阅、退了多少。
+type ResellerRefund struct {
+	SubscriptionID uuid.UUID       `gorm:"column:subscription_id"`
+	Amount         decimal.Decimal `gorm:"column:amount"`
+}
+
+// ResellerRefundsSince 列本人从 since 起记到余额的分销销毁退款（reseller_refund 的贷方，口径同 ResellerTotals 的 refunded），按订阅合计。
+// 走 ledger_accounts_owner_idx 再按科目走 ledger_entries_account_idx。
+func (r *Repo) ResellerRefundsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]ResellerRefund, error) {
+	out := []ResellerRefund{}
+	err := r.d.Conn(ctx).Raw(`
+		SELECT t.source_id AS subscription_id, sum(e.amount) AS amount
+		  FROM ledger_accounts a
+		  JOIN ledger_entries e ON e.account_id = a.id AND e.direction = 'credit' AND e.created_at >= ?
+		  JOIN ledger_transactions t ON t.id = e.transaction_id AND t.kind = 'reseller_refund' AND t.source_type = 'subscription'
+		 WHERE a.owner_user_id = ? AND a.account_type = 'user_balance'
+		 GROUP BY t.source_id
+		 ORDER BY t.source_id`, since, userID).Scan(&out).Error
+	return out, mapErr(err)
+}

@@ -34,15 +34,15 @@ type TierView struct {
 	ResetsAt    time.Time
 }
 
-// monthBounds 是站点时区本月一号零点与下月一号零点；时区无效时按 UTC（同 dayStart）。
-func (s *Service) monthBounds(ctx context.Context, now time.Time) (time.Time, time.Time, error) {
+// monthBounds 是站点时区上月一号零点、本月一号零点与下月一号零点；时区无效时按 UTC（同 dayStart）。
+func (s *Service) monthBounds(ctx context.Context, now time.Time) (prev, start, next time.Time, err error) {
 	loc, err := s.siteLocation(ctx)
 	if err != nil {
-		return time.Time{}, time.Time{}, err
+		return time.Time{}, time.Time{}, time.Time{}, err
 	}
 	t := now.In(loc)
-	start := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
-	return start.UTC(), start.AddDate(0, 1, 0).UTC(), nil
+	cur := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
+	return cur.AddDate(0, -1, 0).UTC(), cur.UTC(), cur.AddDate(0, 1, 0).UTC(), nil
 }
 
 // tierView 读这位分销商本月的进度；没配阶梯回 nil。不看开关（调用方看）。
@@ -50,7 +50,7 @@ func (s *Service) tierView(ctx context.Context, m model.Reseller) (*TierView, er
 	if m.TierThreshold == nil || m.TierDiscountBP == nil {
 		return nil, nil
 	}
-	start, next, err := s.monthBounds(ctx, s.clock())
+	_, start, next, err := s.monthBounds(ctx, s.clock())
 	if err != nil {
 		return nil, err
 	}

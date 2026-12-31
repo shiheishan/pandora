@@ -78,6 +78,8 @@ type Me struct {
 	Quotas []QuotaView
 	// Tier 是本月的阶梯进度；开关关着、没配、不比平时优惠或读出错时为 nil
 	Tier *TierView
+	// Level 是分销等级；没有一档比平时折扣更优惠或读出错时为 nil
+	Level *LevelView
 }
 
 func toApplicationView(a model.Application) ApplicationView {
@@ -115,8 +117,13 @@ func (s *Service) MyReseller(ctx context.Context) (Me, error) {
 	if !ok {
 		return out, nil
 	}
-	// 分销商看到的是自己生效的折扣与每天上限（专属的优先），与开、续时扣钱、限量同一个口径
+	// 分销商看到的是自己生效的折扣（含等级）与每天上限（专属的优先），与开、续时扣钱、限量同一个口径；
+	// 读等级出错时只显示平时折扣、不显示等级，不让分销中心打不开（真正开、续时读错照样报错）
 	out.Status, out.BrandName, out.DiscountBP, out.DailyLimit = m.Status, m.BrandName, discountOf(m, cfg), dailyLimitOf(m, cfg)
+	if bp, err := s.effectiveDiscount(ctx, m, cfg); err == nil {
+		out.DiscountBP = bp
+		out.Level = s.myLevel(ctx, m, cfg)
+	}
 	out.TelegramURL, out.TelegramLabel, out.RenewURL, out.CustomLines, out.Tagline, out.Intro = m.TelegramURL, m.TelegramLabel, m.RenewURL, m.CustomLines, m.Tagline, m.Intro
 	if out.Balance, err = s.balances.Balance(ctx, p.UserID); err != nil {
 		return Me{}, err

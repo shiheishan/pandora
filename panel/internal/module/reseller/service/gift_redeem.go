@@ -212,7 +212,10 @@ func (s *Service) settleGift(ctx context.Context, c *model.GiftCard, owner model
 	if err != nil {
 		return err
 	}
-	discount := discountOf(owner, cfg)
+	discount, err := s.effectiveDiscount(ctx, owner, cfg)
+	if err != nil {
+		return err
+	}
 	q, err := s.orders.GiftQuote(ctx, c.ResellerID, b.PlanID, b.PriceID, discount, true)
 	if err != nil {
 		return err

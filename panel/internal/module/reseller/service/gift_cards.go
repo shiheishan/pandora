@@ -126,7 +126,11 @@ func (s *Service) OpenGiftCards(ctx context.Context, in GiftOpenInput, reply fun
 		if !cfg.Enabled {
 			return errDisabled
 		}
-		got, err := s.orders.GiftQuote(ctx, p.UserID, in.PlanID, in.PriceID, discountOf(locked, cfg), false)
+		discount, err := s.effectiveDiscount(ctx, locked, cfg)
+		if err != nil {
+			return err
+		}
+		got, err := s.orders.GiftQuote(ctx, p.UserID, in.PlanID, in.PriceID, discount, false)
 		if err != nil {
 			return err
 		}

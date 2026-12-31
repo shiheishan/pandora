@@ -84,7 +84,7 @@ func (s *Service) pricingTerms(ctx context.Context, m model.Reseller) ([]ordersv
 	for i, q := range rows {
 		out[i] = ordersvc.DiscountQuota{ID: q.ID, DiscountBP: q.DiscountBP, Amount: q.Amount}
 	}
-	start, _, err := s.monthBounds(ctx, now)
+	_, start, _, err := s.monthBounds(ctx, now)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -128,7 +128,10 @@ func (s *Service) shopOffers(ctx context.Context, m model.Reseller, use catalogs
 	if err != nil {
 		return nil, err
 	}
-	discount := discountOf(m, cfg)
+	discount, err := s.effectiveDiscount(ctx, m, cfg)
+	if err != nil {
+		return nil, err
+	}
 	prices, err := s.repo.StorefrontPrices(ctx, m.UserID)
 	if err != nil {
 		return nil, err
@@ -304,7 +307,10 @@ func (s *Service) ShopPlace(ctx context.Context, code string, priceID uuid.UUID,
 		if !amount.IsPositive() {
 			return ordersvc.ErrShopPriceBelowCost
 		}
-		in.Amount, in.DiscountBP = amount, discountOf(locked, cfg)
+		if in.DiscountBP, err = s.effectiveDiscount(ctx, locked, cfg); err != nil {
+			return err
+		}
+		in.Amount = amount
 		if in.Quotas, in.Tier, err = s.pricingTerms(ctx, locked); err != nil {
 			return err
 		}

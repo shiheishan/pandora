@@ -241,7 +241,8 @@ type meResponse struct {
 	// DiscountQuotas：生效中、还有剩余的折扣额度（按先用哪笔排）；开关关着时为空
 	DiscountQuotas []myQuotaDTO `json:"discount_quotas"`
 	// MonthlyTier：本月阶梯进度；开关关着、没配、不比平时优惠或读出错时为 null
-	MonthlyTier *tierDTO `json:"monthly_tier"`
+	MonthlyTier *tierDTO  `json:"monthly_tier"`
+	Level       *levelDTO `json:"level"` // 分销等级；没有一档比平时更优惠或读出错时为 null（discount_bp 已含等级）
 }
 
 func (h *Handler) me(c *gin.Context) {
@@ -259,7 +260,7 @@ func (h *Handler) me(c *gin.Context) {
 		GiftReleased: m.GiftReleased, GiftAny: m.GiftAny, StorefrontReleased: m.StorefrontReleased,
 	}
 	out.DiscountQuotas = myQuotaDTOs(&cc, m.Quotas)
-	out.MonthlyTier = tierDTOOf(&cc, m.Tier)
+	out.MonthlyTier, out.Level = tierDTOOf(&cc, m.Tier), levelDTOOf(&cc, m.Level)
 	if m.Application != nil {
 		a := toApplicationDTO(*m.Application, false)
 		out.Application = &a

@@ -59,8 +59,8 @@ func (s *Service) lockActive(ctx context.Context, userID uuid.UUID) (model.Resel
 	return m, nil
 }
 
-// discountOf 是这位分销商生效的折扣（万分比）：设了专属折扣就用它（比统一折扣更优惠也照样生效，用户 12-01 改第 71 项），
-// 没设用后台统一折扣。
+// discountOf 是这位分销商的平时折扣（万分比，不看等级）：设了专属折扣就用它（比统一折扣更优惠也照样生效，用户 12-01 改第 71 项），
+// 没设用后台统一折扣。定价用的生效值是 effectiveDiscount（再与等级折扣取更优惠的，levels.go）。
 func discountOf(m model.Reseller, cfg settingssvc.ResellerSettings) int {
 	if m.DiscountBP != nil {
 		return *m.DiscountBP
@@ -177,9 +177,13 @@ func (s *Service) Open(ctx context.Context, in OpenInput, reply func(Opened) (id
 		if err != nil {
 			return err
 		}
+		discount, err := s.effectiveDiscount(ctx, locked, cfg)
+		if err != nil {
+			return err
+		}
 		got, err := s.orders.OpenResellerBatch(ctx, ordersvc.ResellerBatch{
 			UserID: p.UserID, PlanID: in.PlanID, PriceID: in.PriceID, Labels: labels,
-			DiscountBP: discountOf(locked, cfg), DailyLimit: dailyLimitOf(locked, cfg), Quotas: quotas, Tier: tier, DayStart: start, Actor: orderActor(p),
+			DiscountBP: discount, DailyLimit: dailyLimitOf(locked, cfg), Quotas: quotas, Tier: tier, DayStart: start, Actor: orderActor(p),
 		})
 		out = Opened{SubscriptionIDs: got.SubscriptionIDs, UnitPrice: got.UnitPrice, Total: got.Total}
 		return err
@@ -246,8 +250,12 @@ func (s *Service) Renew(ctx context.Context, in RenewInput, reply func(Renewed) 
 		if err != nil {
 			return err
 		}
+		discount, err := s.effectiveDiscount(ctx, locked, cfg)
+		if err != nil {
+			return err
+		}
 		got, err := s.orders.RenewResellerBatch(ctx, ordersvc.ResellerRenewals{
-			UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discountOf(locked, cfg), Quotas: quotas, Tier: tier, Actor: orderActor(p),
+			UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discount, Quotas: quotas, Tier: tier, Actor: orderActor(p),
 		})
 		out = Renewed{Count: got.Count, Total: got.Total}
 		return err
@@ -309,8 +317,12 @@ func (s *Service) QuoteRenew(ctx context.Context, in RenewInput) (ordersvc.Resel
 	if err != nil {
 		return ordersvc.ResellerRenewalQuote{}, err
 	}
+	discount, err := s.effectiveDiscount(ctx, m, cfg)
+	if err != nil {
+		return ordersvc.ResellerRenewalQuote{}, err
+	}
 	return s.orders.QuoteResellerRenewal(ctx, ordersvc.ResellerRenewals{
-		UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discountOf(m, cfg), Quotas: quotas, Tier: tier,
+		UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discount, Quotas: quotas, Tier: tier,
 	})
 }
 

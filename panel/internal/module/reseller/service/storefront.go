@@ -137,7 +137,10 @@ func (s *Service) storefrontItems(ctx context.Context, m model.Reseller) ([]Stor
 	if err != nil {
 		return nil, err
 	}
-	discount := discountOf(m, cfg)
+	discount, err := s.effectiveDiscount(ctx, m, cfg)
+	if err != nil {
+		return nil, err
+	}
 	owner := m.UserID
 	seen := map[uuid.UUID]bool{}
 	var out []StorefrontItem
