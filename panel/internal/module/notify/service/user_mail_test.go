@@ -82,3 +82,69 @@ func TestSendUserMailPG(t *testing.T) {
 		t.Fatal("失败不应多写投递")
 	}
 }
+
+func TestSendUserMessageValidation(t *testing.T) {
+	svc, _, _ := newUnit(t, &fakeSettings{})
+	cases := []UserMessageInput{
+		{Subject: "  ", Body: " \n "},
+		{Subject: strings.Repeat("标", 201), Body: strings.Repeat("正", 20001)},
+		{Subject: "a\nb", Body: "c\x00d"},
+	}
+	for i, in := range cases {
+		f := fieldsOf(t, svc.SendUserMessage(context.Background(), in))
+		if f["subject"] == "" || f["body"] == "" {
+			t.Fatalf("case %d fields %v", i, f)
+		}
+	}
+	// 正好 200 字的标题、20000 字的正文不拦（上界与库里 CHECK 一致）
+	err := svc.SendUserMessage(context.Background(), UserMessageInput{Subject: strings.Repeat("标", 200), Body: strings.Repeat("正", 20000)})
+	var ve *errs.Error
+	if errors.As(err, &ve) && ve.Code == errs.ValidationFailed {
+		t.Fatalf("边界值不应被拦：%v", err)
+	}
+}
+
+func TestSendUserMessagePG(t *testing.T) {
+	e := newPG(t)
+	dir, _, _ := e.usePorts()
+	u := e.insertTestUser(t, dir)
+	other := e.insertTestUser(t, dir)
+
+	// 正文里的 HTML 与换行原样存：用户端按纯文本显示，不在服务端转义（否则会显示出 &lt;）
+	body := "你的 6.5 折额度已生效\n<b>不渲染</b>"
+	if err := e.svc.SendUserMessage(e.ctx, UserMessageInput{UserID: u, Subject: " 折扣额度已生效 ", Body: body}); err != nil {
+		t.Fatal(err)
+	}
+	list, unread, err := e.svc.Inbox(e.ctx, u, false, 10)
+	if err != nil || unread != 1 || len(list) != 1 {
+		t.Fatalf("本人站内信 %+v 未读 %d %v", list, unread, err)
+	}
+	if m := list[0]; m.Code != TemplateBroadcast || m.Subject != "折扣额度已生效" || m.Body != body || m.Target != nil || m.ReadAt != nil {
+		t.Fatalf("站内信 %+v", m)
+	}
+	if _, n, _ := e.svc.Inbox(e.ctx, other, false, 10); n != 0 {
+		t.Fatalf("别人不应收到，未读 %d", n)
+	}
+	if rows := e.rows(t); len(rows) != 0 {
+		t.Fatalf("站内信不进投递表：%+v", rows)
+	}
+
+	var n int
+	for _, ev := range e.audit.events {
+		if ev.Action == "user.message_sent" {
+			n++
+			if ev.ResourceID == nil || *ev.ResourceID != u || ev.Data["subject_len"] != 7 || ev.Data["body_len"] != 24 || ev.Data["inbox"] != list[0].ID.String() {
+				t.Fatalf("审计 %+v", ev)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("审计 %d 条", n)
+	}
+
+	err = e.svc.SendUserMessage(e.ctx, UserMessageInput{UserID: uuid.New(), Subject: "s", Body: "b"})
+	var ee *errs.Error
+	if !errors.As(err, &ee) || ee.Code != errs.NotFound {
+		t.Fatalf("不存在的用户应 404：%v", err)
+	}
+}

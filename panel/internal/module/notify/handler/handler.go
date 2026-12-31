@@ -1,4 +1,4 @@
-// Package handler 是 notify 模块的 HTTP 层：后台邮件 / Telegram 设置、后台 Telegram 扩展设置、邮件模板、公告、群发邮件、管理员自己的 Telegram 绑定；用户端站内信、通知偏好、公告、Telegram 绑定；bot webhook。
+// Package handler 是 notify 模块的 HTTP 层：后台邮件 / Telegram 设置、后台 Telegram 扩展设置、邮件模板、公告、群发邮件、单发邮件与站内信、管理员自己的 Telegram 绑定；用户端站内信、通知偏好、公告、Telegram 绑定；bot webhook。
 package handler
 
 import (
@@ -35,6 +35,8 @@ type Notify interface {
 	SendBulkMail(ctx context.Context, in service.BulkMailInput) (service.BulkMailResult, error)
 	// 给单个用户发邮件
 	SendUserMail(ctx context.Context, in service.UserMailInput) error
+	// 给单个用户发站内信
+	SendUserMessage(ctx context.Context, in service.UserMessageInput) error
 
 	// 站内信与通知偏好
 	Inbox(ctx context.Context, userID uuid.UUID, onlyUnread bool, limit int) ([]service.InboxEntry, int64, error)
@@ -138,6 +140,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 
 	v1.POST("/users/bulk/mail", k.RequireAuth, k.Idempotency("user_bulk_mail"), h.sendBulkMail)
 	v1.POST("/users/:id/mail", k.RequireAuth, k.Idempotency("user_mail"), h.sendUserMail)
+	v1.POST("/users/:id/message", k.RequireAuth, k.Idempotency("user_message"), h.sendUserMessage)
 
 	registerAlerts(v1, k, h.svc)
 }

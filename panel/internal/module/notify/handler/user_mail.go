@@ -36,3 +36,27 @@ func (h *Handler) sendUserMail(c *gin.Context) {
 	}
 	httpx.OK(c, userMailResponse{Queued: true})
 }
+
+// sendUserMessage 对应 POST /v1/users/:id/message：给这个用户写一条站内信（写入即送达）。
+// 请求体与单发邮件同形（标题 subject、正文 body）。
+func (h *Handler) sendUserMessage(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	var req userMailRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.SendUserMessage(c.Request.Context(), service.UserMessageInput{UserID: id, Subject: req.Subject, Body: req.Body}); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, userMessageResponse{Sent: true})
+}
+
+type userMessageResponse struct {
+	Sent bool `json:"sent"`
+}

@@ -184,7 +184,7 @@ function NoticeCard({ list, onOpen }: { list: Notification[]; onOpen: (n: Notifi
   )
 }
 
-/** 一条通知：点了有详情页可去的正文最多两行，没有的全部写出来（手机没有悬停）；未读是粗标题加圆点 */
+/** 一条通知：点了有详情页可去的正文最多两行，没有的全部写出来、保留换行（后台单发的站内信可以分段；手机没有悬停）；正文只当文本插入，不渲染 HTML；未读是粗标题加圆点 */
 function NoticeRow({ n, onOpen, timeZone }: { n: Notification; onOpen: (n: Notification) => void; timeZone: string | undefined }) {
   const unread = !n.read_at
   const linked = notificationTarget(n.code, n.target) !== null
@@ -201,7 +201,7 @@ function NoticeRow({ n, onOpen, timeZone }: { n: Notification; onOpen: (n: Notif
             {unread && <i aria-hidden="true" className="size-2 rounded-full bg-foreground" />}
           </span>
         </span>
-        {n.body && <span className={cn('mt-1 text-label text-muted-foreground wrap-anywhere', linked ? 'line-clamp-2' : 'block')}>{n.body}</span>}
+        {n.body && <span className={cn('mt-1 text-label text-muted-foreground wrap-anywhere', linked ? 'line-clamp-2' : 'block whitespace-pre-line')}>{n.body}</span>}
       </span>
     </>
   )

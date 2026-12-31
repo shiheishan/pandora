@@ -15,6 +15,38 @@ func (f *fakeNotify) SendUserMail(_ context.Context, in service.UserMailInput) e
 	return nil
 }
 
+// SendUserMessage 记下输入。
+func (f *fakeNotify) SendUserMessage(_ context.Context, in service.UserMessageInput) error {
+	f.userMsgIn = append(f.userMsgIn, in)
+	return nil
+}
+
+func TestSendUserMessage(t *testing.T) {
+	fake := &fakeNotify{}
+	e, k := setupEngine(fake)
+	id := uuid.MustParse("22222222-2222-4222-8222-222222222222")
+
+	w := doNotify(e, http.MethodPost, "/v1/users/"+id.String()+"/message", `{"subject":"额度已生效","body":"你好"}`)
+	if w.Code != http.StatusOK || w.Body.String() != `{"sent":true}` {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	if k.authCalls != 1 || len(k.idemScopes) != 1 || k.idemScopes[0] != "user_message" {
+		t.Fatalf("中间件 auth=%d idem=%v", k.authCalls, k.idemScopes)
+	}
+	if len(fake.userMsgIn) != 1 || fake.userMsgIn[0].UserID != id || fake.userMsgIn[0].Subject != "额度已生效" || fake.userMsgIn[0].Body != "你好" || len(fake.userMailIn) != 0 {
+		t.Fatalf("输入 %+v 邮件 %+v", fake.userMsgIn, fake.userMailIn)
+	}
+	if w = doNotify(e, http.MethodPost, "/v1/users/not-a-uuid/message", `{"subject":"s","body":"b"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("坏 id status %d", w.Code)
+	}
+	if w = doNotify(e, http.MethodPost, "/v1/users/"+id.String()+"/message", `{"subject":"s","body":"b","x":1}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("未知字段 status %d", w.Code)
+	}
+	if len(fake.userMsgIn) != 1 {
+		t.Fatalf("失败不应调到 service，调用 %d 次", len(fake.userMsgIn))
+	}
+}
+
 func TestSendUserMail(t *testing.T) {
 	fake := &fakeNotify{}
 	e, k := setupEngine(fake)

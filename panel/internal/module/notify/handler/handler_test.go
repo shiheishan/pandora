@@ -30,6 +30,7 @@ type fakeNotify struct {
 	testTplSubj string
 	bulkMailIn  []service.BulkMailInput
 	userMailIn  []service.UserMailInput
+	userMsgIn   []service.UserMessageInput
 }
 
 func (f *fakeNotify) MailSettings(ctx context.Context) (service.MailSettings, error) {
@@ -381,6 +382,7 @@ func TestAdminRoutesRequireAuth(t *testing.T) {
 		{http.MethodGet, "/v1/announcements/018f0000-0000-7000-8000-000000000001/delete-preview", ""},
 		{http.MethodPost, "/v1/users/bulk/mail", `{"subject":"s","body":"b"}`},
 		{http.MethodPost, "/v1/users/018f0000-0000-7000-8000-000000000003/mail", `{"subject":"s","body":"b"}`},
+		{http.MethodPost, "/v1/users/018f0000-0000-7000-8000-000000000003/message", `{"subject":"s","body":"b"}`},
 		{http.MethodGet, "/v1/alerts", ""},
 		{http.MethodPost, "/v1/alerts/ack-all", ""},
 		{http.MethodPost, "/v1/alerts/018f0000-0000-7000-8000-000000000002/ack", ""},

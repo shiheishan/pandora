@@ -160,6 +160,11 @@
       "method": "POST",
       "route": "/users/:id/mail",
       "why": "user_mail"
+    },
+    {
+      "method": "POST",
+      "route": "/users/:id/message",
+      "why": "user_message"
     }
   ]
 }

@@ -14,6 +14,7 @@ describe('rowActions', () => {
       'referrer',
       'password',
       'mail',
+      'message',
       'balance',
       'order',
       'reveal',
@@ -65,7 +66,7 @@ describe('rowActions', () => {
 
   it('要弹对话框的、点了就做的、只是跳转的分得清', () => {
     const active = rowActions(row('active'))
-    expect(active.filter((x) => isDialogAction(x.key)).map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'password', 'mail', 'balance', 'reveal', 'rotate', 'resetTraffic', 'insider', 'delete', 'purge'])
+    expect(active.filter((x) => isDialogAction(x.key)).map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'password', 'mail', 'message', 'balance', 'reveal', 'rotate', 'resetTraffic', 'insider', 'delete', 'purge'])
     expect(active.filter((x) => isStatusAction(x.key)).map((x) => x.key)).toEqual(['disable', 'ban'])
     expect(STATUS_ACTIONS).toEqual({ disable: 'suspended', ban: 'banned', enable: 'active' })
     for (const nav of ['detail', 'order', 'orders', 'traffic'] as const) {
@@ -87,7 +88,7 @@ describe('splitActions', () => {
     expect(primary.map((x) => x.key)).toEqual(['detail', 'balance', 'reveal', 'rotate', 'resetTraffic', 'password', 'disable'])
     expect(primary.filter((x) => x.separator).map((x) => x.key)).toEqual(['balance', 'disable'])
     expect(primary.find((x) => x.key === 'disable')?.danger).toBe(true)
-    expect(more.map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'mail', 'order', 'orders', 'traffic', 'ban', 'insider', 'delete', 'purge'])
+    expect(more.map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'mail', 'message', 'order', 'orders', 'traffic', 'ban', 'insider', 'delete', 'purge'])
   })
 
   it('停用或封禁的账号：「启用」在一级（行上不再常驻启停按钮）', () => {

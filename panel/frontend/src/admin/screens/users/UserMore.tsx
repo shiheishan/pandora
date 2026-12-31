@@ -98,7 +98,9 @@ export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: Dia
     case 'password':
       return <ResetPasswordDialog user={d} open onClose={onClose} />
     case 'mail':
-      return <MailDialog user={d} open onClose={onClose} />
+      return <MailDialog user={d} kind="mail" open onClose={onClose} />
+    case 'message':
+      return <MailDialog user={d} kind="message" open onClose={onClose} />
     case 'balance':
       return <BalanceDialog user={d} open onClose={onClose} onDone={done} />
     case 'delete':

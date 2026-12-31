@@ -13,6 +13,7 @@ export type RowActionKey =
   | 'referrer'
   | 'password'
   | 'mail'
+  | 'message'
   | 'balance'
   | 'order'
   | 'reveal'
@@ -28,9 +29,9 @@ export type RowActionKey =
   | 'insider'
 
 /** 要弹对话框的几项（对话框由 UserMore.tsx 的 UserDialogs 统一挂载）；启停直接做（status-action.ts）；其余是跳转 */
-export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'mail' | 'balance' | 'reveal' | 'rotate' | 'resetTraffic' | 'delete' | 'purge' | 'insider'>
+export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'mail' | 'message' | 'balance' | 'reveal' | 'rotate' | 'resetTraffic' | 'delete' | 'purge' | 'insider'>
 
-const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'mail', 'balance', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge', 'insider'])
+const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'mail', 'message', 'balance', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge', 'insider'])
 
 export function isDialogAction(key: RowActionKey): key is DialogAction {
   return DIALOG_ACTIONS.has(key)
@@ -75,6 +76,7 @@ export function rowActions(u: ActionSubject): RowAction[] {
     { key: 'referrer', label: '修改邀请人', reason: gone },
     { key: 'password', label: '重置登录密码', reason: gone },
     { key: 'mail', label: '发邮件', reason: gone },
+    { key: 'message', label: '发站内信', reason: gone },
     // 12-06 对比实验：调余额不用先进详情（改前 6 次点击、3 次跳页），一个弹窗里填写并长按确认
     { key: 'balance', label: '调整余额', reason: gone, separator: true },
     { key: 'order', label: '分配订单', reason: gone },

@@ -1,6 +1,6 @@
 # 后台操作配方
 
-prod-admin skill 的配方：9 种常见的后台操作各一份可照抄的步骤文件。`<…>` 是占位符，换成 `get` 读到的真值（id、`row_version`、现在的值）；`reason` 换成这次 xiaobai 的原话出处。金额是整数分。流程、三类与字段说明见同目录 `SKILL.md`。
+prod-admin skill 的配方：10 种常见的后台操作各一份可照抄的步骤文件。`<…>` 是占位符，换成 `get` 读到的真值（id、`row_version`、现在的值）；`reason` 换成这次 xiaobai 的原话出处。金额是整数分。流程、三类与字段说明见同目录 `SKILL.md`。
 
 先把要用到的现状存成文件（只读），后面的 jq 从这些文件拼请求体：
 
@@ -250,3 +250,35 @@ jq -n --arg e "$PROD_TEST_ACCOUNT_EMAIL" --arg code '<开关代码>' --arg reaso
 - 退 9，`account_scoped` 为假：回报「这个开关不收名单」。
 - 退 9，`enabled` 为真：回报「已全站打开」，原线程改走普通的上线验收。
 - `apply` 回 422：回报「测试账号不存在或已停用」，原线程请 xiaobai 改 `PROD_TEST_ACCOUNT_EMAIL`。
+
+## 10. 给一个用户发站内信（本人点）
+
+前端：用户详情右上「更多操作 › 更多 › 发站内信」（`users/UserEditDialogs.tsx` 的 `MailDialog`，`kind="message"`），`POST v1/users/<用户 id>/message`，请求体只有 `subject`（标题，≤200 字、不能换行）和 `body`（正文，≤20000 字，用户端按纯文本显示、保留换行、不渲染 HTML，所以不写标签）。写入即送达：对方消息页多一条、未读角标加一，不看他的通知偏好，发出撤不回。单发邮件是同形的 `POST /users/<用户 id>/mail`，回包 `queued`。
+
+先按邮箱找到用户 id。后台用户列表只认 `filter`（JSON，URL 编码；里面的 `q` 是包含匹配，同前端 `users/queries.ts` 的 `useFindUserByEmail`），顶层的 `q` 不起作用、会回默认列表；`get` 的输出里邮箱已打码，所以这里只取候选 id，认人靠下面 `read.pick` 的精确比对：
+
+```bash
+exit 1  # 示例，勿执行：替换 <…> 后单独跑
+f=$(jq -rn --arg q '<邮箱>' '{q: $q} | tojson | @uri')
+bash .agents/skills/prod-admin/admin-op.sh get "/users?limit=100&filter=$f" | jq '[.users[] | {id, status}]'
+```
+
+```json
+{
+  "reason": "xiaobai <日期> 在 <线程或消息> 里要的：<原话>",
+  "steps": [{
+    "title": "给 <用户 id 前 8 位> 发站内信「<标题>」",
+    "summary": "站内信「<标题前 20 字>」发给 1 人（用户 <用户 id 前 8 位>），发出撤不回",
+    "method": "POST", "path": "/users/<用户 id>/message",
+    "body": { "subject": "<标题>", "body": "<正文，换行写 \\n>" },
+    "read": { "method": "GET", "path": "/users/<用户 id>", "pick": "{id, status, exact: ((.email | ascii_downcase) == \"<邮箱，小写>\")}" },
+    "before": ".id == \"<用户 id>\" and .status == \"active\" and .exact == true",
+    "after": "$response.sent == true",
+    "undo": "发出去撤不回；要更正就再发一条说明"
+  }]
+}
+```
+
+`pick` 在原始响应上算，只取出真假，邮箱不进计划与记录；`exact` 不为真（候选 id 是包含匹配命中的另一个人）`plan` 就出不了计划号，换 id 重写。
+
+发完核对：`get '/users/<用户 id>/timeline'` 里多一条 `user.message_sent`（审计只记标题、正文的长度）。断线后结果不确定时，这条路由是 `replay_safe`，原样重跑 `apply` 用同一个幂等键重放，不会发两条。

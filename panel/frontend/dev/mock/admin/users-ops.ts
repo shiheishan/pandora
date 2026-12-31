@@ -122,6 +122,26 @@ function jobView(j: GenerationJob) {
 
 export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
   const { users, groups } = store
+  /** 同 Go notify 的 SendUserMail / SendUserMessage：两条路由同形，只差幂等作用域、字段名和回包 */
+  const singleSend =
+    (scope: string, subjectLabel: string, ok: Json): MockRoute =>
+    async (ctx) => {
+      const body = await ctx.body()
+      await ctx.idempotent(scope, () => {
+        const target = users.find((u) => u.id === ctx.params.id)
+        if (!target) return err(404, 'not_found', '资源不存在或无权访问')
+        if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
+        const extra = unknownField(body, ['subject', 'body'])
+        if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
+        const subject = typeof body.subject === 'string' ? body.subject.trim() : ''
+        const text = typeof body.body === 'string' ? body.body.trim() : ''
+        if (runes(subject) < 1 || runes(subject) > 200 || /[\r\n\0]/.test(subject)) {
+          return err(422, 'validation_failed', '请求参数校验未通过', { subject: `${subjectLabel}必填，不超过 200 字，不能换行` })
+        }
+        if (runes(text) < 1 || runes(text) > 20000) return err(422, 'validation_failed', '请求参数校验未通过', { body: '正文必填，不超过 20000 字' })
+        return { status: 200, body: ok }
+      })
+    }
   const generationJobs: GenerationJob[] = []
   // window_minutes：R103 设备识别窗口（5 / 10 / 30 / 60，缺省 5）
   const device = { mode: 'loose' as 'loose' | 'strict', grace: 1, window_minutes: 5 }
@@ -380,24 +400,9 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         return { status: 200, body: { queued: hits.length - skipped, skipped } }
       })
     },
-    // 单独给一个用户发邮件：幂等 user_mail；先校验再动状态，不看营销偏好
-    'POST /v1/users/:id/mail': async (ctx) => {
-      const body = await ctx.body()
-      await ctx.idempotent('user_mail', () => {
-        const target = users.find((u) => u.id === ctx.params.id)
-        if (!target) return err(404, 'not_found', '资源不存在或无权访问')
-        if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
-        const extra = unknownField(body, ['subject', 'body'])
-        if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
-        const subject = typeof body.subject === 'string' ? body.subject.trim() : ''
-        const text = typeof body.body === 'string' ? body.body.trim() : ''
-        if (runes(subject) < 1 || runes(subject) > 200 || /[\r\n\0]/.test(subject)) {
-          return err(422, 'validation_failed', '请求参数校验未通过', { subject: '主题必填，不超过 200 字，不能换行' })
-        }
-        if (runes(text) < 1 || runes(text) > 20000) return err(422, 'validation_failed', '请求参数校验未通过', { body: '正文必填，不超过 20000 字' })
-        return { status: 200, body: { queued: true } }
-      })
-    },
+    // 单独给一个用户发邮件（幂等 user_mail）或站内信（幂等 user_message）：先校验再动状态，不看偏好
+    'POST /v1/users/:id/mail': singleSend('user_mail', '主题', { queued: true }),
+    'POST /v1/users/:id/message': singleSend('user_message', '标题', { sent: true }),
 
     // 批量封禁：幂等 user_bulk_ban
     'POST /v1/users/bulk/ban': async (ctx) => {

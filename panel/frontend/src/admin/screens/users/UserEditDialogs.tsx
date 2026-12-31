@@ -4,7 +4,7 @@ import { formatDate } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { EmptyValue, HoldButton, Input, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { emailSetSchema, insiderJoinedSchema, insiderRemovedSchema, okSchema, userDeletedSchema, userMailSchema, useFindUserByEmail, useInsiderMembership, type UserDetail } from './queries'
+import { emailSetSchema, insiderJoinedSchema, insiderRemovedSchema, okSchema, userDeletedSchema, userMailSchema, userMessageSchema, useFindUserByEmail, useInsiderMembership, type UserDetail } from './queries'
 import { ActionModal } from '../../kit'
 import css from './Users.module.css'
 
@@ -78,14 +78,21 @@ export function EmailDialog({ user, open, onClose, onDone }: { user: UserDetail;
 }
 
 // ---------------------------------------------------------------------------
-// 单独给用户发邮件：POST v1/users/{id}/mail（幂等 user_mail）。
-// 是管理员对这个人说的一件具体的事，不看他的营销邮件偏好；邮件异步发送，审计只记主题长度。
+// 单独给用户发邮件或站内信：POST v1/users/{id}/mail（幂等 user_mail）、POST v1/users/{id}/message（幂等 user_message）。
+// 是管理员对这个人说的一件具体的事，不看他的通知偏好。邮件异步发送；站内信写入即送达，用户端消息页按纯文本显示、
+// 未读角标立刻加一。审计只记长度，不记内容。两者同一张表单，只差文案与接口。
 // ---------------------------------------------------------------------------
-export function MailDialog({ user, open, onClose }: { user: UserDetail; open: boolean; onClose: () => void }) {
+const SEND_KINDS = {
+  mail: { noun: '邮件', subject: '主题', done: '邮件已排队，稍后发出', hint: '关了营销邮件也会收到；发出无法撤回' },
+  message: { noun: '站内信', subject: '标题', done: '站内信已发出', hint: '出现在对方的消息页，按纯文本显示（不渲染 HTML）；发出无法撤回' },
+} as const
+
+export function MailDialog({ user, kind, open, onClose }: { user: UserDetail; kind: keyof typeof SEND_KINDS; open: boolean; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const intent = useIntentKey()
+  const k = SEND_KINDS[kind]
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -99,15 +106,19 @@ export function MailDialog({ user, open, onClose }: { user: UserDetail; open: bo
 
   const submit = async () => {
     const local: Record<string, string> = {}
-    if ([...subject.trim()].length < 1 || [...subject.trim()].length > 200) local.subject = '主题必填，不超过 200 字'
+    if ([...subject.trim()].length < 1 || [...subject.trim()].length > 200) local.subject = `${k.subject}必填，不超过 200 字`
     if ([...body.trim()].length < 1 || [...body.trim()].length > 20000) local.body = '正文必填，不超过 20000 字'
     if (Object.keys(local).length) return setErrors(local)
     const payload = { subject: subject.trim(), body: body.trim() }
     setBusy(true)
     try {
-      await api.post(`v1/users/${encodeURIComponent(user.id)}/mail`, userMailSchema, { body: payload, idempotencyKey: intent.keyFor(payload) })
+      const id = encodeURIComponent(user.id)
+      const opts = { body: payload, idempotencyKey: intent.keyFor(payload) }
+      // 两条路径各写字面值：高风险守卫（tests/high-risk-confirm.test.ts）按字面认写接口
+      if (kind === 'mail') await api.post(`v1/users/${id}/mail`, userMailSchema, opts)
+      else await api.post(`v1/users/${id}/message`, userMessageSchema, opts)
       intent.reset()
-      toast('邮件已排队，稍后发出')
+      toast(k.done)
       close()
     } catch (e) {
       fail(e, { fields: setErrors, intent })
@@ -117,9 +128,9 @@ export function MailDialog({ user, open, onClose }: { user: UserDetail; open: bo
   }
 
   return (
-    <ActionModal open={open} title={`给 ${user.email} 发邮件`} busy={busy} confirm="发送" onCancel={close} onConfirm={() => void submit()}>
+    <ActionModal open={open} title={`给 ${user.email} 发${k.noun}`} busy={busy} confirm="发送" onCancel={close} onConfirm={() => void submit()}>
       <Input
-        label="主题"
+        label={k.subject}
         value={subject}
         error={errors.subject}
         onChange={(e) => {
@@ -133,7 +144,7 @@ export function MailDialog({ user, open, onClose }: { user: UserDetail; open: bo
         rows={6}
         value={body}
         error={errors.body}
-        hint="关了营销邮件也会收到；发出无法撤回"
+        hint={k.hint}
         onChange={(e) => {
           setBody(e.target.value)
           setErrors({})
