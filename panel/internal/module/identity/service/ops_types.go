@@ -357,6 +357,8 @@ type OpsOrders interface {
 	UserIDsByPaid(ctx context.Context, lo, hi *decimal.Decimal) (ids []uuid.UUID, exclude bool, err error)
 	// RecentOrders 是一个用户最近 limit 单（下单时间倒序），行与后台订单列表同形；ctx 须是后台登录主体。
 	RecentOrders(ctx context.Context, userID uuid.UUID, limit int) ([]AdminOrderRow, error)
+	// HasPaidOrder 是这个人有没有付过钱的订单（order 的同名口径：已支付或已履约、应付大于 0）；老带新试用要邀请人付过费
+	HasPaidOrder(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 // JobQueue 入队一次性任务；*asynq.Client 实现。
@@ -384,6 +386,8 @@ type auditOps interface {
 	TraceActions(ctx context.Context, q auditsvc.TraceActionQuery) (auditsvc.TraceActionSet, error)
 	// Registrations 是境外注册观察读的注册记录（audit/service/registrations.go）
 	Registrations(ctx context.Context, since time.Time) ([]auditsvc.Registration, error)
+	// SharesSource 是两人的审计事件里有没有出现过同一来源地址（与佣金同源复核同一个方法）；老带新试用用
+	SharesSource(ctx context.Context, a, b uuid.UUID) (bool, error)
 }
 
 var _ auditOps = (*auditsvc.Service)(nil)

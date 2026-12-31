@@ -788,3 +788,8 @@ func (d switchAccountDirectory) Accounts(ctx context.Context, ids []uuid.UUID) (
 }
 
 var _ settingssvc.AccountDirectory = switchAccountDirectory{}
+
+// HasPaidOrder 包 order 的同名口径（老带新试用要邀请人付过费）。
+func (a opsOrderAdapter) HasPaidOrder(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return a.s.HasPaidOrder(ctx, userID)
+}

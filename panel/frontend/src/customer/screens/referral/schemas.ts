@@ -22,6 +22,9 @@ export const inviteSchema = z.object({
   codes: z.array(inviteCodeSchema),
   max_codes: z.number().int(),
   single_use: z.boolean(),
+  // 老带新试用：朋友用这个链接注册能免费试用多少小时（0 = 不送：后台没开，或自己还没付过费），本月还能送几位
+  referee_trial_hours: z.number().int(),
+  referee_trial_left: z.number().int(),
 })
 export type Invite = z.output<typeof inviteSchema>
 

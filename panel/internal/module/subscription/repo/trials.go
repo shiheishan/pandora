@@ -20,6 +20,17 @@ func (r *Repo) TrialExists(ctx context.Context, userID uuid.UUID) (bool, error) 
 	return n > 0, mapErr(err)
 }
 
+// CountTrials 数 userIDs 里领过试用的人数（每人至多一条，按主键 user_id 查）。
+func (r *Repo) CountTrials(ctx context.Context, userIDs []uuid.UUID) (int, error) {
+	if len(userIDs) == 0 {
+		return 0, nil
+	}
+	var n int64
+	err := r.d.Conn(ctx).Model(&model.SubscriptionTrial{}).
+		Where("user_id IN ?", userIDs).Count(&n).Error
+	return int(n), mapErr(err)
+}
+
 // TrialUserIDs 返回领过注册试用的全部用户 id（每人终身一条，量级不超过用户数）。
 func (r *Repo) TrialUserIDs(ctx context.Context) ([]uuid.UUID, error) {
 	ids := []uuid.UUID{}

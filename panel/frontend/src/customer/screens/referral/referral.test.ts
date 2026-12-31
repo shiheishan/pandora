@@ -9,6 +9,7 @@ import {
   headline,
   inviteLink,
   inviteUsage,
+  refereeTrialText,
   parseWithdrawAmount,
   payoutError,
   payoutPrefill,
@@ -126,9 +127,9 @@ describe('佣金概况 schema', () => {
   it('邀请：max_uses 可为 null，invitees 不收 null；codes 与 max_codes 必填', () => {
     const invite = { code: 'ZW8KQ4TM', invited: 0, max_uses: null, created_at: '2026-09-01T00:00:00Z' }
     const code = { code: 'ZW8KQ4TM', status: 'active' as const, invited: 0, visits: 12, max_uses: null, created_at: '2026-09-01T00:00:00Z' }
-    expect(inviteSchema.parse({ invite, invitees: [], codes: [code], max_codes: 5, single_use: false }).invite.max_uses).toBeNull()
+    expect(inviteSchema.parse({ invite, invitees: [], codes: [code], max_codes: 5, single_use: false, referee_trial_hours: 0, referee_trial_left: 5 }).invite.max_uses).toBeNull()
     expect(inviteSchema.safeParse({ invite, invitees: null }).success).toBe(false)
-    expect(inviteSchema.safeParse({ invite, invitees: [], codes: [], max_codes: 5, single_use: false }).success).toBe(true)
+    expect(inviteSchema.safeParse({ invite, invitees: [], codes: [], max_codes: 5, single_use: false, referee_trial_hours: 0, referee_trial_left: 5 }).success).toBe(true)
   })
 })
 
@@ -186,6 +187,15 @@ describe('邀请横幅', () => {
       text: '一个链接只能邀请 1 位朋友，有人用它注册后，这里会换成新的。',
       exhausted: false,
     })
+  })
+})
+
+describe('老带新试用那一句', () => {
+  it('没开或没付过费不说；整天写天、否则写小时；名额送完换说法', () => {
+    expect(refereeTrialText({ referee_trial_hours: 0, referee_trial_left: 5 })).toBeNull()
+    expect(refereeTrialText({ referee_trial_hours: 72, referee_trial_left: 3 })).toBe('朋友用你的链接注册能免费试用 3 天，这个月还能送 3 位')
+    expect(refereeTrialText({ referee_trial_hours: 36, referee_trial_left: 1 })).toBe('朋友用你的链接注册能免费试用 36 小时，这个月还能送 1 位')
+    expect(refereeTrialText({ referee_trial_hours: 72, referee_trial_left: 0 })).toBe('这个月的免费试用名额送完了，下个月 1 日起朋友注册又能免费试用 3 天')
   })
 })
 

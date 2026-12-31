@@ -18,6 +18,7 @@ import {
   headline,
   inviteLink,
   inviteUsage,
+  refereeTrialText,
   withdrawBlock,
   withdrawClosedHere,
   withdrawClosedHint,
@@ -96,6 +97,7 @@ function InviteCard() {
       <InviteView
         title={headline(summary)}
         sub={summary && summary.direct_rate_bp > 0 ? SUB : undefined}
+        perk={closed ? undefined : (refereeTrialText(invite.data) ?? undefined)}
         code={code}
         note={closed ? '站点暂停注册，邀请链接暂时无法使用。' : usage?.text}
         warn={closed || usage?.exhausted}
@@ -110,9 +112,11 @@ function InviteCard() {
 
 const SUB = '对方用你的链接注册就算，付款后佣金记到这里'
 
-function InviteView({ title, sub, code, note, warn, onCopyLink, onCopyCode, onManage }: {
+function InviteView({ title, sub, perk, code, note, warn, onCopyLink, onCopyCode, onManage }: {
   title: string
   sub?: string
+  /** 朋友能免费试用的那一句（老带新试用开着时） */
+  perk?: string
   code: string
   note?: string
   warn?: boolean
@@ -125,6 +129,7 @@ function InviteView({ title, sub, code, note, warn, onCopyLink, onCopyCode, onMa
     <section className={CARD} aria-label="我的邀请链接">
       <h2 className="text-heading">{title}</h2>
       {sub && <p className="mt-1 text-label text-muted-foreground">{sub}</p>}
+      {perk && <p className="mt-2 text-body font-semibold text-pretty">{perk}</p>}
       <div className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-sunken p-1.5 pl-4">
         <code className="min-w-0 flex-1 font-sans text-body">
           <Truncate text={link.replace(/^https?:\/\//, '')} />

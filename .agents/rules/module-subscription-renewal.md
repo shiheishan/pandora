@@ -30,7 +30,7 @@ globs:
 - 叠加 `Stack`：只许一次性套餐、同一个套餐（版本须属于它）；total 行上限加上新版本的流量（饱和加，新版本不限就置不限），已用与送的量不动、不写重置日志；期末 `StackEnd`（原来永久就不变、新价永久则永久、否则 max(原到期, now) + N 天）；版本切到下单时的当前版本；已过期没停用的恢复成 active；事件 `renewed`（payload `mode: stack`）（`service/stack.go`）
 - 换套餐 `ChangePlan` 可以跨类型，周期从现在起按新价重开，`rebuildQuotas` 按新版本重建（`service/plan_change.go`）
 - 延期 `Extend`：救回折算 cycle 上限、走过到期日重对齐 day/month（`service/extend.go`）
-- 开通 `Provision`：按套餐类型建 cycle 或 total 流量行（`service/provision.go`）；注册试用 `GrantSignupTrial` 与它共用 `provisionAt`（指定起止），不建订单、不计佣，每人终身一次（`subscription_trials` 主键，只追加），套餐不可用时记日志跳过（`service/trial.go`）
+- 开通 `Provision`：按套餐类型建 cycle 或 total 流量行（`service/provision.go`）；注册试用 `GrantSignupTrial` 与它共用 `provisionAt`（指定起止），不建订单、不计佣，每人终身一次（`subscription_trials` 主键，只追加），套餐不可用时记日志跳过（`service/trial.go`）。试用的流量就是试用套餐的流量，不单独封顶：要限流量就建一个专用的隐藏试用套餐（单独封顶会和续费、配额滚动的上限重设打架：提前续费不重建配额，独立日、月窗口滚动不重设上限）
 - 试用标记（用户 10-21 定）：用户端 `MySubscriptions` 按本人一次 `repo.TrialSubscriptionIDs`（按 `subscription_trials.user_id` 主键）填 `IsTrial`，DTO `is_trial`；不放进 `summarize`，免得 order、giftcard 的 `ByUser` 每次多一条 SQL（`service/customer.go`、`repo/trials.go`）。后台用户详情、用户列表经 `AdminSubs`（`service/admin_reads.go`）整页一次 `TrialSubscriptionIDs` 批量填 identity `AdminSub.IsTrial`（DTO `is_trial`，列表与详情同一入口）
 - 后台终止 `AdminTerminate`（`service/terminate.go`）：续费窗口已关的，还有有效凭据或绑着没收回的授权（`repo.HasTerminateLeftovers`）时照常终止（吊销、解绑、通知名单）：自然关窗时绑着有效授权的不吊销链接（第 97 项），还在服务，后台要能停掉它；都没有了才回 `ErrAlreadyTerminated`（守卫 `TestAdminTerminateAfterNaturalClosePG`；两样残留各一例 `TestAdminTerminateEachLeftoverPG`）。终止过、又被旧版后台换出有效凭据的历史订阅，同样能再终止一次把凭据清掉。分销销毁 `ResellerDestroy` 不受影响：分销订阅不走 grant_only、关窗时照常吊销
 - 注销账号 `CloseUserSubscriptions`：identity 在注销事务里调，生效中的改 expired（到期截到现在）、关续费窗口、吊销全部凭据，提交后通知名单（`service/close.go`）

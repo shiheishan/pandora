@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import type { MockModule } from '../types.ts'
 import { BillingError, readStrict } from './billing.ts'
 import { gate, customerState, scenario, type CustomerState } from './fixtures.ts'
-import { personalCodeSingleUse } from './signup.ts'
+import { customerSignup, personalCodeSingleUse } from './signup.ts'
 import { mockNow, mockDate } from '../clock.ts'
 
 const DAY_MS = 86_400_000
@@ -312,6 +312,8 @@ export const referral: MockModule = {
         codes: sortInviteCodes(c.codes),
         max_codes: MAX_CODES,
         single_use: personalCodeSingleUse(),
+        referee_trial_hours: customerSignup().referee_trial_hours,
+        referee_trial_left: customerSignup().referee_trial_left,
       })
     },
 

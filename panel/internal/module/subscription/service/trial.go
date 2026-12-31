@@ -103,3 +103,9 @@ func (s *Service) GrantSignupTrial(ctx context.Context, userID, planID uuid.UUID
 		})
 	})
 }
+
+// TrialsAmong 数这些用户里领过注册试用的人数（identity 判邀请人这个月送出几个试用用）。
+func (s *Service) TrialsAmong(ctx context.Context, userIDs []uuid.UUID) (int, error) {
+	n, err := s.repo.CountTrials(ctx, userIDs)
+	return n, subErr(err)
+}

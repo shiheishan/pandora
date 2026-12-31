@@ -35,7 +35,8 @@ globs:
 ## 注册与登录设置（settings 的 signup 组）
 - 人机验证（reCAPTCHA v2 / v3、Turnstile）在注册第 1 步、找回密码第 1 步、邮件链接登录第 1 步校验（`captcha.go`），没开时不查；第三方校验接口连不上回 422 `fields.captcha`，不放行。服务商回的 `hostname` 必须是 settings `SiteURLAliases` 里某个地址的主机名（当前主域名、改之前的那个、配置的 `public_base_url`：改域名期间旧域名上打开的页面也是本站；一个都取不到时按不可用处理）；v3 的 `action` 必须与入口一致（`register`、`password_reset`、`mail_login`，前端 `getToken` 传同一个值）。注册第 1 步先做 IP 限额再调第三方（少打一次出站请求；代价是共用出口 IP 时不过人机验证的脚本也能耗光这个 IP 的注册额度，影响只限这个 IP）；找回与邮件链接第 1 步先过人机验证，再按邮箱限频（按邮箱的额度不能让没过人机验证的请求占用，否则换 IP 就能锁住别人的找回）。只看设置的拒绝排在这些之前：注册关闭、要验证邮箱而邮件暂停（注册第 1 步），没配 SMTP、邮件暂停（找回第 1 步）都在 IP 限额与人机验证之前直接回，不占额度、不打第三方（site-config 本就公开这些状态）。secret 只经 Sealer 封存，后台只回 `has_captcha_secret`。用户端入口页 CSP 的放行来源在 `panel/internal/app/customer_csp.go`。
 - 邮箱规则在 `signup_policy.go`：后缀白名单开时域名必须在名单里；Gmail 别名限制只管 gmail.com / googlemail.com 的 `.` 与 `+`。注册第 1 步按 IP 限额（缺省开、10 次 / 1 分钟、可关），路由上的 `reg_start` 只留全局维度。
-- 注册试用在 `CompleteRegistration` 的同一事务里调 `TrialGranter`，每人终身一次（`subscription_trials` 主键）；套餐不可用时 subscription 记日志跳过，不挡注册。
+- 注册试用在 `CompleteRegistration` 的同一事务里调 `TrialGranter`，每人终身一次（`subscription_trials` 主键）；套餐不可用时 subscription 记日志跳过，不挡注册。排在注册审计之后（老带新的同源检查要看到这次注册的来源地址）。
+- 老带新试用（`signup.trial_referral_only`，缺省关；`service/referral_trial.go`）：开着时试用只给用个人邀请码注册的人，且邀请人付过费（order 的 `HasPaidOrder`，经 `OpsOrders`）、邀请人本自然月（站点时区）送出不满 `ReferralTrialMonthlyMax`（5）个（月份只按邀请关系的 `bound_at` 切：本次注册算进它绑定的那个月，数那个月里绑定、且领过试用的人；拿按邀请人的事务级咨询锁后数；不另用发放时刻或进程时钟切月，否则月底等锁跨月时两边都漏计）、与被邀请人不同源（audit 的 `SharesSource`，与佣金同源复核同一个方法）；不满足照常注册、只是不送，原因只进 Info 日志「老带新试用不送」。后台发的无主邀请码不送。`GET v1/me/invite` 带 `referee_trial_hours`（开着且本人付过费时才非 0）与 `referee_trial_left`。关着时与以前一样人人送。
 - `signup.invite_never_expire` 关时个人邀请码用一次就失效（`ConsumeInvite(id, singleUse)`）；后台发的码不受影响。
 
 ## 邀请

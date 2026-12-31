@@ -40,8 +40,8 @@ func TestSignupDefaultsEmptyStore(t *testing.T) {
 	if !got.IPLimitEnabled || got.IPLimitCount != 10 || got.IPLimitWindowMinutes != 1 {
 		t.Fatalf("ip limit: en=%v count=%d window=%d", got.IPLimitEnabled, got.IPLimitCount, got.IPLimitWindowMinutes)
 	}
-	if got.TrialPlanID != nil || got.TrialHours != 0 {
-		t.Fatalf("trial: plan=%v hours=%d", got.TrialPlanID, got.TrialHours)
+	if got.TrialPlanID != nil || got.TrialHours != 0 || got.TrialReferralOnly {
+		t.Fatalf("trial: plan=%v hours=%d referral_only=%v", got.TrialPlanID, got.TrialHours, got.TrialReferralOnly)
 	}
 	if got.InviteMaxCodes != 5 || !got.InviteNeverExpire || got.MailLinkLogin {
 		t.Fatalf("invite/mail: max=%d never=%v mail=%v", got.InviteMaxCodes, got.InviteNeverExpire, got.MailLinkLogin)
@@ -136,14 +136,15 @@ func TestSetSignupWithTrialPlan(t *testing.T) {
 	ctx := context.Background()
 	plan := uuid.New().String()
 	hours := 48
-	if err := s.SetSignup(ctx, SignupUpdate{TrialPlanID: &plan, TrialHours: &hours}); err != nil {
+	on := true
+	if err := s.SetSignup(ctx, SignupUpdate{TrialPlanID: &plan, TrialHours: &hours, TrialReferralOnly: &on}); err != nil {
 		t.Fatalf("set: %v", err)
 	}
 	got, err := s.Signup(ctx)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.TrialPlanID == nil || got.TrialPlanID.String() != plan || got.TrialHours != 48 {
-		t.Fatalf("trial: plan=%v hours=%d", got.TrialPlanID, got.TrialHours)
+	if got.TrialPlanID == nil || got.TrialPlanID.String() != plan || got.TrialHours != 48 || !got.TrialReferralOnly {
+		t.Fatalf("trial: plan=%v hours=%d referral_only=%v", got.TrialPlanID, got.TrialHours, got.TrialReferralOnly)
 	}
 }

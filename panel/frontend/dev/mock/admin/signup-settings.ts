@@ -24,6 +24,7 @@ interface State {
   ip_limit_window_minutes: number
   trial_plan_id: string | null
   trial_hours: number
+  trial_referral_only: boolean
   invite_max_codes: number
   invite_never_expire: boolean
   mail_link_login: boolean
@@ -44,6 +45,7 @@ const state: State = {
   ip_limit_window_minutes: 1,
   trial_plan_id: null,
   trial_hours: 0,
+  trial_referral_only: false,
   invite_max_codes: 5,
   invite_never_expire: true,
   mail_link_login: false,
@@ -64,6 +66,7 @@ const ALLOWED_KEYS = new Set([
   'ip_limit_window_minutes',
   'trial_plan_id',
   'trial_hours',
+  'trial_referral_only',
   'invite_max_codes',
   'invite_never_expire',
   'mail_link_login',
@@ -239,6 +242,7 @@ async function setSignup(ctx: MockContext): Promise<MockResult> {
   if ('trial_hours' in body && typeof body.trial_hours === 'number') {
     state.trial_hours = body.trial_hours
   }
+  if ('trial_referral_only' in body) state.trial_referral_only = Boolean(body.trial_referral_only)
   if ('invite_max_codes' in body && typeof body.invite_max_codes === 'number') {
     state.invite_max_codes = body.invite_max_codes
   }

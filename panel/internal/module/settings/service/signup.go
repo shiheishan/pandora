@@ -32,6 +32,7 @@ const (
 	keySignupIPLimitWindow        = "signup.ip_limit_window_minutes"
 	keySignupTrialPlanID          = "signup.trial_plan_id"
 	keySignupTrialHours           = "signup.trial_hours"
+	keySignupTrialReferralOnly    = "signup.trial_referral_only" // bool，缺省 false：开着时试用只给带个人邀请码注册、且过了防刷检查的人（identity 判）
 	keySignupInviteMaxCodes       = "signup.invite_max_codes"
 	keySignupInviteNeverExpire    = "signup.invite_never_expire"
 	keySignupMailLinkLogin        = "signup.mail_link_login"
@@ -79,6 +80,7 @@ var signupKeys = []string{
 	keySignupRecaptchaV3Threshold,
 	keySignupTrialHours,
 	keySignupTrialPlanID,
+	keySignupTrialReferralOnly,
 }
 
 var emailSuffixPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
@@ -100,9 +102,11 @@ type Signup struct {
 	IPLimitWindowMinutes        int
 	TrialPlanID                 *uuid.UUID
 	TrialHours                  int
-	InviteMaxCodes              int
-	InviteNeverExpire           bool
-	MailLinkLogin               bool
+	// TrialReferralOnly 为真时试用只给带个人邀请码注册的人，且邀请人付过费、本月送出不满 5 个、和被邀请人不同源（identity 判）
+	TrialReferralOnly bool
+	InviteMaxCodes    int
+	InviteNeverExpire bool
+	MailLinkLogin     bool
 }
 
 // CaptchaEnabled 报告是否开了人机验证（provider 非空）。
@@ -136,6 +140,7 @@ type SignupUpdate struct {
 	IPLimitWindowMinutes        *int
 	TrialPlanID                 *string
 	TrialHours                  *int
+	TrialReferralOnly           *bool
 	InviteMaxCodes              *int
 	InviteNeverExpire           *bool
 	MailLinkLogin               *bool
@@ -272,6 +277,10 @@ func decodeSignup(vals map[string]json.RawMessage, openSecret func(enc string) s
 	if trialHours < 0 || trialHours > SignupMaxTrialHours {
 		return Signup{}, fmt.Errorf("设置 %s 的值 %d 超出范围", keySignupTrialHours, trialHours)
 	}
+	trialReferralOnly, err := decodeOr(vals, keySignupTrialReferralOnly, false)
+	if err != nil {
+		return Signup{}, err
+	}
 	inviteMax, err := decodeOr(vals, keySignupInviteMaxCodes, defaultSignupInviteMaxCodes)
 	if err != nil {
 		return Signup{}, err
@@ -303,6 +312,7 @@ func decodeSignup(vals map[string]json.RawMessage, openSecret func(enc string) s
 		IPLimitWindowMinutes:        ipWindow,
 		TrialPlanID:                 trialPlanID,
 		TrialHours:                  trialHours,
+		TrialReferralOnly:           trialReferralOnly,
 		InviteMaxCodes:              inviteMax,
 		InviteNeverExpire:           inviteNever,
 		MailLinkLogin:               mailLink,
@@ -367,6 +377,7 @@ func signupMap(v Signup) map[string]any {
 		keySignupIPLimitWindow:        v.IPLimitWindowMinutes,
 		keySignupTrialPlanID:          plan,
 		keySignupTrialHours:           v.TrialHours,
+		keySignupTrialReferralOnly:    v.TrialReferralOnly,
 		keySignupInviteMaxCodes:       v.InviteMaxCodes,
 		keySignupInviteNeverExpire:    v.InviteNeverExpire,
 		keySignupMailLinkLogin:        v.MailLinkLogin,
@@ -484,6 +495,9 @@ func mergeSignupUpdate(old Signup, u SignupUpdate) Signup {
 	}
 	if u.TrialHours != nil {
 		v.TrialHours = *u.TrialHours
+	}
+	if u.TrialReferralOnly != nil {
+		v.TrialReferralOnly = *u.TrialReferralOnly
 	}
 	if u.InviteMaxCodes != nil {
 		v.InviteMaxCodes = *u.InviteMaxCodes

@@ -43,6 +43,7 @@ func TestFormatPaid(t *testing.T) {
 }
 
 type fakeExportOpsOrders struct {
+	paid        map[uuid.UUID]bool // HasPaidOrder：老带新试用的「邀请人付过费」
 	stats       map[uuid.UUID]OrderStat
 	recent      map[uuid.UUID][]AdminOrderRow
 	recentCalls int
@@ -50,6 +51,10 @@ type fakeExportOpsOrders struct {
 }
 
 var _ OpsOrders = (*fakeExportOpsOrders)(nil)
+
+func (f *fakeExportOpsOrders) HasPaidOrder(_ context.Context, userID uuid.UUID) (bool, error) {
+	return f.paid[userID], nil
+}
 
 func (f *fakeExportOpsOrders) UserOrderStats(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]OrderStat, error) {
 	out := make(map[uuid.UUID]OrderStat)

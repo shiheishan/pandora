@@ -32,6 +32,7 @@ describe('mock api · customer referral', () => {
     const body = inviteSchema.parse(await res.json())
     expect(body.max_codes).toBe(5)
     expect(body.single_use).toBe(false)
+    expect(body.referee_trial_hours).toBe(0)
     expect(body.codes.length).toBeGreaterThan(0)
     expect(body.codes[0]).toMatchObject({ visits: expect.any(Number) })
     // active 在前：第一个非 active 的码之后不再出现 active

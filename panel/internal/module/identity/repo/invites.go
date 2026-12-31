@@ -150,3 +150,26 @@ func (r *Repo) Invitees(ctx context.Context, referrerID uuid.UUID, limit int) ([
 	}
 	return rows, nil
 }
+
+// LockReferralTrials 拿「这个邀请人本月送试用」的事务级咨询锁：同一邀请人的几笔注册并发时逐个数名额，不会一起超过上限。
+func (r *Repo) LockReferralTrials(ctx context.Context, referrerID uuid.UUID) error {
+	return r.d.Conn(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended('identity:referral_trial:' || ?::text, 0))", referrerID).Error
+}
+
+// RefereeIDsBoundIn 是这个邀请人在 [from, to) 里绑定的被邀请人（referrals_referrer_idx）。
+func (r *Repo) RefereeIDsBoundIn(ctx context.Context, referrerID uuid.UUID, from, to time.Time) ([]uuid.UUID, error) {
+	ids := []uuid.UUID{}
+	err := r.d.Conn(ctx).Model(&model.Referral{}).
+		Where("referrer_user_id = ? AND bound_at >= ? AND bound_at < ?", referrerID, from, to).Pluck("referee_user_id", &ids).Error
+	return ids, mapErr(err)
+}
+
+// ReferralBoundAt 是这个被邀请人的邀请关系绑定时刻；没有邀请关系回 false。
+func (r *Repo) ReferralBoundAt(ctx context.Context, refereeID uuid.UUID) (time.Time, bool, error) {
+	var at []time.Time
+	err := r.d.Conn(ctx).Model(&model.Referral{}).Where("referee_user_id = ?", refereeID).Pluck("bound_at", &at).Error
+	if err != nil || len(at) == 0 {
+		return time.Time{}, false, mapErr(err)
+	}
+	return at[0], true, nil
+}

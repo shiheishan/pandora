@@ -280,17 +280,18 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 				return ErrInviteInvalid
 			}
 		}
-		if cfg.TrialHours > 0 && cfg.TrialPlanID != nil {
-			g, err := s.needTrials()
-			if err != nil {
-				return err
-			}
-			if err := g.GrantSignupTrial(ctx, u.ID, *cfg.TrialPlanID, cfg.TrialHours); err != nil {
-				return err
-			}
-		}
 		if err := s.writeSelfAudit(ctx, u.ID, auditsvc.Event{Action: ActionRegistered}); err != nil {
 			return err
+		}
+		// 试用排在注册审计之后：老带新的同源检查要看到这次注册的来源地址
+		if cfg.TrialHours > 0 && cfg.TrialPlanID != nil {
+			var referrer *uuid.UUID
+			if sess.InviteCodeID != nil {
+				referrer = inv.OwnerUserID
+			}
+			if err := s.grantSignupTrial(ctx, cfg, u.ID, referrer); err != nil {
+				return err
+			}
 		}
 		if err := webhookevents.Emit(ctx, s.events, "user.registered", "user.registered:"+u.ID.String(), map[string]any{"event": "user.registered", "user_id": u.ID.String(), "email": u.Email}); err != nil {
 			return err

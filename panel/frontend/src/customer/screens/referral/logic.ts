@@ -77,6 +77,18 @@ export function inviteUsage(data: Pick<Invite, 'invite' | 'single_use'>): { text
   }
 }
 
+/**
+ * 邀请卡上「朋友能免费试用」那一句：后台开着老带新试用、自己付过费时才有（referee_trial_hours > 0）；
+ * 整天数写「N 天」，否则写小时；本月名额送完时换成说明，下月 1 日起恢复。
+ */
+export function refereeTrialText(data: Pick<Invite, 'referee_trial_hours' | 'referee_trial_left'>): string | null {
+  const h = data.referee_trial_hours
+  if (h <= 0) return null
+  const span = h % 24 === 0 ? `${h / 24} 天` : `${h} 小时`
+  if (data.referee_trial_left <= 0) return `这个月的免费试用名额送完了，下个月 1 日起朋友注册又能免费试用 ${span}`
+  return `朋友用你的链接注册能免费试用 ${span}，这个月还能送 ${data.referee_trial_left} 位`
+}
+
 /** 元 → 分；最多两位小数，不低于最低提现额、不超过可用佣金（后端同样校验，这里先挡一道） */
 export function parseWithdrawAmount(input: string, limits: { min: number; available: number }): { cents: number } | { error: string } {
   const text = input.trim()

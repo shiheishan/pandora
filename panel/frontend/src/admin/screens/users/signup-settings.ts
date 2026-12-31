@@ -18,6 +18,7 @@ export const signupSettingsSchema = z.object({
   ip_limit_window_minutes: z.number().int(),
   trial_plan_id: z.string().nullable(),
   trial_hours: z.number().int(),
+  trial_referral_only: z.boolean(),
   invite_max_codes: z.number().int(),
   invite_never_expire: z.boolean(),
   mail_link_login: z.boolean(),
@@ -40,6 +41,7 @@ export interface SignupForm {
   ip_limit_window_minutes: string
   trial_plan_id: string
   trial_hours: string
+  trial_referral_only: boolean
   invite_max_codes: string
   invite_never_expire: boolean
   mail_link_login: boolean
@@ -102,6 +104,7 @@ export function signupFormFrom(s: SignupSettings): SignupForm {
     ip_limit_window_minutes: String(s.ip_limit_window_minutes),
     trial_plan_id: s.trial_plan_id ?? '',
     trial_hours: String(s.trial_hours),
+    trial_referral_only: s.trial_referral_only,
     invite_max_codes: String(s.invite_max_codes),
     invite_never_expire: s.invite_never_expire,
     mail_link_login: s.mail_link_login,
@@ -184,6 +187,8 @@ export function signupBody(form: SignupForm, saved: SignupSettings): { body: Rec
 
   const trialHours = parseIntField(form.trial_hours, 'trial_hours', 0, 8760, '试用时长需在 0 到 8760 小时之间', errors)
   if (trialHours !== null && trialHours !== saved.trial_hours) body.trial_hours = trialHours
+
+  if (form.trial_referral_only !== saved.trial_referral_only) body.trial_referral_only = form.trial_referral_only
 
   const inviteMax = parseIntField(form.invite_max_codes, 'invite_max_codes', 1, 50, '邀请码上限需在 1 到 50 之间', errors)
   if (inviteMax !== null && inviteMax !== saved.invite_max_codes) body.invite_max_codes = inviteMax

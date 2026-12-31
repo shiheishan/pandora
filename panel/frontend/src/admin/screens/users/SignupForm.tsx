@@ -231,6 +231,10 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
           <SettingLine label="试用时长" hint="0 表示关闭" htmlFor={`${id}-trial`}>
             <Input id={`${id}-trial`} suffix="小时" inputMode="numeric" {...form.text('trial_hours')} />
           </SettingLine>
+          {/* 每月 5 位与后端 identity 的 ReferralTrialMonthlyMax 一致；每次注册现读设置，保存后立即生效 */}
+          <SettingLine toggle label="只给带邀请码注册的人" hint="邀请人须付过费，每月限 5 位，同源不送">
+            <Switch aria-label="只给带邀请码注册的人" {...form.toggle('trial_referral_only')} />
+          </SettingLine>
         </SettingLines>
       </Card>
 

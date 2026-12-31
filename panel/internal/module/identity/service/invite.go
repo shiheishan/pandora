@@ -118,10 +118,15 @@ func (s *Service) MyInviteCodes(ctx context.Context, userID uuid.UUID) (MyInvite
 			CreatedAt: row.CreatedAt,
 		})
 	}
+	trial, err := s.refereeTrialFor(ctx, cfg, userID)
+	if err != nil {
+		return MyInviteCodes{}, err
+	}
 	return MyInviteCodes{
-		Codes:     codes,
-		MaxCodes:  cfg.InviteMaxCodes,
-		SingleUse: personalCodeSingleUse(cfg),
+		Codes:        codes,
+		MaxCodes:     cfg.InviteMaxCodes,
+		SingleUse:    personalCodeSingleUse(cfg),
+		RefereeTrial: trial,
 	}, nil
 }
 

@@ -29,6 +29,19 @@ func (f *fakeTrials) GrantSignupTrial(_ context.Context, userID, planID uuid.UUI
 	return nil
 }
 
+// TrialsAmong 数 userIDs 里经本假端口开过试用的。
+func (f *fakeTrials) TrialsAmong(_ context.Context, userIDs []uuid.UUID) (int, error) {
+	n := 0
+	for _, c := range f.calls {
+		for _, id := range userIDs {
+			if c.userID == id {
+				n++
+			}
+		}
+	}
+	return n, nil
+}
+
 // signupAdminCtx 建一个管理员并返回以他登录的上下文（改设置要写审计）。
 func signupAdminCtx(t *testing.T, e *env, ctx context.Context) context.Context {
 	t.Helper()

@@ -11,6 +11,8 @@ import (
 // TrialGranter 由 subscription 实现。
 type TrialGranter interface {
 	GrantSignupTrial(ctx context.Context, userID, planID uuid.UUID, hours int) error
+	// TrialsAmong 数 userIDs 里领过注册试用的人数（老带新试用的每月名额）
+	TrialsAmong(ctx context.Context, userIDs []uuid.UUID) (int, error)
 }
 
 // AccountCloser 由 subscription 实现：注销时停掉该用户全部订阅，返回停掉的份数。

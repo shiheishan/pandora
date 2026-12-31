@@ -3,7 +3,7 @@ import { onScenarioChange } from './scenario.ts'
 
 // ---------------------------------------------------------------------------
 // 用户端假后端的注册与发信配置：GET v1/site-config、v1/signup-config、注册 / 找回 / 邮件登录第 1 步、
-// GET v1/me/invite 的 single_use 都按它回。
+// GET v1/me/invite 的 single_use、referee_trial_hours、referee_trial_left 都按它回。
 // 缺省与 Go 一致：开放注册、不验证邮箱、邀请码永不失效、两个降级开关都没停用。
 // 两处是演示环境的取舍（Go 缺省不同，真实环境由后台决定）：当作已配好发信（password_reset 为真）、
 // 开了邮件链接登录（Go 的 signup.mail_link_login 缺省关），好让找回密码与邮件登录在演示里能走。
@@ -28,6 +28,10 @@ export interface CustomerSignup {
   mail_link_login: boolean
   /** 设置「邮箱后缀白名单」生效时的名单；空表示不限 */
   email_suffixes: string[]
+  /** 老带新试用（后台「只给带邀请码注册的人」开着、且本人付过费）：朋友能试用多少小时，0 = 不送（Go 缺省关） */
+  referee_trial_hours: number
+  /** 本月还能送几位（每人每月 5 位） */
+  referee_trial_left: number
 }
 
 const DEFAULTS: CustomerSignup = {
@@ -38,6 +42,8 @@ const DEFAULTS: CustomerSignup = {
   invite_never_expire: true,
   mail_link_login: true,
   email_suffixes: [],
+  referee_trial_hours: 0,
+  referee_trial_left: 5,
 }
 
 let state: CustomerSignup = { ...DEFAULTS }
@@ -56,6 +62,8 @@ export const effectiveRegistrationMode = (): RegistrationMode => (state.registra
 export const personalCodeSingleUse = (): boolean => !state.invite_never_expire
 
 const BOOL_KEYS = ['email_verification', 'registration_paused', 'mail_paused', 'invite_never_expire', 'mail_link_login'] as const
+
+const NUM_KEYS = ['referee_trial_hours', 'referee_trial_left'] as const
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 
@@ -81,6 +89,8 @@ export function patchCustomerSignup(body: Json): Record<string, string> | null {
       if (!isStrings(v)) fields[k] = '必须是字符串数组'
     } else if ((BOOL_KEYS as readonly string[]).includes(k)) {
       if (typeof v !== 'boolean') fields[k] = '必须是布尔值'
+    } else if ((NUM_KEYS as readonly string[]).includes(k)) {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) fields[k] = '必须是非负整数'
     } else {
       fields[k] = '不认识的字段'
     }
@@ -90,6 +100,7 @@ export function patchCustomerSignup(body: Json): Record<string, string> | null {
   if (typeof body.registration_mode === 'string') next.registration_mode = body.registration_mode as RegistrationMode
   if (isStrings(body.email_suffixes)) next.email_suffixes = body.email_suffixes
   for (const k of BOOL_KEYS) if (typeof body[k] === 'boolean') next[k] = body[k]
+  for (const k of NUM_KEYS) if (typeof body[k] === 'number') next[k] = body[k]
   state = next
   return null
 }

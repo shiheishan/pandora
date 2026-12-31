@@ -34,6 +34,7 @@ describe('mock api · admin signup settings', () => {
       ip_limit_window_minutes: 1,
       trial_plan_id: null,
       trial_hours: 0,
+      trial_referral_only: false,
       invite_max_codes: 5,
       invite_never_expire: true,
       mail_link_login: false,
@@ -52,6 +53,14 @@ describe('mock api · admin signup settings', () => {
     expect(getRes.status).toBe(200)
     const getData = signupSettingsSchema.parse(await json(getRes))
     expect(getData.invite_max_codes).toBe(12)
+  })
+
+  it('老带新开关能存、GET 读得回', async () => {
+    const ok = await call('POST', '/v1/settings/signup', { trial_referral_only: true })
+    expect(ok.status).toBe(200)
+    expect(signupSettingsSchema.parse(await json(ok)).trial_referral_only).toBe(true)
+    const back = signupSettingsSchema.parse(await json(await call('GET', '/v1/settings/signup')))
+    expect(back.trial_referral_only).toBe(true)
   })
 
   it('ip_limit_count: 0 回 422 且 fields.ip_limit_count', async () => {

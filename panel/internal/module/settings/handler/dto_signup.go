@@ -20,6 +20,7 @@ type signupResponse struct {
 	IPLimitWindowMinutes        int      `json:"ip_limit_window_minutes"`
 	TrialPlanID                 *string  `json:"trial_plan_id"`
 	TrialHours                  int      `json:"trial_hours"`
+	TrialReferralOnly           bool     `json:"trial_referral_only"`
 	InviteMaxCodes              int      `json:"invite_max_codes"`
 	InviteNeverExpire           bool     `json:"invite_never_expire"`
 	MailLinkLogin               bool     `json:"mail_link_login"`
@@ -40,6 +41,7 @@ type setSignupRequest struct {
 	IPLimitWindowMinutes        *int      `json:"ip_limit_window_minutes"`
 	TrialPlanID                 *string   `json:"trial_plan_id"`
 	TrialHours                  *int      `json:"trial_hours"`
+	TrialReferralOnly           *bool     `json:"trial_referral_only"`
 	InviteMaxCodes              *int      `json:"invite_max_codes"`
 	InviteNeverExpire           *bool     `json:"invite_never_expire"`
 	MailLinkLogin               *bool     `json:"mail_link_login"`
@@ -98,6 +100,7 @@ func signupToResponse(s service.Signup, mailConfigured bool) signupResponse {
 		IPLimitWindowMinutes:        s.IPLimitWindowMinutes,
 		TrialPlanID:                 trialPlanID,
 		TrialHours:                  s.TrialHours,
+		TrialReferralOnly:           s.TrialReferralOnly,
 		InviteMaxCodes:              s.InviteMaxCodes,
 		InviteNeverExpire:           s.InviteNeverExpire,
 		MailLinkLogin:               s.MailLinkLogin,
@@ -141,6 +144,7 @@ func (h *Handler) setSignup(c *gin.Context) {
 		IPLimitWindowMinutes:        req.IPLimitWindowMinutes,
 		TrialPlanID:                 req.TrialPlanID,
 		TrialHours:                  req.TrialHours,
+		TrialReferralOnly:           req.TrialReferralOnly,
 		InviteMaxCodes:              req.InviteMaxCodes,
 		InviteNeverExpire:           req.InviteNeverExpire,
 		MailLinkLogin:               req.MailLinkLogin,

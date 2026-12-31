@@ -143,6 +143,10 @@ type myInviteResponse struct {
 	Codes     []inviteCodeResponse `json:"codes"`
 	MaxCodes  int                  `json:"max_codes"`
 	SingleUse bool                 `json:"single_use"`
+	// RefereeTrialHours 是朋友用这个链接注册能免费试用多少小时，0 = 不送（后台没开老带新试用，或自己还没付过费）
+	RefereeTrialHours int `json:"referee_trial_hours"`
+	// RefereeTrialLeft 是这个月还能送几位（每人每月 5 位）
+	RefereeTrialLeft int `json:"referee_trial_left"`
 }
 
 const (
@@ -168,8 +172,10 @@ func myInviteFrom(inv service.Invite, invitees []service.Invitee, codes service.
 			MaxUses:   inv.MaxUses,
 			CreatedAt: inv.CreatedAt,
 		},
-		MaxCodes:  codes.MaxCodes,
-		SingleUse: codes.SingleUse,
+		MaxCodes:          codes.MaxCodes,
+		SingleUse:         codes.SingleUse,
+		RefereeTrialHours: codes.RefereeTrial.Hours,
+		RefereeTrialLeft:  codes.RefereeTrial.Left,
 	}
 	out.Invitees = make([]inviteeResponse, len(invitees))
 	out.Codes = make([]inviteCodeResponse, len(codes.Codes))

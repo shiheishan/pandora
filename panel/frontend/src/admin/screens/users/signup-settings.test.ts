@@ -23,6 +23,7 @@ const saved: SignupSettings = {
   ip_limit_window_minutes: 1,
   trial_plan_id: null,
   trial_hours: 0,
+  trial_referral_only: false,
   invite_max_codes: 5,
   invite_never_expire: true,
   mail_link_login: false,
@@ -85,6 +86,13 @@ describe('signupBody', () => {
     const form = signupFormFrom(withTrial)
     form.trial_plan_id = ''
     expect(signupBody(form, withTrial)).toEqual({ body: { trial_plan_id: '' } })
+  })
+
+  it('老带新开关只在改了时发', () => {
+    const form = signupFormFrom(saved)
+    form.trial_referral_only = true
+    expect(signupBody(form, saved)).toEqual({ body: { trial_referral_only: true } })
+    expect(signupBody(signupFormFrom({ ...saved, trial_referral_only: true }), { ...saved, trial_referral_only: true })).toEqual({ body: {} })
   })
 })
 
