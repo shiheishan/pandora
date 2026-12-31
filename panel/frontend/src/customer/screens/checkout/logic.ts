@@ -99,10 +99,17 @@ export function quoteRequest(t: Target, held: readonly Subscription[], coupon: s
 
 export { defaultTier, sortTiers } from '../common/quote'
 
+/** 从选购页带进确认页、过落点页时要原样带下去的两个参数：选的时长（价格）与点了「使用」的券 */
+export interface Carried {
+  price: string | null
+  coupon: string | null
+}
+
 /** 从 landings 选项跳到确认页地址 */
-export function landingHref(planId: string, l: Landing, price: string | null): string {
+export function landingHref(planId: string, l: Landing, keep: Carried): string {
   const q: Record<string, string> = {}
-  if (price) q.price = price
+  if (keep.price) q.price = keep.price
+  if (keep.coupon) q.coupon = keep.coupon
   switch (l.mode) {
     case 'new':
       return href('/checkout', { new: planId, ...q })

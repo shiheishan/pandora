@@ -122,6 +122,31 @@ export function couponState(status: string): { switchable: boolean; on: boolean;
 /** 批次标签：name 与 code 不同才显示（后端没有 batch 概念，靠同名归批） */
 export const couponBatchLabel = (c: Pick<Coupon, 'code' | 'name'>) => (c.name && c.name !== c.code ? c.name : '')
 
+/** 券在用户端展示给哪几类人：值与顺序同后端 promo/service/offers.go 的 Audience*（对象按每张券的门槛分别判） */
+export const COUPON_AUDIENCES = [
+  { value: 'new', label: '新客', hint: '没付过钱的人' },
+  { value: 'lapsed', label: '已过期', hint: '付过钱，现在没有生效中的套餐' },
+  { value: 'monthly', label: '月付在用', hint: '套餐都是月付，每月付的钱低于这张券的门槛' },
+  { value: 'other', label: '其他在用', hint: '其余有生效套餐的人，买的本来就够门槛' },
+] as const
+
+/** 打开展示时缺省勾的三类：不弹给本来就会按这个价买的人 */
+export const DEFAULT_COUPON_AUDIENCE: readonly string[] = ['new', 'lapsed', 'monthly']
+
+/** 勾或取消一类，结果按固定顺序排（与后端回来的顺序一致，才比得出改没改） */
+export function toggleAudience(picked: readonly string[], value: string, on: boolean): string[] {
+  return COUPON_AUDIENCES.map((a) => a.value as string).filter((v) => (v === value ? on : picked.includes(v)))
+}
+
+export const sameAudience = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v) => b.includes(v))
+
+/** 列表与详情里的一句：不展示为空串，四类全勾写「所有人」 */
+export function audienceLabel(audience: readonly string[]): string {
+  const hit = COUPON_AUDIENCES.filter((a) => audience.includes(a.value))
+  if (hit.length === 0) return ''
+  return hit.length === COUPON_AUDIENCES.length ? '所有人' : hit.map((a) => a.label).join('、')
+}
+
 export interface CouponForm {
   code: string
   prefix: string

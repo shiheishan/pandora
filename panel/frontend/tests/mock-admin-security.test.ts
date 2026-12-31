@@ -221,8 +221,8 @@ describe('mock api · admin security and operations', () => {
   it('orders switches by code and refuses what the database constraints refuse', async () => {
     const raw = await json(await call('GET', '/v1/switches'))
     const list = switchesResponse.parse(raw).switches
-    expect(list).toHaveLength(19)
-    expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'behavior.tracking', 'billing.checkout', 'marketing.giftcard.redeem', 'node.geosite_fetch', 'notify.defense_telegram', 'notify.email', 'release.admin.mcp', 'release.billing.node_shop', 'release.billing.onchain', 'release.billing.traffic_boost', 'release.reseller.gift_cards', 'release.security.insider_group', 'release.security.watch_groups', 'release.subscription.legacy_link', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch'])
+    expect(list).toHaveLength(20)
+    expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'behavior.tracking', 'billing.checkout', 'marketing.giftcard.redeem', 'node.geosite_fetch', 'notify.defense_telegram', 'notify.email', 'release.admin.mcp', 'release.billing.node_shop', 'release.billing.onchain', 'release.billing.traffic_boost', 'release.marketing.coupon_offers', 'release.reseller.gift_cards', 'release.security.insider_group', 'release.security.watch_groups', 'release.subscription.legacy_link', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch'])
     expect(list.find((s) => s.code === 'release.reseller.gift_cards')).toMatchObject({ enabled: false })
     // 00209：会留下用户行踪或出网的三项，新装是暂停的
     expect(list.filter((s) => s.code.startsWith('security.')).every((s) => !s.enabled && s.reason)).toBe(true)
@@ -251,7 +251,7 @@ describe('mock api · admin security and operations', () => {
   it('keeps release-switch account lists with the same rules and messages as Go', async () => {
     const one = async (code: string) => switchesResponse.parse(await json(await call('GET', '/v1/switches'))).switches.find((s) => s.code === code)!
     const scoped = (await switchesResponse.parse(await json(await call('GET', '/v1/switches'))).switches).filter((s) => s.account_scoped).map((s) => s.code)
-    expect(scoped).toEqual(['release.billing.node_shop', 'release.billing.onchain', 'release.billing.traffic_boost', 'release.reseller.gift_cards'])
+    expect(scoped).toEqual(['release.billing.node_shop', 'release.billing.onchain', 'release.billing.traffic_boost', 'release.marketing.coupon_offers', 'release.reseller.gift_cards'])
     // 种子：独立节点名单里一个正常账号、一个已停用的
     expect((await one('release.billing.node_shop')).accounts.map((a) => a.active)).toEqual([true, false])
 

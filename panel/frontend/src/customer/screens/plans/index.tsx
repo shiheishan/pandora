@@ -8,6 +8,7 @@ import { Icon } from '../../kit'
 import { LoadError, Slot } from '../common/Blocks'
 import { boostRow } from '../common/card-text'
 import { listable, usePlans, type PeriodKey, type PlanKind } from '../common/catalog'
+import { offerFits, useCouponOffers } from '../common/coupon-offers'
 import { useHoldings, type Holdings } from '../common/holdings'
 import { useNodeShop } from '../common/node-shop'
 import { SampleOffers } from '../common/OfferCard'
@@ -16,6 +17,7 @@ import { periodName } from '../common/PlanCard'
 import { useSubscriptionUsage } from '../common/subscriptions'
 import { defaultPeriod, onceFrom, periodChoices, withPeriod } from './labels'
 import { NodeList } from './NodeList'
+import { OfferBar } from './OfferBar'
 import { OnceList } from './OnceList'
 import { TimeList } from './TimeList'
 
@@ -87,6 +89,8 @@ export default function Plans() {
   const h = useHoldings()
   const plans = usePlans()
   const shop = useNodeShop()
+  // 展示券：读失败、没有（含发布开关关着）都当作没有，不挡套餐
+  const offers = useCouponOffers()
   // 日期按切日时区显示（screens-customer.md「日期显示」），取第一份的按日用量（我的套餐已拉过，同键共用缓存）
   const tz = useSubscriptionUsage(h.held[0]?.id).data?.timezone
   // 总是写明 kind：缺省值随持有变（只持有一次性时缺省是一次性），省掉就切不回「按时间」
@@ -107,7 +111,8 @@ export default function Plans() {
   // 只有一类时忽略地址里的 kind，直接列那一类
   const kind: ListKind = showTabs && isListKind(asked) && catalogKinds.has(asked) ? asked : defaultKind(h.held, catalogKinds)
 
-  if (h.subs.isPending || plans.isPending) return <PlansSkeleton />
+  // 等展示券回来再画：晚到的横条会把卡片往下推（设计规范第 16 节）
+  if (h.subs.isPending || plans.isPending || offers.isPending) return <PlansSkeleton />
   if (h.subs.isError) return <LoadError error={h.subs.error} onRetry={() => void h.subs.refetch()} what="套餐" />
   if (plans.isError) return <LoadError error={plans.error} onRetry={() => void plans.refetch()} what="套餐" />
 
@@ -115,9 +120,15 @@ export default function Plans() {
   // 按时间页签按所选时长筛：没有这一档的套餐不列
   const timed = withPeriod(list, period)
   const shownPlans = kind === 'subscription' ? timed : list
+  // 选用的券记在地址里（?coupon=），卡片上的按钮带着它进确认页；只认还在展示的券，限定了套餐的只带给那些套餐
+  const shownOffers = offers.data ?? []
+  const pickedOffer = shownOffers.find((o) => o.code === query.get('coupon')) ?? null
+  const pickOffer = (code: string | null) => navigate('/plans', { query: { ...Object.fromEntries(query), coupon: code }, replace: true })
+  const couponFor = (planId: string) => (pickedOffer && offerFits(pickedOffer, planId) ? pickedOffer.code : null)
   return (
     <div>
       <Slot name="customer.plans.notice" />
+      {kind !== 'node' && <OfferBar offers={shownOffers} picked={pickedOffer?.code ?? null} onPick={pickOffer} />}
       <div data-slot="plans-toolbar" className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         {showTabs && (
           <Segmented
@@ -140,11 +151,11 @@ export default function Plans() {
         <Empty title="暂时没有可买的套餐" description="新套餐上架后会出现在这里。" />
       ) : kind === 'subscription' ? (
         <div key="subscription">
-          <TimeList plans={timed} h={h} period={period} />
+          <TimeList plans={timed} h={h} period={period} couponFor={couponFor} />
           <BoostEntry held={h.held} />
         </div>
       ) : (
-        <OnceList key="one_time" plans={list} h={h} />
+        <OnceList key="one_time" plans={list} h={h} couponFor={couponFor} />
       )}
     </div>
   )

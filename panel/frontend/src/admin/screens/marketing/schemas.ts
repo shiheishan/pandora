@@ -50,6 +50,8 @@ export const couponSchema = z.object({
   status: z.string(),
   created_at: iso,
   discounted_total: z.number(),
+  /** 在用户端展示给哪几类人（new / lapsed / monthly / other）；空数组 = 不展示 */
+  display_audience: z.array(z.string()),
 })
 export const couponsResponse = z.object({ coupons: z.array(couponSchema), total: z.number() })
 export type Coupon = z.output<typeof couponSchema>
