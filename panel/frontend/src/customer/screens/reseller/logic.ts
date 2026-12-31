@@ -69,12 +69,15 @@ export interface QuotaLeft {
 }
 
 /**
- * 开 n 份原价 retail（分）的合计（分）：先吃额度，用完回到平时折扣 bp（Go order 的 quotaPool.price）。
- * 跨边界那一份拆开算：额度剩多少原价就有多少按额度折扣，其余按平时折扣，整份只截一次分。比平时折扣不优惠的额度不用。
+ * 开 n 份原价 retail（分）的合计（分）：先吃额度，再看每月阶梯，其余按平时折扣 bp（Go order 的 quotaPool.price）。
+ * 跨边界那一份拆开算：额度剩多少原价就有多少按额度折扣；本月原价累计过了门槛的部分按阶梯折扣（额度用掉的原价也算进累计，
+ * tier.remaining 是离门槛还差多少）；其余按平时折扣，整份只截一次分。比平时折扣不优惠的额度、阶梯不用。
  */
-export function quotaBatchTotal(retail: number, bp: number, quotas: readonly QuotaLeft[], n: number): number {
+export function quotaBatchTotal(retail: number, bp: number, quotas: readonly QuotaLeft[], n: number, tier?: QuotaLeft | null): number {
   const normal = Math.min(Math.max(bp, 0), DISCOUNT_BP_MAX)
   const left = quotas.map((q) => ({ bp: Math.min(Math.max(q.discount_bp, 0), DISCOUNT_BP_MAX), left: Math.max(q.remaining, 0) })).filter((q) => q.bp > normal)
+  const tierBp = tier ? Math.min(Math.max(tier.discount_bp, 0), DISCOUNT_BP_MAX) : 0
+  let room = tier ? Math.max(tier.remaining, 0) : 0
   let total = 0
   for (let i = 0; i < n; i++) {
     let rest = retail
@@ -86,6 +89,12 @@ export function quotaBatchTotal(retail: number, bp: number, quotas: readonly Quo
       rest -= take
       num += take * (10000 - q.bp)
     }
+    if (tierBp > normal) {
+      const over = Math.max(rest - Math.max(room - (retail - rest), 0), 0)
+      rest -= over
+      num += over * (10000 - tierBp)
+    }
+    room = Math.max(room - retail, 0)
     total += rest === retail ? resellerUnitPrice(retail, bp) : Math.trunc((num + rest * (10000 - normal)) / 10000)
   }
   return total

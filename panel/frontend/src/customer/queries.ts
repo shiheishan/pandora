@@ -363,6 +363,12 @@ export const resellerMeSchema = z.object({
   discount_quotas: z
     .array(z.object({ id: z.string(), discount_bp: z.number().int(), amount: z.number().int(), remaining: z.number().int(), expires_at: z.string() }))
     .default([]),
+  // 本月阶梯进度（同一个开关）：threshold、month_amount、remaining 是原价（分），remaining 是离门槛还差多少，resets_at 是下月一号零点。
+  // 开关关着、没配、不比平时优惠时为 null；老版本后端没有，缺省为 null
+  monthly_tier: z
+    .object({ threshold: z.number().int(), discount_bp: z.number().int(), month_amount: z.number().int(), remaining: z.number().int(), resets_at: z.string() })
+    .nullable()
+    .default(null),
 })
 export type ResellerMe = z.output<typeof resellerMeSchema>
 

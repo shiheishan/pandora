@@ -106,6 +106,7 @@ type Orders interface {
 	QueryShop(ctx context.Context, orderID, owner uuid.UUID) (ordersvc.ShopOrder, error)
 	ShopOrders(ctx context.Context, owner uuid.UUID, limit int) ([]ordersvc.ShopOrder, error)
 	DiscountQuotaUsages(ctx context.Context, quotaIDs []uuid.UUID) (map[uuid.UUID]ordersvc.QuotaUsage, error)
+	ResellerMonthAmount(ctx context.Context, userID uuid.UUID, since time.Time) (decimal.Decimal, error)
 }
 
 // Subscriptions 是分销中心要的订阅读写面；*subsvc.Service 直接满足。

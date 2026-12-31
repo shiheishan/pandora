@@ -4,9 +4,9 @@ import { z } from 'zod'
 import { formatDate, formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, QueryView, Skeleton, Tag, Time, useToast } from '../../../ui'
-import { discountText, QUOTA_STATE, quotaGrantBody, type QuotaBody, type QuotaForm } from './logic'
+import { discountText, QUOTA_STATE, quotaGrantBody, tierBody, type QuotaBody, type QuotaForm, type TierBody, type TierForm } from './logic'
 import { endsIntent, useIntentKey } from '../../actions'
-import { useFailure, useInvalidateReseller, useResellerQuotas, type Quota } from './queries'
+import { useFailure, useInvalidateReseller, useResellerQuotas, type MonthlyTier, type Quota } from './queries'
 import css from './reseller.module.css'
 
 // 折扣额度（发布开关 release.reseller.discount_quota）：给这位分销商发一笔「按某个折扣买多少原价」，到期或用完回到平时折扣。
@@ -39,6 +39,7 @@ export function QuotaPanel({ id }: { id: string }) {
               ))}
             </ul>
           )}
+          {(data.released || data.monthly_tier) && <TierSection id={id} tier={data.monthly_tier} released={data.released} />}
         </section>
       )}
     </QueryView>
@@ -156,6 +157,112 @@ function GrantForm({ id, onDone }: { id: string; onDone: () => void }) {
         </Button>
         <Button size="sm" variant="primary" type="submit" busy={grant.isPending}>
           发额度
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// 每月阶梯（同一个开关）：本月（站点时区自然月）原价累计过门槛之后按阶梯折扣；额度先用，额度用掉的原价也算进累计。
+// 开关关着时只给看和清掉（配要开关开着，同 Go）。
+function TierSection({ id, tier, released }: { id: string; tier: MonthlyTier | null; released: boolean }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateReseller()
+  const [editing, setEditing] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const clear = useMutation({
+    mutationFn: () => api.request(`v1/resellers/${id}/monthly-tier`, z.undefined(), { method: 'PUT', body: { threshold: null } }),
+    onSuccess: () => {
+      setClearing(false)
+      toast('已清掉，之后的单不再按阶梯算')
+      void invalidate()
+    },
+    onError: (e) => fail(e),
+  })
+  return (
+    <div data-slot="reseller-tier" className="mt-(--space-16) border-t border-border pt-(--space-16)">
+      <div className="flex flex-wrap items-center justify-between gap-(--space-8)">
+        <h4 className="text-label font-semibold">每月阶梯</h4>
+        {!editing && (
+          <span className="inline-flex gap-(--space-8)">
+            {tier && clearing && (
+              <Button size="xs" variant="text" onClick={() => setClearing(false)} disabled={clear.isPending}>
+                不清了
+              </Button>
+            )}
+            {tier && (
+              <Button size="xs" variant={clearing ? 'danger' : 'secondary'} busy={clear.isPending} onClick={() => (clearing ? clear.mutate() : setClearing(true))}>
+                {clearing ? '确认清掉' : '清掉'}
+              </Button>
+            )}
+            {!clearing && released && (
+              <Button size="xs" onClick={() => setEditing(true)}>
+                {tier ? '改' : '配阶梯'}
+              </Button>
+            )}
+          </span>
+        )}
+      </div>
+      {tier ? (
+        <p className={`${css.sub} mt-(--space-4) tabular-nums`}>
+          本月原价累计过 {formatMoney(tier.threshold)} 后<b className="text-foreground">{discountText(tier.discount_bp)}</b> · 本月已 {formatMoney(tier.month_amount)}
+          {tier.remaining > 0 ? `，还差 ${formatMoney(tier.remaining)}` : '，已过门槛'} · <span className="whitespace-nowrap">{formatDate(tier.resets_at)} 重新计</span>
+        </p>
+      ) : (
+        !editing && <p className={`${css.sub} mt-(--space-4)`}>没配。配了以后，他每月原价累计过门槛的部分自动按阶梯折扣算，下个月一号从零数。</p>
+      )}
+      {clearing && <p className={`${css.sub} ${css.warnText} mt-(--space-4)`}>清掉后之后的单不再按阶梯算，已经付过的单不变。</p>}
+      {editing && <TierEditForm id={id} tier={tier} onDone={() => setEditing(false)} />}
+    </div>
+  )
+}
+
+function TierEditForm({ id, tier, onDone }: { id: string; tier: MonthlyTier | null; onDone: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateReseller()
+  const [form, setForm] = useState<TierForm>(tier ? { threshold: String(tier.threshold / 100), off: String(tier.discount_bp / 100) } : { threshold: '', off: '' })
+  const [errors, setErrors] = useState<Partial<Record<keyof TierForm, string>>>({})
+  // PUT 本身幂等：重放同一个请求体结果一样，不用幂等键
+  const save = useMutation({
+    mutationFn: (body: TierBody) => api.request(`v1/resellers/${id}/monthly-tier`, z.undefined(), { method: 'PUT', body }),
+    onSuccess: () => {
+      toast('已保存，下一单起按新的阶梯算')
+      void invalidate()
+      onDone()
+    },
+    onError: (e) => fail(e, (f) => setErrors({ threshold: f.threshold, off: f.discount_bp })),
+  })
+  const set = (k: keyof TierForm) => (e: { target: { value: string } }) => {
+    setForm({ ...form, [k]: e.target.value })
+    setErrors({ ...errors, [k]: undefined })
+  }
+  const built = tierBody(form)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if ('errors' in built) return setErrors(built.errors)
+    save.mutate(built.body)
+  }
+  return (
+    <form className={`${css.stack} mt-(--space-12) rounded-(--radius-card) bg-sunken p-(--space-16)`} onSubmit={submit} noValidate aria-label="配每月阶梯">
+      <div className="grid gap-(--space-12) sm:grid-cols-2">
+        <Input label="每月门槛（原价）" suffix="元" inputMode="decimal" value={form.threshold} onChange={set('threshold')} placeholder="9300" error={errors.threshold} data-autofocus="" />
+        <Input label="过了门槛的优惠" suffix="%" inputMode="decimal" value={form.off} onChange={set('off')} placeholder="50 = 打 5 折" error={errors.off} />
+      </div>
+      <p className={css.sub}>
+        {'body' in built
+          ? `每月原价累计过 ${formatMoney(built.body.threshold)} 之后，超出的部分按零售价${discountText(built.body.discount_bp)}；跨门槛那一单拆开算。比他平时的折扣不优惠时不用。`
+          : '按原价金额算，不按单数。额度先用，额度用掉的原价也算进本月累计；销毁退款的单按退的比例扣回。'}
+      </p>
+      <div className="flex justify-end gap-(--space-8)">
+        <Button size="sm" onClick={onDone} disabled={save.isPending}>
+          取消
+        </Button>
+        <Button size="sm" variant="primary" type="submit" busy={save.isPending}>
+          保存
         </Button>
       </div>
     </form>

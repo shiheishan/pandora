@@ -60,6 +60,25 @@ func myQuotaDTOs(cc *cents, vs []service.QuotaView) []myQuotaDTO {
 	return out
 }
 
+// tierDTO 是每月阶梯与本月进度：threshold、month_amount、remaining 是原价（分），resets_at 是下个月一号零点（站点时区，RFC 3339 UTC）。
+type tierDTO struct {
+	Threshold   int64  `json:"threshold"`
+	DiscountBP  int    `json:"discount_bp"`
+	MonthAmount int64  `json:"month_amount"`
+	Remaining   int64  `json:"remaining"`
+	ResetsAt    string `json:"resets_at"`
+}
+
+func tierDTOOf(cc *cents, v *service.TierView) *tierDTO {
+	if v == nil {
+		return nil
+	}
+	return &tierDTO{
+		Threshold: cc.of(v.Threshold), DiscountBP: v.DiscountBP, MonthAmount: cc.of(v.MonthAmount), Remaining: cc.of(v.Remaining),
+		ResetsAt: v.ResetsAt.UTC().Format(time.RFC3339),
+	}
+}
+
 func (h *Handler) adminDiscountQuotas(c *gin.Context) {
 	id, ok := pathID(c)
 	if !ok {
@@ -72,9 +91,10 @@ func (h *Handler) adminDiscountQuotas(c *gin.Context) {
 	}
 	var cc cents
 	out := struct {
-		Released bool       `json:"released"`
-		Items    []quotaDTO `json:"items"`
-	}{got.Released, quotaDTOs(&cc, got.Items)}
+		Released    bool       `json:"released"`
+		Items       []quotaDTO `json:"items"`
+		MonthlyTier *tierDTO   `json:"monthly_tier"`
+	}{got.Released, quotaDTOs(&cc, got.Items), tierDTOOf(&cc, got.Tier)}
 	if cc.err != nil {
 		httpx.Fail(c, errs.Wrap(errs.Internal, cc.err))
 		return
@@ -122,6 +142,33 @@ type grantedResponse struct {
 // grantedReply 是发额度的幂等重放响应，与首发同形。
 func grantedReply(id uuid.UUID) (idemsvc.Response, error) {
 	return idemsvc.JSON(http.StatusCreated, grantedResponse{id.String()})
+}
+
+// monthlyTierRequest 是后台配每月阶梯：threshold 是门槛（原价，分），null 是清掉；discount_bp 是过了门槛之后的折扣（万分比）。
+type monthlyTierRequest struct {
+	Threshold  *int64 `json:"threshold"`
+	DiscountBP int    `json:"discount_bp"`
+}
+
+func (h *Handler) setMonthlyTier(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var req monthlyTierRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	var in *service.TierSetting
+	if req.Threshold != nil {
+		in = &service.TierSetting{Threshold: money.FromCents(*req.Threshold), DiscountBP: req.DiscountBP}
+	}
+	if err := h.svc.SetMonthlyTier(c.Request.Context(), id, in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
 }
 
 func (h *Handler) revokeDiscountQuota(c *gin.Context) {

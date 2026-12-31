@@ -35,7 +35,8 @@ func TestQuotaPoolPrice(t *testing.T) {
 	}
 	for _, c := range cases {
 		p := &quotaPool{slots: append([]quotaSlot(nil), c.slots...)}
-		got, takes := p.price(dec(c.list), c.normal)
+		got, a := p.price(dec(c.list), c.normal)
+		takes := a.takes
 		if !got.Equal(dec(c.want)) || len(takes) != len(c.wantTakes) {
 			t.Fatalf("%s：单价 %s（期望 %s），用了 %d 笔", c.name, got, c.want, len(takes))
 		}
@@ -45,7 +46,7 @@ func TestQuotaPoolPrice(t *testing.T) {
 			}
 		}
 	}
-	if got, takes := (*quotaPool)(nil).price(dec("9.99"), 1500); !got.Equal(dec("8.49")) || takes != nil {
+	if got, a := (*quotaPool)(nil).price(dec("9.99"), 1500); !got.Equal(dec("8.49")) || a.takes != nil || !a.list.IsZero() {
 		t.Fatalf("没有额度时就是 resellerPrice：%s", got)
 	}
 }

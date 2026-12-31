@@ -45,10 +45,13 @@ type Reseller struct {
 	// DiscountBP 是专属折扣（万分比，00150）；nil = 跟后台统一折扣
 	DiscountBP *int `gorm:"column:discount_bp"`
 	// DailyLimit 是专属每天上限（份，00193）；nil = 跟后台统一上限
-	DailyLimit *int       `gorm:"column:daily_limit"`
-	ApprovedBy *uuid.UUID `gorm:"column:approved_by;type:uuid"`
-	ApprovedAt time.Time  `gorm:"column:approved_at"`
-	UpdatedAt  time.Time  `gorm:"column:updated_at"`
+	DailyLimit *int `gorm:"column:daily_limit"`
+	// TierThreshold、TierDiscountBP 是每月阶梯（00268）：本月原价累计过 TierThreshold 元的部分按 TierDiscountBP；两个都为 nil = 没配
+	TierThreshold  *decimal.Decimal `gorm:"column:tier_threshold"`
+	TierDiscountBP *int             `gorm:"column:tier_discount_bp"`
+	ApprovedBy     *uuid.UUID       `gorm:"column:approved_by;type:uuid"`
+	ApprovedAt     time.Time        `gorm:"column:approved_at"`
+	UpdatedAt      time.Time        `gorm:"column:updated_at"`
 }
 
 // TableName 固定表名。

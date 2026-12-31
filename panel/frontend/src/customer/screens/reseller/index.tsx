@@ -46,6 +46,7 @@ function CenterSkeleton() {
           dailyLimit={200}
           left={200}
           quotas={[]}
+          tier={null}
           tz={undefined}
           actions={
             <>
@@ -177,6 +178,7 @@ function Center({ me }: { me: ResellerMe }) {
         dailyLimit={me.daily_limit}
         left={left}
         quotas={me.discount_quotas}
+        tier={me.monthly_tier}
         tz={tz}
         actions={
           <>

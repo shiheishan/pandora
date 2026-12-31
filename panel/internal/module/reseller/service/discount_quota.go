@@ -67,22 +67,32 @@ func (s *Service) quotaReleased(ctx context.Context, userID uuid.UUID) (bool, er
 	return s.settings.SwitchEnabledFor(ctx, settingssvc.SwitchReleaseResellerDiscountQuota, userID)
 }
 
-// activeQuotas 是交给 order 定价的额度：开关对他开着时，生效中的（没停用、没过期）按到期先后排；关着时为空，不读额度表。
-// 调用方开、续、兑换、分站下单时已锁住分销商行，同一个分销商的扣额度串行；报价不锁。
-func (s *Service) activeQuotas(ctx context.Context, userID uuid.UUID) ([]ordersvc.DiscountQuota, error) {
-	on, err := s.quotaReleased(ctx, userID)
+// pricingTerms 是交给 order 定价的额度与每月阶梯：开关对他开着时，额度是生效中的（没停用、没过期）按到期先后排，阶梯带本月月初
+// （没配阶梯也给，只记本月原价）；关着时两样都为空，不读额度表、不写累计。m 是调用方读到的分销商行。
+// 调用方开、续、兑换、分站下单时已锁住分销商行，同一个分销商的扣额度、累计串行；报价不锁。
+func (s *Service) pricingTerms(ctx context.Context, m model.Reseller) ([]ordersvc.DiscountQuota, *ordersvc.MonthlyTier, error) {
+	on, err := s.quotaReleased(ctx, m.UserID)
 	if err != nil || !on {
-		return nil, err
+		return nil, nil, err
 	}
-	rows, err := s.repo.ActiveDiscountQuotas(ctx, userID, s.clock())
+	now := s.clock()
+	rows, err := s.repo.ActiveDiscountQuotas(ctx, m.UserID, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([]ordersvc.DiscountQuota, len(rows))
 	for i, q := range rows {
 		out[i] = ordersvc.DiscountQuota{ID: q.ID, DiscountBP: q.DiscountBP, Amount: q.Amount}
 	}
-	return out, nil
+	start, _, err := s.monthBounds(ctx, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	tier := &ordersvc.MonthlyTier{Start: start, At: now, Threshold: decimal.Zero}
+	if m.TierThreshold != nil && m.TierDiscountBP != nil {
+		tier.Threshold, tier.DiscountBP = *m.TierThreshold, *m.TierDiscountBP
+	}
+	return out, tier, nil
 }
 
 // quotaViews 给几笔额度拼上用量与状态（一条查用量的语句）。
@@ -148,18 +158,20 @@ func (s *Service) myQuotas(ctx context.Context, userID uuid.UUID, normalBP int) 
 	return out, nil
 }
 
-// AdminQuotas 是后台分销商详情里的折扣额度：Released 是开关对他开着（关着时页面不给发）。
+// AdminQuotas 是后台分销商详情里的折扣额度：Released 是开关对他开着（关着时页面不给发）；Tier 是配了的每月阶梯与本月进度（没配为 nil）。
 type AdminQuotas struct {
 	Released bool
 	Items    []QuotaView
+	Tier     *TierView
 }
 
-// AdminDiscountQuotas 列一位分销商的额度与用量（新的在前，最多 50 笔）。开关关着时不读额度表。
+// AdminDiscountQuotas 列一位分销商的额度与用量（新的在前，最多 50 笔）与配了的每月阶梯。开关关着时不读额度表。
 func (s *Service) AdminDiscountQuotas(ctx context.Context, resellerID uuid.UUID) (AdminQuotas, error) {
 	if _, err := adminPrincipal(ctx); err != nil {
 		return AdminQuotas{}, err
 	}
-	if _, ok, err := s.repo.Reseller(ctx, resellerID, false); err != nil {
+	m, ok, err := s.repo.Reseller(ctx, resellerID, false)
+	if err != nil {
 		return AdminQuotas{}, err
 	} else if !ok {
 		return AdminQuotas{}, errs.New(errs.NotFound)
@@ -169,6 +181,10 @@ func (s *Service) AdminDiscountQuotas(ctx context.Context, resellerID uuid.UUID)
 		return AdminQuotas{}, err
 	}
 	out := AdminQuotas{Released: on, Items: []QuotaView{}}
+	// 配了的阶梯开关关着也给看（后台能清掉；本月累计停在关之前）
+	if out.Tier, err = s.tierView(ctx, m); err != nil {
+		return AdminQuotas{}, err
+	}
 	if !on {
 		return out, nil
 	}
