@@ -9,7 +9,7 @@ import { discountExample, giftText, markPerksSeen, perkNews, perkRule, readSeenP
 /**
  * 分销权益弹窗：分销商名下出现没弹过的折扣额度或每月阶梯时弹一次（记在本机）。
  * 站点配了等级表时每个月说一次这个月几折：零售价 ¥100 付多少、本月已花多少、再花多少下个月几折，送的那笔跟一句。
- * 没有等级表、有新额度时写额度：几折、还能用在零售价合计多少的订阅上、哪天前用完、用完回到平时几折，有阶梯就跟一句；
+ * 没有等级表、有新额度时写额度：几折、还可用于零售价多少的订阅、哪天前用完、用完回到平时几折，有阶梯就跟一句；
  * 只有阶梯是新的（后台后来才配、或改了门槛与折扣）时写阶梯：过多少原价后几折、本月到哪了。
  * 权益下单时自动用，这里只是告诉他，关掉或去分销中心都算弹过；之后分销中心总览一直写着。
  * 一次只弹一个：这里有话说时不画 fallback（弹券），关掉以后这一次打开也不再接着弹它；
@@ -92,7 +92,7 @@ export function ResellerPerkPopup({ onReseller, fallback }: {
           <div data-slot="perk-popup" className={card}>
             <b className="text-figure-lg text-brand-ink">{discountText(quota.discount_bp)}</b>
             <span className="text-body font-semibold">
-              还能用在零售价合计 <Num>{formatMoney(quota.remaining)}</Num> 的订阅上
+              还可用于零售价 <Num>{formatMoney(quota.remaining)}</Num> 的订阅
             </span>
             <span className="text-label text-muted-foreground">{formatDate(quota.expires_at, tz)} 前用完</span>
           </div>

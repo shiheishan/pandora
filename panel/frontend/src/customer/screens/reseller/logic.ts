@@ -75,7 +75,7 @@ function levelOutlook(level: ResellerLevel): { nextBp: number; gap: { more: numb
   return { nextBp, gap: up ? { more: up.spend - level.month_spent, bp: up.discount_bp } : null }
 }
 
-/** resets_at（下月一号零点）在站点时区是几月，和它的上一个月：页面写「1 月整月」「2 月整月」用 */
+/** resets_at（下月一号零点）在站点时区是几月，和它的上一个月：页面写「12 月你是 x 折」「1 月 y 折」用 */
 export function levelMonths(resetsAt: string, timeZone?: string): { now: number; next: number } {
   // formatDate 给 YYYY-MM-DD，时区名无效时它自己落到浏览器本地时区
   const next = Number(formatDate(resetsAt, timeZone).slice(5, 7)) || 1
@@ -89,7 +89,7 @@ export function levelAhead(level: ResellerLevel, timeZone?: string): string {
   const secured = nextBp > level.base_discount_bp ? `${next} 月已够 ${discountText(nextBp)}` : ''
   if (!gap) return secured
   const more = `再花 ${formatMoney(gap.more)}`
-  return secured ? `${secured}，${more} 到 ${discountText(gap.bp)}` : `${more}，${next} 月整月 ${discountText(gap.bp)}`
+  return secured ? `${secured}，${more} 到 ${discountText(gap.bp)}` : `${more}，${next} 月 ${discountText(gap.bp)}`
 }
 
 /** 分销单价（分）：零售价 ×（10000 − 折扣）÷ 10000，向零截断到分（Go order resellerPrice 的 Truncate(2)） */

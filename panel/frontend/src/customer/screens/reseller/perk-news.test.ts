@@ -41,13 +41,13 @@ describe('分销权益弹窗', () => {
 
   it('等级的几句话：几折换成零售价 ¥100 付多少，下个月够几折、再花多少（都是实际花的钱），送的那笔不写「原价」', () => {
     expect(discountExample(3800)).toBe('零售价 ¥100.00 的订阅付 ¥62.00')
-    expect(levelAhead(level, 'Asia/Shanghai')).toBe('再花 ¥1,800.00，2 月整月 6.2 折')
-    expect(levelAhead({ ...level, month_spent: 499_999 }, 'Asia/Shanghai')).toBe('再花 ¥0.01，2 月整月 6.2 折')
+    expect(levelAhead(level, 'Asia/Shanghai')).toBe('再花 ¥1,800.00，2 月 6.2 折')
+    expect(levelAhead({ ...level, month_spent: 499_999 }, 'Asia/Shanghai')).toBe('再花 ¥0.01，2 月 6.2 折')
     expect(levelAhead({ ...level, month_spent: 500_000 }, 'Asia/Shanghai')).toBe('2 月已够 6.2 折，再花 ¥5,000.00 到 6 折')
     expect(levelAhead({ ...level, month_spent: 1_200_000 }, 'Asia/Shanghai')).toBe('2 月已够 6 折')
     // 跨年：resets_at 是北京时间 1 月 1 日零点，这个月是 12 月
     expect(levelMonths('2026-12-31T16:00:00Z', 'Asia/Shanghai')).toEqual({ now: 12, next: 1 })
-    expect(giftText(quota('a'), 'Asia/Shanghai')).toBe('还能用在零售价合计 ¥600.00 的订阅上，2027-02-01 前用完')
+    expect(giftText(quota('a'), 'Asia/Shanghai')).toBe('还可用于零售价 ¥600.00 的订阅，2027-02-01 前用完')
   })
 
   it('有一笔额度没弹过就弹，给出生效中的全部；都弹过、没有权益、总览没回来都不弹', () => {

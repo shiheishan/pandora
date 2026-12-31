@@ -96,12 +96,12 @@ export function Overview({ balance, discountBp, dailyLimit, left, quotas, tier, 
       </div>
       <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-border pt-4 text-label sm:mt-5">
         <div className="flex gap-2">
-          <dt className="shrink-0 text-muted-foreground">你的折扣</dt>
+          <dt className="shrink-0 text-muted-foreground">{level ? '本月折扣' : '你的折扣'}</dt>
           <dd className="font-semibold">
             {discountText(discountBp)}
             {level && (
               <>
-                <span className="font-normal text-muted-foreground"> · {levelMonths(level.resets_at, tz).now} 月整月 · </span>
+                <span className="font-normal text-muted-foreground"> · </span>
                 <button type="button" className="font-semibold text-brand hover:underline" onClick={() => setRules(true)}>
                   怎么算
                 </button>
@@ -119,7 +119,7 @@ export function Overview({ balance, discountBp, dailyLimit, left, quotas, tier, 
               <span className="font-normal text-muted-foreground">
                 {' '}
                 {/* 送的先用：不写的话他按「你的折扣」估价，和实际扣的对不上 */}
-                · {i === 0 && '先用这笔 · '}还能用在零售价合计 <Num>{formatMoney(q.remaining)}</Num> 的订阅上 · {formatDate(q.expires_at, tz)} 前用完
+                · {i === 0 && '先用 · '}还可用于零售价 <Num>{formatMoney(q.remaining)}</Num> 的订阅 · {formatDate(q.expires_at, tz)} 前用完
               </span>
             </dd>
           </div>

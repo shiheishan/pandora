@@ -56,7 +56,7 @@ export function discountExample(bp: number): string {
 
 /** 送的那笔折扣是多少订阅、哪天前用完（总览「另送」一行同一个说法；不写「原价」「额度」） */
 export function giftText(q: Pick<Quota, 'remaining' | 'expires_at'>, timeZone?: string): string {
-  return `还能用在零售价合计 ${formatMoney(q.remaining)} 的订阅上，${formatDate(q.expires_at, timeZone)} 前用完`
+  return `还可用于零售价 ${formatMoney(q.remaining)} 的订阅，${formatDate(q.expires_at, timeZone)} 前用完`
 }
 
 const normalText = (normalBp: number) => (normalBp > 0 ? `平时的 ${discountText(normalBp)}` : '零售价')
