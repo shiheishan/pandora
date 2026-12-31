@@ -31,6 +31,7 @@ import (
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/config"
+	"github.com/aegispanel/aegis/internal/pkg/db"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
@@ -58,7 +59,7 @@ func addDevCommands(root *cobra.Command, configPath *string) {
 		RunE: func(c *cobra.Command, _ []string) error {
 			ctx, cancel := context.WithTimeout(c.Context(), 3*time.Minute)
 			defer cancel()
-			r, err := openRuntime(ctx, *configPath)
+			r, err := openRuntime(ctx, *configPath, db.RequestSlowSQL)
 			if err != nil {
 				return err
 			}

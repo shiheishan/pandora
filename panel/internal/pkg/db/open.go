@@ -16,10 +16,18 @@ type Options struct {
 	// MaxConns 是连接池上限（至少 1）；空闲连接也最多留这么多条，闲置超过 connMaxIdleTime 才关
 	MaxConns int
 	Logger   *zap.Logger
+	// SlowSQL 是慢 SQL 阈值，超过它的语句按 WARN 记进日志；0 用 RequestSlowSQL
+	SlowSQL time.Duration
 }
 
-// slowSQLThreshold 是慢 SQL 的阈值：超过它的语句按 WARN 记进日志。
-const slowSQLThreshold = 200 * time.Millisecond
+// RequestSlowSQL 是请求路径（serve、命令行）的慢 SQL 阈值。
+const RequestSlowSQL = 200 * time.Millisecond
+
+// BackgroundSlowSQL 是 worker 后台任务的慢 SQL 阈值。保留期清理、node:compact 的分批删改和
+// node:defense_decide、access:sites 的聚合本来就要几百毫秒：生产 12-22～12-31 后台慢 SQL
+// 平均 250–900 ms、最慢 2359 ms（node:compact 的 trim_node_traffic_reports），用 200 ms
+// 每天误报上百条。3 s 盖住正常批次，单批慢到平时的几倍仍会报。
+const BackgroundSlowSQL = 3 * time.Second
 
 // connMaxIdleTime 是空闲连接留在池里的最长时间：突发过后多开的连接闲置这么久才关。
 const connMaxIdleTime = 5 * time.Minute
@@ -29,12 +37,16 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	if o.MaxConns < 1 {
 		return nil, fmt.Errorf("db: MaxConns 至少为 1，当前 %d", o.MaxConns)
 	}
+	slow := o.SlowSQL
+	if slow == 0 {
+		slow = RequestSlowSQL
+	}
 	g, err := gorm.Open(postgres.New(postgres.Config{DSN: o.URL}), &gorm.Config{
 		TranslateError:         true,
 		SkipDefaultTransaction: true,
 		PrepareStmt:            false,
 		NowFunc:                func() time.Time { return time.Now().UTC() },
-		Logger:                 newGormLogger(o.Logger, slowSQLThreshold),
+		Logger:                 newGormLogger(o.Logger, slow),
 	})
 	if err != nil {
 		return nil, err

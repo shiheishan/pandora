@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/aegispanel/aegis/internal/pkg/config"
 	"github.com/aegispanel/aegis/internal/pkg/db"
@@ -76,8 +77,8 @@ func loadBase(path string) (*config.Config, *zap.Logger, error) {
 	return cfg, l, nil
 }
 
-// openRuntime 加载配置并打开数据库与 Redis。
-func openRuntime(ctx context.Context, path string) (*runtime, error) {
+// openRuntime 加载配置并打开数据库与 Redis；slowSQL 是慢 SQL 阈值（请求路径 db.RequestSlowSQL，worker db.BackgroundSlowSQL）。
+func openRuntime(ctx context.Context, path string, slowSQL time.Duration) (*runtime, error) {
 	cfg, l, err := loadBase(path)
 	if err != nil {
 		return nil, err
@@ -87,6 +88,7 @@ func openRuntime(ctx context.Context, path string) (*runtime, error) {
 		URL:      cfg.Database.URL.Reveal(),
 		MaxConns: cfg.Database.MaxConns,
 		Logger:   l,
+		SlowSQL:  slowSQL,
 	})
 	if err != nil {
 		_ = l.Sync()

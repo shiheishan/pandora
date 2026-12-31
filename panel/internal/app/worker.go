@@ -24,6 +24,7 @@ import (
 	subtask "github.com/aegispanel/aegis/internal/module/subscription/task"
 	supporttask "github.com/aegispanel/aegis/internal/module/support/task"
 	webhooktask "github.com/aegispanel/aegis/internal/module/webhook/task"
+	"github.com/aegispanel/aegis/internal/pkg/db"
 	"github.com/aegispanel/aegis/internal/pkg/jobs"
 	"github.com/aegispanel/aegis/internal/pkg/metrics"
 	"github.com/hibiken/asynq"
@@ -43,7 +44,7 @@ func newWorkerCmd(configPath *string) *cobra.Command {
 }
 
 func runWorker(ctx context.Context, configPath string) error {
-	r, err := openRuntime(ctx, configPath)
+	r, err := openRuntime(ctx, configPath, db.BackgroundSlowSQL)
 	if err != nil {
 		return err
 	}

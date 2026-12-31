@@ -12,6 +12,7 @@ import (
 	"time"
 
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
+	"github.com/aegispanel/aegis/internal/pkg/db"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/spf13/cobra"
 )
@@ -234,7 +235,7 @@ const adminTimeout = 60 * time.Second
 func withServices(ctx context.Context, configPath string, fn func(context.Context, *services) error) error {
 	ctx, cancel := context.WithTimeout(ctx, adminTimeout)
 	defer cancel()
-	r, err := openRuntime(ctx, configPath)
+	r, err := openRuntime(ctx, configPath, db.RequestSlowSQL)
 	if err != nil {
 		return err
 	}

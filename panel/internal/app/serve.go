@@ -44,6 +44,7 @@ import (
 	webhookh "github.com/aegispanel/aegis/internal/module/webhook/handler"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/config"
+	"github.com/aegispanel/aegis/internal/pkg/db"
 	"github.com/aegispanel/aegis/internal/pkg/domainrole"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
@@ -73,7 +74,7 @@ func newServeCmd(configPath *string) *cobra.Command {
 }
 
 func runServe(ctx context.Context, configPath string) error {
-	r, err := openRuntime(ctx, configPath)
+	r, err := openRuntime(ctx, configPath, db.RequestSlowSQL)
 	if err != nil {
 		return err
 	}
