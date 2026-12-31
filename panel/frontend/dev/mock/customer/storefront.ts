@@ -15,7 +15,8 @@ import { seedId } from '../ids.ts'
 //   公开（匿名）：GET /v1/shop、POST /v1/shop/renew/lookup、GET /v1/shop/pay-methods、POST /v1/shop/orders（要 Idempotency-Key）、
 //                POST /v1/shop/orders/:id/pay、POST /v1/shop/orders/:id（查单，refresh 先向渠道查）
 //   只在假后端里：GET /v1/__mock/shop-cashier?order=（假收银台）、…/complete（付款成功并开通）、…/lost-callback（付了但回调丢了，
-//                要等「我已付款」refresh 才开通）；POST /v1/__mock/storefront {released?} 切发布开关
+//                要等「我已付款」refresh 才开通）；POST /v1/__mock/storefront {released?, extra_plans?} 切发布开关、
+//                往可标价的套餐后面补 N 个虚构套餐（看套餐很多时的分站标签；只在分销中心里有，客户那边买不到）
 // 匿名接口拿不到分销商会话：分站编号 → 分销商的表在模块里，演示账号的分站 k3f9q2xa 一开始就开着；地址里没有 s 时
 // 当作在演示分站的自有域名上（这时查单才给 import_url）。开发期页面在用户端 vite 的 /shop/shop.html?s=k3f9q2xa。
 
@@ -36,6 +37,8 @@ interface Storefront {
   title: string
   /** price_id → 分站售价（分） */
   prices: Map<string, number>
+  /** 演示用：补几个虚构套餐 */
+  extraPlans: number
 }
 
 interface ShopOrder {
@@ -87,7 +90,7 @@ function frontOf(r: ResellerState): Storefront {
     const priced: [CatalogPrice, number][] = demo
       ? [[STD.prices[0]!, 3500], [STD.prices[1]!, 9500], [STD.prices[3]!, 34900], [PRO.prices[0]!, 6900], [PRO.prices[2]!, 66900], [FOREVER.prices[0]!, 12900]]
       : []
-    f = { released: true, enabled: demo, code: demo ? DEMO_CODE : '', title: demo ? '小蓝加速' : '', prices: new Map(priced.map(([p, a]) => [p.id, a])) }
+    f = { released: true, enabled: demo, code: demo ? DEMO_CODE : '', title: demo ? '小蓝加速' : '', prices: new Map(priced.map(([p, a]) => [p.id, a])), extraPlans: 0 }
     fronts.set(r, f)
     if (demo) seedOrders(r, f)
   }
@@ -101,8 +104,24 @@ const sellable = (plan: CatalogPlan) => plan.allowNew
 const priceOf = (planId: string, priceId: string) => findPlan(planId)?.prices.find((p) => p.id === priceId)
 const costOf = (r: ResellerState, p: CatalogPrice) => unitPrice(p.unit_amount, r.discountBP)
 
+const EXTRA_NAMES = ['高级 100G', '小杯 80G', '企业专线套餐（不可叠加流量）', '家庭 300G', '流量包 50G']
+const EXTRA_MONTHS = [1, 3, 6, 12, 24, 36]
+
+/** 补出来的虚构套餐：每五个里四个有 6 种时长、一个只有「永久」 */
+function extraPlansOf(count: number): Pick<CatalogPlan, 'id' | 'name' | 'kind' | 'prices'>[] {
+  return Array.from({ length: count }, (_, n) => {
+    const forever = n % 5 === 4
+    const id = seedId(`shop-extra-plan:${n}`)
+    const price = (months: number | null): CatalogPrice => ({
+      id: seedId(`shop-extra-price:${n}:${months ?? 'forever'}`), billing_interval: months === null ? 'one_time' : 'month', interval_count: months ?? 1,
+      unit_amount: (1500 + (n % 7) * 600) * (months ?? 4), validity_days: null,
+    })
+    return { id, name: `${EXTRA_NAMES[n % 5]}-${String(n + 1).padStart(2, '0')}`, kind: forever ? 'one_time' : 'subscription', prices: forever ? [price(null)] : EXTRA_MONTHS.map(price) }
+  })
+}
+
 function itemsOf(r: ResellerState, f: Storefront) {
-  return PLANS.filter(sellable).flatMap((plan) =>
+  return [...PLANS.filter(sellable), ...extraPlansOf(f.extraPlans)].flatMap((plan) =>
     plan.prices.map((p) => ({
       plan_id: plan.id, plan_name: plan.name, kind: plan.kind, price_id: p.id, interval: p.billing_interval, interval_count: p.interval_count,
       validity_days: p.validity_days, list_amount: p.unit_amount, cost: costOf(r, p), amount: f.prices.get(p.id) ?? null,
@@ -306,12 +325,15 @@ export const storefront: MockModule = {
     },
 
     'POST /v1/__mock/storefront': async (ctx) => {
-      const body = await readStrict(ctx, ['released'])
+      const body = await readStrict(ctx, ['released', 'extra_plans'])
       if (!body) return
       if (body.released !== undefined && typeof body.released !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { released: '必须是布尔值' })
+      const extra = body.extra_plans
+      if (extra !== undefined && !(typeof extra === 'number' && Number.isInteger(extra) && extra >= 0 && extra <= 200)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { extra_plans: '0 到 200 的整数' })
       const f = frontOf(rs(ctx.user.userId))
       if (typeof body.released === 'boolean') f.released = body.released
-      ctx.send(200, { released: f.released })
+      if (typeof extra === 'number') f.extraPlans = extra
+      ctx.send(200, { released: f.released, extra_plans: f.extraPlans })
     },
   },
 
