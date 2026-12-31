@@ -217,13 +217,13 @@ func (s *Service) settleGift(ctx context.Context, c *model.GiftCard, owner model
 	if err != nil {
 		return err
 	}
-	quotas, err := s.activeQuotas(ctx, c.ResellerID)
+	quotas, tier, err := s.pricingTerms(ctx, owner)
 	if err != nil {
 		return err
 	}
 	got, err := s.orders.OpenResellerBatch(ctx, ordersvc.ResellerBatch{
 		UserID: c.ResellerID, PlanID: b.PlanID, PriceID: q.PriceID, Labels: []string{""},
-		DiscountBP: discount, DailyLimit: dailyLimitOf(owner, cfg), Quotas: quotas, DayStart: start, Actor: ordersvc.Actor{Kind: ordersvc.ActorSystem},
+		DiscountBP: discount, DailyLimit: dailyLimitOf(owner, cfg), Quotas: quotas, Tier: tier, DayStart: start, Actor: ordersvc.Actor{Kind: ordersvc.ActorSystem},
 	})
 	if err != nil {
 		if errors.Is(err, ordersvc.ErrResellerBalance) {

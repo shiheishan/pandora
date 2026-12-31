@@ -133,6 +133,16 @@ describe('mock api · customer reseller center', () => {
     expect(random.password.length).toBeGreaterThanOrEqual(8)
   })
 
+  it('每月阶梯缺省为 null，演示开关打开后带本月进度，关上复原', async () => {
+    const tier = async () => ((await (await call('GET', '/v1/me/reseller')).json()) as { monthly_tier: unknown }).monthly_tier
+    expect(await tier()).toBeNull()
+    expect((await call('POST', '/v1/__mock/reseller', { tier: 'yes' })).status).toBe(422)
+    await call('POST', '/v1/__mock/reseller', { tier: true })
+    expect(await tier()).toMatchObject({ threshold: 3000, discount_bp: 5000, month_amount: 1500, remaining: 1500 })
+    await call('POST', '/v1/__mock/reseller', { tier: false })
+    expect(await tier()).toBeNull()
+  })
+
   it('总开关关了：总览 enabled 为假，开订阅 403「分销暂未开放」', async () => {
     await call('POST', '/v1/__mock/reseller', { enabled: false })
     expect(((await (await call('GET', '/v1/me/reseller')).json()) as { enabled: boolean }).enabled).toBe(false)

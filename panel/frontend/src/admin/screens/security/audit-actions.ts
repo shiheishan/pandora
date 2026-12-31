@@ -201,6 +201,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['reseller.gift_cards_refunded', '分销兑换码作废或退款'],
   ['reseller.gift_cards_revealed', '分销商取出兑换码'],
   ['reseller.intro_changed', '分销商改简介与介绍'],
+  ['reseller.monthly_tier_changed', '改分销商每月阶梯'],
   ['reseller.note_changed', '改分销商备注'],
   ['reseller.rejected', '驳回分销申请'],
   ['reseller.renew_url_changed', '改分销商续费链接'],

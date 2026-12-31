@@ -7,7 +7,7 @@ import { customLinesCheck } from '../reseller-lines.ts'
 // ---------------------------------------------------------------------------
 // 后台「分销」（镜像 reseller/handler 的 RegisterAdmin 与 settings 的 v1/settings/reseller）：
 // GET /v1/reseller/applications、POST …/:id/approve|reject（204）、GET /v1/resellers、GET /v1/resellers/:id/stats、PATCH /v1/resellers/:id（204）、
-// GET|POST /v1/resellers/:id/discount-quotas、POST …/discount-quotas/:qid/revoke（204）、
+// GET|POST /v1/resellers/:id/discount-quotas（GET 带 monthly_tier）、POST …/discount-quotas/:qid/revoke（204）、PUT /v1/resellers/:id/monthly-tier（204）、
 // GET|POST /v1/settings/reseller（整份写，缺字段 422「必填」）。都只要登录，没有幂等。校验文案照 Go。
 // 用户端「分销中心」在另一个进程（dev/mock/customer/reseller.ts），两边状态不互通。
 // ---------------------------------------------------------------------------
@@ -167,6 +167,21 @@ function quotaState(q: MockQuota): 'active' | 'used_up' | 'expired' | 'revoked' 
   if (Date.parse(q.expires_at) <= mockNow()) return 'expired'
   return q.used >= q.amount ? 'used_up' : 'active'
 }
+/** 每月阶梯（同 Go resellers.tier_threshold / tier_discount_bp 与 order_reseller_list_amounts 的本月累计）；金额是原价（分）。
+ * 本月累计是演示数，不随别的假接口变 */
+interface MockTier {
+  threshold: number
+  discount_bp: number
+  month_amount: number
+}
+const tiers = new Map<string, MockTier>([[u(5).id, { threshold: 930_000, discount_bp: 5000, month_amount: 412_350 }]])
+/** 下个月一号零点（假后端按 UTC 算） */
+function nextMonthStart(): string {
+  const d = mockDate()
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString()
+}
+const tierDTO = (t: MockTier | undefined) =>
+  t ? { threshold: t.threshold, discount_bp: t.discount_bp, month_amount: t.month_amount, remaining: Math.max(0, t.threshold - t.month_amount), resets_at: nextMonthStart() } : null
 const quotaDTO = (q: MockQuota) => ({ id: q.id, discount_bp: q.discount_bp, amount: q.amount, used: q.used, remaining: Math.max(0, q.amount - q.used), orders: q.orders, expires_at: q.expires_at, state: quotaState(q), note: q.note, created_at: q.created_at, revoked_at: q.revoked_at })
 
 function strictBody(ctx: MockContext, body: Json | null, allowed: readonly string[]): body is Json {
@@ -274,7 +289,8 @@ export const reseller: MockModule = {
       if (!m) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       // 同 Go：新发的在前
       const items = quotas.filter((q) => q.reseller === m.user_id).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(quotaDTO)
-      ctx.send(200, { released: QUOTA_RELEASED.has(m.user_id), items })
+      const released = QUOTA_RELEASED.has(m.user_id)
+      ctx.send(200, { released, items, monthly_tier: tierDTO(tiers.get(m.user_id)) })
     },
     'POST /v1/resellers/:id/discount-quotas': async (ctx) => {
       // 同 Go：挂幂等（reseller_quota_grant），丢了响应同键再提交只拿回同一笔
@@ -306,6 +322,34 @@ export const reseller: MockModule = {
         recordAdminAudit(ctx, { action: 'reseller.discount_quota_granted', resource_type: 'user', resource_id: m.user_id })
         return { status: 201, body: { id } }
       })
+    },
+    'PUT /v1/resellers/:id/monthly-tier': async (ctx) => {
+      const body = await ctx.body()
+      if (!strictBody(ctx, body, ['threshold', 'discount_bp'])) return
+      const { threshold, discount_bp: bp } = body
+      if ((threshold !== null && threshold !== undefined && (typeof threshold !== 'number' || !Number.isInteger(threshold))) || (bp !== undefined && (typeof bp !== 'number' || !Number.isInteger(bp)))) {
+        return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      }
+      const m = members.find((x) => x.user_id === ctx.params.id)
+      // 同 Go：threshold 为 null（或不传）是清掉，开关关着也能清
+      if (typeof threshold !== 'number') {
+        if (!m) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+        if (tiers.delete(m.user_id)) recordAdminAudit(ctx, { action: 'reseller.monthly_tier_changed', resource_type: 'user', resource_id: m.user_id })
+        return ctx.send(204)
+      }
+      const b = typeof bp === 'number' ? bp : 0
+      const fields: Record<string, string> = {}
+      if (threshold < 1 || threshold > 100_000_000) fields.threshold = '门槛要在 0.01 到 1000000 元之间'
+      if (b < 1 || b > DISCOUNT_BP_MAX) fields.discount_bp = `折扣要在 0.01% 到 ${DISCOUNT_BP_MAX / 100}% 之间`
+      if (Object.keys(fields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)
+      if (!m) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      if (!QUOTA_RELEASED.has(m.user_id)) return ctx.fail(503, 'unavailable', '折扣额度暂未对这位分销商开放')
+      const was = tiers.get(m.user_id)
+      if (was?.threshold !== threshold || was.discount_bp !== b) {
+        tiers.set(m.user_id, { threshold, discount_bp: b, month_amount: was?.month_amount ?? 0 })
+        recordAdminAudit(ctx, { action: 'reseller.monthly_tier_changed', resource_type: 'user', resource_id: m.user_id })
+      }
+      ctx.send(204)
     },
     'POST /v1/resellers/:id/discount-quotas/:qid/revoke': (ctx) => {
       const q = quotas.find((x) => x.reseller === ctx.params.id && x.id === ctx.params.qid)

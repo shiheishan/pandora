@@ -214,6 +214,33 @@ export function quotaGrantBody(f: QuotaForm, now: Date): { body: QuotaBody } | {
   return { body: { discount_bp: bp, amount: cents, expires_at: new Date(now.getTime() + days * 86_400_000).toISOString(), note: f.note.trim() } }
 }
 
+/** 每月阶梯门槛上限（分，同 Go monthlyTierThresholdMax） */
+const TIER_CENTS_MAX = 100_000_000
+
+export interface TierForm {
+  /** 本月原价累计到多少元之后 */
+  threshold: string
+  /** 之后的优惠百分数，如 50 = 打 5 折 */
+  off: string
+}
+
+export interface TierBody {
+  threshold: number
+  discount_bp: number
+}
+
+/** 配每月阶梯的表单 → 请求体（门槛是原价，分） */
+export function tierBody(f: TierForm): { body: TierBody } | { errors: Partial<Record<keyof TierForm, string>> } {
+  const errors: Partial<Record<keyof TierForm, string>> = {}
+  const bp = percentToBp(f.off)
+  if (!Number.isFinite(bp) || bp < 1 || bp > DISCOUNT_BP_MAX) errors.off = `优惠要在 0.01% 到 ${DISCOUNT_BP_MAX / 100}% 之间`
+  const text = f.threshold.trim()
+  const cents = /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : NaN
+  if (!Number.isSafeInteger(cents) || cents < 1 || cents > TIER_CENTS_MAX) errors.threshold = '门槛要在 0.01 到 1000000 元之间'
+  if (Object.keys(errors).length > 0) return { errors }
+  return { body: { threshold: cents, discount_bp: bp } }
+}
+
 /** 后台备注：选填，最多 200 字（同 Go） */
 export function noteProblem(note: string): string | undefined {
   return [...note.trim()].length > NOTE_MAX ? `备注最多 ${NOTE_MAX} 个字` : undefined

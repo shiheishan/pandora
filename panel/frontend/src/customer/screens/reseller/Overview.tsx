@@ -7,7 +7,7 @@ import { discountText, type QuotaLeft } from './logic'
 // 分销中心顶上的总览：余额是这一页唯一的大数字，右边（手机在下面）是动作，底下一行写拿货条件。
 // 各状态的份数不在这里，写在列表的状态筛选上（点了就能看是哪几份）。
 
-export function Overview({ balance, discountBp, dailyLimit, left, quotas, tz, actions }: {
+export function Overview({ balance, discountBp, dailyLimit, left, quotas, tier, tz, actions }: {
   /** 整数分 */
   balance: number
   discountBp: number
@@ -16,6 +16,8 @@ export function Overview({ balance, discountBp, dailyLimit, left, quotas, tz, ac
   left: number | null
   /** 生效中、还有剩余的折扣额度（原价，分），按先用哪笔排 */
   quotas: ReadonlyArray<QuotaLeft & { id: string; expires_at: string }>
+  /** 本月阶梯进度（remaining 是离门槛还差多少原价，分）；没有为 null */
+  tier: (QuotaLeft & { resets_at: string }) | null
   /** 站点时区（到期日按它写） */
   tz: string | undefined
   actions: ReactNode
@@ -56,6 +58,21 @@ export function Overview({ balance, discountBp, dailyLimit, left, quotas, tz, ac
             </dd>
           </div>
         ))}
+        {tier && (
+          <div className="flex gap-2">
+            <dt className="text-muted-foreground">本月阶梯</dt>
+            <dd className="font-semibold">
+              {tier.remaining > 0 ? (
+                <>
+                  再开 <Num>{formatMoney(tier.remaining)}</Num> 原价到 {discountText(tier.discount_bp)}
+                </>
+              ) : (
+                <>已到 {discountText(tier.discount_bp)}</>
+              )}
+              <span className="font-normal text-muted-foreground"> · {formatDate(tier.resets_at, tz)} 重新计</span>
+            </dd>
+          </div>
+        )}
         <div className="flex gap-2">
           <dt className="text-muted-foreground">今天还能开</dt>
           <dd className={left === 0 ? 'font-semibold text-warn' : 'font-semibold'}>
