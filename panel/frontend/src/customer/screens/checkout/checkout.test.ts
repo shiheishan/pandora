@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { periodOf, periodUnit, type Price } from '../common/catalog'
 import { payReturnUrl, paySuccessText } from '../common/PayFlow'
 import { makeNaming } from '../common/purchase'
@@ -401,6 +401,9 @@ describe('完成页', () => {
   })
 
   it('换套餐：「发生了什么」写旧套餐名（地址里的 old=），不写换完的新名字', () => {
+    // 钉住「今年」：到期日与今天同年才省掉年份，跟着真实时钟跨年就变成「2026年11月7日」
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-01T00:00:00Z') })
+    onTestFinished(() => void vi.useRealTimers())
     const o = { balance_applied: 0, paid_amount: 1200, payments: [], plan_name: '进阶版', subscription_period_end: '2026-11-07T12:00:00Z' } as never
     // 换完之后订阅已是进阶版
     const changed = sub({ id: 'a', plan_id: 'pro', plan_name: '进阶版' })
