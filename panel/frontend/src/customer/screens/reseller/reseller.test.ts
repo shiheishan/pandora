@@ -19,7 +19,6 @@ import {
   remainText,
   cardText,
   resellerUnitPrice,
-  quotaBatchTotal,
   togglePick,
   renewUntil,
   remainTone,
@@ -60,30 +59,6 @@ describe('reseller model', () => {
     expect(resellerUnitPrice(1990, 3333)).toBe(1326)
     expect(resellerUnitPrice(1000, 9999)).toBe(100)
     expect(resellerUnitPrice(1000, -5)).toBe(1000)
-  })
-
-  it('开通合计先吃折扣额度，跨边界那一份拆开算、只截一次分（同 Go quotaPool.price）', () => {
-    // 零售 ¥10、平时 8 折、额度 5 折剩 ¥25：500 + 500 + (250 + 400) = 1650
-    expect(quotaBatchTotal(1000, 2000, [{ discount_bp: 5000, remaining: 2500 }], 3)).toBe(1650)
-    // 额度剩 3.33：333 × 0.5 + 667 × 0.8 = 166.5 + 533.6 = 700.1 → 700；各截一次会是 166 + 533 = 699
-    expect(quotaBatchTotal(1000, 2000, [{ discount_bp: 5000, remaining: 333 }], 1)).toBe(700)
-    // 先用排在前面的 6 折 ¥3，再用 5 折：180 + 350 = 530
-    expect(quotaBatchTotal(1000, 2000, [{ discount_bp: 4000, remaining: 300 }, { discount_bp: 5000, remaining: 9000 }], 1)).toBe(530)
-    // 9 折额度比平时 8 折贵，不用；没有额度就是平时单价 × 份数
-    expect(quotaBatchTotal(1000, 2000, [{ discount_bp: 1000, remaining: 9000 }], 2)).toBe(1600)
-    expect(quotaBatchTotal(1999, 1500, [], 2)).toBe(3398)
-  })
-
-  it('开通合计在额度之后看每月阶梯，跨门槛那一份拆开算、只截一次分（同 Go quotaPool.price）', () => {
-    // 零售 ¥10、平时 8 折、还差 ¥15 到 5 折：800 + (500 × 0.8 + 500 × 0.5) + 500 = 800 + 650 + 500 = 1950
-    expect(quotaBatchTotal(1000, 2000, [], 3, { discount_bp: 5000, remaining: 1500 })).toBe(1950)
-    // 还差 1.11：111 × 0.8 + 889 × 0.5 = 88.8 + 444.5 = 533.3 → 533；各截一次会是 88 + 444 = 532
-    expect(quotaBatchTotal(1000, 2000, [], 1, { discount_bp: 5000, remaining: 111 })).toBe(533)
-    // 额度 6 折 ¥3 先用且算进累计，还差 ¥5 只剩 ¥2 按平时：300 × 0.6 + 200 × 0.7 + 500 × 0.5 = 180 + 140 + 250 = 570
-    expect(quotaBatchTotal(1000, 3000, [{ discount_bp: 4000, remaining: 300 }], 1, { discount_bp: 5000, remaining: 500 })).toBe(570)
-    // 阶梯比平时贵不用；没有阶梯同 quotaBatchTotal 不带它
-    expect(quotaBatchTotal(1000, 2000, [], 2, { discount_bp: 1000, remaining: 0 })).toBe(1600)
-    expect(quotaBatchTotal(1000, 2000, [], 2, null)).toBe(1600)
   })
 
   it('折扣说法：0 按零售价，万分比换成几折', () => {

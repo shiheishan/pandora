@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { formatDate, formatMoney } from '../../../core/format'
+import { formatMoney } from '../../../core/format'
 import { EmptyValue } from '../../../ui'
 import { Btn, Num, Sheet } from '../../kit'
-import { discountText, levelAhead, levelMonths, type QuotaLeft, type ResellerLevel } from './logic'
+import { discountText, levelAhead, levelMonths, type ResellerLevel } from './logic'
 
 // 分销中心顶上的总览：余额是这一页唯一的大数字，右边（手机在下面）是动作，底下一行写拿货条件。
 // 各状态的份数不在这里，写在列表的状态筛选上（点了就能看是哪几份）。
@@ -53,8 +53,8 @@ function LevelSheet({ level, tz, open, onClose }: { level: ResellerLevel; tz: st
   )
 }
 
-export function Overview({ balance, discountBp, dailyLimit, left, quotas, tier, level, tz, actions }: {
-  /** 分销等级表与本月已花的；没配等级表为 null（这时照旧写折扣额度与本月阶梯） */
+export function Overview({ balance, discountBp, dailyLimit, left, level, tz, actions }: {
+  /** 分销等级表与本月已花的；没配等级表为 null */
   level: ResellerLevel | null
   /** 整数分 */
   balance: number
@@ -62,11 +62,7 @@ export function Overview({ balance, discountBp, dailyLimit, left, quotas, tier, 
   dailyLimit: number
   /** 今天还能开几份；统计还没回来为 null */
   left: number | null
-  /** 生效中、还有剩余的折扣额度（原价，分），按先用哪笔排 */
-  quotas: ReadonlyArray<QuotaLeft & { id: string; expires_at: string }>
-  /** 本月阶梯进度（remaining 是离门槛还差多少原价，分）；没有为 null */
-  tier: (QuotaLeft & { resets_at: string }) | null
-  /** 站点时区（到期日按它写） */
+  /** 站点时区（月份按它算） */
   tz: string | undefined
   actions: ReactNode
 }) {
@@ -110,35 +106,6 @@ export function Overview({ balance, discountBp, dailyLimit, left, quotas, tier, 
           </dd>
         </div>
         {level && <LevelRows level={level} tz={tz} />}
-        {/* 后台送的折扣额度：按零售价写清是多少订阅，不写「原价」「额度」（分销商按花出去的钱记账，「还剩 ¥994 原价」被读成充 994） */}
-        {quotas.map((q, i) => (
-          <div key={q.id} className="flex gap-2">
-            <dt className="shrink-0 text-muted-foreground">另送</dt>
-            <dd className="font-semibold">
-              {discountText(q.discount_bp)}
-              <span className="font-normal text-muted-foreground">
-                {' '}
-                {/* 送的先用：不写的话他按「你的折扣」估价，和实际扣的对不上 */}
-                · {i === 0 && '先用这笔 · '}还能用在零售价合计 <Num>{formatMoney(q.remaining)}</Num> 的订阅上 · {formatDate(q.expires_at, tz)} 前用完
-              </span>
-            </dd>
-          </div>
-        ))}
-        {tier && (
-          <div className="flex gap-2">
-            <dt className="shrink-0 text-muted-foreground">本月阶梯</dt>
-            <dd className="font-semibold">
-              {tier.remaining > 0 ? (
-                <>
-                  再开 <Num>{formatMoney(tier.remaining)}</Num> 原价到 {discountText(tier.discount_bp)}
-                </>
-              ) : (
-                <>已到 {discountText(tier.discount_bp)}</>
-              )}
-              <span className="font-normal text-muted-foreground"> · {formatDate(tier.resets_at, tz)} 重新计</span>
-            </dd>
-          </div>
-        )}
         <div className="flex gap-2">
           <dt className="shrink-0 text-muted-foreground">今天还能开</dt>
           <dd className={left === 0 ? 'font-semibold text-warn' : 'font-semibold'}>

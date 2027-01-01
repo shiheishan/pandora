@@ -9,7 +9,7 @@ import { usePlans } from '../common/catalog'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { useOpen } from './queries'
 import { ExportPanel } from './Export'
-import { BATCH_MAX, discountText, parseOpen, quotaBatchTotal } from './logic'
+import { BATCH_MAX, parseOpen, resellerUnitPrice } from './logic'
 import { PeriodField } from './PeriodField'
 import css from './Reseller.module.css'
 
@@ -35,10 +35,8 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
   const plan = openable.find((p) => p.id === planId)
   const price = plan?.prices.find((pr) => pr.id === priceId)
   const parsed = parseOpen(count, labels)
-  // 有折扣额度时先吃额度，与扣钱同一个算法
-  const sum = price && 'count' in parsed ? quotaBatchTotal(price.unit_amount, me.discount_bp, me.discount_quotas, parsed.count, me.monthly_tier) : null
-  const quota = me.discount_quotas[0]
-  const tier = me.monthly_tier
+  const unit = price ? resellerUnitPrice(price.unit_amount, me.discount_bp) : null
+  const sum = unit !== null && 'count' in parsed ? unit * parsed.count : null
 
   // 换套餐时尽量留住同样的时长（「1 年」换个套餐还是「1 年」）；只有一档就直接选上
   function pickPlan(id: string) {
@@ -131,19 +129,7 @@ export function OpenSheet({ open, onClose, me }: { open: boolean; onClose: () =>
             error={errors.plan}
           />
         )}
-        <PeriodField legend="买多久" name="reseller-price" plans={openable} plan={plan} priceId={priceId} onPick={setPriceId} discountBp={me.discount_bp} priceOf={(retail) => quotaBatchTotal(retail, me.discount_bp, me.discount_quotas, 1, me.monthly_tier)} retail error={errors.price} />
-        {quota && (
-          <p className={css.p} role="note">
-            先用送的 {discountText(quota.discount_bp)}（还能用在零售价合计 {formatMoney(quota.remaining)} 的订阅上），上面是现在开 1 份的价；送的用完按{me.discount_bp > 0 ? ` ${discountText(me.discount_bp)}` : '零售价'}算。
-          </p>
-        )}
-        {tier && (
-          <p className={css.p} role="note">
-            {tier.remaining > 0
-              ? `本月再开 ${formatMoney(tier.remaining)} 原价，超出的部分按 ${discountText(tier.discount_bp)}算。`
-              : `本月已过门槛，${quota ? '额度之外' : ''}按 ${discountText(tier.discount_bp)}算。`}
-          </p>
-        )}
+        <PeriodField legend="买多久" name="reseller-price" plans={openable} plan={plan} priceId={priceId} onPick={setPriceId} discountBp={me.discount_bp} retail error={errors.price} />
         <Input label="开几份" inputMode="numeric" hint={`一次最多 ${BATCH_MAX} 份，每天最多 ${me.daily_limit} 份`} value={count} onChange={(e) => setCount(e.target.value)} error={errors.count} />
         <TextArea
           label="备注（选填）"

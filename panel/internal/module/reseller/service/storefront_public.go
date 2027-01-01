@@ -311,9 +311,6 @@ func (s *Service) ShopPlace(ctx context.Context, code string, priceID uuid.UUID,
 			return err
 		}
 		in.Amount = amount
-		if in.Quotas, in.Tier, err = s.pricingTerms(ctx, locked); err != nil {
-			return err
-		}
 		o, err := s.orders.PlaceShopOrder(ctx, in)
 		if err != nil {
 			return err

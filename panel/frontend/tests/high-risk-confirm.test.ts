@@ -149,7 +149,6 @@ export const NOT_HIGH_RISK: Record<string, string> = {
   'post v1/ip-clusters/:x/review': '同上',
   'post v1/reseller/applications/:x/approve': '通过分销申请：给对方开权限，可以再停用',
   'post v1/reseller/applications/:x/reject': '驳回分销申请：对方可以再申请',
-  'post v1/resellers/:x/discount-quotas/:x/revoke': '停用折扣额度：之后的单回到平时折扣，已付的单不变，可以再发一笔（同改专属折扣）',
   'post v1/users/:x/mail': '给一个用户发一封信',
   'post v1/users/:x/message': '给一个用户发一条站内信',
   'post v1/settings/mail': '改发信设置，可以改回',

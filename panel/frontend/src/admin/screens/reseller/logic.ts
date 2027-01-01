@@ -1,6 +1,6 @@
 import { isApiError } from '../../../core/api-error'
 import { EMPTY_VALUE, formatMoney, trimDecimals } from '../../../core/format'
-import type { Application, Quota, Reseller, ResellerSettings, SalesTotals } from './queries'
+import type { Application, Reseller, ResellerSettings, SalesTotals } from './queries'
 
 // 校验口径与 settings/service/reseller.go 同字：折扣 0–9000 万分比（最多打一折），每日上限 1–2000 份。
 export const DISCOUNT_BP_MAX = 9000
@@ -213,77 +213,6 @@ export function approveBody(discount: string, dailyLimit: string): { body: Appro
 /** 分销商自己的折扣（通过申请与后台手改同一口径，同 Go 的 ownDiscountProblem）：0–90% */
 function discountProblem(bp: number): string | undefined {
   return Number.isFinite(bp) && bp >= 0 && bp <= DISCOUNT_BP_MAX ? undefined : `折扣要在 0 到 ${DISCOUNT_BP_MAX / 100}% 之间`
-}
-
-// 折扣额度（同 Go reseller/service/discount_quota.go）：折扣 1–9000 万分比、额度 0.01–100000 元原价、最远一年后到期
-const QUOTA_CENTS_MAX = 10_000_000
-const QUOTA_DAYS_MAX = 366
-
-export const QUOTA_STATE: Readonly<Record<Quota['state'], { label: string; tone: 'ok' | 'neutral' }>> = {
-  active: { label: '生效中', tone: 'ok' },
-  used_up: { label: '已用完', tone: 'neutral' },
-  expired: { label: '已过期', tone: 'neutral' },
-  revoked: { label: '已停用', tone: 'neutral' },
-}
-
-export interface QuotaForm {
-  /** 优惠的百分数，如 50 = 打 5 折 */
-  off: string
-  /** 额度：能按这个折扣买的原价合计（元） */
-  amount: string
-  /** 从现在起几天有效 */
-  days: string
-  note: string
-}
-
-export interface QuotaBody {
-  discount_bp: number
-  amount: number
-  expires_at: string
-  note: string
-}
-
-/** 发额度的表单 → 请求体；到期时刻 = now + 天数 */
-export function quotaGrantBody(f: QuotaForm, now: Date): { body: QuotaBody } | { errors: Partial<Record<keyof QuotaForm, string>> } {
-  const errors: Partial<Record<keyof QuotaForm, string>> = {}
-  const bp = percentToBp(f.off)
-  if (!Number.isFinite(bp) || bp < 1 || bp > DISCOUNT_BP_MAX) errors.off = `优惠要在 0.01% 到 ${DISCOUNT_BP_MAX / 100}% 之间`
-  const amount = f.amount.trim()
-  const cents = /^\d+(\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : NaN
-  if (!Number.isSafeInteger(cents) || cents < 1 || cents > QUOTA_CENTS_MAX) errors.amount = '额度要在 0.01 到 100000 元之间'
-  const days = /^\d+$/.test(f.days.trim()) ? Number(f.days.trim()) : NaN
-  if (!Number.isInteger(days) || days < 1 || days > QUOTA_DAYS_MAX) errors.days = `有效期要在 1 到 ${QUOTA_DAYS_MAX} 天之间`
-  const note = noteProblem(f.note)
-  if (note) errors.note = note
-  if (Object.keys(errors).length > 0) return { errors }
-  return { body: { discount_bp: bp, amount: cents, expires_at: new Date(now.getTime() + days * 86_400_000).toISOString(), note: f.note.trim() } }
-}
-
-/** 每月阶梯门槛上限（分，同 Go monthlyTierThresholdMax） */
-const TIER_CENTS_MAX = 100_000_000
-
-export interface TierForm {
-  /** 本月原价累计到多少元之后 */
-  threshold: string
-  /** 之后的优惠百分数，如 50 = 打 5 折 */
-  off: string
-}
-
-export interface TierBody {
-  threshold: number
-  discount_bp: number
-}
-
-/** 配每月阶梯的表单 → 请求体（门槛是原价，分） */
-export function tierBody(f: TierForm): { body: TierBody } | { errors: Partial<Record<keyof TierForm, string>> } {
-  const errors: Partial<Record<keyof TierForm, string>> = {}
-  const bp = percentToBp(f.off)
-  if (!Number.isFinite(bp) || bp < 1 || bp > DISCOUNT_BP_MAX) errors.off = `优惠要在 0.01% 到 ${DISCOUNT_BP_MAX / 100}% 之间`
-  const text = f.threshold.trim()
-  const cents = /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : NaN
-  if (!Number.isSafeInteger(cents) || cents < 1 || cents > TIER_CENTS_MAX) errors.threshold = '门槛要在 0.01 到 1000000 元之间'
-  if (Object.keys(errors).length > 0) return { errors }
-  return { body: { threshold: cents, discount_bp: bp } }
 }
 
 /** 后台备注：选填，最多 200 字（同 Go） */

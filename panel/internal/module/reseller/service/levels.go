@@ -17,6 +17,17 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/money"
 )
 
+// monthBounds 是站点时区上月一号零点、本月一号零点与下月一号零点；时区无效时按 UTC（同 dayStart）。
+func (s *Service) monthBounds(ctx context.Context, now time.Time) (prev, start, next time.Time, err error) {
+	loc, err := s.siteLocation(ctx)
+	if err != nil {
+		return time.Time{}, time.Time{}, time.Time{}, err
+	}
+	t := now.In(loc)
+	cur := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
+	return cur.AddDate(0, -1, 0).UTC(), cur.UTC(), cur.AddDate(0, 1, 0).UTC(), nil
+}
+
 // effectiveDiscount 是这位分销商这一刻生效的折扣（万分比）：平时折扣与按上月净花费落到的等级折扣取更优惠的那个。
 // 读净花费出错返回错误（不当成没有等级：那样会按平时折扣多收钱）。
 func (s *Service) effectiveDiscount(ctx context.Context, m model.Reseller, cfg settingssvc.ResellerSettings) (int, error) {

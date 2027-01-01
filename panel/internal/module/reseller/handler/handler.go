@@ -57,10 +57,6 @@ type Service interface {
 	Reject(ctx context.Context, id uuid.UUID, reason string) error
 	AdminResellers(ctx context.Context, status string, limit, offset int) (service.ResellerPage, error)
 	AdminResellerStats(ctx context.Context, userID uuid.UUID) (service.Stats, error)
-	AdminDiscountQuotas(ctx context.Context, resellerID uuid.UUID) (service.AdminQuotas, error)
-	SetMonthlyTier(ctx context.Context, resellerID uuid.UUID, in *service.TierSetting) error
-	GrantDiscountQuota(ctx context.Context, resellerID uuid.UUID, in service.QuotaGrant, reply func(uuid.UUID) (idemsvc.Response, error)) (uuid.UUID, error)
-	RevokeDiscountQuota(ctx context.Context, resellerID, quotaID uuid.UUID) error
 	AdminUpdateReseller(ctx context.Context, userID uuid.UUID, in service.ResellerUpdate) error
 	GiftService
 	StorefrontService
@@ -75,8 +71,6 @@ const (
 	ScopeRenew   = "reseller_renew"
 	ScopeDestroy = "reseller_destroy"
 	ScopeRotate  = "reseller_rotate"
-	// ScopeQuotaGrant 是后台发折扣额度（discount_quota.go）
-	ScopeQuotaGrant = "reseller_quota_grant"
 )
 
 // Handler 是 reseller 模块的 HTTP 入口。
@@ -152,10 +146,6 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/resellers", k.RequireAuth, h.adminResellers)
 	v1.GET("/resellers/:id/stats", k.RequireAuth, h.adminResellerStats)
 	v1.PATCH("/resellers/:id", k.RequireAuth, h.updateReseller)
-	v1.GET("/resellers/:id/discount-quotas", k.RequireAuth, h.adminDiscountQuotas)
-	v1.POST("/resellers/:id/discount-quotas", k.RequireAuth, k.Idempotency(ScopeQuotaGrant), h.grantDiscountQuota)
-	v1.POST("/resellers/:id/discount-quotas/:qid/revoke", k.RequireAuth, h.revokeDiscountQuota)
-	v1.PUT("/resellers/:id/monthly-tier", k.RequireAuth, h.setMonthlyTier)
 }
 
 // pathID 解析路径里的 :id；格式不对按不存在处理。
@@ -236,13 +226,9 @@ type meResponse struct {
 	// GiftReleased：礼品卡的发布开关开着（能开新卡）；GiftAny：名下有过礼品卡（开关关了也照常取卡密、退款）
 	GiftReleased bool `json:"gift_released"`
 	// StorefrontReleased：分站的发布开关对这个账号开着
-	StorefrontReleased bool `json:"storefront_released"`
-	GiftAny            bool `json:"gift_any"`
-	// DiscountQuotas：生效中、还有剩余的折扣额度（按先用哪笔排）；开关关着时为空
-	DiscountQuotas []myQuotaDTO `json:"discount_quotas"`
-	// MonthlyTier：本月阶梯进度；开关关着、没配、不比平时优惠或读出错时为 null
-	MonthlyTier *tierDTO  `json:"monthly_tier"`
-	Level       *levelDTO `json:"level"` // 分销等级；没有一档比平时更优惠或读出错时为 null（discount_bp 已含等级）
+	StorefrontReleased bool      `json:"storefront_released"`
+	GiftAny            bool      `json:"gift_any"`
+	Level              *levelDTO `json:"level"` // 分销等级；没有一档比平时更优惠或读出错时为 null（discount_bp 已含等级）
 }
 
 func (h *Handler) me(c *gin.Context) {
@@ -259,8 +245,7 @@ func (h *Handler) me(c *gin.Context) {
 		Counts:       countsDTO{Pending: m.Counts.Pending, Live: m.Counts.Live, Expired: m.Counts.Expired, Ended: m.Counts.Ended},
 		GiftReleased: m.GiftReleased, GiftAny: m.GiftAny, StorefrontReleased: m.StorefrontReleased,
 	}
-	out.DiscountQuotas = myQuotaDTOs(&cc, m.Quotas)
-	out.MonthlyTier, out.Level = tierDTOOf(&cc, m.Tier), levelDTOOf(&cc, m.Level)
+	out.Level = levelDTOOf(&cc, m.Level)
 	if m.Application != nil {
 		a := toApplicationDTO(*m.Application, false)
 		out.Application = &a

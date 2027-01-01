@@ -63,28 +63,22 @@ describe('mock api · customer reseller center', () => {
 
   it('开一份按折扣从余额扣，列表多一份待激活；销毁待激活的原数退回', async () => {
     const me0 = (await (await call('GET', '/v1/me/reseller')).json()) as { balance: number; discount_bp: number; counts: { pending: number } }
-    // 缺省没有折扣额度（外框的权益弹窗不出来）；发一笔 5 折、只剩 ¥25 原价的
-    expect(((await (await call('GET', '/v1/me/reseller')).json()) as { discount_quotas: unknown[] }).discount_quotas).toEqual([])
-    expect((await call('POST', '/v1/__mock/reseller', { quota_remaining: 2500 })).status).toBe(200)
-    // 标准版月付 ¥29.00，平时 8 折 ¥23.20 一份；5 折额度只剩 ¥25 原价，这一份跨过边界：
-    // 25 × 0.5 + 4 × 0.8 = 12.50 + 3.20 = ¥15.70（unit_price 仍报平时单价）
+    // 标准版月付 ¥29.00，8 折 → ¥23.20 一份
     const open = await call('POST', '/v1/me/reseller/open', { plan_id: '6f1c2a10-0000-4000-8000-000000000001', price_id: '6f1c2a10-0000-4000-8000-000000000011', count: 1, labels: ['X1'] }, 'k-open-1')
     expect(open.status).toBe(201)
     const opened = (await open.json()) as { subscription_ids: string[]; unit_price: number; total: number }
-    expect(opened).toMatchObject({ unit_price: 2320, total: 1570 })
-    const me1 = (await (await call('GET', '/v1/me/reseller')).json()) as { balance: number; counts: { pending: number }; discount_quotas: unknown[] }
-    expect(me1.balance).toBe(me0.balance - 1570)
+    expect(opened).toMatchObject({ unit_price: 2320, total: 2320 })
+    const me1 = (await (await call('GET', '/v1/me/reseller')).json()) as { balance: number; counts: { pending: number } }
+    expect(me1.balance).toBe(me0.balance - 2320)
     expect(me1.counts.pending).toBe(me0.counts.pending + 1)
-    // 额度用完就不再列出
-    expect(me1.discount_quotas).toEqual([])
 
     const id = opened.subscription_ids[0]!
     const preview = (await (await call('GET', `/v1/me/reseller/subscriptions/${id}/destroy-preview`)).json()) as { refund: number; activation_pending: boolean }
-    expect(preview).toMatchObject({ refund: 1570, activation_pending: true })
+    expect(preview).toMatchObject({ refund: 2320, activation_pending: true })
     const destroyed = await call('POST', `/v1/me/reseller/subscriptions/${id}/destroy`, undefined, 'k-destroy-1')
-    expect(await destroyed.json()).toEqual({ refund: 1570 })
+    expect(await destroyed.json()).toEqual({ refund: 2320 })
     const me2 = (await (await call('GET', '/v1/me/reseller')).json()) as { balance: number }
-    expect(me2.balance).toBe(me1.balance + 1570)
+    expect(me2.balance).toBe(me1.balance + 2320)
     // 同键重放只拿录下的响应，不再退一次
     await call('POST', `/v1/me/reseller/subscriptions/${id}/destroy`, undefined, 'k-destroy-1')
     expect(((await (await call('GET', '/v1/me/reseller')).json()) as { balance: number }).balance).toBe(me2.balance)
@@ -146,16 +140,6 @@ describe('mock api · customer reseller center', () => {
     })
     await call('POST', '/v1/__mock/reseller', { level: false })
     expect(await lv()).toMatchObject({ discount_bp: before.discount_bp, level: null })
-  })
-
-  it('每月阶梯缺省为 null，演示开关打开后带本月进度，关上复原', async () => {
-    const tier = async () => ((await (await call('GET', '/v1/me/reseller')).json()) as { monthly_tier: unknown }).monthly_tier
-    expect(await tier()).toBeNull()
-    expect((await call('POST', '/v1/__mock/reseller', { tier: 'yes' })).status).toBe(422)
-    await call('POST', '/v1/__mock/reseller', { tier: true })
-    expect(await tier()).toMatchObject({ threshold: 3000, discount_bp: 5000, month_amount: 1500, remaining: 1500 })
-    await call('POST', '/v1/__mock/reseller', { tier: false })
-    expect(await tier()).toBeNull()
   })
 
   it('总开关关了：总览 enabled 为假，开订阅 403「分销暂未开放」', async () => {

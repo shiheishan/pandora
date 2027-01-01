@@ -82,7 +82,7 @@ func (s *Service) Switches(ctx context.Context) ([]Switch, error) {
 	}
 	out := make([]Switch, 0, len(rows))
 	for _, sw := range rows {
-		if sw.Code == SwitchReleaseResellerShopManaged {
+		if retiredSwitches[sw.Code] {
 			continue
 		}
 		item := Switch{
@@ -101,7 +101,7 @@ func (s *Service) Switches(ctx context.Context) ([]Switch, error) {
 
 // SetSwitch 修改一个降级开关并写审计；提交后失效本进程缓存并广播。
 func (s *Service) SetSwitch(ctx context.Context, code string, enabled bool, reason string) error {
-	if code == SwitchReleaseResellerShopManaged {
+	if retiredSwitches[code] {
 		return errs.New(errs.NotFound)
 	}
 	reason = strings.TrimSpace(reason)

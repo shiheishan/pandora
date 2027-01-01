@@ -76,10 +76,6 @@ type ResellerBatch struct {
 	// DiscountBP、DailyLimit 由 reseller 模块读后台设置传入：折扣万分比（0–settings 的 ResellerDiscountBPMax）、每个分销商每天最多开几份（0 = 不限）
 	DiscountBP int
 	DailyLimit int
-	// Quotas 是分销商生效中的折扣额度（按先用哪笔排好）：先吃额度里的折扣，用完回到 DiscountBP；开关关着时为空
-	Quotas []DiscountQuota
-	// Tier 是每月阶梯（额度之后，本月原价累计过门槛的部分按阶梯折扣）；开关关着时为 nil
-	Tier *MonthlyTier
 	// DayStart 是站点时区的今天零点：每日上限从这里数
 	DayStart time.Time
 	Actor    Actor
@@ -88,9 +84,8 @@ type ResellerBatch struct {
 // ResellerOpened 是一批开通的结果，SubscriptionIDs 与 Labels 一一对应。
 type ResellerOpened struct {
 	SubscriptionIDs []uuid.UUID
-	// UnitPrice 是按平时折扣的单价；用了额度时实付合计 Total 比 UnitPrice × 份数少，少的就是额度省下的
-	UnitPrice decimal.Decimal
-	Total     decimal.Decimal
+	UnitPrice       decimal.Decimal
+	Total           decimal.Decimal
 }
 
 // OpenResellerBatch 在 ctx 的事务里（没有就自己开）批量开分销订阅：拿本人的分销咨询锁数今天开过的份数，
@@ -138,21 +133,9 @@ func (s *Service) OpenResellerBatch(ctx context.Context, in ResellerBatch) (Rese
 		if err != nil {
 			return err
 		}
-		pool, err := s.loadQuotaPool(ctx, in.UserID, in.Quotas, in.Tier, in.DiscountBP)
-		if err != nil {
-			return err
-		}
-		list := offer.Price.UnitAmount
-		units := make([]decimal.Decimal, n)
-		allocs := make([]alloc, n)
-		total := decimal.Zero
-		var sums allocTotals
-		for i := range n {
-			units[i], allocs[i] = pool.price(list, in.DiscountBP)
-			sums.add(allocs[i])
-			total = total.Add(units[i])
-		}
-		normal := resellerPrice(list, in.DiscountBP)
+		price := offer.Price
+		price.UnitAmount = resellerPrice(price.UnitAmount, in.DiscountBP)
+		total := price.UnitAmount.Mul(decimal.NewFromInt(int64(n)))
 		available, err := s.ledger.Balance(ctx, in.UserID)
 		if err != nil {
 			return err
@@ -160,10 +143,8 @@ func (s *Service) OpenResellerBatch(ctx context.Context, in ResellerBatch) (Rese
 		if available.LessThan(total) {
 			return ErrResellerBalance
 		}
-		out = ResellerOpened{SubscriptionIDs: make([]uuid.UUID, 0, n), UnitPrice: normal, Total: total}
+		out = ResellerOpened{SubscriptionIDs: make([]uuid.UUID, 0, n), UnitPrice: price.UnitAmount, Total: total}
 		for i := range n {
-			price := offer.Price
-			price.UnitAmount = units[i]
 			item, err := newOrderItemFromOffer(offer, price)
 			if err != nil {
 				return err
@@ -172,7 +153,7 @@ func (s *Service) OpenResellerBatch(ctx context.Context, in ResellerBatch) (Rese
 				Kind:     KindNew,
 				Reseller: true,
 				UserID:   in.UserID,
-				Subtotal: units[i],
+				Subtotal: price.UnitAmount,
 				Label:    labels[i],
 				Item:     item,
 				Actor:    in.Actor,
@@ -183,21 +164,21 @@ func (s *Service) OpenResellerBatch(ctx context.Context, in ResellerBatch) (Rese
 			if o.SubscriptionID == nil {
 				return errs.Wrap(errs.Internal, fmt.Errorf("order: 分销新购单 %s 履约后没有订阅", o.OrderNo))
 			}
-			if err := s.saveAlloc(ctx, o, allocs[i]); err != nil {
-				return err
-			}
 			out.SubscriptionIDs = append(out.SubscriptionIDs, *o.SubscriptionID)
 		}
-		data := map[string]any{
-			"plan_id":     in.PlanID.String(),
-			"price_id":    in.PriceID.String(),
-			"count":       n,
-			"unit_price":  normal.StringFixed(2),
-			"total":       total.StringFixed(2),
-			"discount_bp": in.DiscountBP,
-		}
-		sums.into(data)
-		return s.audit.Write(ctx, auditsvc.Event{Action: ActionResellerOpened, ResourceType: "user", ResourceID: &uid, Data: data})
+		return s.audit.Write(ctx, auditsvc.Event{
+			Action:       ActionResellerOpened,
+			ResourceType: "user",
+			ResourceID:   &uid,
+			Data: map[string]any{
+				"plan_id":     in.PlanID.String(),
+				"price_id":    in.PriceID.String(),
+				"count":       n,
+				"unit_price":  price.UnitAmount.StringFixed(2),
+				"total":       total.StringFixed(2),
+				"discount_bp": in.DiscountBP,
+			},
+		})
 	})
 	if err != nil {
 		return ResellerOpened{}, err
@@ -211,10 +192,7 @@ type ResellerRenewals struct {
 	SubscriptionIDs []uuid.UUID
 	PriceID         *uuid.UUID
 	DiscountBP      int
-	// Quotas、Tier 同 ResellerBatch：按订阅 id 升序逐份先吃额度、再算阶梯
-	Quotas []DiscountQuota
-	Tier   *MonthlyTier
-	Actor  Actor
+	Actor           Actor
 }
 
 // ResellerRenewed 是一批续费的结果。
@@ -236,11 +214,6 @@ func (s *Service) RenewResellerBatch(ctx context.Context, in ResellerRenewals) (
 			return err
 		}
 		out = ResellerRenewed{Total: decimal.Zero}
-		pool, err := s.loadQuotaPool(ctx, in.UserID, in.Quotas, in.Tier, in.DiscountBP)
-		if err != nil {
-			return err
-		}
-		var sums allocTotals
 		for _, id := range ids {
 			sub, err := s.subs.LockReseller(ctx, id, in.UserID)
 			if err != nil {
@@ -248,7 +221,7 @@ func (s *Service) RenewResellerBatch(ctx context.Context, in ResellerRenewals) (
 			}
 			created, _, err := s.placeRenewal(ctx, renewalDraft{
 				Sub: sub, PriceID: in.PriceID, UserID: in.UserID, Actor: in.Actor,
-				Reseller: true, DiscountBP: in.DiscountBP, Pool: pool, Sums: &sums,
+				Reseller: true, DiscountBP: in.DiscountBP,
 			})
 			if err != nil {
 				return err
@@ -257,13 +230,16 @@ func (s *Service) RenewResellerBatch(ctx context.Context, in ResellerRenewals) (
 			out.Total = out.Total.Add(created.Total)
 		}
 		uid := in.UserID
-		data := map[string]any{
-			"count":       out.Count,
-			"total":       out.Total.StringFixed(2),
-			"discount_bp": in.DiscountBP,
-		}
-		sums.into(data)
-		return s.audit.Write(ctx, auditsvc.Event{Action: ActionResellerRenewed, ResourceType: "user", ResourceID: &uid, Data: data})
+		return s.audit.Write(ctx, auditsvc.Event{
+			Action:       ActionResellerRenewed,
+			ResourceType: "user",
+			ResourceID:   &uid,
+			Data: map[string]any{
+				"count":       out.Count,
+				"total":       out.Total.StringFixed(2),
+				"discount_bp": in.DiscountBP,
+			},
+		})
 	})
 	if err != nil {
 		return ResellerRenewed{}, err
@@ -291,18 +267,13 @@ func (s *Service) QuoteResellerRenewal(ctx context.Context, in ResellerRenewals)
 	}
 	now := s.clock()
 	out := ResellerRenewalQuote{Count: len(ids), Total: decimal.Zero}
-	// 报价用一次性的池：按同样的先后扣，和随后实续的分配一致，不落库
-	pool, err := s.loadQuotaPool(ctx, in.UserID, in.Quotas, in.Tier, in.DiscountBP)
-	if err != nil {
-		return ResellerRenewalQuote{}, err
-	}
 	for _, id := range ids {
 		sub, err := s.resellerSub(ctx, in.UserID, id)
 		if err != nil {
 			return ResellerRenewalQuote{}, err
 		}
-		_, price, _, err := s.priceRenewal(ctx, renewalDraft{
-			Sub: sub, PriceID: in.PriceID, UserID: in.UserID, Reseller: true, DiscountBP: in.DiscountBP, Pool: pool,
+		_, price, err := s.priceRenewal(ctx, renewalDraft{
+			Sub: sub, PriceID: in.PriceID, UserID: in.UserID, Reseller: true, DiscountBP: in.DiscountBP,
 		}, now)
 		if err != nil {
 			return ResellerRenewalQuote{}, err
@@ -321,6 +292,7 @@ func (s *Service) QuoteResellerRenewal(ctx context.Context, in ResellerRenewals)
 			out.LatestEnd = &end
 		}
 	}
+	var err error
 	out.Balance, err = s.ledger.Balance(ctx, in.UserID)
 	return out, err
 }
@@ -365,9 +337,6 @@ func (s *Service) DestroyReseller(ctx context.Context, userID, subID uuid.UUID, 
 			return err
 		}
 		refund = resellerDestroyRefund(b, sub, s.clock())
-		if err := s.returnResellerUses(ctx, sub.ID, refund, b.paid()); err != nil {
-			return err
-		}
 		if err := s.subs.ResellerDestroy(ctx, sub.ID, userID, subActor(actor)); err != nil {
 			return err
 		}

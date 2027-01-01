@@ -24,13 +24,12 @@ const SwitchAccountsMax = 50
 // 不收的：旧版订阅地址（按令牌拉取，没有登录用户；为它先查令牌会让未登录请求在开关关着时也打到库）、
 // 内鬼组与观察组（管理员对别人用的，订阅拉取按进程内快照判）。
 var accountScopedSwitches = map[string]bool{
-	SwitchReleaseNodeShop:              true,
-	SwitchReleaseTrafficBoost:          true,
-	SwitchReleaseOnchain:               true,
-	SwitchReleaseCouponOffers:          true,
-	SwitchReleaseResellerGiftCards:     true,
-	SwitchReleaseResellerStorefront:    true,
-	SwitchReleaseResellerDiscountQuota: true,
+	SwitchReleaseNodeShop:           true,
+	SwitchReleaseTrafficBoost:       true,
+	SwitchReleaseOnchain:            true,
+	SwitchReleaseCouponOffers:       true,
+	SwitchReleaseResellerGiftCards:  true,
+	SwitchReleaseResellerStorefront: true,
 }
 
 // AccountScoped 报告这个开关收不收账号名单。

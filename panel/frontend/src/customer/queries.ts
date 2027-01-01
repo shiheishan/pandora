@@ -359,16 +359,6 @@ export const resellerMeSchema = z.object({
   gift_any: z.boolean().default(false),
   // 分站发布开关（release.reseller.storefront）对这个账号开着：开着才有「分站」标签
   storefront_released: z.boolean(),
-  // 生效中、还有剩余的折扣额度（release.reseller.discount_quota），按先用哪笔排；金额是原价（分）。老版本后端没有，缺省为空
-  discount_quotas: z
-    .array(z.object({ id: z.string(), discount_bp: z.number().int(), amount: z.number().int(), remaining: z.number().int(), expires_at: z.string() }))
-    .default([]),
-  // 本月阶梯进度（同一个开关）：threshold、month_amount、remaining 是原价（分），remaining 是离门槛还差多少，resets_at 是下月一号零点。
-  // 开关关着、没配、不比平时优惠时为 null；老版本后端没有，缺省为 null
-  monthly_tier: z
-    .object({ threshold: z.number().int(), discount_bp: z.number().int(), month_amount: z.number().int(), remaining: z.number().int(), resets_at: z.string() })
-    .nullable()
-    .default(null),
   // 分销等级：全站一张表（spend 是上个月开订阅花满多少，分，升序），这个月整月的折扣已经算进 discount_bp；
   // month_spent 是本月到现在花的（减销毁退回），定下个月的折扣。没配等级表时为 null；老版本后端没有，缺省为 null
   level: z

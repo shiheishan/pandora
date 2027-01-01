@@ -313,12 +313,14 @@ func TestSwitchesListShape(t *testing.T) {
 	for _, row := range rows {
 		got = append(got, row.Code)
 	}
-	want := slices.DeleteFunc(slices.Clone(SeedSwitches), func(code string) bool { return code == SwitchReleaseResellerShopManaged })
+	want := slices.DeleteFunc(slices.Clone(SeedSwitches), func(code string) bool { return retiredSwitches[code] })
 	if !slices.Equal(got, want) {
 		t.Fatalf("codes %v want %v", got, want)
 	}
-	if err := svc.SetSwitch(ctx, SwitchReleaseResellerShopManaged, true, ""); err == nil || errs.As(err).Code != errs.NotFound {
-		t.Fatalf("已停用的开关仍可修改: %v", err)
+	for _, code := range []string{SwitchReleaseResellerShopManaged, SwitchReleaseResellerDiscountQuota} {
+		if err := svc.SetSwitch(ctx, code, true, ""); err == nil || errs.As(err).Code != errs.NotFound {
+			t.Fatalf("已停用的开关 %s 仍可修改: %v", code, err)
+		}
 	}
 }
 

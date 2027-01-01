@@ -4,7 +4,6 @@ import { formatMoney } from '../../../core/format'
 import { Button, Modal, Money, QueryView, Segmented, Skeleton, Tag, Time } from '../../../ui'
 import { Fold, KvList, KvRow } from '../../kit'
 import { dayDetail, netIncome, soldCount } from './logic'
-import { QuotaPanel } from './QuotaPanel'
 import { useResellerStats, type Reseller, type SalesTotals } from './queries'
 import css from './reseller.module.css'
 
@@ -34,7 +33,6 @@ export function ResellerDetail({ reseller: m, onClose }: { reseller: Reseller | 
       {m && (
         <>
           <Sales id={m.user_id} />
-          <QuotaPanel id={m.user_id} />
           <Shop reseller={m} />
         </>
       )}

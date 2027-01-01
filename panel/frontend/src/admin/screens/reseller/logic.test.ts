@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../core/api-error'
-import { aboveUnified, aboveUnifiedText, approveBody, dayDetail, discountText, levelBp, memberDailyLimit, memberDiscount, memberIncome, memberSold, noteProblem, ownDailyLimitBody, ownDiscountBody, parseFilter, quotaGrantBody, resellerRowEntries, settingsBody, settingsToForm, unifiedFromConflict } from './logic'
+import { aboveUnified, aboveUnifiedText, approveBody, dayDetail, discountText, levelBp, memberDailyLimit, memberDiscount, memberIncome, memberSold, noteProblem, ownDailyLimitBody, ownDiscountBody, parseFilter, resellerRowEntries, settingsBody, settingsToForm, unifiedFromConflict } from './logic'
 
 describe('分销设置表单', () => {
   it('万分比与百分数互转；折扣说法', () => {
@@ -169,25 +169,5 @@ describe('分销商卖出与收益', () => {
     const none = { all: t(0, 0, 0, 0), month: t(0, 0, 0, 0) }
     expect(memberSold(none)).toEqual({ value: '—', from: '' })
     expect(memberIncome(none)).toEqual({ value: '—', from: '' })
-  })
-})
-
-describe('发折扣额度的表单', () => {
-  const now = new Date('2026-12-31T04:00:00Z')
-  const form = { off: '50', amount: '1000', days: '30', note: ' 元旦 ' }
-  it('优惠百分数换万分比、元换分、天数换到期时刻', () => {
-    expect(quotaGrantBody(form, now)).toEqual({ body: { discount_bp: 5000, amount: 100_000, expires_at: '2027-01-30T04:00:00.000Z', note: '元旦' } })
-    // 0.1 + 0.2 这类小数换分不能差一分
-    expect(quotaGrantBody({ ...form, amount: '10.29' }, now)).toMatchObject({ body: { amount: 1029 } })
-  })
-  it('边界与 Go 同：额度 0.01–100000 元、最多两位小数，有效期 1–366 天，优惠最多 90%', () => {
-    expect(quotaGrantBody({ ...form, amount: '100000', days: '366', off: '90' }, now)).toHaveProperty('body')
-    expect(quotaGrantBody({ ...form, amount: '0.01', days: '1', off: '0.01' }, now)).toHaveProperty('body')
-    const bad = quotaGrantBody({ off: '90.01', amount: '100000.01', days: '367', note: '' }, now)
-    expect(bad).toEqual({ errors: { off: expect.any(String), amount: expect.any(String), days: expect.any(String) } })
-    expect(quotaGrantBody({ ...form, amount: '0' }, now)).toHaveProperty('errors.amount')
-    expect(quotaGrantBody({ ...form, amount: '1.005' }, now)).toHaveProperty('errors.amount')
-    expect(quotaGrantBody({ ...form, days: '0' }, now)).toHaveProperty('errors.days')
-    expect(quotaGrantBody({ ...form, off: '0' }, now)).toHaveProperty('errors.off')
   })
 })

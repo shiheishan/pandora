@@ -30,7 +30,7 @@ interface Switch {
 }
 
 // 收账号名单的发布开关（与 settings/service/switch_accounts.go 的 accountScopedSwitches 一致）：全站暂停时只对名单里 active 的账号开
-const ACCOUNT_SCOPED = new Set(['release.billing.node_shop', 'release.billing.traffic_boost', 'release.billing.onchain', 'release.marketing.coupon_offers', 'release.reseller.discount_quota', 'release.reseller.gift_cards'])
+const ACCOUNT_SCOPED = new Set(['release.billing.node_shop', 'release.billing.traffic_boost', 'release.billing.onchain', 'release.marketing.coupon_offers', 'release.reseller.gift_cards'])
 const SWITCH_ACCOUNTS_MAX = 50
 const NOT_SCOPED = err(409, 'conflict', '这个开关只能全站开或关，不能按账号开放')
 /** 名单按开关存用户 id（加入先后）；种子：独立节点给一个正常账号和一个已停用的账号先开 */
@@ -104,8 +104,6 @@ const switches: Switch[] = [
   { code: 'release.billing.traffic_boost', enabled: false, reason: '还没用过，要卖时在后台打开' },
   // 00264：种成关（原因与迁移同文）
   { code: 'release.marketing.coupon_offers', enabled: false, reason: '上线验收后打开' },
-  // 00265：种成关（原因与迁移同文）
-  { code: 'release.reseller.discount_quota', enabled: false, reason: '额度定价验收后在后台打开；关着时按平时折扣算' },
   { code: 'release.reseller.gift_cards', enabled: false, reason: '上线验收后打开' },
   { code: 'release.security.insider_group', enabled: false, reason: '上线验收后打开' },
   { code: 'release.security.watch_groups', enabled: false, reason: '上线验收后打开' },

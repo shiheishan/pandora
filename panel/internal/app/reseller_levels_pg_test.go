@@ -56,6 +56,18 @@ func (e *giftEnv) setLevels(levels string) (int, string) {
 }
 
 // lastMonth 是站点时区上个月 10 号中午（UTC）。
+// destroy 销毁一份分销订阅，返回退回余额的钱（分）。
+func (e *giftEnv) destroy(subID string) int64 {
+	e.s.t.Helper()
+	st, b := e.s.api(e.s.pub, e.resTok, http.MethodPost, "/v1/me/reseller/subscriptions/"+subID+"/destroy", "")
+	if st != http.StatusOK {
+		e.s.t.Fatalf("销毁 %d %s", st, b)
+	}
+	return decode[struct {
+		Refund int64 `json:"refund"`
+	}](e.s.t, b).Refund
+}
+
 func (e *giftEnv) lastMonth() time.Time {
 	e.s.t.Helper()
 	_, b := e.s.api(e.s.adm, e.admTok, http.MethodGet, "/v1/settings/site", "")

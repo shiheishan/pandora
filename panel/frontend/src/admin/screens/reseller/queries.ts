@@ -80,34 +80,6 @@ export const resellersSchema = z.object({
   total: z.number().int(),
 })
 
-/** 一笔折扣额度（reseller/handler 的 quotaDTO）：amount、used、remaining 是原价（分），orders 是用到它的单数 */
-export const quotaSchema = z.object({
-  id: z.string(),
-  discount_bp: z.number().int(),
-  amount: z.number().int(),
-  used: z.number().int(),
-  remaining: z.number().int(),
-  orders: z.number().int(),
-  expires_at: z.string(),
-  state: z.enum(['active', 'used_up', 'expired', 'revoked']),
-  note: z.string(),
-  created_at: z.string(),
-  revoked_at: z.string().nullable(),
-})
-export type Quota = z.output<typeof quotaSchema>
-
-/** GET v1/resellers/:id/discount-quotas：released 是发布开关 release.reseller.discount_quota 对他开着（关着时不给发、列表为空） */
-export const quotasSchema = z.object({
-  released: z.boolean(),
-  items: z.array(quotaSchema),
-  // 配了的每月阶梯与本月进度（金额是原价，分；remaining 是离门槛还差多少，resets_at 是下月一号零点）；没配或开关关着为 null
-  monthly_tier: z
-    .object({ threshold: z.number().int(), discount_bp: z.number().int(), month_amount: z.number().int(), remaining: z.number().int(), resets_at: z.string() })
-    .nullable()
-    .default(null),
-})
-export type MonthlyTier = NonNullable<z.output<typeof quotasSchema>['monthly_tier']>
-
 export const resellerSettingsSchema = z.object({
   enabled: z.boolean(),
   discount_bp: z.number().int(),
@@ -148,14 +120,6 @@ export function useResellerStats(id: string) {
   return useQuery({
     queryKey: [...RK, 'stats', id],
     queryFn: ({ signal }) => api.get(`v1/resellers/${encodeURIComponent(id)}/stats`, resellerStatsSchema, { signal }),
-  })
-}
-
-export function useResellerQuotas(id: string) {
-  const api = useApi()
-  return useQuery({
-    queryKey: [...RK, 'quotas', id],
-    queryFn: ({ signal }) => api.get(`v1/resellers/${encodeURIComponent(id)}/discount-quotas`, quotasSchema, { signal }),
   })
 }
 

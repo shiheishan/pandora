@@ -74,10 +74,6 @@ type Me struct {
 	GiftReleased, GiftAny bool
 	// StorefrontReleased 是分站的发布开关对他开着（分销中心显示「分站」标签）
 	StorefrontReleased bool
-	// Quotas 是生效中、还有剩余的折扣额度（按先用哪笔排）；开关关着时为空
-	Quotas []QuotaView
-	// Tier 是本月的阶梯进度；开关关着、没配、不比平时优惠或读出错时为 nil
-	Tier *TierView
 	// Level 是分销等级；没有一档比平时折扣更优惠或读出错时为 nil
 	Level *LevelView
 }
@@ -131,10 +127,6 @@ func (s *Service) MyReseller(ctx context.Context) (Me, error) {
 	if out.Counts, err = s.subs.ResellerCountsOf(ctx, p.UserID); err != nil {
 		return Me{}, err
 	}
-	if out.Quotas, err = s.myQuotas(ctx, p.UserID, out.DiscountBP); err != nil {
-		return Me{}, err
-	}
-	out.Tier = s.myTier(ctx, m, out.DiscountBP)
 	out.GiftReleased = s.giftReleased(ctx, p.UserID)
 	out.StorefrontReleased = s.storefrontReleased(ctx, p.UserID)
 	gifts, err := s.repo.GiftCardCounts(ctx, p.UserID)

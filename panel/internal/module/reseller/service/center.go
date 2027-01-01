@@ -173,17 +173,13 @@ func (s *Service) Open(ctx context.Context, in OpenInput, reply func(Opened) (id
 		if !cfg.Enabled {
 			return errDisabled
 		}
-		quotas, tier, err := s.pricingTerms(ctx, locked)
-		if err != nil {
-			return err
-		}
 		discount, err := s.effectiveDiscount(ctx, locked, cfg)
 		if err != nil {
 			return err
 		}
 		got, err := s.orders.OpenResellerBatch(ctx, ordersvc.ResellerBatch{
 			UserID: p.UserID, PlanID: in.PlanID, PriceID: in.PriceID, Labels: labels,
-			DiscountBP: discount, DailyLimit: dailyLimitOf(locked, cfg), Quotas: quotas, Tier: tier, DayStart: start, Actor: orderActor(p),
+			DiscountBP: discount, DailyLimit: dailyLimitOf(locked, cfg), DayStart: start, Actor: orderActor(p),
 		})
 		out = Opened{SubscriptionIDs: got.SubscriptionIDs, UnitPrice: got.UnitPrice, Total: got.Total}
 		return err
@@ -246,16 +242,12 @@ func (s *Service) Renew(ctx context.Context, in RenewInput, reply func(Renewed) 
 		if !cfg.Enabled {
 			return errDisabled
 		}
-		quotas, tier, err := s.pricingTerms(ctx, locked)
-		if err != nil {
-			return err
-		}
 		discount, err := s.effectiveDiscount(ctx, locked, cfg)
 		if err != nil {
 			return err
 		}
 		got, err := s.orders.RenewResellerBatch(ctx, ordersvc.ResellerRenewals{
-			UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discount, Quotas: quotas, Tier: tier, Actor: orderActor(p),
+			UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discount, Actor: orderActor(p),
 		})
 		out = Renewed{Count: got.Count, Total: got.Total}
 		return err
@@ -313,16 +305,12 @@ func (s *Service) QuoteRenew(ctx context.Context, in RenewInput) (ordersvc.Resel
 	if err != nil {
 		return ordersvc.ResellerRenewalQuote{}, err
 	}
-	quotas, tier, err := s.pricingTerms(ctx, m)
-	if err != nil {
-		return ordersvc.ResellerRenewalQuote{}, err
-	}
 	discount, err := s.effectiveDiscount(ctx, m, cfg)
 	if err != nil {
 		return ordersvc.ResellerRenewalQuote{}, err
 	}
 	return s.orders.QuoteResellerRenewal(ctx, ordersvc.ResellerRenewals{
-		UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discount, Quotas: quotas, Tier: tier,
+		UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discount,
 	})
 }
 
