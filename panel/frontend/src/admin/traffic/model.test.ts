@@ -5,7 +5,7 @@ import { nodeTrafficSchema, type NodeTraffic } from './schemas'
 const GiB = 1024 ** 3
 const b = (up: number, down: number) => ({ upload_bytes: String(up), download_bytes: String(down), total_bytes: String(up + down) })
 const traffic = (over: Partial<NodeTraffic> = {}): NodeTraffic => ({
-  period: 'custom', from: '2026-12-01', to: '2026-12-03', since: '2026-08-17', unit: 'day', ...b(3 * GiB, 27 * GiB),
+  period: 'custom', from: '2026-12-01', to: '2026-12-03', since: '2026-08-17', today: '2026-12-25', unit: 'day', ...b(3 * GiB, 27 * GiB),
   points: [
     { at: '2026-12-01', ...b(0, 0) },
     { at: '2026-12-02', ...b(1 * GiB, 9 * GiB) },
@@ -76,7 +76,7 @@ describe('图', () => {
     for (const v of [1, 999, 1023, 1024, 1023.9 * GiB, 9.5 * GiB]) expect(byteAxis(v).top).toBeGreaterThanOrEqual(v)
   })
   it('柱高、说明与日均（没有流量的日子也算一天）', () => {
-    const v = chartView(traffic(), '2026-12-25')
+    const v = chartView(traffic())
     expect(v.bars.map((x) => [x.upPct, x.downPct])).toEqual([[0, 0], [5, 45], [10, 90]])
     expect(v.bars[2]).toMatchObject({ label: '12月3日 · 20.0 GB', detail: '下行 18.0 GB，上行 2.00 GB' })
     expect(v.average).toBe('10.0 GB')
@@ -84,20 +84,20 @@ describe('图', () => {
   })
   it('今天没过完：标出来，不算进日均；上月和早就结束的自定义没有这一格', () => {
     for (const t of [traffic({ period: 'month' }), traffic({ period: '7d' }), traffic({ to: '2026-12-25' })]) {
-      const v = chartView(t, '2026-12-25')
+      const v = chartView(t)
       expect(v.bars.map((x) => x.partial)).toEqual([false, false, true])
       expect(v.bars[2]!.label).toBe('今天到现在 · 20.0 GB')
       expect(v.axis[2]).toBe('今天')
       expect(v.average).toBe('5.00 GB')
     }
-    expect(chartView(traffic({ period: 'last_month' }), '2026-12-25').bars.some((x) => x.partial)).toBe(false)
+    expect(chartView(traffic({ period: 'last_month' })).bars.some((x) => x.partial)).toBe(false)
   })
   it('按小时、按月的叫法；没有日均', () => {
-    const hour = chartView(traffic({ unit: 'hour', points: [{ at: '2026-12-25T09', ...b(1, 1) }] }), '2026-12-25')
+    const hour = chartView(traffic({ unit: 'hour', points: [{ at: '2026-12-25T09', ...b(1, 1) }] }))
     expect(hour.axis).toEqual(['09:00'])
     expect(hour.average).toBeNull()
-    expect(chartView(traffic({ unit: 'month', points: [{ at: '2026-03', ...b(1, 1) }, { at: '2026-04', ...b(1, 1) }] }), '2026-12-25').axis).toEqual(['2026年3月', '2026年4月'])
-    expect(chartView(traffic({ points: [] }), '2026-12-25').axis).toEqual([])
+    expect(chartView(traffic({ unit: 'month', points: [{ at: '2026-03', ...b(1, 1) }, { at: '2026-04', ...b(1, 1) }] })).axis).toEqual(['2026年3月', '2026年4月'])
+    expect(chartView(traffic({ points: [] })).axis).toEqual([])
   })
 })
 

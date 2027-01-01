@@ -5,12 +5,13 @@ import { z } from 'zod'
 // 合计可能超过 2^53，字节一律是十进制字符串，不收 JSON number
 const decimalBytes = z.string().regex(/^\d+$/)
 const bytes = { upload_bytes: decimalBytes, download_bytes: decimalBytes, total_bytes: decimalBytes }
-// from、to 是站点时区的日期，首尾都含；since 是还留着数据的最早一天
+// from、to 是站点时区的日期，首尾都含；since 是还留着数据的最早一天；today 是站点时区的今天（浏览器可能在别的时区）
 const range = {
   period: z.enum(['today', '7d', 'month', 'last_month', 'all', 'custom']),
   from: z.string(),
   to: z.string(),
   since: z.string().nullable(),
+  today: z.string(),
 }
 
 /** GET v1/dashboard/traffic/nodes */

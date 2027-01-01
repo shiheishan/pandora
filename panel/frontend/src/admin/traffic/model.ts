@@ -118,12 +118,12 @@ export interface TrafficChartView {
 
 const PARTIAL_AXIS = { hour: null, day: '今天', month: '本月' } as const
 
-/** today 是浏览器的今天：只有自定义的时间段要靠它判断最后一格过完没有，别的由时间段本身决定 */
-export function chartView(t: NodeTraffic, today: string): TrafficChartView {
+/** 只有自定义的时间段要靠站点时区的今天（t.today）判断最后一格过完没有，别的由时间段本身决定 */
+export function chartView(t: NodeTraffic): TrafficChartView {
   const { top, labels } = byteAxis(Math.max(0, ...t.points.map((p) => Number(p.total_bytes))))
   const pct = (v: string) => (Number(v) / top) * 100
   const n = t.points.length
-  const open = n > 0 && (t.period === 'custom' ? t.to >= today : t.period !== 'last_month')
+  const open = n > 0 && (t.period === 'custom' ? t.to >= t.today : t.period !== 'last_month')
   const text = (i: number) => (open && i === n - 1 && PARTIAL_AXIS[t.unit]) || bucketText(t.points[i]!.at, t.unit)
   const days = open ? n - 1 : n
   const counted = BigInt(t.total_bytes) - (open ? BigInt(t.points[n - 1]!.total_bytes) : 0n)

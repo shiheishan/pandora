@@ -30,7 +30,7 @@ func (s *Service) NodeTraffic(ctx context.Context, q TrafficQuery) (NodeTraffic,
 	if q.NodeID != nil {
 		node = q.NodeID.String()
 	}
-	key := fmt.Sprintf("report:v2:traffic:nodes:%s:%s:%s:%s", q.Period, q.From, q.To, node)
+	key := fmt.Sprintf("report:v3:traffic:nodes:%s:%s:%s:%s", q.Period, q.From, q.To, node)
 	return cached(ctx, s, key, func(ctx context.Context) (NodeTraffic, error) {
 		return s.loadNodeTraffic(ctx, q)
 	})
@@ -107,7 +107,7 @@ func (s *Service) loadNodeTraffic(ctx context.Context, q TrafficQuery) (NodeTraf
 
 // UserTraffic 给一段时间按入账字节排序的用户排行（只给脱敏邮箱）。
 func (s *Service) UserTraffic(ctx context.Context, q TrafficQuery) (UserTraffic, error) {
-	key := fmt.Sprintf("report:v2:traffic:users:%s:%s:%s", q.Period, q.From, q.To)
+	key := fmt.Sprintf("report:v3:traffic:users:%s:%s:%s", q.Period, q.From, q.To)
 	return cached(ctx, s, key, func(ctx context.Context) (UserTraffic, error) {
 		return s.loadUserTraffic(ctx, q)
 	})
@@ -200,7 +200,7 @@ func (s *Service) loadUserTraffic(ctx context.Context, q TrafficQuery) (UserTraf
 
 // SiteTraffic 给一段时间里访问的订阅最多的网站。
 func (s *Service) SiteTraffic(ctx context.Context, q TrafficQuery) (SiteTraffic, error) {
-	key := fmt.Sprintf("report:v2:traffic:sites:%s:%s:%s", q.Period, q.From, q.To)
+	key := fmt.Sprintf("report:v3:traffic:sites:%s:%s:%s", q.Period, q.From, q.To)
 	return cached(ctx, s, key, func(ctx context.Context) (SiteTraffic, error) {
 		return s.loadSiteTraffic(ctx, q)
 	})
@@ -279,7 +279,7 @@ func (s *Service) trafficWindow(q TrafficQuery, loc *time.Location, since time.T
 		return trafficWindow{}, errs.Invalid(map[string]string{"period": "只支持 today、7d、month、last_month、all、custom"})
 	}
 
-	w := trafficWindow{TrafficRange: TrafficRange{Period: period, From: dayString(from), To: dayString(to)}, from: from, end: addDays(to, 1)}
+	w := trafficWindow{TrafficRange: TrafficRange{Period: period, From: dayString(from), To: dayString(to), Today: dayString(today)}, from: from, end: addDays(to, 1)}
 	if hasData {
 		w.Since = dayString(sinceDay)
 	}

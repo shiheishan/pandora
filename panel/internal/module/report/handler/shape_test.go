@@ -194,7 +194,7 @@ func TestShapeTrafficNodes(t *testing.T) {
 	}
 	var root map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &root)
-	wantKeys(t, "node traffic", root, "period", "from", "to", "since", "unit", "upload_bytes", "download_bytes", "total_bytes", "points", "items")
+	wantKeys(t, "node traffic", root, "period", "from", "to", "since", "today", "unit", "upload_bytes", "download_bytes", "total_bytes", "points", "items")
 	if root["total_bytes"] != "1152921504606846978" {
 		t.Fatalf("total_bytes %v", root["total_bytes"])
 	}
@@ -234,7 +234,7 @@ func TestShapeTrafficUsers(t *testing.T) {
 	}
 	var root map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &root)
-	wantKeys(t, "user traffic", root, "period", "from", "to", "since", "upload_bytes", "download_bytes", "total_bytes", "items")
+	wantKeys(t, "user traffic", root, "period", "from", "to", "since", "today", "upload_bytes", "download_bytes", "total_bytes", "items")
 	wantKeys(t, "user item", root["items"].([]any)[0].(map[string]any), "user_id", "email_masked", "subscription_count", "upload_bytes", "download_bytes", "total_bytes")
 }
 
@@ -249,7 +249,7 @@ func TestShapeTrafficSites(t *testing.T) {
 	}
 	var root map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &root)
-	wantKeys(t, "site traffic", root, "period", "from", "to", "since", "enabled", "users", "items")
+	wantKeys(t, "site traffic", root, "period", "from", "to", "since", "today", "enabled", "users", "items")
 	wantKeys(t, "site item", root["items"].([]any)[0].(map[string]any), "site", "users")
 }
 

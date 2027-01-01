@@ -29,15 +29,16 @@ export function TrafficChart({
   className?: string
 }) {
   const { data } = query
-  const today = localDate(useNow())
-  const view = useMemo(() => (data ? chartView(data, today) : null), [data, today])
+  // 日历按站点时区的今天；还没取到数据时先用浏览器的
+  const browserToday = localDate(useNow())
+  const view = useMemo(() => (data ? chartView(data) : null), [data])
   const failed = query.isError && !data
 
   return (
     <div className={cn('flex min-w-0 flex-col', className)}>
       <div className="flex min-h-8 items-center text-label text-muted-foreground tabular-nums">
         {period.period === 'custom' && period.from && period.to ? (
-          <RangeDates from={period.from} to={period.to} onChange={onPeriod} />
+          <RangeDates from={period.from} to={period.to} today={data?.today ?? browserToday} onChange={onPeriod} />
         ) : (
           <span>{data && !query.isPlaceholderData ? rangeText(data) : ' '}</span>
         )}

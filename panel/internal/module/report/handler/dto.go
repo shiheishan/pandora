@@ -255,12 +255,13 @@ type activityPointResponse struct {
 	ActiveUsers int64  `json:"active_users"`
 }
 
-// trafficRangeResponse 是两个流量接口共有的区间；since 没有数据时为 null。
+// trafficRangeResponse 是流量接口共有的区间；since 没有数据时为 null，today 是站点时区的今天。
 type trafficRangeResponse struct {
 	Period string  `json:"period"`
 	From   string  `json:"from"`
 	To     string  `json:"to"`
 	Since  *string `json:"since"`
+	Today  string  `json:"today"`
 }
 
 // trafficBytesResponse 是一组上下行字节：十进制字符串，合计可能超过 JS 的安全整数。
@@ -494,7 +495,7 @@ func tasksFrom(t service.Tasks) (tasksResponse, error) {
 }
 
 func trafficRangeFrom(r service.TrafficRange) trafficRangeResponse {
-	out := trafficRangeResponse{Period: r.Period, From: r.From, To: r.To}
+	out := trafficRangeResponse{Period: r.Period, From: r.From, To: r.To, Today: r.Today}
 	if r.Since != "" {
 		out.Since = &r.Since
 	}

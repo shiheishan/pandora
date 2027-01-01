@@ -45,10 +45,10 @@ const WEEK = ['一', '二', '三', '四', '五', '六', '日']
 
 /**
  * 自定义的起止：按钮上写着正在看的那一段，点开是月历。
- * 点一天马上看这一天，再点一天就看这两天之间（先点晚的也行）并收起；只看一天的点完直接点外面收起。今天以后的点不了
+ * 点一天马上看这一天，再点一天就看这两天之间（先点晚的也行）并收起；只看一天的点完直接点外面收起。
+ * 今天以后的点不了；today 是站点时区的今天，与后端判「不能晚于今天」同一口径
  */
-export function RangeDates({ from, to, onChange }: { from: string; to: string; onChange: (next: TrafficPeriod) => void }) {
-  const today = localDate(useNow())
+export function RangeDates({ from, to, today, onChange }: { from: string; to: string; today: string; onChange: (next: TrafficPeriod) => void }) {
   const [open, setOpen] = useState(() => Date.now() - customPickedAt < 1000)
   const [month, setMonth] = useState(to.slice(0, 7))
   /** 点了第一天、还没点第二天 */

@@ -46,8 +46,8 @@ func TestNodeTrafficPeriods(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if out.From != tc.from || out.To != tc.to || out.Unit != tc.unit || e.ports.trafficUnit != tc.unit {
-				t.Fatalf("区间 %s–%s 单位 %s（查库 %s）", out.From, out.To, out.Unit, e.ports.trafficUnit)
+			if out.From != tc.from || out.To != tc.to || out.Today != "2026-03-10" || out.Unit != tc.unit || e.ports.trafficUnit != tc.unit {
+				t.Fatalf("区间 %s–%s 今天 %s 单位 %s（查库 %s）", out.From, out.To, out.Today, out.Unit, e.ports.trafficUnit)
 			}
 			if c := e.ports.trafficCalls[0]; !c[0].Equal(tc.start) || !c[1].Equal(tc.end) {
 				t.Fatalf("查库窗口 %v，要 [%v, %v)", c, tc.start, tc.end)

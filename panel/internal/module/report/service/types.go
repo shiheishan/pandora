@@ -116,10 +116,12 @@ type TrafficQuery struct {
 
 // TrafficRange 是实际统计的区间：From、To 是站点时区的日期，首尾都含。
 // Since 是还留着数据的最早一天，没有数据为空；它晚于 From 时，From 到 Since 之间没有记录，不等于没有流量。
+// Today 是站点时区的今天：浏览器可能在别的时区，自定义时「今天以后点不了」要按它算。
 type TrafficRange struct {
 	Period   string
 	From, To string
 	Since    string
+	Today    string
 }
 
 // TrafficPoint 是一个时间桶；At 按 NodeTraffic.Unit 写成 2006-01-02T15、2006-01-02 或 2006-01。

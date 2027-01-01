@@ -81,7 +81,7 @@ function windowOf(ctx: MockContext, since: number | null) {
   const period = ctx.query.get('period') || 'month'
   const t = today()
   const monthStart = dayOf(`${dateOf(t).slice(0, 7)}-01`)
-  const base = { period, since: since === null ? null : dateOf(since) }
+  const base = { period, since: since === null ? null : dateOf(since), today: dateOf(t) }
   const win = (from: number, to: number) => ({ ...base, from, to })
   switch (period) {
     case 'today': return win(t, t)
@@ -138,7 +138,7 @@ export const traffic: MockModule = {
         return { node_id: s.id, name: s.name, display_name: s.display_name, country_code: s.country_code, deleted: s.deleted, ...add(parts) }
       }).filter((x) => x.total_bytes !== '0').sort((a, b) => Number(BigInt(b.total_bytes) - BigInt(a.total_bytes)))
       ctx.send(200, {
-        period: w.period, from: dateOf(w.from), to: dateOf(w.to), since: w.since, unit, ...add(items),
+        period: w.period, from: dateOf(w.from), to: dateOf(w.to), since: w.since, today: w.today, unit, ...add(items),
         points: [...points].map(([at, rows]) => ({ at, ...add(rows) })), items,
       })
     },
@@ -151,7 +151,7 @@ export const traffic: MockModule = {
       if (!w) return
       const days = since === null ? 0 : Math.max(0, w.to - Math.max(w.from, since) + 1)
       const items = days === 0 ? [] : SITE_ROWS.map(([site, users]) => ({ site, users: users * days }))
-      ctx.send(200, { period: w.period, from: dateOf(w.from), to: dateOf(w.to), since: w.since, enabled, users: days * SITE_DAY_USERS, items })
+      ctx.send(200, { period: w.period, from: dateOf(w.from), to: dateOf(w.to), since: w.since, today: w.today, enabled, users: days * SITE_DAY_USERS, items })
     },
 
     // 带 identity 参数（任何值）直接 422
@@ -169,7 +169,7 @@ export const traffic: MockModule = {
       const all = add(items)
       // 榜上 6 人之外还有别的用户
       const rest = split(Number(BigInt(all.total_bytes)) * 3, 2)
-      ctx.send(200, { period: w.period, from: dateOf(w.from), to: dateOf(w.to), since: w.since, ...add([all, rest]), items })
+      ctx.send(200, { period: w.period, from: dateOf(w.from), to: dateOf(w.to), since: w.since, today: w.today, ...add([all, rest]), items })
     },
   },
 }
