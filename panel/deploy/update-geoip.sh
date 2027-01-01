@@ -19,9 +19,9 @@ umask 022
 
 # DB-IP Lite（CC BY 4.0，要署名，见 RUNBOOK 第 20 章）：每月 1 日发布，下载站只留最近两个月。
 # 换钉：月份与两个摘要一起改（下载后 sha256sum 两个 .mmdb.gz），按发布节奏至少每两个月换一次，否则新装的机器下不到。
-DBIP_MONTH='2026-11'
-DBIP_CITY_SHA256='b69c625515f636ac92112b71df26bb92a5748f648c79bad124ecd9ba1c97bf4a'
-DBIP_ASN_SHA256='36a8c45136877d8df48ad371de6c9c97c861dedd356277f30de730c16fc0f928'
+DBIP_MONTH='2026-12'
+DBIP_CITY_SHA256='9d04994aff5295a26485012de9ef78510b62d2855f23b770f6934235afc12ae4'
+DBIP_ASN_SHA256='40a9148609ed5ac359333ef25ded3c15d96ec81f5a54379e2b656c35f56fb83f'
 DBIP_BASE='https://download.db-ip.com/free'
 
 GEOIP_DIR="${1:-/opt/pandora/geoip}"
