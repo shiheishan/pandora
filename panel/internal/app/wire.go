@@ -565,6 +565,7 @@ func buildServices(r *runtime) (*services, error) {
 	settingsSvc.UseAccountDirectory(switchAccountDirectory{id: identitySvc})
 	// 用户端建单查购买限制（每人未支付订单数、每人订阅数），每次现查 settings
 	orderSvc.UsePurchaseLimits(settingsSvc)
+	orderSvc.UseRenewalPrices(settingsSvc)
 	// 建单记下单来源时按后台「客户端识别」规则认客户端，每次现查 settings
 	orderSvc.UseOrderSourceRules(settingsSvc)
 	// 独立节点、流量加油包的用户端售卖入口看发布开关（release.billing.*，迁移种为关闭）

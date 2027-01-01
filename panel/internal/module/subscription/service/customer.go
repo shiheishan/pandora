@@ -52,6 +52,10 @@ func (s *Service) MySubscriptions(ctx context.Context) (MySubscriptions, error) 
 	if err != nil {
 		return MySubscriptions{}, err
 	}
+	renew, err := s.renewalPrices(ctx, us.Subscriptions)
+	if err != nil {
+		return MySubscriptions{}, err
+	}
 	// 加油包开关（release.billing.traffic_boost）对这个账号关着时不给档位：用户端三处入口按 boosts 是否为空显示，
 	// 报价与建单同样由 order 按这个开关（同样带账号）拒绝，这里不给就不会出现点进去才被拒的死路
 	boostOn, err := s.settings.SwitchEnabledFor(ctx, settingssvc.SwitchReleaseTrafficBoost, p.UserID)
@@ -63,7 +67,7 @@ func (s *Service) MySubscriptions(ctx context.Context) (MySubscriptions, error) 
 		if !boostOn {
 			sm.Boosts = []BoostTier{}
 		}
-		v := mySubscription(sm, plans[sm.PlanID], prices, site.Name, now)
+		v := mySubscription(sm, plans[sm.PlanID], prices, renew, site.Name, now)
 		if _, ok := trialSubs[sm.ID]; ok {
 			v.IsTrial = true
 		}
@@ -100,7 +104,7 @@ func (s *Service) fillOnlineDevices(ctx context.Context, subs []MySubscription) 
 
 // mySubscription 拼用户端的一份订阅。Renewable = 没停用、订阅套餐、套餐没归档且允许续费；
 // Stackable = 没停用、一次性套餐、套餐没归档且接受新购（一次性不能续费，只能叠加或另开一份）。
-func mySubscription(sm Summary, plan catalogsvc.Plan, prices map[uuid.UUID]catalogsvc.Price, site string, now time.Time) MySubscription {
+func mySubscription(sm Summary, plan catalogsvc.Plan, prices map[uuid.UUID]catalogsvc.Price, renew renewalPrices, site string, now time.Time) MySubscription {
 	v := MySubscription{Summary: sm, EffectiveDeviceLimit: sm.PlanMaxDevices}
 	if sm.DeviceLimit != nil {
 		v.EffectiveDeviceLimit = sm.DeviceLimit
@@ -111,12 +115,14 @@ func mySubscription(sm Summary, plan catalogsvc.Plan, prices map[uuid.UUID]catal
 	v.Stackable = v.Changeable && plan.Kind == catalogsvc.KindOneTime && plan.AllowNewPurchase
 	if sm.Price.PriceID != nil {
 		if pr, ok := prices[*sm.Price.PriceID]; ok {
+			usable, keepUntil := renew.usable(pr, sm, now)
 			v.RenewalPrice = &RenewalPrice{
 				ID:              pr.ID,
 				UnitAmount:      pr.UnitAmount,
 				BillingInterval: pr.BillingInterval,
 				IntervalCount:   pr.IntervalCount,
-				Available:       renewalPriceUsable(pr, sm.PlanID),
+				Available:       usable,
+				KeepUntil:       keepUntil,
 			}
 		}
 	}
@@ -132,10 +138,44 @@ func mySubscription(sm Summary, plan catalogsvc.Plan, prices map[uuid.UUID]catal
 	return v
 }
 
-// renewalPriceUsable 是用户端展示用的「这个价格档还在售、属于本套餐」。真正下单时 order 经 catalog.Offer
-// 再判一次，以那边为准。
-func renewalPriceUsable(pr catalogsvc.Price, planID uuid.UUID) bool {
-	return pr.Status == catalogsvc.PriceActive && pr.PlanID == planID
+// renewalPrices 是「我的套餐」判原价能不能续要的：生效的保留天数（续费保持原价关着时 0）与各套餐的在售价格。
+type renewalPrices struct {
+	keepDays int
+	active   map[uuid.UUID][]catalogsvc.Price
+}
+
+// renewalPrices 读续费保持原价的设置；开着时批量取这些订阅套餐的在售价格（一条 SQL）。
+func (s *Service) renewalPrices(ctx context.Context, subs []Summary) (renewalPrices, error) {
+	cfg, err := s.settings.RenewalPrice(ctx)
+	if err != nil {
+		return renewalPrices{}, err
+	}
+	out := renewalPrices{keepDays: cfg.ActiveKeepDays()}
+	if out.keepDays == 0 || len(subs) == 0 {
+		return out, nil
+	}
+	planSet := map[uuid.UUID]struct{}{}
+	for _, sm := range subs {
+		planSet[sm.PlanID] = struct{}{}
+	}
+	if out.active, err = s.catalog.ActivePricesByPlans(ctx, keys(planSet)); err != nil {
+		return renewalPrices{}, err
+	}
+	return out, nil
+}
+
+// usable 是用户端展示用的「这份的原价档还能续」：在售且属于本套餐；续费保持原价开着时，按 catalog 的 PickRenewalPrice
+// 取到的是保留的原价也算，并给出保留截止时间。真正下单时 order 经 catalog.Offer 再判一次，以那边为准。
+func (r renewalPrices) usable(pr catalogsvc.Price, sm Summary, now time.Time) (bool, *time.Time) {
+	if keep := catalogsvc.KeepFor(r.keepDays, sm.Price.PriceID, sm.PeriodEnd); keep != nil {
+		pick, ok := catalogsvc.PickRenewalPrice(catalogsvc.RenewalPriceInput{
+			PlanID: sm.PlanID, Kept: &pr, Active: r.active[sm.PlanID], Keep: keep, Now: now,
+		})
+		if ok && pick.Kept {
+			return true, pick.KeepUntil
+		}
+	}
+	return pr.Status == catalogsvc.PriceActive && pr.PlanID == sm.PlanID, nil
 }
 
 // nextResetAt 取会重置的流量配额行（cycle，按月重置套餐的 month）的周期末（已按 sortQuotas 排好：周期起点最晚的在前），

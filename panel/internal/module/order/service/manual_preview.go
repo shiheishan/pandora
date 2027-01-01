@@ -146,6 +146,11 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 		return ManualPreview{}, err
 	}
 
+	renewPrices, err := s.manualRenewalPrices(ctx, in, opts, byID)
+	if err != nil {
+		return ManualPreview{}, err
+	}
+
 	now := s.clock()
 	snapshot := subsvc.PriceSnapshot{Interval: interval, IntervalCount: count}
 	if priced {
@@ -158,6 +163,12 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 		op.NewPeriodEnd = &end
 		op.Credit, op.Due = decimal.Zero, decimal.Zero
 		op.Unavailable = refused[op.Kind]
+		unit := price.UnitAmount
+		if op.Kind == PlacementRenew && op.SubscriptionID != nil {
+			if rp, ok := renewPrices[*op.SubscriptionID]; ok {
+				op.Unavailable, unit = rp.refusal, rp.price.UnitAmount
+			}
+		}
 		if op.SubscriptionID != nil && open[*op.SubscriptionID] && op.Unavailable == "" {
 			op.Unavailable = ErrOpenChange.Message
 		}
@@ -165,7 +176,7 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 			b := bases[*op.SubscriptionID]
 			op.Credit, _ = prorationCredit(b, now)
 			if priced {
-				op.Credit = capEstimatedCredit(b, op.Credit, price.UnitAmount, decimal.Zero)
+				op.Credit = capEstimatedCredit(b, op.Credit, unit, decimal.Zero)
 			}
 			op.GiftDaysLost = giftedDaysLeft(b, now)
 		}
@@ -174,7 +185,7 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 			if op.Kind == PlacementChange {
 				credit = op.Credit
 			}
-			op.Due = OrderTotal(price.UnitAmount, decimal.Zero, credit)
+			op.Due = OrderTotal(unit, decimal.Zero, credit)
 			op.BelowMinimum = manualDueBelowMinimum(op.Due, out.MinPayment)
 		}
 		if op.Key == def && op.Unavailable != "" {
@@ -183,5 +194,47 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 		out.Options = append(out.Options, op)
 	}
 	out.DefaultKey = def
+	return out, nil
+}
+
+// manualRenewal 是后台开单预览里一份「续一期」按续费保持原价取到的价，或建单会回的那句话。
+type manualRenewal struct {
+	price   catalogsvc.Price
+	refusal string
+}
+
+// manualRenewalPrices 给续一期的每一份按建单同一个取价（order 的 priceRenewal → catalog 的 PickRenewalPrice）试一遍：
+// 只收开关开着、这份有原价的（其余照 catalogRefusals 的结果，与原来一致）。没给价格档时不查。
+func (s *Service) manualRenewalPrices(ctx context.Context, in ManualPreviewInput, opts []Placement, byID map[uuid.UUID]candidate) (map[uuid.UUID]manualRenewal, error) {
+	out := map[uuid.UUID]manualRenewal{}
+	if in.PriceID == nil {
+		return out, nil
+	}
+	days, err := s.keepDays(ctx)
+	if err != nil {
+		return nil, err
+	}
+	uid, planID, now := in.UserID, in.PlanID, s.clock()
+	for _, op := range opts {
+		if op.Kind != PlacementRenew || op.SubscriptionID == nil {
+			continue
+		}
+		c, ok := byID[*op.SubscriptionID]
+		if !ok {
+			continue
+		}
+		keep := catalogsvc.KeepFor(days, c.Sub.Price.PriceID, c.Sub.PeriodEnd)
+		if keep == nil {
+			continue
+		}
+		offer, err := s.catalog.Offer(ctx, *in.PriceID, catalogsvc.OfferRequest{
+			Use: catalogsvc.UseRenewal, UserID: &uid, PlanID: &planID, Manual: true, Keep: keep, Now: now,
+		})
+		msg, err := refusal(err)
+		if err != nil {
+			return nil, err
+		}
+		out[*op.SubscriptionID] = manualRenewal{price: offer.Price, refusal: msg}
+	}
 	return out, nil
 }

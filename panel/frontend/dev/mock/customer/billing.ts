@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AnonContext, Json, MockResult } from '../types.ts'
 import { COUPONS, findPlan, type CatalogPlan, type CatalogPrice } from './catalog.ts'
-import { addInterval, isLiveSub, makeSub, scenario, subPermanent, type OrderEffect, type OrderFixture, type CustomerState, type SubFixture } from './fixtures.ts'
+import { addInterval, isLiveSub, makeSub, scenario, subPermanent, subPrice, type OrderEffect, type OrderFixture, type CustomerState, type SubFixture } from './fixtures.ts'
 import { mockNow, mockDate } from '../clock.ts'
 
 const ORDER_TTL_MS = 30 * 60_000
@@ -218,7 +218,8 @@ export function fulfill(state: CustomerState, order: OrderFixture, via?: { provi
   if (e.type === 'renewal') {
     const sub = state.subs.find((s) => s.id === e.subId)
     const plan = sub && findPlan(sub.plan_id)
-    const price = plan?.prices.find((p) => p.id === e.priceId)
+    // 按保持的原价续的：价格已下架，沿用这份自己的原价
+    const price = plan?.prices.find((p) => p.id === e.priceId) ?? (sub && e.priceId === sub.price_id ? subPrice(sub) : undefined)
     if (sub && price) renewSub(sub, price, now)
   }
   if (e.type === 'stack') {

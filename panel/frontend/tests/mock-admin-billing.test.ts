@@ -18,6 +18,7 @@ import {
   providerTestSchema,
   paymentSettingsSchema,
   providerWrittenSchema,
+  renewalPriceSettingsSchema,
 } from '../src/admin/screens/billing/schemas'
 import { bearer, close, mockFetch, serve } from './mock-helpers'
 
@@ -103,6 +104,18 @@ describe('mock api · admin billing', () => {
       error: { code: 'validation_failed', fields: { 'client_ua_rules.1.keyword': 'UA 关键字重复了' } },
     })
     expect((await post(admin, 'settings/order-source', { rules: [] })).status).toBe(400)
+  })
+
+  it('续费价格设置：缺省关、3 天；整份写、两项必填，天数 1–30（同 Go settings renewal 组）', async () => {
+    expect(renewalPriceSettingsSchema.parse(await (await get(admin, 'settings/renewal-price')).json())).toEqual({ keep_price: false, keep_days: 3 })
+    const missing = await post(admin, 'settings/renewal-price', { keep_price: true })
+    expect(missing.status).toBe(422)
+    expect(((await missing.json()) as { error: { fields: Record<string, string> } }).error.fields).toEqual({ keep_days: '必填' })
+    const far = await post(admin, 'settings/renewal-price', { keep_price: true, keep_days: 31 })
+    expect(((await far.json()) as { error: { fields: Record<string, string> } }).error.fields).toEqual({ keep_days: '保留天数要在 1 到 30 之间' })
+    const ok = await post(admin, 'settings/renewal-price', { keep_price: true, keep_days: 5 })
+    expect(renewalPriceSettingsSchema.parse(await ok.json())).toEqual({ keep_price: true, keep_days: 5 })
+    await post(admin, 'settings/renewal-price', { keep_price: false, keep_days: 3 })
   })
 
   it('creates manual orders, replays the 201, and refuses balance and reused receipts', async () => {

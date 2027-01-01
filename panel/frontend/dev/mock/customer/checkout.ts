@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { MockModule, MockResult } from '../types.ts'
 import { assertNoOpenChange, BillingError, createdView, fulfill, isUuid, placeOrder, readStrict, sweepExpired } from './billing.ts'
 import { findPlan, PAY_METHODS, type PayMethod } from './catalog.ts'
-import { gate, isLiveSub, isRevivable, customerState, type CustomerState } from './fixtures.ts'
+import { gate, isLiveSub, isRevivable, customerState, subPrice, type CustomerState } from './fixtures.ts'
 import { normalizeLabel, profileName } from './purchase.ts'
 import { assertNoPendingNew, quoteRows, quoteTime, settle } from './quote.ts'
 import { mockNow } from '../clock.ts'
@@ -187,7 +187,8 @@ export const checkout: MockModule = {
           const rows = quoteRows(state, { action: 'renew', subscription_id: sub.id, coupon_code: body.coupon_code }, quoteTime(body), true)
           const { row, balance } = settle(state, rows, (body.price_id as string | undefined) ?? sub.price_id, body)
           const plan2 = findPlan(sub.plan_id)!
-          const price = plan2.prices.find((p) => p.id === row.price_id)!
+          // 续费保持原价：取到的原价已下架、目录里没有，从这份订阅读（只可能是它自己的原价）
+          const price = plan2.prices.find((p) => p.id === row.price_id) ?? subPrice(sub)
           const order = placeOrder(state, {
             kind: 'renewal',
             subtotal: row.subtotal,

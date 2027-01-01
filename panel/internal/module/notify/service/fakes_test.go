@@ -29,6 +29,7 @@ type fakeSettings struct {
 	mail     settingssvc.Mail
 	reg      settingssvc.Registration
 	site     settingssvc.Site
+	renew    settingssvc.RenewalPrice
 	emailOff bool
 	// 「防御告警发 Telegram」开关关着
 	defenseTgOff bool
@@ -89,6 +90,10 @@ func (f *fakeSettings) SetTelegram(_ context.Context, v settingssvc.TelegramUpda
 	f.calls = append(f.calls, "SetTelegram")
 	f.setTg = &v
 	return f.setTgErr
+}
+
+func (f *fakeSettings) RenewalPrice(context.Context) (settingssvc.RenewalPrice, error) {
+	return f.renew, nil
 }
 
 func (f *fakeSettings) TelegramExtras(context.Context) (settingssvc.TelegramExtras, error) {

@@ -19,6 +19,14 @@ func (f *fakeSettings) SetPurchaseLimits(ctx context.Context, v service.Purchase
 	return nil
 }
 
+func (f *fakeSettings) RenewalPrice(ctx context.Context) (service.RenewalPrice, error) {
+	return service.RenewalPrice{}, nil
+}
+
+func (f *fakeSettings) SetRenewalPrice(ctx context.Context, v service.RenewalPrice) error {
+	return nil
+}
+
 type fakePurchase struct {
 	fakeSettings
 	limits service.PurchaseLimits

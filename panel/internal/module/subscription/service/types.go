@@ -414,8 +414,10 @@ type RenewalPrice struct {
 	UnitAmount      decimal.Decimal
 	BillingInterval string
 	IntervalCount   int
-	// Available：价格仍在售、属于本套餐
+	// Available：价格仍在售、属于本套餐；续费保持原价开着时，原价归档了但还在保留期内（按原价续）也算
 	Available bool
+	// KeepUntil 是原价保留截止时间：只在按保留的原价续（原价比现价低或这个时长停售）时给
+	KeepUntil *time.Time
 }
 
 // MySubscription 是用户端「我的订阅」里的一份。

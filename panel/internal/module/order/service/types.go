@@ -376,6 +376,12 @@ type Quote struct {
 	PeriodStart    *time.Time
 	PeriodEnd      *time.Time
 	PreviousEnd    *time.Time
+	// 续费保持原价（只在续费报价原价那一档上有值）：KeptPrice 为真是按保留的原价续，KeepUntil 是保留截止时间，
+	// ListAmount 是同一时长的现价（划线显示，没有现价时 nil）；KeepLapsed 为真是原价已过保留期、这档按现价（KeepUntil 是过期那一刻）
+	KeptPrice  bool
+	KeepUntil  *time.Time
+	ListAmount *decimal.Decimal
+	KeepLapsed bool
 	// RenewalNotice 只在独立节点续费报价上可能非空：续了节点也用不上，付款前提示（subsvc.NodeRenewalNotice：
 	// 名下没有能用的那份是第 90 项，原来那份最后一期流量用完是第 91 项）
 	RenewalNotice subsvc.RenewalNotice

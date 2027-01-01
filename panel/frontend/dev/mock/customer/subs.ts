@@ -37,7 +37,7 @@ export const subs: MockModule = {
     'GET /v1/me/subscriptions': async (ctx) => {
       if (!(await gate(ctx))) return
       const state = customerState(ctx.user.userId)
-      ctx.send(200, { subscriptions: state.subs.map(subscriptionView) })
+      ctx.send(200, { subscriptions: state.subs.map((sub) => subscriptionView(state, sub)) })
     },
 
     // 自助恢复长期未用被系统暂停的那一份（12-08）；分销商、后台停的回 409

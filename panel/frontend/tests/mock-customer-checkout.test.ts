@@ -82,6 +82,27 @@ describe('mock api · customer checkout (purchase model)', () => {
     expect(await gone.json()).toMatchObject({ error: { code: 'conflict', message: '所选价格已下架，请重新选择', fields: { reason: 'price_gone' } } })
   })
 
+  it('续费保持原价：开着时下架的原价 ¥25 在保留期内续，同一时长只一档、划线现价 ¥29；关着照旧只有现价', async () => {
+    await scenario('multi')
+    const std = (await subs()).subscriptions.find((x) => x.price_id === '6f1c2a10-0000-4000-8000-0000000000aa')!
+    const month = async () => (await quote({ action: 'renew', subscription_id: std.id })).quotes.filter((x) => x.interval === 'month' && x.interval_count === 1)
+    expect((await month()).map((r) => [r.subtotal, r.kept_price])).toEqual([[2900, false]])
+    expect(std.renewal_price).toMatchObject({ available: false, keep_until: null })
+
+    expect((await call('POST', '/v1/__mock/renewal-price', { keep_price: true })).status).toBe(200)
+    const rows = await month()
+    expect(rows).toHaveLength(1)
+    const r = rows[0]!
+    const until = new Date(new Date(std.current_period_end!).getTime() + 3 * 86_400_000).toISOString()
+    expect([r.price_id, r.subtotal, r.kept_price, r.list_amount, r.keep_until, r.keep_lapsed]).toEqual(['6f1c2a10-0000-4000-8000-0000000000aa', 2500, true, 2900, until, false])
+    const mine = (await subs()).subscriptions.find((x) => x.id === std.id)!
+    expect(mine.renewal_price).toMatchObject({ available: true, keep_until: until })
+    const q = await quote({ action: 'renew', subscription_id: std.id })
+    const res = await call('POST', `/v1/me/subscriptions/${std.id}/renew`, { price_id: r.price_id, as_of: q.as_of, expect: { total: 2500, balance_applied: 0, payable: 2500 } }, true)
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ payable_amount: 2500 })
+  })
+
   it('余额经 ApplyBalance：S7c 余额只用 ¥29、付 ¥1，¥0.50 留着；S7b 全用余额当场完成', async () => {
     await scenario('proto-s7c')
     const [sub] = (await subs()).subscriptions

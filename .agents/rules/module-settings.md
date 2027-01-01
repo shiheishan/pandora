@@ -27,6 +27,10 @@ globs:
 - 读：消费方有当前用户时调 `SwitchEnabledFor(ctx, code, userID)`，名单与开关值同一套进程缓存（3 秒、同纪元、改名单提交后经 `SwitchChannel` 失效并广播）；没有当前用户的地方（回调、后台任务、已建订单的结算与履约、订阅拉取）照旧 `SwitchEnabled`。读出错返回错误，调用方按关。
 - 写：后台「安全 → 开关」，`POST v1/switches/:code/accounts {email}`、`DELETE v1/switches/:code/accounts/:user_id`，都回这一项的最新状态；不收名单的码回 409。账号按邮箱经 identity 找（app 层 `switchAccountDirectory`，`AccountDirectory` 进 `MissingPorts`），不存在、不是 active 的回 422 `fields.email`。加入、移出各写一条审计（`feature_switch.account_added` / `account_removed`，带 code、user_id、email），已在 / 不在名单里不写。不在只读模式豁免表里。
 
+## 续费保持原价（`service/renewal_price.go`，`renewal.keep_price` / `renewal.keep_days`）
+
+- 后台订单列表「更多 › 续费价格」，`GET/POST v1/settings/renewal-price`（只挂 `RequireAuth`），两个键整份写：`keep_price` 缺省 false（关着时取价与没有这项功能时逐分一致），`keep_days` 缺省 3、1–30（422 `keep_days`「保留天数要在 1 到 30 之间」）；库里坏值 Warn 后取缺省。有改动才写并记审计 `settings.renewal_price_updated`。消费方（order、subscription、notify）每次现读 `ActiveKeepDays()`（关着为 0），不缓存。规则本身在 catalog 的 `PickRenewalPrice`（`module-catalog.md`）。
+
 ## 客户端识别规则（`service/order_source.go`，`order_source.client_ua_rules`）
 
 - 后台订单列表页头「客户端识别」，`GET/POST v1/settings/order-source`（只挂 `RequireAuth`），`client_ua_rules` 必填、整份写；每条 `{name, keyword}`，先去首尾空白再校验：最多 50 条，名称 1–32 字、关键字 2–64 字、都不能有控制字符，关键字不分大小写不重复；`fields` 键是 JSON 路径（`client_ua_rules.<i>.name` / `.keyword`）。有改动才写并记审计 `settings.order_source_updated`。

@@ -209,6 +209,13 @@ export function renewText(sub: Subscription, now: Date = new Date(), timeZone?: 
   return sub.renew_until === null ? '续费，恢复使用' : `续费，恢复使用 · 续到 ${day(sub.renew_until, now, timeZone)}`
 }
 
+/** 续费保持原价：这份续费是老用户价时，写价钱与保留到哪一刻（过了按现价） */
+export function keepPriceNote(sub: Subscription, now: Date = new Date(), timeZone?: string): string | null {
+  const p = sub.renewal_price
+  if (!sub.renewable || !p?.keep_until) return null
+  return `续费按老用户价 ${moneyShort(p.unit_amount)}${perPeriod(p.billing_interval, p.interval_count)}，保留到 ${dayTime(p.keep_until, now, timeZone)}，之后按现价。`
+}
+
 /** 订阅套餐生效中但不再续费（归档、关了续费）：到期后结束，给「换个套餐」的出路 */
 export function noRenewNote(sub: Subscription, now: Date = new Date()): string | null {
   return sub.plan_kind === 'subscription' && !isExpiredNow(sub, now) && !sub.renewable ? '这个套餐不再续费，到期后结束，可以换个套餐。' : null

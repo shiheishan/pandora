@@ -70,11 +70,18 @@ const renewPriceUnknown = "以续费页为准"
 // renewals 批量算一批到期类候选的续费信息（套餐、价格档各一次批量读），键是订阅 id。
 // 能不能续与用户端「我的套餐」的 renewable 同口径（订阅套餐、允许续费、没删）；价格与续费页的默认档同口径
 // （customer/screens/common/quote.ts 的 defaultTier：原价格档仍在售 → 同样长的在售档 → 最短的一档）。
-func (s *Service) renewals(ctx context.Context, cands []subsvc.NotifyCandidate, loc *time.Location) (map[uuid.UUID]renewal, error) {
+//
+// 续费保持原价开着时，价格按 catalog 的 PickRenewalPrice（与续费报价同一个取价）写，按原价续的后面带上保留截止时间。
+func (s *Service) renewals(ctx context.Context, cands []subsvc.NotifyCandidate, loc *time.Location, now time.Time) (map[uuid.UUID]renewal, error) {
 	out := make(map[uuid.UUID]renewal, len(cands))
 	if len(cands) == 0 {
 		return out, nil
 	}
+	cfg, err := s.settings.RenewalPrice(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keep := renewalKeep{days: cfg.ActiveKeepDays(), loc: loc, now: now}
 	planSet, priceSet := map[uuid.UUID]struct{}{}, map[uuid.UUID]struct{}{}
 	for _, c := range cands {
 		planSet[c.PlanID] = struct{}{}
@@ -104,7 +111,7 @@ func (s *Service) renewals(ctx context.Context, cands []subsvc.NotifyCandidate, 
 		out[c.SubscriptionID] = renewal{
 			Renewable: true,
 			Vars: map[string]string{
-				"renew_price":    renewPriceText(c, prices, active[c.PlanID]),
+				"renew_price":    renewPriceText(c, prices, active[c.PlanID], keep),
 				"renew_deadline": noticeTime(c.PeriodEnd.Add(subsvc.RenewalWindow), loc),
 			},
 			Target: path,
@@ -114,9 +121,24 @@ func (s *Service) renewals(ctx context.Context, cands []subsvc.NotifyCandidate, 
 }
 
 // renewPriceText 写续费页默认那一档的价格，如「15.00 元（月付）」。tiers 是这个套餐的在售价格，从短到长。
-func renewPriceText(c subsvc.NotifyCandidate, prices map[uuid.UUID]catalogsvc.Price, tiers []catalogsvc.Price) string {
+// 续费保持原价开着（keep.days > 0）时按 PickRenewalPrice 取原价那一档，按原价续的写「20.00 元（月付，老用户价，保留到 …）」；
+// 取不到时与关着一样往下走。
+func renewPriceText(c subsvc.NotifyCandidate, prices map[uuid.UUID]catalogsvc.Price, tiers []catalogsvc.Price, keep renewalKeep) string {
 	pick := func(pr catalogsvc.Price) string {
 		return pr.UnitAmount.StringFixed(2) + " 元（" + paidCycleLabel(pr.BillingInterval, pr.IntervalCount) + "）"
+	}
+	if k := catalogsvc.KeepFor(keep.days, c.PriceID, c.PeriodEnd); k != nil {
+		if cur, ok := prices[*c.PriceID]; ok {
+			if r, ok := catalogsvc.PickRenewalPrice(catalogsvc.RenewalPriceInput{
+				PlanID: c.PlanID, Kept: &cur, Active: tiers, Keep: k, Now: keep.now,
+			}); ok {
+				if r.Kept {
+					return r.Price.UnitAmount.StringFixed(2) + " 元（" + paidCycleLabel(r.Price.BillingInterval, r.Price.IntervalCount) +
+						"，老用户价，保留到 " + noticeTime(*r.KeepUntil, keep.loc) + "）"
+				}
+				return pick(r.Price)
+			}
+		}
 	}
 	if c.PriceID != nil {
 		if cur, ok := prices[*c.PriceID]; ok {
@@ -134,6 +156,13 @@ func renewPriceText(c subsvc.NotifyCandidate, prices map[uuid.UUID]catalogsvc.Pr
 		return pick(tiers[0])
 	}
 	return renewPriceUnknown
+}
+
+// renewalKeep 是写到期提醒价格时的续费保持原价：生效的保留天数（关着 0）、站点时区与扫描时刻。
+type renewalKeep struct {
+	days int
+	loc  *time.Location
+	now  time.Time
 }
 
 func setKeys(m map[uuid.UUID]struct{}) []uuid.UUID {

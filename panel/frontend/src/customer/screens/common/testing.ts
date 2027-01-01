@@ -77,7 +77,7 @@ export function sub(over: Partial<Subscription> & { usedGiB?: number; capGiB?: n
     next_reset_at: '2026-10-19T12:00:00Z',
     renewable: live,
     stackable: false,
-    renewal_price: { id: 'std1', unit_amount: 3000, billing_interval: 'month', interval_count: 1, available: true },
+    renewal_price: { id: 'std1', unit_amount: 3000, billing_interval: 'month', interval_count: 1, available: true, keep_until: null },
     label: null,
     client_name: rest.label || `Pandora · ${rest.plan_name ?? '标准版'}`,
     changeable: live,
@@ -127,6 +127,10 @@ export function row(over: Partial<QuoteRow> = {}): QuoteRow {
     previous_end: '2026-10-19T12:00:00Z',
     renewal_needs_plan: false,
     renewal_needs_plan_reason: null,
+    kept_price: false,
+    keep_until: null,
+    list_amount: null,
+    keep_lapsed: false,
     ...over,
   }
 }

@@ -1,7 +1,7 @@
 import { formatPercent } from '../../../core/format'
 import { href } from '../../../core/router'
 import { planTraffic, priceFor, type Plan } from '../common/catalog'
-import { day, devicesText, gb, leftOf, money, moneyShort, periodLabel, type Naming } from '../common/purchase'
+import { day, dayTime, devicesText, gb, leftOf, money, moneyShort, periodLabel, type Naming } from '../common/purchase'
 import type { BalanceSplit, Quote, QuoteRow } from '../common/quote'
 import { isLive, type Subscription } from '../common/subscriptions'
 import { pickTrafficQuota } from '../common/traffic'
@@ -92,6 +92,15 @@ export function tierNote(target: Target, row: QuoteRow): string {
   return row.total > 0 ? `抵完付 ${moneyShort(row.total)}` : row.refund > 0 ? `退 ${moneyShort(row.refund)}` : '抵完不用付'
 }
 
+/** 续费保持原价：按老用户价续的写保留到哪一刻，过了保留期的说明按现价 */
+export function keepNotes(row: QuoteRow, now: Date, timeZone: string | undefined): Note[] {
+  if (row.kept_price && row.keep_until) {
+    return [{ b: `老用户价，保留到 ${dayTime(row.keep_until, now, timeZone)}`, rest: row.list_amount === null ? '。' : `，现价 ${money(row.list_amount)}。` }]
+  }
+  if (row.keep_lapsed) return ['已超过保留期，按现价续费。']
+  return []
+}
+
 /** 链接变不变：只在用户手上已经有链接时写 */
 const SAME_LINK = { k: '链接', v: '不变' }
 
@@ -112,10 +121,10 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       verb,
       item: { name: titleOf(sub), facts: `${sub.label ? `${sub.plan_name} · ` : ''}${trafficOf(plan, sub)} · ${devicesFact(sub.device_limit)}`, pill: expired ? '已到期' : expiryText(sub, now, timeZone).main },
       rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, { k: '到期日', v: expired ? `今天起，到 ${end}` : `${prev} → ${end}` }, SAME_LINK],
-      notes:
-        !expired && planLeft !== null && planLeft !== undefined
-          ? [`剩下的 ${gb(planLeft)} 用到 ${reset}，不累加到下一期。`]
-          : [],
+      notes: [
+        ...keepNotes(row, now, timeZone),
+        ...(!expired && planLeft !== null && planLeft !== undefined ? [`剩下的 ${gb(planLeft)} 用到 ${reset}，不累加到下一期。`] : []),
+      ],
       // 只续不卖的套餐（allow_new_purchase 为假）不给「另买一份」：新购报价必然 409「该套餐当前不接受新购」
       alt: target.fromPlans && plan?.allow_new_purchase ? { text: `要给别人另买一份${sub.plan_name}？`, href: href('/checkout', { new: sub.plan_id }) } : undefined,
     }

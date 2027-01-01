@@ -48,6 +48,8 @@ type Catalog interface {
 	PlansByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Plan, error)
 	VersionsByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Version, error)
 	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
+	// ActivePricesByPlans 批量取套餐的在售价格（一条 SQL）：「我的套餐」按续费保持原价判原价还能不能续
+	ActivePricesByPlans(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID][]catalogsvc.Price, error)
 	// GetPlan 读一个套餐的详情（含全部价格）；后台换套餐用，不存在回 catalog 的 ErrNotFound。
 	GetPlan(ctx context.Context, planID uuid.UUID) (catalogsvc.PlanDetail, error)
 	// NodeBindPlans 是这个节点挂过的独立节点商品所属的套餐；open 为真表示不限套餐（没有商品，或有没挂套餐的旧商品）。
@@ -73,6 +75,8 @@ type SiteSettings interface {
 	SwitchEnabledFor(ctx context.Context, code string, userID uuid.UUID) (bool, error)
 	// PublicDownloads 读后台「客户端下载」填的地址（已按写入规则滤过）：只在导入页那条路径读，普通拉取不读
 	PublicDownloads(ctx context.Context) (settingssvc.Downloads, error)
+	// RenewalPrice 读续费保持原价（每次现查库）：「我的套餐」的续费价与保留截止时间和续费报价同一口径
+	RenewalPrice(ctx context.Context) (settingssvc.RenewalPrice, error)
 }
 
 // Sealer 封存与解开订阅链接令牌的原文（AAD 是 CredentialAAD：用途前缀加订阅 id），也封存拉取日志里的 IP 与 UA；

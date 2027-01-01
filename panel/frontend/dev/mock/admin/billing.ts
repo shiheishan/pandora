@@ -254,7 +254,7 @@ export const billing: MockModule = {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('order_create', () => {
-        const bad = unknownField(body, ['user_id', 'plan_id', 'price_id', 'reason', 'settlement', 'reference', 'target'])
+        const bad = unknownField(body, ['user_id', 'plan_id', 'price_id', 'reason', 'settlement', 'reference', 'target', 'expect_due'])
         if (bad) return bad
         const userId = str(body.user_id)
         const planId = str(body.plan_id)

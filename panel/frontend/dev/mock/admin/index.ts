@@ -4,6 +4,7 @@ import { apiTokensModule } from './api-tokens.ts'
 import { auditRulesModule } from './audit-rules.ts'
 import { billing } from './billing.ts'
 import { orderSourceSettings } from './billing-order-source.ts'
+import { renewalPriceSettings } from './billing-renewal-price.ts'
 import { chainGroupsModule } from './chain-groups.ts'
 import { content } from './content.ts'
 import { dash } from './dash.ts'
@@ -39,6 +40,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   plans,
   billing,
   orderSourceSettings,
+  renewalPriceSettings,
   marketing,
   reseller,
   nodes,

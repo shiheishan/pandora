@@ -11,6 +11,7 @@ import { ManualOrder } from './ManualOrder'
 import { OrderRowDialogs, type OrderRowAction } from './OrderActions'
 import { OrderPage } from './OrderPage'
 import { PurchaseLimitsDialog } from './PurchaseLimitsDialog'
+import { RenewalPriceDialog } from './RenewalPriceDialog'
 import css from './Orders.module.css'
 import {
   canCancel,
@@ -141,6 +142,7 @@ function OrdersList({
   const nodesTab = state.tab === 'nodes'
   const [limitsOpen, setLimitsOpen] = useState(false)
   const [uaOpen, setUaOpen] = useState(false)
+  const [renewOpen, setRenewOpen] = useState(false)
   // 行末「标记已支付 / 取消」点开的那一张（2026-11-10 后台 UI 第 3 批）
   const [rowAct, setRowAct] = useState<{ id: string; action: OrderRowAction } | null>(null)
   const closeRowAct = useCallback(() => setRowAct(null), [])
@@ -165,6 +167,7 @@ function OrdersList({
             trigger="更多"
             entries={[
               { key: 'limits', label: '购买限制', onSelect: () => setLimitsOpen(true) },
+              { key: 'renewal', label: '续费价格', onSelect: () => setRenewOpen(true) },
               { key: 'ua', label: '客户端识别', onSelect: () => setUaOpen(true) },
               { key: 'legacy', label: '迁移前订单', onSelect: () => navigate(path('orders', null), { query: { src: 'legacy' } }) },
             ]}
@@ -265,6 +268,7 @@ function OrdersList({
       )}
       {!nodesTab && <PurchaseLimitsDialog open={limitsOpen} onClose={() => setLimitsOpen(false)} />}
       {!nodesTab && <ClientUARulesDialog open={uaOpen} onClose={() => setUaOpen(false)} />}
+      {!nodesTab && <RenewalPriceDialog open={renewOpen} onClose={() => setRenewOpen(false)} />}
       {rowAct && <OrderRowDialogs key={`${rowAct.id}:${rowAct.action}`} id={rowAct.id} action={rowAct.action} onClose={closeRowAct} />}
     </div>
   )

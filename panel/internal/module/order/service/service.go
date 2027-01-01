@@ -182,6 +182,7 @@ type Service struct {
 	audit       auditWriter
 	hook        PaidHook           // UsePaidHook 注入，可为 nil
 	limits      PurchaseLimits     // UsePurchaseLimits 注入；nil 时不限（测试）
+	renewPrices RenewalPrices      // UseRenewalPrices 注入（renewal_keep.go）；nil 时续费按现价（测试）
 	sourceRules OrderSourceRules   // UseOrderSourceRules 注入（source.go）；nil 时来源不认客户端（测试）
 	switches    FeatureSwitches    // UseSwitches 注入（feature_release.go）；nil 时发布开关按打开（测试）
 	pending     PendingNotifier    // UsePendingNotifier 注入（manual_notify.go）
@@ -280,6 +281,7 @@ func (s *Service) MissingPorts() []string {
 	}{
 		{"PaidHook", s.hook != nil},
 		{"PurchaseLimits", s.limits != nil},
+		{"RenewalPrices", s.renewPrices != nil},
 		{"OrderSourceRules", s.sourceRules != nil},
 		{"FeatureSwitches", s.switches != nil},
 		{"PendingNotifier", s.pending != nil},

@@ -57,6 +57,8 @@ type Settings interface {
 	SetTelegram(ctx context.Context, v settingssvc.TelegramUpdate) error
 	TelegramExtras(ctx context.Context) (settingssvc.TelegramExtras, error)
 	SetTelegramExtras(ctx context.Context, v settingssvc.TelegramExtras) error
+	// RenewalPrice 读续费保持原价（每次现查库）：到期提醒里的续费价与续费报价同一口径
+	RenewalPrice(ctx context.Context) (settingssvc.RenewalPrice, error)
 	// SiteURL 是当前生效的主域名（以 / 结尾，后台可改）：Telegram webhook 地址由它拼出
 	SiteURL(ctx context.Context) string
 }

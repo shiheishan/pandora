@@ -56,7 +56,10 @@ type ManualOrderInput struct {
 	Settlement string
 	Reference  string
 	Target     *Choice
-	Reply      CreatedReply
+	// ExpectDue 是预览里「续一期」那一项的应付（续费保持原价下同一价格档的金额会随保留截止与开关变）：
+	// 给了就在事务里按建单金额核对，不同回 ErrQuoteChanged，线下收款不会按预览之外的金额入账；别的落点不核
+	ExpectDue *decimal.Decimal
+	Reply     CreatedReply
 }
 
 // ManualPreviewInput 是后台开单前看「这单落到哪一份」（POST /v1/orders/manual/preview）。

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/aegispanel/aegis/internal/module/order/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -30,6 +31,8 @@ type manualOrderRequest struct {
 	Settlement string           `json:"settlement"`
 	Reference  string           `json:"reference"`
 	Target     *manualTargetReq `json:"target,omitempty"`
+	// ExpectDue 是预览里所选「续一期」的应付（分）；只在续费时带
+	ExpectDue *int64 `json:"expect_due,omitempty"`
 }
 
 // manualPreviewRequest 是 POST /orders/manual/preview；price_id、entry_subscription_id 可空。
@@ -201,6 +204,15 @@ func (h *Handler) createManualOrder(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	var expectDue *decimal.Decimal
+	if req.ExpectDue != nil {
+		if *req.ExpectDue < 0 {
+			httpx.Fail(c, errs.Invalid(map[string]string{"expect_due": "不能是负数"}))
+			return
+		}
+		d := decimal.New(*req.ExpectDue, -2)
+		expectDue = &d
+	}
 	created, err := h.svc.CreateManualOrder(c.Request.Context(), service.ManualOrderInput{
 		UserID:     userID,
 		PlanID:     planID,
@@ -209,6 +221,7 @@ func (h *Handler) createManualOrder(c *gin.Context) {
 		Settlement: req.Settlement,
 		Reference:  req.Reference,
 		Target:     target,
+		ExpectDue:  expectDue,
 		Reply:      createdReply,
 	})
 	if err != nil {

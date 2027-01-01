@@ -121,7 +121,7 @@ describe('报价与建单', () => {
     expect(sortTiers(tiers).map((r) => r.price_id)).toEqual(['std1', 'std3', 'std12'])
     expect(defaultTier(tiers, sub(), 'std12')?.price_id).toBe('std12')
     expect(defaultTier(tiers, sub(), null)?.price_id).toBe('std1')
-    const quarterly = sub({ renewal_price: { id: 'old', unit_amount: 1, billing_interval: 'month', interval_count: 3, available: false } })
+    const quarterly = sub({ renewal_price: { id: 'old', unit_amount: 1, billing_interval: 'month', interval_count: 3, available: false, keep_until: null } })
     expect(defaultTier(tiers, quarterly, null)?.price_id).toBe('std3')
   })
 
@@ -140,14 +140,14 @@ describe('报价与建单', () => {
 
   it('续费的价格下架后重新报价：地址点名的旧档不在了，按同样时长选在售的新档，不落到第一档', () => {
     // 价格下架后重新取到的这一份：renewal_price 指向旧档、available=false；报价里只有在售档
-    const gone = sub({ renewal_price: { id: 'old3', unit_amount: 1, billing_interval: 'month', interval_count: 3, available: false } })
+    const gone = sub({ renewal_price: { id: 'old3', unit_amount: 1, billing_interval: 'month', interval_count: 3, available: false, keep_until: null } })
     const fresh = [row({ price_id: 'std1' }), row({ price_id: 'new3', interval_count: 3 }), row({ price_id: 'std12', interval: 'year' })]
     expect(defaultTier(fresh, gone, 'old3')?.price_id).toBe('new3')
   })
 
   it('选的不是原价那档、它下架了：按用户选的时长改选，不跳回这一份原来的时长', () => {
     // 这一份原价是 1 个月（仍在售），用户这次选了 3 个月、那档下架；重新报价后应停在新的 3 个月
-    const monthly = sub({ renewal_price: { id: 'std1', unit_amount: 1, billing_interval: 'month', interval_count: 1, available: true } })
+    const monthly = sub({ renewal_price: { id: 'std1', unit_amount: 1, billing_interval: 'month', interval_count: 1, available: true, keep_until: null } })
     const fresh = [row({ price_id: 'std1' }), row({ price_id: 'new3', interval_count: 3 }), row({ price_id: 'std12', interval: 'year' })]
     expect(sameLengthTier(fresh, { interval: 'month', interval_count: 3 })?.price_id).toBe('new3')
     expect(defaultTier(fresh, monthly, null)?.price_id).toBe('std1')

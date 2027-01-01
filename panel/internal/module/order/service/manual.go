@@ -144,6 +144,9 @@ func (s *Service) CreateManualOrder(ctx context.Context, in ManualOrderInput) (C
 		if err != nil {
 			return err
 		}
+		if op.Kind == PlacementRenew && in.ExpectDue != nil && !o.SubtotalAmount.Equal(*in.ExpectDue) {
+			return ErrQuoteChanged
+		}
 		var rec *paymentsvc.RecordResult
 		if md.Offline {
 			r, err := s.settleManualOffline(ctx, o, reference, reason)

@@ -1,7 +1,7 @@
 import type { Json, MockModule } from '../types.ts'
 import { assertNoPendingBoost, assertNoPendingReset, BillingError, couponCheck, couponFace, isUuid, readStrict } from './billing.ts'
 import { findPlan, MIN_PAYMENT, plansNow, type CatalogPlan, type CatalogPrice } from './catalog.ts'
-import { addInterval, gate, isDead, isLiveSub, isRevivable, customerState, subPermanent, usedBytes, type CustomerState, type SubFixture } from './fixtures.ts'
+import { addInterval, gate, isDead, isLiveSub, isRevivable, customerState, keptPick, subPermanent, usedBytes, type CustomerState, type SubFixture } from './fixtures.ts'
 import { nodeQuoteRows } from './nodes.ts'
 import { applyBalance, waiveSmallDue, type Balance } from './purchase.ts'
 import { mockNow } from '../clock.ts'
@@ -59,6 +59,11 @@ export interface QuoteRow {
   renewal_needs_plan: boolean
   /** renewal_needs_plan 为真时的原因 */
   renewal_needs_plan_reason: 'no_live_plan' | 'traffic_used_up' | null
+  /** 续费保持原价（Go quoteRenewLines，只在原价那一档上有值） */
+  kept_price: boolean
+  keep_until: string | null
+  list_amount: number | null
+  keep_lapsed: boolean
 }
 
 export function creditOf(sub: SubFixture, at: number): { credit: number; detail: CreditDetail } {
@@ -173,6 +178,10 @@ function row(state: CustomerState, spec: RowSpec, coupon: unknown, strictCoupon:
     previous_end: spec.sub ? spec.sub.current_period_end : null,
     renewal_needs_plan: false,
     renewal_needs_plan_reason: null,
+    kept_price: false,
+    keep_until: null,
+    list_amount: null,
+    keep_lapsed: false,
   }
 }
 
@@ -240,7 +249,21 @@ export function quoteRows(state: CustomerState, req: QuoteInput, at: number, str
       if (plan.kind === 'one_time') throw new BillingError(409, 'conflict', '目标套餐不允许变更')
       if (!plan.allowRenewal) throw new BillingError(409, 'conflict', '该套餐当前不允许续费')
       const start = isLiveSub(sub) ? new Date(sub.current_period_end).getTime() : at
-      return plan.prices.map((price) => row(state, { sub, plan, price, start, endMs: null, credit: null }, coupon, strictCoupon))
+      // 续费保持原价：原价那一档换成取到的价（同一时长只出一档；停售的时长补上原价），券按它算
+      const pick = keptPick(state, sub, at)
+      const same = (p: CatalogPrice) => pick !== null && p.billing_interval === pick.price.billing_interval && p.interval_count === pick.price.interval_count
+      const prices = pick && !plan.prices.some(same) ? [...plan.prices, pick.price] : plan.prices.map((p) => (pick && same(p) ? pick.price : p))
+      return prices.map((price) => {
+        const r = row(state, { sub, plan, price, start, endMs: null, credit: null }, coupon, strictCoupon)
+        if (!pick || price.id !== pick.price.id) return r
+        return {
+          ...r,
+          kept_price: pick.kept,
+          keep_until: pick.kept || pick.lapsed ? pick.until : null,
+          list_amount: pick.kept && pick.current ? pick.current.unit_amount : null,
+          keep_lapsed: pick.lapsed,
+        }
+      })
     }
     case 'stack': {
       const sub = ownedSub(state, req.subscription_id)
@@ -443,6 +466,14 @@ export const quote: MockModule = {
     },
 
     // 测试用：设本人的每人份数上限（Go 后台「购买限制」的 max_subscriptions），0 = 不限
+    // 只在假后端里：打开或关掉本人的续费保持原价（Go 是后台「续费价格」设置，全站一份），切场景复原
+    'POST /v1/__mock/renewal-price': async (ctx) => {
+      const body = await readStrict(ctx, ['keep_price'])
+      if (!body) return
+      if (typeof body.keep_price !== 'boolean') return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { keep_price: '须为布尔值' })
+      customerState(ctx.user.userId).keepPrice = body.keep_price
+      ctx.send(200, { keep_price: body.keep_price })
+    },
     'POST /v1/__mock/purchase-limits': async (ctx) => {
       const body = await readStrict(ctx, ['max_subscriptions'])
       if (!body) return

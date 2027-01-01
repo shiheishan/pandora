@@ -413,6 +413,15 @@ func (s *Service) priceRenewal(ctx context.Context, d renewalDraft, now time.Tim
 	if priceID == nil {
 		return catalogsvc.Offer{}, catalogsvc.Price{}, alloc{}, errs.Newf(errs.Conflict, "这一份没有记录原来的价格，请选一个时长再续费")
 	}
+	// 续费保持原价：保留价只从这份订阅读。分站续费（ShopAmount）的售价由分站自己定，先不纳入，照原来的规则
+	var keep *catalogsvc.RenewalKeep
+	if d.ShopAmount == nil {
+		k, err := s.renewalKeep(ctx, sub)
+		if err != nil {
+			return catalogsvc.Offer{}, catalogsvc.Price{}, alloc{}, err
+		}
+		keep = k
+	}
 	uid := d.UserID
 	// 续费不锁套餐行（Lock: false）：价格行由冻结触发器钉死不可改，
 	// 锁了只会让同套餐的续费与新购在整段建单事务里排队，还多出一条与结算成环的路径，不值得。
@@ -422,6 +431,7 @@ func (s *Service) priceRenewal(ctx context.Context, d renewalDraft, now time.Tim
 		UserID: &uid,
 		PlanID: &sub.PlanID,
 		Manual: d.Manual != nil,
+		Keep:   keep,
 		Lock:   false,
 		Now:    now,
 	})

@@ -213,6 +213,10 @@ export function nodeQuoteRows(state: CustomerState, productId: unknown, coupon: 
       previous_end: held ? iso(held.expires_at) : null,
       renewal_needs_plan: !!held && !hasLive,
       renewal_needs_plan_reason: held && !hasLive ? 'no_live_plan' : null,
+      kept_price: false,
+      keep_until: null,
+      list_amount: null,
+      keep_lapsed: false,
     }
   })
 }

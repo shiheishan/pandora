@@ -142,6 +142,7 @@ type env struct {
 	promo    *promosvc.Service
 	subs     *subsvc.Service
 	catalog  *catalogsvc.Service
+	settings *settingssvc.Service
 	idem     *idemsvc.Service
 	users    *fakeUsers
 	txm      *tx.Manager
@@ -234,6 +235,7 @@ func setupEnv(t *testing.T, commit bool) (*env, context.Context) {
 		promo:    promoSvc,
 		subs:     subSvc,
 		catalog:  catalogSvc,
+		settings: settings,
 		idem:     idemSvc,
 		users:    users,
 		txm:      txm,

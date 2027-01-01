@@ -336,6 +336,9 @@ type OfferRequest struct {
 	PlanID *uuid.UUID
 	// CurrentTier 让 Offer 按原价档找同套餐、同期限的在售价；默认只认传入的价格 ID。
 	CurrentTier bool
+	// Keep 只给续费：这份订阅的保留价（KeepFor，续费保持原价开着时由调用方从本人的订阅算出）。
+	// 非 nil 时 Offer、PlanOffers 经 PickRenewalPrice 取价，原价归档了也能在保留期内续；nil 照原来的规则，归档价一律不能续。
+	Keep *RenewalKeep
 	// Lock 为真时套餐行与价格行 FOR SHARE，锁到事务结束（建单时用）：与后台改目录互斥。
 	Lock bool
 	// Now 是调用方的业务时刻；目录本身不再按时间判断（没有上架与价格时间窗），可不填。
@@ -354,4 +357,6 @@ type OfferPlan struct {
 	Plan    Plan
 	Version Version
 	Prices  []Price
+	// Renewal 只在续费且给了 Keep 时非 nil：原价那一档的取价结果（Prices 里那一档已换成它取到的价）
+	Renewal *RenewalPick
 }

@@ -32,6 +32,8 @@ const renewalPriceSchema = z.object({
   billing_interval: z.string(),
   interval_count: z.number().int(),
   available: z.boolean(),
+  /** 续费保持原价：这一档是老用户价、保留到这一刻（过了按现价续）；不是老用户价时为 null */
+  keep_until: z.string().nullable(),
 })
 
 export const subscriptionSchema = z.object({

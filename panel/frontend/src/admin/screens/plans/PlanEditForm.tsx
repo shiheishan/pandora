@@ -34,6 +34,8 @@ import {
 } from './logic'
 import { OnceSection, ResetFields, Section, TierSection } from './PlanFields'
 import { useSavePlan } from './write'
+import { useRenewalPrice } from '../billing/RenewalPriceDialog'
+import { repriceHint } from '../billing/renewal-price'
 
 const VISIBILITY_OPTIONS = VISIBILITIES.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))
 
@@ -52,6 +54,7 @@ function shownKey(k: string): boolean {
  */
 export function PlanEditForm({ plan }: { plan: PlanDetail }) {
   const toast = useToast()
+  const renewalPrice = useRenewalPrice()
   const { busy, save } = useSavePlan()
   const [base, setBase] = useState(plan)
   const [form, setForm] = useState<EditForm>(() => editForm(plan))
@@ -105,6 +108,7 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
   }
 
   const sub = base.kind === 'subscription'
+  const reprice = repriceHint(renewalPrice.data)
   const canSave = dirty || form.publish || form.updateExisting
   const loose = Object.entries(errors).filter(([k]) => !shownKey(k))
 
@@ -128,7 +132,7 @@ export function PlanEditForm({ plan }: { plan: PlanDetail }) {
       </Section>
 
       {sub ? (
-        <TierSection tiers={form.tiers} errors={errors} onChange={(key, value) => set({ tiers: { ...form.tiers, [key]: value } })} />
+        <TierSection tiers={form.tiers} errors={errors} reprice={reprice} onChange={(key, value) => set({ tiers: { ...form.tiers, [key]: value } })} />
       ) : (
         <OnceSection value={form.once} errors={errors} onChange={(once) => set({ once })} />
       )}

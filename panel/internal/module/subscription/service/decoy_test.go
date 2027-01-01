@@ -13,6 +13,10 @@ import (
 
 type decoySite struct{}
 
+func (decoySite) RenewalPrice(context.Context) (settingssvc.RenewalPrice, error) {
+	return settingssvc.RenewalPrice{}, nil
+}
+
 func (decoySite) PublicDownloads(context.Context) (settingssvc.Downloads, error) {
 	return settingssvc.Downloads{Apps: []settingssvc.DownloadApp{}}, nil
 }

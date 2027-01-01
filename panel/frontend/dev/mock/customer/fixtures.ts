@@ -158,6 +158,8 @@ export interface CustomerState {
   usedCodes: Set<string>
   /** 每人份数上限（Go settings purchase.max_subscriptions）；缺席或 0 = 不限。测试直接改 customerState(userId).maxSubscriptions，或调 POST /v1/__mock/purchase-limits */
   maxSubscriptions?: number
+  /** 续费保持原价（Go settings renewal.keep_price，保留 KEEP_DAYS 天）；缺席 = 关（Go 缺省）。调 POST /v1/__mock/renewal-price 切，切场景复原 */
+  keepPrice?: boolean
 }
 
 export interface LedgerEntry {
@@ -425,6 +427,37 @@ export function subPrice(sub: SubFixture): CatalogPrice & { available: boolean }
       }
 }
 
+/** 续费保持原价的保留天数（Go settings 的 DefaultRenewalKeepDays） */
+export const KEEP_DAYS = 3
+
+export interface KeptPick {
+  price: CatalogPrice
+  /** 按原价续（原价比现价低或这个时长停售） */
+  kept: boolean
+  /** 原价比现价低、但过了保留期 */
+  lapsed: boolean
+  until: string
+  /** 同一时长的现价 */
+  current: CatalogPrice | null
+}
+
+/**
+ * 续费保持原价（Go catalog 的 PickRenewalPrice，原价那一档）：开关开着、这份记着的原价已下架（目录里没有）时才有结果；
+ * 保留截止 = 到期 + KEEP_DAYS 天（含那一刻），截止前原价与同时长现价取低（相等取现价），过了按现价。其余回 null，照原来的规则。
+ */
+export function keptPick(state: CustomerState, sub: SubFixture, at: number): KeptPick | null {
+  const plan = findPlan(sub.plan_id)
+  const mine = subPrice(sub)
+  if (!state.keepPrice || !plan || plan.kind !== 'subscription' || mine.available) return null
+  const kept: CatalogPrice = { id: mine.id, unit_amount: mine.unit_amount, billing_interval: mine.billing_interval, interval_count: mine.interval_count, validity_days: mine.validity_days }
+  const until = new Date(sub.current_period_end).getTime() + KEEP_DAYS * DAY_MS
+  const current = plan.prices.find((p) => p.billing_interval === kept.billing_interval && p.interval_count === kept.interval_count) ?? null
+  const iso = new Date(until).toISOString()
+  if (at > until) return current ? { price: current, kept: false, lapsed: kept.unit_amount < current.unit_amount, until: iso, current } : null
+  if (!current || kept.unit_amount < current.unit_amount) return { price: kept, kept: true, lapsed: false, until: iso, current }
+  return { price: current, kept: false, lapsed: false, until: iso, current }
+}
+
 export const clientName = (sub: Pick<SubFixture, 'label' | 'plan_name'>) => profileName(MOCK_SITE, sub.label, sub.plan_name)
 
 function subscriptionState(sub: SubFixture, now = mockNow()): 'live' | 'revivable' | 'ended' {
@@ -434,11 +467,12 @@ function subscriptionState(sub: SubFixture, now = mockNow()): 'live' | 'revivabl
 }
 
 /** 契约 GET v1/me/subscriptions 的一行（与 Go mySubscriptionResponse 一致，无 omitempty） */
-export function subscriptionView(sub: SubFixture) {
+export function subscriptionView(owner: CustomerState, sub: SubFixture) {
   const consumed = usedBytes(sub)
   const plan = findPlan(sub.plan_id)
   const price = subPrice(sub)
   const now = mockNow()
+  const pick = keptPick(owner, sub, now)
   const state = subscriptionState(sub, now)
   const changeable = state === 'live' || state === 'revivable'
   const renewable = changeable && plan?.kind === 'subscription' && (plan.allowRenewal ?? false)
@@ -520,7 +554,8 @@ export function subscriptionView(sub: SubFixture) {
             unit_amount: price.unit_amount,
             billing_interval: price.billing_interval,
             interval_count: price.interval_count,
-            available: price.available,
+            available: price.available || pick?.kept === true,
+            keep_until: pick?.kept ? pick.until : null,
           }
         : null,
     label: sub.label,

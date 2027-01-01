@@ -5,6 +5,7 @@ import {
   goneHelp,
   goneText,
   isExpiredNow,
+  keepPriceNote,
   leakSources,
   lowTip,
   nextUsageText,
@@ -170,7 +171,7 @@ export function Copy(props: {
                 return next ? <Meta size="sm" className={css.nextUsage}>{next}</Meta> : null
               })()}
               {(() => {
-                const note = noRenewNote(sub, now)
+                const note = noRenewNote(sub, now) ?? keepPriceNote(sub, now, tz)
                 return note ? <p className={css.note}>{note}</p> : null
               })()}
               {/* 提示块都排在流量下面：换一种状态，流量数字不挪位 */}
@@ -267,6 +268,10 @@ export function Copy(props: {
           <div className="mt-6">
             <div className={css.gone}>{goneText(sub, now, tz)}</div>
             <Meta className={css.scope}>{goneHelp(sub)}</Meta>
+            {(() => {
+              const note = keepPriceNote(sub, now, tz)
+              return note ? <p className={css.note}>{note}</p> : null
+            })()}
           </div>
           <div className={css.heroFoot}>
             {renewBtnText && (

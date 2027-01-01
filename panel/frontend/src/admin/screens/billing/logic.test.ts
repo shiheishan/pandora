@@ -356,6 +356,9 @@ describe('write forms', () => {
     expect(manualBody(form, null)).not.toHaveProperty('target')
     expect(manualProblems({ ...form, choice: '' }, null)).toEqual({ price_id: '选择套餐与周期' })
     expect(manualBody(form, { kind: 'renew', subscription_id: 's1' })).toHaveProperty('target', { kind: 'renew', subscription_id: 's1' })
+    // 续一期带预览的应付给后端核对（续费保持原价跨截止会变）；别的落点不带
+    expect(manualBody(form, { kind: 'renew', subscription_id: 's1' }, 2000)).toHaveProperty('expect_due', 2000)
+    expect(manualBody(form, { kind: 'change', subscription_id: 's1' }, 2000)).not.toHaveProperty('expect_due')
   })
 
   it('asks for the placement preview only when user, plan and price are all chosen', () => {

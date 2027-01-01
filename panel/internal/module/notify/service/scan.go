@@ -201,7 +201,7 @@ func (s *Service) collectScanItems(ctx context.Context, now time.Time, loc *time
 		}
 		all = append(all, cands...)
 	}
-	renew, err := s.renewals(ctx, all, loc)
+	renew, err := s.renewals(ctx, all, loc, now)
 	if err != nil {
 		return nil, err
 	}

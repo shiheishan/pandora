@@ -149,11 +149,16 @@ func quoteRenewLines(ctx context.Context, s *Service, userID uuid.UUID, in Quote
 	if !sub.StateAt(now).AcceptsChange() {
 		return nil, subsvc.ErrRenewalWindowClosed
 	}
+	keep, err := s.renewalKeep(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
 	uid := userID
 	op, err := s.catalog.PlanOffers(ctx, sub.PlanID, catalogsvc.OfferRequest{
 		Use:    catalogsvc.UseRenewal,
 		UserID: &uid,
 		PlanID: &sub.PlanID,
+		Keep:   keep,
 		Now:    now,
 	})
 	if err != nil {
@@ -185,6 +190,16 @@ func quoteRenewLines(ctx context.Context, s *Service, userID uuid.UUID, in Quote
 			PeriodEnd:      &pe,
 			PreviousEnd:    &prev,
 		}
+		if r := op.Renewal; r != nil && r.Price.ID == p.ID {
+			q.KeptPrice = r.Kept
+			q.KeepUntil = r.KeepUntil
+			q.KeepLapsed = r.Lapsed
+			if r.Current != nil {
+				list := r.Current.UnitAmount
+				q.ListAmount = &list
+			}
+		}
+		// 券按这一档的续费价算（原价或现价），门槛也按它判
 		disc, cc, ce, err := quoteCouponEval(ctx, s, userID, in.CouponCode, &planID, p.UnitAmount)
 		if err != nil {
 			return nil, err

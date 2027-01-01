@@ -101,8 +101,11 @@ export function manualProblems(f: ManualForm, target: PlacementChoice | null): F
   return out
 }
 
-/** 只在 offline 时带 reference（别的结算方式后端忽略，但 DisallowUnknownFields 之外也不该多发） */
-export function manualBody(f: ManualForm, target: PlacementChoice | null) {
+/**
+ * 只在 offline 时带 reference（别的结算方式后端忽略，但 DisallowUnknownFields 之外也不该多发）。
+ * 续一期带上预览里这一项的应付 expect_due（分）：续费保持原价下金额会随保留截止变，后端按它核对，不同回 409 quote_changed
+ */
+export function manualBody(f: ManualForm, target: PlacementChoice | null, due?: number) {
   const [plan_id = '', price_id = ''] = f.choice.split(':')
   return {
     user_id: f.user?.id ?? '',
@@ -112,6 +115,7 @@ export function manualBody(f: ManualForm, target: PlacementChoice | null) {
     settlement: f.settlement,
     ...(target ? { target } : {}),
     ...(f.settlement === 'offline' ? { reference: f.reference.trim() } : {}),
+    ...(target?.kind === 'renew' && due !== undefined ? { expect_due: due } : {}),
   }
 }
 

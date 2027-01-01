@@ -20,8 +20,8 @@ export function Section({ title, hint, children }: { title: string; hint?: strin
   )
 }
 
-/** 订阅套餐的周期价：先露月、季、年和已经有价的，其余点按钮加出来 */
-export function TierSection({ tiers, errors, onChange }: { tiers: Record<TierKey, string>; errors: Fields; onChange: (key: TierKey, value: string) => void }) {
+/** 订阅套餐的周期价：先露月、季、年和已经有价的，其余点按钮加出来；reprice 是改价时给老用户的说明（编辑已有套餐时传） */
+export function TierSection({ tiers, errors, onChange, reprice = '' }: { tiers: Record<TierKey, string>; errors: Fields; onChange: (key: TierKey, value: string) => void; reprice?: string }) {
   // 加出来或改过的留着：清空金额时那一格不能当场消失
   const [opened, setOpened] = useState<readonly TierKey[]>([])
   const [added, setAdded] = useState<TierKey | null>(null)
@@ -31,7 +31,7 @@ export function TierSection({ tiers, errors, onChange }: { tiers: Record<TierKey
   const shown = [...TIERS.filter((t) => !hidden.includes(t) && !appended.includes(t.key)), ...appended.flatMap((k) => TIERS.filter((t) => t.key === k))]
   const open = (key: TierKey) => setOpened((o) => (o.includes(key) ? o : [...o, key]))
   return (
-    <Section title="价格" hint="留空的周期不卖">
+    <Section title="价格" hint={reprice ? `留空的周期不卖；${reprice}` : '留空的周期不卖'}>
       <div className={css.grid3}>
         {shown.map((t) => (
           <Input

@@ -56,6 +56,8 @@ export interface TierOption {
   key: string
   label: string
   price: string
+  /** 划掉的原来价钱（续费按老用户价时是现价），没有不给 */
+  was?: string
   /** 价钱下面的小字，没有为空串 */
   note?: string
 }
@@ -93,7 +95,10 @@ export function TierPicker({ label, options, value, onChange }: { label: string;
               )}
             >
               <span className={cn('text-label', !on && 'text-muted-foreground')}>{o.label}</span>
-              <span className="text-body font-semibold tabular-nums">{o.price}</span>
+              <span className="text-body font-semibold tabular-nums">
+                {o.price}
+                {o.was && <s className="ml-1.5 text-label font-normal text-muted-foreground">{o.was}</s>}
+              </span>
               {o.note && <span className="text-label text-muted-foreground tabular-nums">{o.note}</span>}
             </button>
           )

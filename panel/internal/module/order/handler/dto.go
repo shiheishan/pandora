@@ -321,6 +321,12 @@ type quoteRowResponse struct {
 	RenewalNeedsPlan bool `json:"renewal_needs_plan"`
 	// RenewalNeedsPlanReason 为 no_live_plan（名下没有能用的那份，第 90 项）或 traffic_used_up（原来那份最后一期流量用完，第 91 项）；不提示时为 null
 	RenewalNeedsPlanReason *string `json:"renewal_needs_plan_reason"`
+	// 续费保持原价（只在续费报价原价那一档上有值，其余 false / null）：kept_price 为真是按保留的原价续，keep_until 是保留截止时间，
+	// list_amount 是同一时长的现价（整数分，划线显示，没有现价时 null）；keep_lapsed 为真是原价已过保留期、这档按现价（keep_until 是过期那一刻）
+	KeptPrice  bool       `json:"kept_price"`
+	KeepUntil  *time.Time `json:"keep_until"`
+	ListAmount *int64     `json:"list_amount"`
+	KeepLapsed bool       `json:"keep_lapsed"`
 }
 
 // quoteResponse 是报价响应。
@@ -374,6 +380,13 @@ func quoteFrom(q service.QuoteResult) (quoteResponse, error) {
 			PeriodEnd:        r.PeriodEnd,
 			PreviousEnd:      r.PreviousEnd,
 			RenewalNeedsPlan: r.RenewalNotice != "",
+			KeptPrice:        r.KeptPrice,
+			KeepUntil:        r.KeepUntil,
+			KeepLapsed:       r.KeepLapsed,
+		}
+		if r.ListAmount != nil {
+			list := cc.of(*r.ListAmount)
+			row.ListAmount = &list
 		}
 		if r.RenewalNotice != "" {
 			reason := string(r.RenewalNotice)

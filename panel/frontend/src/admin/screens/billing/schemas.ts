@@ -331,6 +331,10 @@ export type Adjustment = z.output<typeof adjustmentSchema>
 export const purchaseLimitsSchema = z.object({ max_unpaid_orders: z.number().int(), max_subscriptions: z.number().int() })
 export type PurchaseLimits = z.output<typeof purchaseLimitsSchema>
 
+// 续费保持原价（GET/POST v1/settings/renewal-price）：开着时老用户续同一时长，到期后 keep_days 天内按原价（与现价取低）
+export const renewalPriceSettingsSchema = z.object({ keep_price: z.boolean(), keep_days: z.number().int() })
+export type RenewalPriceSettings = z.output<typeof renewalPriceSettingsSchema>
+
 // 客户端识别（GET/POST v1/settings/order-source）：按先后不分大小写包含匹配 UA，第一条命中为准
 export const clientUARuleSchema = z.object({ name: z.string(), keyword: z.string() })
 export const orderSourceSettingsSchema = z.object({ client_ua_rules: z.array(clientUARuleSchema) })

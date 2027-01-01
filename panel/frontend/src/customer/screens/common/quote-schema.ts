@@ -82,6 +82,14 @@ const quoteRowSchema = z.object({
   renewal_needs_plan: z.boolean(),
   /** 为真时的原因；不提示时为 null */
   renewal_needs_plan_reason: renewalNeedsPlanReasonSchema.nullable(),
+  /** 续费保持原价（只在续费报价原价那一档上有值）：为真是按老用户的原价续 */
+  kept_price: z.boolean(),
+  /** 原价保留到什么时候：kept_price 为真时有；keep_lapsed 为真时是过期的那一刻；其余 null */
+  keep_until: z.string().nullable(),
+  /** 同一时长的现价（分），kept_price 为真时划线显示；这个时长停售了为 null */
+  list_amount: z.number().int().nullable(),
+  /** 原价比现价低、但已过保留期，这一档按现价 */
+  keep_lapsed: z.boolean(),
 })
 export type QuoteRow = z.output<typeof quoteRowSchema>
 

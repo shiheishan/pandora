@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -114,7 +115,14 @@ func (s *Service) Offer(ctx context.Context, priceID uuid.UUID, req OfferRequest
 	}
 	plan := plans[0]
 
-	if req.CurrentTier && price.Status == PriceArchived {
+	picked := false
+	if req.Use == UseRenewal && req.Keep != nil {
+		pick, err := s.renewalPick(ctx, plan.ID, &price, req)
+		if err != nil {
+			return Offer{}, err
+		}
+		price, picked = pick.Price, true
+	} else if req.CurrentTier && price.Status == PriceArchived {
 		// 同套餐最多四档。没有匹配时保留已归档状态，交给 priceRefusal 拒绝。
 		active, err := s.repo.ActivePrices(ctx, []uuid.UUID{plan.ID}, priceLock(req))
 		if err != nil {
@@ -141,8 +149,11 @@ func (s *Service) Offer(ctx context.Context, priceID uuid.UUID, req OfferRequest
 	if err := planRefusal(plan, req.Use, v, req.Manual); err != nil {
 		return Offer{}, err
 	}
-	if err := priceRefusal(price, req.Use); err != nil {
-		return Offer{}, err
+	// 续费保持原价取到的价已经过 PickRenewalPrice（归档的只许是这份的原价），不再按在售判
+	if !picked {
+		if err := priceRefusal(price, req.Use); err != nil {
+			return Offer{}, err
+		}
 	}
 
 	if plan.CurrentVersionID == nil || *plan.CurrentVersionID == uuid.Nil {
@@ -194,6 +205,16 @@ func (s *Service) PlanOffers(ctx context.Context, planID uuid.UUID, req OfferReq
 		prices = append(prices, priceFromModel(mp))
 	}
 	prices = usablePrices(prices, req.Use)
+	var renewal *RenewalPick
+	if req.Use == UseRenewal && req.Keep != nil {
+		pick, err := s.renewalPick(ctx, plan.ID, nil, req)
+		if err == nil {
+			prices = withRenewalPick(prices, pick)
+			renewal = &pick
+		} else if !errors.Is(err, ErrRenewPriceGone) {
+			return OfferPlan{}, err
+		}
+	}
 	sortPricesByTier(prices)
 
 	if plan.CurrentVersionID == nil || *plan.CurrentVersionID == uuid.Nil {
@@ -208,7 +229,53 @@ func (s *Service) PlanOffers(ctx context.Context, planID uuid.UUID, req OfferReq
 		return OfferPlan{}, ErrNoPublishedVersion
 	}
 
-	return OfferPlan{Plan: plan, Version: ver, Prices: prices}, nil
+	return OfferPlan{Plan: plan, Version: ver, Prices: prices, Renewal: renewal}, nil
+}
+
+// renewalPick 按续费保持原价取价：want 是请求的价格档（nil 续原价那一档），原价只从 req.Keep 读（本人这份订阅的 price_id）。
+// 没有能用的价回 ErrRenewPriceGone。续费不锁价格行（见 order 的 priceRenewal）。
+func (s *Service) renewalPick(ctx context.Context, planID uuid.UUID, want *Price, req OfferRequest) (RenewalPick, error) {
+	mActive, err := s.repo.ActivePrices(ctx, []uuid.UUID{planID}, priceLock(req))
+	if err != nil {
+		return RenewalPick{}, catalogErr(err)
+	}
+	active := make([]Price, 0, len(mActive))
+	for _, mp := range mActive {
+		active = append(active, priceFromModel(mp))
+	}
+	var kept *Price
+	if want != nil && want.ID == req.Keep.PriceID {
+		kept = want
+	} else {
+		m, found, err := s.repo.PriceByID(ctx, req.Keep.PriceID, repo.NoLock)
+		if err != nil {
+			return RenewalPick{}, catalogErr(err)
+		}
+		if found {
+			k := priceFromModel(m)
+			kept = &k
+		}
+	}
+	now := req.Now
+	if now.IsZero() {
+		now = s.now()
+	}
+	pick, ok := PickRenewalPrice(RenewalPriceInput{PlanID: planID, Kept: kept, Active: active, Want: want, Keep: req.Keep, Now: now})
+	if !ok {
+		return RenewalPick{}, ErrRenewPriceGone
+	}
+	return pick, nil
+}
+
+// withRenewalPick 把原价那一档换成取到的价：同一时长只出一档；停售的时长在保留期内补上原价。
+func withRenewalPick(prices []Price, pick RenewalPick) []Price {
+	for i := range prices {
+		if sameTier(prices[i], pick.Price) {
+			prices[i] = pick.Price
+			return prices
+		}
+	}
+	return append(prices, pick.Price)
 }
 
 func groupActivePricesByPlan(mPrices []model.Price) map[uuid.UUID][]Price {

@@ -38,6 +38,8 @@ type renewalPriceResponse struct {
 	BillingInterval string `json:"billing_interval"`
 	IntervalCount   int    `json:"interval_count"`
 	Available       bool   `json:"available"`
+	// KeepUntil 是原价保留截止时间（续费保持原价，按原价续时才有），其余为 null
+	KeepUntil *time.Time `json:"keep_until"`
 }
 
 // mySubscriptionResponse 是用户端「我的套餐」里的一份。
@@ -196,6 +198,7 @@ func mySubscriptionFrom(s service.MySubscription) (mySubscriptionResponse, error
 			BillingInterval: p.BillingInterval,
 			IntervalCount:   p.IntervalCount,
 			Available:       p.Available,
+			KeepUntil:       p.KeepUntil,
 		}
 	}
 	return v, nil

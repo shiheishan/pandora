@@ -17,6 +17,7 @@ globs:
 - 线路按套餐绑定（`plan_node_pools(plan_id, pool_id)`），**改动立即生效**：绑池前由 node 的 `PoolGuard.LockAssignablePools` 在同一事务内按 id 升序锁池（存在且未停用），改完调 `PoolGuard.MarkUsersChanged` 由 node 在提交后推进名单纪元。节点下发与名单经 `PlanPools(planIDs)` 取线路（订阅按版本找到套餐）。`PoolUsage` 按套餐统计：`Plans` / `PlanNames` 只算没删除的套餐（挡删池、后台权限组列表「被 N 个套餐使用」都用它），`Bindings` 含全部绑定（带 `OnSale` 与套餐全部版本 id，供 node 判断有没有人在用）。删套餐不解绑（老用户到期前照常用节点），但已删除套餐的绑定不占池：删池时 node 在同一事务里调 `ReleaseDeletedPoolBindings(poolID)` 把它们删掉（用户 10-16 定；用例 `TestDeletedPlanPoolBindingsPG`）。改绑的写接口只有 catalog 的 `PUT /plans/:id/pools`；node 只注册绑池选择器 `GET /plans/:id/pools`。order 结算与发起付款查订单行套餐是否已删除用 `PlanDeleted`（见下面「删套餐」）。
 - 下单快照（`Offer` / `PlanOffers` / `ListOffers`）：
   - `UseNew`：在售、可见、接受新购；`UseStack`：同上且必须是一次性套餐；`UseChange`：在售、可见、允许变更（可跨类型）；`UseRenewal`：只许订阅套餐（一次性回 `ErrChangeNotAllowed`），关了续费回 `ErrRenewalNotAllowed`，已删除回 `ErrPlanDeletedRenewal`。已删除的套餐其余用途一律当不存在（后台开单也不行）。后台开单（Manual）跳过可见性。
+  - 续费保持原价（`service/renewal_price.go`，2027-01-01 开发说明）：`OfferRequest.Keep`（`KeepFor(天数, 订阅 price_id, 到期)`，截止 = 到期 + 天数 × 24h、含这一刻）非 nil 时 `UseRenewal` 走 `PickRenewalPrice`：选的归档价只许是这份订阅自己的原价（否则 `ErrRenewPriceGone`，不能拿旧价 id 下单）；换了时长、没有原价（迁入、赠送）按现价；过截止按现价并标 `Lapsed`；这个时长停售了按原价；否则原价与现价取低、相等取现价。`PlanOffers` 同一时长只出一档。`Keep` 为 nil（开关关着、分站续费）时照原规则，归档价一律不能续。
   - 没有上架时间窗、价格时间窗、用户组专属价、库存、限购、排序、卖点；目录顺序是推荐在前、再按 created_at。
 - 已发布版本及其权益、配额冻结不可变（触发器兜底，撞上转 `ErrSnapshotFrozen`）。
 - 连接数上限 `plan_versions.max_conns`（迁移 00179）：每个用户在一台机器上同时打开的上游连接数上限，与设备数同属版本用量（`UsageInput.MaxConns`、`PlanUsage.MaxConns`），写进草稿、发布后冻结，套餐改了上限只对之后切到新版本的订阅生效。

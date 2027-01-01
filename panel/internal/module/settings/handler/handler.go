@@ -39,6 +39,8 @@ type Settings interface {
 	SetSupportRules(ctx context.Context, u service.SupportRulesUpdate) error
 	PurchaseLimits(ctx context.Context) (service.PurchaseLimits, error)
 	SetPurchaseLimits(ctx context.Context, v service.PurchaseLimits) error
+	RenewalPrice(ctx context.Context) (service.RenewalPrice, error)
+	SetRenewalPrice(ctx context.Context, v service.RenewalPrice) error
 	OrderSource(ctx context.Context) (service.OrderSource, error)
 	SetOrderSource(ctx context.Context, v service.OrderSource) error
 	Retention(ctx context.Context) (service.Retention, error)
@@ -93,6 +95,9 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/settings/support", k.RequireAuth, h.setSupportRules)
 	v1.GET("/settings/purchase", k.RequireAuth, h.getPurchaseLimits)
 	v1.POST("/settings/purchase", k.RequireAuth, h.setPurchaseLimits)
+	// 续费保持原价：开关与到期后保留几天，续费报价与建单下一次即按新值算
+	v1.GET("/settings/renewal-price", k.RequireAuth, h.getRenewalPrice)
+	v1.POST("/settings/renewal-price", k.RequireAuth, h.setRenewalPrice)
 	// 客户端识别规则：建单时按它认下单的客户端，只影响订单的来源记录
 	v1.GET("/settings/order-source", k.RequireAuth, h.getOrderSource)
 	v1.POST("/settings/order-source", k.RequireAuth, h.setOrderSource)

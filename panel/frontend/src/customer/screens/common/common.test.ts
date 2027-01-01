@@ -273,7 +273,7 @@ describe('subscriptions', () => {
       online_devices: 1,
       current_period_end: '2026-11-05T12:00:00Z',
       renew_until: '2026-12-05T12:00:00Z',
-      renewal_price: { id: 'p1m', unit_amount: 3000, billing_interval: 'month', interval_count: 1, available: true },
+      renewal_price: { id: 'p1m', unit_amount: 3000, billing_interval: 'month', interval_count: 1, available: true, keep_until: null },
       ...over,
     })
 

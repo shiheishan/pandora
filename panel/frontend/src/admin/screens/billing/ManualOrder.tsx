@@ -103,7 +103,7 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
   const submit = async () => {
     const problems = manualProblems(form, target)
     if (Object.keys(problems).length) return setErrors(problems)
-    const body = manualBody(form, target)
+    const body = manualBody(form, target, option?.due)
     setBusy(true)
     try {
       const r = await api.post('v1/orders/manual', manualCreatedSchema, { body, idempotencyKey: intent.keyFor(body) })

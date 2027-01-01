@@ -331,6 +331,7 @@ function Priced({
               key: keyOf(r) ?? '',
               label: boosting ? `+${gb(r.boost_bytes ?? 0)}` : periodLabel(r.interval, r.interval_count),
               price: money(r.subtotal),
+              was: r.kept_price && r.list_amount !== null ? money(r.list_amount) : undefined,
               note: tierNote(target, r),
             }))}
           />
