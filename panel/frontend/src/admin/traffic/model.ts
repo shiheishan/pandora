@@ -34,11 +34,28 @@ export function periodToQuery(p: TrafficPeriod): RouteQuery {
   return { flow: p.period === 'month' ? null : p.period, from: p.from ?? null, to: p.to ?? null }
 }
 
-/** 改自定义日期的一头：不合法（没填完、晚于 max）回 null；起止颠倒时另一头跟到同一天 */
-export function withDay(range: { from: string; to: string }, side: 'from' | 'to', day: string, max: string): { from: string; to: string } | null {
-  if (!DAY.test(day) || day < '2000-01-01' || day > max) return null
-  const next = { ...range, [side]: day }
-  return next.from > next.to ? { from: day, to: day } : next
+/**
+ * 在日历上点一天：还没有起点时只看这一天、记它当起点；已有起点时看起点到这一天（先点晚的也行），起点清掉。
+ * 所以点一下就能看当天，再点一下就是一段
+ */
+export function pickDay(anchor: string | null, day: string): { from: string; to: string; anchor: string | null } {
+  if (anchor === null) return { from: day, to: day, anchor: day }
+  return anchor <= day ? { from: anchor, to: day, anchor: null } : { from: day, to: anchor, anchor: null }
+}
+
+/** 「2026-12」前后挪 n 个月 */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  const i = y * 12 + m - 1 + n
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+}
+
+/** 日历一页的 42 格（6 周，周一开头），不在这个月的是 null：每个月一样高，翻月时浮层不变高 */
+export function monthDays(month: string): (string | null)[] {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return Array.from({ length: 42 }, (_, i) => (i < lead || i >= lead + count ? null : `${month}-${String(i - lead + 1).padStart(2, '0')}`))
 }
 
 function dayText(day: string, year: string): string {

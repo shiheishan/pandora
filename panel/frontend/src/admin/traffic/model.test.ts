@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barPct, byteAxis, chartView, comparison, monthFigures, periodFromQuery, periodToQuery, rangeText, regionTraffic, sharePct, sinceNote, splitDeleted, withDay } from './model'
+import { barPct, byteAxis, chartView, comparison, monthFigures, periodFromQuery, periodToQuery, rangeText, regionTraffic, sharePct, shiftMonth, sinceNote, splitDeleted, monthDays, pickDay } from './model'
 import { nodeTrafficSchema, type NodeTraffic } from './schemas'
 
 const GiB = 1024 ** 3
@@ -30,15 +30,24 @@ describe('地址上的时间段', () => {
   })
 })
 
-describe('改自定义日期', () => {
-  const range = { from: '2026-12-05', to: '2026-12-10' }
-  it('起止颠倒时另一头跟过来；没填完、晚于今天不生效', () => {
-    expect(withDay(range, 'from', '2026-12-08', '2026-12-25')).toEqual({ from: '2026-12-08', to: '2026-12-10' })
-    expect(withDay(range, 'from', '2026-12-20', '2026-12-25')).toEqual({ from: '2026-12-20', to: '2026-12-20' })
-    expect(withDay(range, 'to', '2026-12-01', '2026-12-25')).toEqual({ from: '2026-12-01', to: '2026-12-01' })
-    expect(withDay(range, 'to', '', '2026-12-25')).toBeNull()
-    expect(withDay(range, 'to', '0002-12-20', '2026-12-25')).toBeNull()
-    expect(withDay(range, 'to', '2026-12-26', '2026-12-25')).toBeNull()
+describe('在日历上选自定义日期', () => {
+  it('点一下看这一天，再点一下看两天之间；先点晚的也一样', () => {
+    const first = pickDay(null, '2026-12-10')
+    expect(first).toEqual({ from: '2026-12-10', to: '2026-12-10', anchor: '2026-12-10' })
+    expect(pickDay(first.anchor, '2026-12-20')).toEqual({ from: '2026-12-10', to: '2026-12-20', anchor: null })
+    expect(pickDay(first.anchor, '2026-11-28')).toEqual({ from: '2026-11-28', to: '2026-12-10', anchor: null })
+    expect(pickDay(first.anchor, '2026-12-10')).toEqual({ from: '2026-12-10', to: '2026-12-10', anchor: null })
+  })
+  it('一页 6 周、周一开头；跨年翻月', () => {
+    // 2026-12-01 是周二，前面空一格；2027-02 没有 29 日
+    const dec = monthDays('2026-12')
+    expect(dec).toHaveLength(42)
+    expect(dec.slice(0, 2)).toEqual([null, '2026-12-01'])
+    expect(dec[31]).toBe('2026-12-31')
+    expect(dec[32]).toBeNull()
+    expect(monthDays('2027-02').filter(Boolean).at(-1)).toBe('2027-02-28')
+    expect(monthDays('2024-02').filter(Boolean).at(-1)).toBe('2024-02-29')
+    expect([shiftMonth('2026-12', 1), shiftMonth('2027-01', -1), shiftMonth('2026-03', -14)]).toEqual(['2027-01', '2026-12', '2025-01'])
   })
 })
 

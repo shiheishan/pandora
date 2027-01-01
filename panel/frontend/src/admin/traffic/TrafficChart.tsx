@@ -10,7 +10,7 @@ import type { NodeTraffic } from './schemas'
 
 const PLOT = 'relative min-h-50 flex-1'
 
-/** 一段时间的流量：起止（自定义时是两个日期框）、合计、按小时 / 天 / 月的柱。加载、没有数据时一样高 */
+/** 一段时间的流量：起止（自定义时是日历按钮）、合计、按小时 / 天 / 月的柱。加载、没有数据时一样高 */
 export function TrafficChart({
   query,
   period,
