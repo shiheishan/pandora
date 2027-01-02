@@ -27,3 +27,4 @@ AGENTS.md 和规则文件只写规矩本身。谁在哪天定的、为什么定�
 | 12-29 | xiaobai | kejixiaoqi666 的 PR 不开审查线程、不审、不合、不列超期（个人插件 pandora-pr 按账号 ID 跳过，pr-intake skill） | 他已是仓库贡献者，自己处理自己的 PR |
 | 12-30 | xiaobai | 分销挂靠账号不再新建，已建的先留着（`module-reseller.md`） | 生产上建了上千个挂靠账号，登录过的只有一个；分销商改卖兑换码后新订阅本来就不建号，「还没有客户账号」的提示只会越积越多 |
 | 01-02 | xiaobai | 外部 PR 不再自动开审查线程：删个人插件 pandora-pr，归档 `xiaobai/pandora-pr` 项目；超期清单日程和 `pr-merge.sh overdue` 一起删掉（pr-intake skill） | 没有外部 PR 了；dependabot 照旧在开发项目里接 |
+| 01-02 | xiaobai | 开发与发版改照 Amp 的做法（https://ampcode.com/docs/using-amp/how-we-work ）：不强制审查，安全与钱不再有「不能比现在弱」的硬约束，去掉回滚兼容检查与礼品卡闸等上线前关卡（AGENTS.md「取舍原则」「协作」，reviewing-changes、`lane.sh`、release skill） | 对比 Amp 后选择更简单的流程 |

@@ -126,7 +126,7 @@ git fetch origin && git rebase origin/dev                     # 垫到最新的 
 git push origin HEAD:dev                                      # 满足下面的合入条件后快进进 dev
 ```
 
-- **先跑 `bash .agents/skills/verify/lane.sh`**：按改到的路径判「轻、普通、承重」，列出这次要过的关（草稿 PR、真环境验收、oracle 审查、上线跟踪）。轻的只跑本地检查和 CI；只改前端的用假后端截图代替真环境验收；承重的另加一轮审查；路径判不出的承重语义（日志或错误响应带出令牌、对外请求、上传与路径拼接）照 reviewing-changes「承重怎么判断」补判。用例 `lane_test.sh`。
+- **先跑 `bash .agents/skills/verify/lane.sh`**：按改到的路径判「轻、普通、承重」，列出这次要过的关（草稿 PR、真环境验收、上线跟踪）。轻的只跑本地检查和 CI；只改前端的用假后端截图代替真环境验收；承重的上线后首次正常满一小时再查一次；审查可选，不在关里；路径判不出的承重语义（日志或错误响应带出令牌、对外请求、上传与路径拼接）照 reviewing-changes「承重怎么判断」补判。用例 `lane_test.sh`。
 - **`dev` 一红，之后所有线程的改动都出不了包**（发版绿灯闸要每个 workflow 最近一次都绿），PR 上红只挡自己。所以本地验不了的改动先在 PR 上过 CI，再推 `dev`。
 - **不碰 `panel/frontend/` 的日常改动不开 PR**：本地层的检查过了就 rebase、推 `dev`，`dev` 上这次推送的 CI 就是结论。
 - **先在草稿 PR 上过 CI、再推 `dev`** 的四种情况：
@@ -140,7 +140,7 @@ git push origin HEAD:dev                                      # 满足下面的�
   gh pr create --base dev --draft --fill --body "<照下面「提交说明与 PR 描述」写>
 
   Amp-Thread-ID: <本线程链接>"               # base 必须写 dev（默认分支是 main）；--body 盖掉 --fill 的正文，标题仍取提交
-  # 当场订阅 CI 和 PR 评论，趁 CI 跑着做真环境验收。全部通过、审查要求满足后再合入：
+  # 当场订阅 CI 和 PR 评论，趁 CI 跑着做真环境验收。全部通过后再合入：
   git fetch origin && git rebase origin/dev
   git push origin HEAD:dev
   gh pr close <PR 号> --comment "rebase 后已推进 dev：$(git rev-parse --short HEAD)"   # 提交号变了，PR 不会自己显示 Merged；已经显示 Merged 的不用关
@@ -150,7 +150,7 @@ git push origin HEAD:dev                                      # 满足下面的�
   - PR 上红了：按 ci-triage 查。是这条分支自己的红就在工作分支上改，`git push --force-with-lease` 推回去，等新的头提交全绿。界面守卫报「和 base 截图不同」而改动是有意的，用 `git commit --amend` 给提交说明补 `UI-Changed: <端>`；进了 `dev` 才发现漏了就补不了，只能再推一个碰到前端的提交。
   - CI 绿了以后只是 rebase 到新的 `dev`、没有冲突：直接推 `dev`，不等 PR 再跑一遍（`dev` 一直在动，等不到头）。rebase 时解了冲突、又补了提交或改了代码：推回工作分支，等这一轮全绿再推 `dev`。
   - 各 workflow（release.yml 除外）的 `push` 只在 `dev` 上触发（推 `main` 只跑 gitleaks.yml：进 `main` 的提交都在 `dev` 上跑过），推工作分支本身不跑；PR 的 run 测的是分支合进目标分支之后的样子。
-- 普通改动不审。承重任务按 reviewing-changes skill「选哪种」去重，交付说明写明审过的头、结论和处理结果，复用报告时注明来源。
+- 审查可选，不挡合入：要不要审、审几轮由作者定。决定审的按 reviewing-changes skill「选哪种」去重，交付说明写明审过的头、结论和处理结果，复用报告时注明来源。
 - 迁移号在合入前最后一次 rebase 时定（new-migration skill「取号」），带迁移的 PR 一次只合一个。
 - 推进 `dev` 以后订阅并等 `dev` 上这次推送的 CI，它管几路合到一起才出现的问题。红了按 ci-triage 查，往前加提交修，不回退 `dev` 的历史。
 - 需要草稿 PR 时，本地检查过了就开，不等真环境验收。验收发现问题改了代码，重验受影响的场景，等新提交的 CI 通过。CI 绿不能代替验收。

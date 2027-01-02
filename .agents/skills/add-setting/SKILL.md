@@ -99,7 +99,7 @@ description: pandora 后台加一个设置项的做法与检查表：分清设�
 
 CI：panel-newstack 的 test（`-race` 全量）、panel-smoke（读表与写表）。
 
-改动碰到密钥、认证、钱（支付渠道参数、佣金、价格类上限）或节点通道的设置，合入前走 reviewing-changes skill。
+改动碰到密钥、认证、钱（支付渠道参数、佣金、价格类上限）或节点通道的设置，要不要审由作者定，要审用 reviewing-changes skill。
 
 ## 坑
 

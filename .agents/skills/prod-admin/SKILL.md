@@ -45,7 +45,7 @@ bash .agents/skills/prod-admin/admin-op.sh show <计划号>                  # �
 - **等本人点（confirm）**：白名单之外的写操作都是：价格、券、支付、佣金这些钱的规则，群发与单发邮件（含试发给别的信箱）、单发站内信，动用户的钱、时长、状态，任何 DELETE；降级开关里管注册、下单、礼品卡兑换、邮件、后台只读、`release.*`（售卖入口、内鬼组与观察组、旧版订阅地址）的，`security.access_evidence`、`security.device_probe`（打开就开始收客户的访问与设备数据），以及关掉防护类开关、改开关的账号名单（往 `release.*` 里加测试账号除外，移出一律要本人点）。
 - **一律拒绝（refuse）**：请求体里任何一层有非空的密钥类字段（键名合 `routes.json` 的 `secret_field`：口令、secret、token、key、私钥、凭据、cookie），改管理员账号、口令、两步验证、登录会话和签发密钥的路由（`/auth/*`、`/me/*`、重置口令与两步验证、改登录邮箱、节点接入令牌、REALITY 密钥、DoH 密钥），以及响应里是明文卡密、口令的（生成礼品卡码、礼品卡批次的一次性导出、批量生成账号的结果，`get` 也不读）。这些只能 xiaobai 自己在后台做；有一步是这类，整份计划出不了计划号（退出码 5），手写的计划文件带着这类步骤 `apply` 也拒绝。`get` 读到的不是 JSON（CSV 之类）只报字节数、不打印。
 
-读现状只能用 GET，或只读的 POST（`/users/bulk/preview`、`/mail/templates/preview`）。白名单要加一条：改 `routes.json`（写明为什么不动钱、改错了影响谁），跑契约用例与守卫，走 reviewing-changes skill 的合入前审查。`replay_safe` 只放挂了幂等中间件的路由，守卫 `admin_op_replay_pg_test.go` 逐条核对它不带幂等键就被拒。
+读现状只能用 GET，或只读的 POST（`/users/bulk/preview`、`/mail/templates/preview`）。白名单要加一条：改 `routes.json`（写明为什么不动钱、改错了影响谁），跑契约用例与守卫；要不要审由作者定（reviewing-changes skill）。`replay_safe` 只放挂了幂等中间件的路由，守卫 `admin_op_replay_pg_test.go` 逐条核对它不带幂等键就被拒。
 
 ## 步骤文件
 
