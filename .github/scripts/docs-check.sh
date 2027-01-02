@@ -39,7 +39,7 @@ ALLOW = [
     (r"\.agents/skills/release/SKILL\.md", "shiheishan/pandora/.github/workflows/release.yml"),
     # git show 的 <分支>:<路径>：发版运行取 origin/dev 上的 release.sh，不用自己检出的那份
     (r"\.agents/skills/(release|verify|pr-intake)/SKILL\.md", "origin/dev:.agents/skills/release/release.sh"),
-    # pr-intake 在 pandora-pr 里取 origin/dev 上的合并脚本（工作区可能是旧的）
+    # pr-intake 审外部 PR 时取 origin/dev 上的合并脚本（工作区可能是旧的）
     (r"\.agents/skills/pr-intake/SKILL\.md", "origin/dev:.agents/skills/pr-intake/pr-merge.sh"),
     # 上线核验取 origin/dev 上的核验方法匹配脚本
     (r"\.agents/skills/verify/SKILL\.md", "origin/dev:.agents/skills/verify/verify-release.sh"),
