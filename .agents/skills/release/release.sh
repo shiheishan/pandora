@@ -17,10 +17,7 @@
 #                                 main 快进到这个提交，附注标签打在 tag_commit 给的提交上，再加认领标签 rel-claim/<提交>
 #                                 （一次原子推送：同一个提交两路同时 ship 只推得上一路，另一路退出码 4），打印实际推上去的
 #                                 标签（从 origin 读）与 release.yml 这次 run 的地址与 id。不签名、不建 Release，那些由
-#                                 release.yml 做。之后 dev 上还有会出 Release 的改动、这一版的程序又已有候选时多打印一行
-#                                 `preverify dev`：让 dev 头对着这一版补一次回滚预验证（auto-release.yml 的 preverify job）。
-#   release.sh predicted-base [提交] [--pending]  只读。回滚兼容检查对哪个版本的程序验证（见 predicted_base），缺省 HEAD；
-#                                 还没有 prod/ 标签时什么都不打印。--pending 时还在出包的那一版也算（dev 上的预验证用）。
+#                                 release.yml 做。
 #   release.sh version <提交>     只读。origin 上指向这个提交的 v* 标签（回报版本号一律用它，不抄 plan 算出的号）；它只是不出
 #                                 Release 的尾提交时，读它之前最后一个改了发布输入的提交上的；没有退出码 3。
 #   release.sh auto               只读。自动发版的开关开着退出码 0，关着 3（见文件末尾 auto 一段）。
@@ -33,7 +30,7 @@
 #                                 已有结果标签 3。接手线程带 --takeover 再认领一次；同一线程重复认领同一版幂等成功。
 #   release.sh diff <旧版本> <新版本>  只读。两个已发布版本之间的提交、新迁移、生产走 upgrade 还是 install，
 #                                 升级生产前的摘要（旧版本取 prod-ops 的 deploy.sh status），最后一行「迁移升级：」说带迁移的版本
-#                                 怎么升、过不了礼品卡闸时先升哪一版（见 migration_verdict）
+#                                 怎么升、生产跳过了带迁移的版本时先升哪一版（见 migration_verdict）
 #   release.sh threads <旧版本> <新版本>  只读。两个版本之间的提交现在的跟进线程（登记的 track/ 标签，没有就是 Amp-Thread-ID
 #                                 尾注），去重后每行一个线程 ID（T-…），发版流水线升级成功或失败后按它通知（release skill 第 3 节）。
 #                                 带 pdnd 时只看改了节点端的提交。
@@ -55,7 +52,7 @@ die() { echo "release: $*" >&2; exit 1; }
 idle() { echo "release: $*" >&2; exit 3; }
 
 # 面板发版与升级不分白天夜里（xiaobai 2026-12-18 定，取代 12-11 的「夜里照常发，三种情况留到 08:00」）：通过检查就出包、
-# 交升级、升级，走 install、带不在事务里的迁移、回滚要退迁移的也一样。夜里只剩一条：
+# 交升级、升级，走 install 的也一样。夜里只剩一条：
 #   NIGHT_QUIET_FROM 到 NIGHT_UNTIL（北京时间）顺利上线不 notify_user，只在出事时发（quiet 子命令）
 NIGHT_QUIET_FROM=$((23 * 60))
 NIGHT_UNTIL=$((8 * 60))
@@ -72,8 +69,7 @@ in_night() { # <开始的分钟数>
   (( m >= $1 || m < NIGHT_UNTIL ))
 }
 
-# 改了这些不出 Release：不进发布包、不改线上行为（plan 用）。.github 里出包用到的两个文件
-# （release.yml 与它写进发布包回滚结论的 rollback-compat.sh）另算，改了照样出
+# 改了这些不出 Release：不进发布包、不改线上行为（plan 用）。.github 里出包的 release.yml 另算，改了照样出
 NO_RELEASE_PATHS=(
   ':(exclude)docs' ':(exclude).agents' ':(exclude).github' ':(exclude).githooks' ':(exclude).amp'
   ':(exclude)tests' ':(exclude)tools' ':(exclude)panel/tests' ':(exclude)pdnd/tests' ':(exclude)panel/frontend/tests'
@@ -81,7 +77,7 @@ NO_RELEASE_PATHS=(
   ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*_test.sh' ':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx'
   ':(exclude).gitleaks.toml' ':(exclude).git-blame-ignore-revs' ':(exclude).gitignore'
 )
-RELEASE_INPUTS=(.github/workflows/release.yml .github/scripts/rollback-compat.sh)
+RELEASE_INPUTS=(.github/workflows/release.yml)
 
 fetch() {
   if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --unshallow origin; fi
@@ -141,63 +137,26 @@ summary() {
   echo "部署：启动检查通过即完成，后台独立监测"
 }
 
-# 带迁移的版本怎么升（用户 2026-12-08 定：出事有自动回滚兜底，不再先问；12-12 定：日常升级零人工确认，不在事务里的迁移
-# 中途失败会留下一半、自动回滚退不干净，没有专项验证就不上线，不再问用户）。最后一行「迁移升级：」给发起升级的线程与运维线程看：
-#   直接升，只换程序回滚   这一版的回滚兼容检查（发布包 release-artifact.env 的 PANDORA_ROLLBACK_SWAP_FROM）验证的就是生产版本
-#   按顺序先升 <版本>       生产跳过了版本（与目标之间还有别的已发布 Release）、而目标验证的不是生产版本或要走 install：先升紧挨着
-#                           生产的那一个（它的兼容检查验证的是生产版本），升完再对下一个出摘要；逐版升，每一步出事都尽量只换程序回滚
-#   直接升，回滚要退迁移    就绪后已可能接收写入，禁止自动退迁移。
-# 不带迁移的版本也要过礼品卡闸（upgrade.sh 的 gift_pair_safe，12-21 生产 1102 → 1333 被拒）：目标发布包记的恢复程序
-# （PANDORA_RECOVERY_SHA256）不是生产在跑的程序时，库里有分销礼品卡就拒绝直接升，这时也按顺序先升中间那一版
+# 带迁移的版本怎么升（用户 2026-12-08 定：出事有自动回滚兜底，不再先问）。迁移只往前走（xiaobai 2027-01-02 定）：upgrade 出事
+# 只换回上一版程序、不退迁移，上一版程序跑得了新表结构靠写迁移时守「扩展再收缩」（new-migration skill）。最后一行「迁移升级：」
+# 给发起升级的线程与运维线程看：
+#   直接升，只换程序回滚   走 upgrade，出事换回生产那一版的程序
+#   按顺序先升 <版本>       生产跳过了带迁移的版本（与目标之间还有别的已发布、没失败的 Release）：扩展再收缩只保证紧挨着的
+#                           上一版程序跑得了新表结构，先升紧挨着生产的那一个，升完再对下一个出摘要
+#   直接升，回滚交运维      走 install：上一版的 install.sh 迁不了新表结构，出事不自动退迁移，把这一版重新装上、交运维
+# 没有新迁移时不打印这一行
 migration_verdict() {
-  local old="$1" new="$2" f from="" next=""
-  if [ -z "$MIGS" ]; then
-    gift_ok "$old" "$new" && return 0
-    next="$(qualifying_release "$old" "$new")"
-    [ -z "$next" ] || echo "迁移升级：按顺序先升 ${next}（没有新迁移，但 ${new} 发布包记的恢复程序不是生产 ${old} 的程序，库里有分销礼品卡时 upgrade.sh 拒绝直接升；逐版升）"
-    return 0
-  fi
-  f="$(notx_migrations "refs/tags/${new}" | head -n 1)"
-  if [ -n "$f" ]; then
-    echo "迁移升级：不上线（${f} 不在一个事务里或读不到，也没有在 panel/db/NOTX-VERIFIED 登记专项验证，中途失败会留下一半、自动回滚退不干净；在开发项目补登记与验证用例再发，不改已发布的迁移）"; return 0
-  fi
-  from="$(artifact_value "$new" PANDORA_ROLLBACK_SWAP_FROM)"
-  local swap="" why="${new} 的回滚兼容检查验证的是 ${from:-（没有结论）}"
-  if [ -z "$INSTALL" ] && [ -n "$from" ] && [ "$from" = "$old" ]; then
-    swap=1 why="${new} 发布包记的恢复程序不是生产 ${old} 的程序，库里有分销礼品卡时 upgrade.sh 拒绝直接升"
-    if gift_ok "$old" "$new"; then
-      echo "迁移升级：直接升，只换程序回滚（回滚兼容检查验证过 ${old} 的程序跑得了新表结构，出事不丢数据）"; return 0
-    fi
-  fi
-  next="$(qualifying_release "$old" "$new")"
+  local old="$1" new="$2" next
+  [ -n "$MIGS" ] || return 0
+  next="$(next_release "$old" "$new")"
   if [ -n "$next" ]; then
-    echo "迁移升级：按顺序先升 ${next}（生产 ${old} 与 ${new} 之间还有别的 Release，${why}；逐版升，每一步出事都尽量只换程序回滚）"
+    echo "迁移升级：按顺序先升 ${next}（生产 ${old} 与 ${new} 之间还有别的 Release，扩展再收缩只保证上一版程序跑得了新表结构；逐版升）"
     return 0
-  fi
-  if [ -n "$swap" ]; then
-    echo "迁移升级：直接升，只换程序回滚（回滚兼容检查验证过 ${old} 的程序跑得了新表结构；恢复程序不是生产的，库里有分销礼品卡时 upgrade.sh 会拒绝）"; return 0
   fi
   if [ -n "$INSTALL" ]; then
-    echo "迁移升级：直接升，回滚要退迁移（走 install：就绪前失败可自动退迁移，就绪后需要退迁移则交运维）"; return 0
+    echo "迁移升级：直接升，回滚交运维（走 install：出事不退迁移，把这一版重新装上、交运维）"; return 0
   fi
-  echo "迁移升级：直接升，回滚要退迁移（回滚兼容检查没过、没结论或登记了要退库：就绪前失败可自动退迁移，就绪后需要退迁移则交运维）"
-}
-
-# summary 算出的新迁移（$MIGS）里不在一个事务里、或在 <提交或标签> 上读不到，又没有在那个提交的 panel/db/NOTX-VERIFIED
-# 登记专项验证（文件名与 sha256 都对上）的，每行一个：登记过的由 CI 的 migrations-notx.sh 核过有验证用例，照常升
-notx_migrations() {
-  local ref="$1" f sql reg sum
-  [ -n "$MIGS" ] || return 0
-  reg="$(git show "${ref}:panel/db/NOTX-VERIFIED" 2>/dev/null || true)"
-  while read -r f; do
-    sql="$(git show "${ref}:panel/db/migrations/${f}" 2>/dev/null)" || sql=""
-    [[ -z "$sql" || "$sql" != *"+goose Up"* || "$sql" == *"goose NO TRANSACTION"* ]] || continue
-    if [ -n "$sql" ]; then
-      sum="$(git show "${ref}:panel/db/migrations/${f}" | sha256sum | awk '{print $1}')"
-      awk -v f="$f" -v s="$sum" '$1 == f && $2 == s { ok = 1 } END { exit !ok }' <<<"$reg" && continue
-    fi
-    printf '%s\n' "$f"
-  done <<<"$MIGS"
+  echo "迁移升级：直接升，只换程序回滚（迁移只往前走，${old} 的程序跑在新表结构上）"
 }
 
 # origin 上指向 <提交> 的 v* 标签（附注标签按它指向的提交算），每行一个
@@ -206,57 +165,6 @@ remote_versions() {
     $2 ~ /\^\{\}$/ { t = $2; sub(/^refs\/tags\//, "", t); sub(/\^\{\}$/, "", t); if ($1 == c) peeled[t] = 1; else other[t] = 1; next }
     { t = $2; sub(/^refs\/tags\//, "", t); if ($1 == c) light[t] = 1 }
     END { for (t in peeled) print t; for (t in light) if (!(t in other) && !(t in peeled)) print t }' | sort
-}
-
-# <版本> 的 amd64 发布包里 deploy/release-artifact.env 的 <键> 的值；读不到、包不完整都打印空。
-# 一次运行里每个版本只下载一次：缓存在 ARTIFACTS 目录（handoff、diff 先建好；命令替换里建的随子 shell 删掉）
-ARTIFACTS=""
-artifacts_dir() { [ -n "$ARTIFACTS" ] || { ARTIFACTS="$(mktemp -d)"; trap 'rm -rf -- "$ARTIFACTS"' EXIT; }; }
-artifact_value() {
-  local v="$1" f tmp
-  artifacts_dir
-  f="$ARTIFACTS/$v.env"
-  if [ ! -f "$f" ]; then
-    tmp="$(mktemp -d)"
-    # 包读不完整（tar 失败）就当没有结论，不用失败前已经读出来的那几行
-    if ! gh release download "$v" -R "$repo" -p "pandora-panel_${v}_linux_amd64.tar.gz" -D "$tmp" >/dev/null 2>&1 \
-      || ! tar -xzOf "$tmp/pandora-panel_${v}_linux_amd64.tar.gz" --wildcards '*/deploy/release-artifact.env' >"$tmp/env" 2>/dev/null; then
-      : >"$tmp/env"
-    fi
-    mv -f -- "$tmp/env" "$f"; rm -rf -- "$tmp"
-  fi
-  sed -n "s/^$2=//p" "$f" | tail -n 1
-}
-
-# 从生产 <旧版本> 升到 <版本> 过得了 upgrade.sh 的礼品卡闸（gift_pair_safe），不看库里有没有礼品卡：
-# <版本> 发布包记的恢复程序（PANDORA_RECOVERY_SHA256）就是生产程序，或两版程序相同
-gift_ok() {
-  local cur next rec
-  cur="$(artifact_value "$1" PANDORA_BINARY_SHA256)"
-  [[ $cur =~ ^[0-9a-f]{64}$ ]] || return 1
-  rec="$(artifact_value "$2" PANDORA_RECOVERY_SHA256)" next="$(artifact_value "$2" PANDORA_BINARY_SHA256)"
-  [ "$rec" = "$cur" ] || [ "$next" = "$cur" ]
-}
-
-# 生产 <旧> 与目标 <新> 之间先升哪一个（发版流水线合并第 2 步，2026-12-19）：从新到旧挑第一个已发布、没失败、
-# 且从生产升过去回滚只换程序、过得了礼品卡闸的 Release：恢复程序是生产 <旧> 的程序，且两者之间
-# 没有新迁移或它的回滚兼容检查验证的正是 <旧>。
-# 一个都不满足时退回紧挨着生产的那一个（next_release）。出包排队时中间最多一个 Release，结果与 next_release 相同
-qualifying_release() {
-  local old="$1" new="$2" c t
-  while read -r c; do
-    for t in $(git tag --points-at "$c" -l 'v*'); do
-      [ "$t" != "$new" ] || continue
-      ! unfixed_failure "$t" "$(git rev-parse "refs/tags/${old}^{commit}")" || continue
-      gh release view "$t" -R "$repo" --json isDraft --jq 'select(.isDraft | not) | 1' 2>/dev/null | grep -qx 1 || continue
-      gift_ok "$old" "$t" || continue
-      if [ -z "$(git diff --name-only --diff-filter=A "refs/tags/${old}" "refs/tags/${t}" -- ':(glob)panel/db/migrations/*.sql')" ] \
-        || [ "$(artifact_value "$t" PANDORA_ROLLBACK_SWAP_FROM)" = "$old" ]; then
-        printf '%s\n' "$t"; return 0
-      fi
-    done
-  done < <(git rev-list --ancestry-path "refs/tags/${old}..refs/tags/${new}")
-  next_release "$old" "$new"
 }
 
 # 生产版本与目标之间、紧挨着生产版本的那个已发布 Release（在两者之间的提交线上，标签提交离生产最近）；没有就空
@@ -297,16 +205,15 @@ building() {
 
 # 一次只有一版在路上（xiaobai 2026-12-24 授权照 Amp 的做法重做发版，取代 12-19「不等上一版上线」）：比生产新、没失败的
 # v* 标签里有一个还在出包，或最新的 Release 已发布、生产还没有结果（prod/、prod-failed/），就不再打新标签。它有结果后
-# 重新 plan，取那一刻最新的绿提交，期间推的提交并进这一版。要出的包数跟着时间走、不跟着推送次数走；出包时生产在跑哪个程序
-# 是确定的，回滚基准不用预测（12-24 12:15Z 起 27 分钟打了 13 个版本：每一版的包都记着前一版的程序，出包逐版等前一版、3 版等了
-# 约 27 分钟后失败，生产逐版升，排在后面的版本从推送到上线 24 到 87 分钟，不堵时约 10 分钟）。
+# 重新 plan，取那一刻最新的绿提交，期间推的提交并进这一版。要出的包数跟着时间走、不跟着推送次数走；生产逐版升、不跳版，
+# 出事换回的总是紧挨着的上一版程序（扩展再收缩只保证它跑得了新表结构），handoff 也不会为几个在途的版本逐版等（12-24 12:15Z
+# 起 27 分钟打了 13 个版本，排在后面的版本从推送到上线 24 到 87 分钟，不堵时约 10 分钟）。
 # 有就打印那一版、返回 0；没有返回 1；查不到（gh、git 出错）打印那一版、返回 2，不能当成没有。
 # 还没有 prod/ 标签（没有部署记录）时不排队。出包失败的（跑完了、没有 Release）与不会被交给升级的（unfixed_failure）不算。
 # 两条都是 oracle 审查 12-24 指出的：
 #   先查出包、后查发布：release.yml 建完 Release 才结束，反过来查的话，上一版在两次查询之间发布完就两头落空，多打一版
 #   已发布的只认最新的那个 Release（last_release，与 handoff 同一个）：handoff 只交它（或为它先升中间版），巡检也只盯它；
-#   更早的、没人会再交的遗留 Release 算进来会让 plan 永远退出码 4，还没有任何告警。这种遗留版本仍是下一版的回滚基准
-#   （predicted_base），handoff 的「按顺序先升」会先升它
+#   更早的、没人会再交的遗留 Release 算进来会让 plan 永远退出码 4，还没有任何告警。带迁移时 handoff 的「按顺序先升」会先升它
 in_flight() {
   local prod prod_c tags t c rc latest live=()
   prod="$(production_base)" || return 2
@@ -444,7 +351,7 @@ plan() {
   echo
   echo "== 发版计划 =="
   echo "版本：${version}（上一个 Release ${base_tag}）"
-  echo "提交：${tagc:0:9} $(git log -1 --format=%s "$tagc")，dev 的 CI 与 ARM64 覆盖已过绿灯闸"
+  echo "提交：${tagc:0:9} $(git log -1 --format=%s "$tagc")，dev 的 CI 已过绿灯闸"
   [ "$tagc" = "$sha" ] || echo "main：快进到 ${sha:0:9}（标签之后的 $(git rev-list --count "${tagc}..${sha}") 个提交不出 Release）"
   summary "$base" "$tagc"
   local dbip floor
@@ -498,7 +405,7 @@ tag_commit() { # <提交> <版本>
 }
 
 ship() {
-  local sha version tagc candidate=""
+  local sha version tagc
   sha="${1:?用法：release.sh ship <提交> <版本>}"
   version="${2:?用法：release.sh ship <提交> <版本>}"
   [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "版本号不合规：$version"
@@ -509,7 +416,7 @@ ship() {
   # plan 之后别的发版可能刚推了标签：一次只有一版在路上，推之前再判一次（两路同时过了这里的，由下面的原子推送只放一路）
   queue_behind_flight "不推 ${version}" "不推 ${version}"
   # main 快进到 <提交>，标签打在 tagc 上：两者之间只隔着不出 Release 的尾提交
-  if tagc="$(tag_commit "$sha" "$version")"; then candidate=1; fi
+  tagc="$(tag_commit "$sha" "$version")" || true
   git merge-base --is-ancestor "$tagc" "$sha" || die "标签提交 ${tagc:0:9} 不是 ${sha:0:9} 的祖先"
   local tagged
   tagged="$(git tag --points-at "$tagc" -l 'v*' | grep -vx "$version" | paste -sd' ' - || true)"
@@ -555,14 +462,6 @@ ship() {
   if [ "$tagc" = "$sha" ]; then echo "已推 main → ${sha:0:9} 与标签 ${version}"
   else echo "已推 main → ${sha:0:9}，标签 ${version} 打在 ${tagc:0:9}（它之后到 main 的提交不出 Release）"; fi
   echo "version ${version}"
-  # dev 上还没进这一版、会出 Release 的改动，推送时回滚预验证对着的是更早的基准；它们出包时生产已是这一版，凭据对不上就
-  # 整套重跑。这一版的程序现在就有（标签提交的候选）时让 dev 头对着它补验一次：打印这一行，auto-release.yml 的 preverify
-  # job 据此派发 rollback-compat.yml（手动 ship 时自己跑 gh workflow run rollback-compat.yml --ref dev）。
-  # 没有候选（这一版要完整重编）时程序要等出完包才有，现在补验对不上，不打印
-  if [ -n "$candidate" ] && { [ -n "$(git diff --name-only "$sha" origin/dev -- . "${NO_RELEASE_PATHS[@]}")" ] ||
-       ! git diff --quiet "$sha" origin/dev -- "${RELEASE_INPUTS[@]}"; }; then
-    echo "preverify dev"
-  fi
   local i run=""
   for i in $(seq 1 12); do
     run=$(release_run "$version" databaseId,url '"\(.databaseId) \(.url)"' 2>/dev/null || true)
@@ -574,7 +473,7 @@ ship() {
   echo "下一步：gh run watch ${run%% *} --exit-status"
 }
 
-# 后台回滚会追加失败标签，原来的成功标签仍在。交接、回滚兼容检查与发布巡检用同一基准。
+# 后台回滚会追加失败标签，原来的成功标签仍在。交接与发布巡检用同一基准。
 production_base() {
   git tag -l 'prod/*' 'prod-failed/*' --sort=-v:refname | awk -F/ '
     $1 == "prod-failed" { failed[$2] = 1 }
@@ -583,7 +482,7 @@ production_base() {
 }
 
 # <版本> 不会被交给升级：它自己失败了，或含一个比 <生产提交> 新、在它出包之后才失败的版本（失败版之后、修好之前出的包，
-# 标签不晚于失败标签）。handoff、预测基准和先升哪一版共用这一个判定
+# 标签不晚于失败标签）。handoff、排队、认领和先升哪一版共用这一个判定
 unfixed_failure() {
   local t="$1" prod_c="$2" c f fc
   c=$(git rev-parse "refs/tags/$t^{commit}")
@@ -595,39 +494,6 @@ unfixed_failure() {
     fi
   done
   [ -n "$(git tag -l "prod-failed/$t")" ]
-}
-
-# 回滚兼容检查的基准（发版流水线合并设计，2026-12-19；2026-12-24 起一次只有一版在路上，见 in_flight）：<提交> 之前最新一个
-# 已发布、不含没修的失败版的 Release 将来在面板机上跑的程序；生产之后没有这样的 Release 时就是生产在跑的程序。
-# dev 上的预验证与 release.yml 都用它，凭据按基准记，基准不同就不复用。出包时没有别的版本在路上，这里就是生产在跑的那一版
-# （production_base），不用预测。
-# --pending（dev 上的预验证用）：已推了标签、release.yml 正在出包的那一版也算，它上线后就是下一版出包时的生产。程序取它的
-# dev 候选构建（取不到就改对已发布的基准验），出包时核对发布包里的程序摘要，对不上就重跑（release-rollback.sh）。
-# 还没打标签的提交不算：它多半并进后面的版本、不单独出包，对着它验的凭据用不上（12-19 到 12-24 按 dev 候选预测没打标签的
-# 提交，12-24 九版里三版对着过不了绿灯闸的提交验，出包时基准对不上，各重跑 3.5 到 5 分钟）
-predicted_base() {
-  local head="$1" pending="${2:-}" prod prod_c t
-  prod=$(production_base)
-  [[ -n $prod ]] || return 0
-  prod_c=$(git rev-parse --verify "refs/tags/$prod^{commit}")
-  for t in $(git tag -l 'v*' --merged "$head^" --contains "$prod_c" --sort=-v:refname); do
-    ! pending_tag "$t" "$(git rev-parse "refs/tags/$t^{commit}")" "$prod_c" "$pending" || { echo "$t"; return 0; }
-  done
-  echo "$prod"
-}
-
-# 标签 <版本>（指向 <提交>）会成为预测基准：已发布、不含没修的失败版；第 4 个参数非空时 release.yml 正在出包的也算
-pending_tag() {
-  local t="$1" c="$2" prod_c="$3" pending="$4" st
-  # 预发布（带连字符）不会被交接
-  [[ $t =~ ^v[0-9][0-9.]*$ ]] || return 1
-  [[ $c != "$prod_c" ]] && git merge-base --is-ancestor "$prod_c" "$c" || return 1
-  ! unfixed_failure "$t" "$prod_c" || return 1
-  if ! gh release view "$t" -R "$repo" --json isDraft --jq 'select(.isDraft | not) | 1' 2>/dev/null | grep -qx 1; then
-    [[ -n $pending ]] || return 1
-    st=$(release_run "$t" status '.status' 2>/dev/null) || return 1
-    [[ $st == queued || $st == in_progress ]] || return 1
-  fi
 }
 
 # 把最新的 Release 交给升级（自动发版 auto-release.yml 用，release skill 第 3 节）。状态全在 origin 的标签里：
@@ -660,7 +526,6 @@ handoff() {
     git push --quiet origin "refs/tags/prod-failed/${tag}" || die "推 prod-failed/${tag} 失败"
     idle "${tag} 含升级失败、没修的版本，打了 prod-failed/${tag}，不交"
   fi
-  artifacts_dir
   out="$(mktemp)"
   { echo "== 升级生产：${base} → ${tag} =="
     summary "$(git rev-parse --verify "refs/tags/${base}^{commit}")" "$sha"
@@ -669,12 +534,6 @@ handoff() {
   target="$tag"
   if [[ "$verdict" == 迁移升级：按顺序先升\ * ]]; then target="${verdict#迁移升级：按顺序先升 }"; target="${target%%（*}"; fi
   cat -- "$out"; rm -f -- "$out"
-  # 不上线的不交：面板机出计划会退 9、不写结果，认领过期后要等 release-watch 报 stuck。直接记成失败，补了登记的下一版照常交
-  if [[ "$verdict" == 迁移升级：不上线* ]]; then
-    git tag -a "prod-failed/${tag}" -m "带不在事务里、没登记专项验证的迁移，不上线（${HANDOFF_BY:-release.sh handoff}）" "$sha"
-    git push --quiet origin "refs/tags/prod-failed/${tag}" || die "推 prod-failed/${tag} 失败"
-    idle "${tag} 不上线，打了 prod-failed/${tag}，不交"
-  fi
   # 交接记录就是 sign.sh 签的 prod-claim/<版本>-1（不推别的标签）。没签上的下一次
   # 自动发版照常再交一次；同时跑的两次由 auto-release.yml 的 concurrency 排开，sign.sh 推同名认领也只有一个推得上
   echo "handoff ${target} $(git rev-parse "refs/tags/${target}^{commit}")"
@@ -801,9 +660,6 @@ panel_status() {
 case "${1:-}" in quiet | production-base) ;; *) init_repo ;; esac
 case "${1:-}" in
   production-base) production_base ;;
-  predicted-base) if [[ ${2:-} == --pending ]]; then set -- "$1" HEAD --pending; fi
-    [[ ${3:-} == '' || $3 == --pending ]] || die "用法：release.sh predicted-base [<提交>] [--pending]"
-    predicted_base "$(git rev-parse --verify "${2:-HEAD}^{commit}")" "${3:-}" ;;
   panel-status) shift; panel_status "$@" ;;
   plan) shift; plan "$@" ;;
   version)
@@ -874,7 +730,6 @@ case "${1:-}" in
   diff)
     [ $# -eq 3 ] || die "用法：release.sh diff <生产当前版本> <要升级到的版本>"
     fetch
-    artifacts_dir
     echo "== 升级生产：$2 → $3 =="
     summary "$(git rev-parse --verify "refs/tags/$2^{commit}")" "$(git rev-parse --verify "refs/tags/$3^{commit}")"
     migration_verdict "$2" "$3" ;;

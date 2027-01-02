@@ -28,9 +28,8 @@ on:
       - ".agents/skills/release/auto-release_test.sh"
       - ".agents/skills/pr-intake/pr-merge*.sh"
       - ".github/workflows/auto-release.yml"
-      # release_test.sh 核两边的触发范围盖住会出 Release 的文件
+      # release_test.sh 核它的触发范围盖住会出 Release 的文件
       - ".github/workflows/panel-candidate.yml"
-      - ".github/workflows/rollback-compat.yml"
       - ".agents/skills/prod-ops/node-upgrade.sh"
       - ".agents/skills/prod-ops/node-upgrade_test.sh"
       - ".agents/skills/prod-ops/admin-api.sh"
@@ -53,8 +52,6 @@ on:
       - ".github/scripts/migrations-frozen.sh"
       - ".github/scripts/migrations-frozen_test.sh"
       - ".github/scripts/release-gate*.sh"
-      - ".github/scripts/migrations-notx*.sh"
-      - "panel/db/NOTX-VERIFIED"
       - ".github/scripts/required-workflows.sh"
       - ".github/actions/go-cache/**"
       - ".github/actions/branch-cache/**"
@@ -74,9 +71,8 @@ on:
       - ".agents/skills/release/auto-release_test.sh"
       - ".agents/skills/pr-intake/pr-merge*.sh"
       - ".github/workflows/auto-release.yml"
-      # release_test.sh 核两边的触发范围盖住会出 Release 的文件
+      # release_test.sh 核它的触发范围盖住会出 Release 的文件
       - ".github/workflows/panel-candidate.yml"
-      - ".github/workflows/rollback-compat.yml"
       - ".agents/skills/prod-ops/node-upgrade.sh"
       - ".agents/skills/prod-ops/node-upgrade_test.sh"
       - ".agents/skills/prod-ops/admin-api.sh"
@@ -99,8 +95,6 @@ on:
       - ".github/scripts/migrations-frozen.sh"
       - ".github/scripts/migrations-frozen_test.sh"
       - ".github/scripts/release-gate*.sh"
-      - ".github/scripts/migrations-notx*.sh"
-      - "panel/db/NOTX-VERIFIED"
       - ".github/scripts/required-workflows.sh"
       - ".github/actions/go-cache/**"
       - ".github/actions/branch-cache/**"
@@ -122,7 +116,7 @@ defaults:
 
 jobs:
   # 面板机迁移前按清单核库里已执行的迁移（goose 只记号），已发布的迁移改了，之后的升级会被拒、确认变量也放不过。
-  # 基准是带 MIGRATE-MANIFEST 的最近一个 v* 标签，还没有就跳过；要完整历史与标签。同一个 job 核不在事务里的迁移有登记
+  # 基准是带 MIGRATE-MANIFEST 的最近一个 v* 标签，还没有就跳过；要完整历史与标签
   released-migrations-frozen:
     name: Released migrations unchanged (only higher numbers added)
     runs-on: ubuntu-latest
@@ -134,11 +128,6 @@ jobs:
         run: bash .github/scripts/migrations-frozen_test.sh
       - name: Compare migrations with the latest release that ships MIGRATE-MANIFEST
         run: bash .github/scripts/migrations-frozen.sh
-      # 不在事务里的迁移要先在 panel/db/NOTX-VERIFIED 登记专项验证，拦在合入前（不等出包后升级时才拒）
-      - name: Non-transactional migration guard contract
-        run: bash .github/scripts/migrations-notx_test.sh
-      - name: Non-transactional migrations are registered with a verification test
-        run: bash .github/scripts/migrations-notx.sh
 
   deploy-mock-tests:
     name: Deploy script mock tests and Redis hardening block on supported versions
@@ -270,7 +259,7 @@ jobs:
       - name: Run upgrade_rollback_mock_test.sh
         run: bash upgrade_rollback_mock_test.sh
 
-  # release.sh diff 最后一行「迁移升级」的判定：什么时候直接升、逐版升、不上线（一次性 git 仓库与假 gh）
+  # release.sh diff 最后一行「迁移升级」的判定：什么时候直接升、什么时候逐版升（一次性 git 仓库与假 gh）
   release-verdict-test:
     name: Release summary verdict for migrations
     runs-on: ubuntu-latest

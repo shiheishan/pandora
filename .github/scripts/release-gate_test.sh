@@ -12,11 +12,10 @@ FAILED=0
 S="$W/state"
 mkdir -p "$W/bin" "$S"
 
-# 假 gh：api 按 URL 取 $S 下的文件（fail-<名> 存在就失败），workflow run 记一笔并按 $S/dispatch-result 造一个 run
+# 假 gh：api 按 URL 取 $S 下的文件（fail-<名> 存在就失败），dispatches 记一笔并按 $S/dispatch-result 造一个 run
 cat >"$W/bin/gh" <<EOF
 #!/usr/bin/env bash
 S="$S"
-if [ "\$1" = workflow ] && [ "\$2" = run ]; then exit 0; fi
 if [ "\$1" = api ] && [[ "\$*" == *"/dispatches"* ]]; then
   f="\$*"; f="\${f##*/workflows/}"; f="\${f%%/dispatches*}"
   echo "\$f" >>"\$S/dispatched"
@@ -35,18 +34,6 @@ case "\$url" in
   *releases*) n=releases; doc='[{"tag_name":"v0","draft":false}]' ;;
   *"runs?branch=dev"*) n=dev-runs; doc="{\"workflow_runs\": [\$(paste -sd, "\$S/dev-runs" 2>/dev/null)]}" ;;
   *"runs?head_sha="*) n=sha-runs; doc="{\"workflow_runs\": [\$(paste -sd, "\$S/sha-runs" 2>/dev/null)]}" ;;
-  *pandora-native.yml/runs*)
-    n=native; doc='{"workflow_runs": [{"id": 7, "head_sha": "'"\$(cat "\$S/tagsha")"'", "event": "push"}]}'
-    if [[ \$url == *per_page=10 ]]; then
-      if [ -f "\$S/older" ]; then doc='{"workflow_runs": []}'; fi
-      if [ -f "\$S/partial" ]; then echo "7 \$(cat "\$S/tagsha")"; exit 1; fi
-      if [ -f "\$S/skipped" ]; then doc=\$(jq '.workflow_runs[0].id=8' <<<"\$doc"); fi
-    else
-      touch "\$S/full"
-      if [ -f "\$S/partial" ]; then doc='{"workflow_runs": []}'; fi
-    fi ;;
-  */8/jobs*) n=jobs; doc='{"jobs": [{"name": "Native ARM64 race", "conclusion": "skipped"}]}' ;;
-  */jobs*) n=jobs; doc='{"jobs": [{"name": "Native ARM64 race", "conclusion": "success"}]}' ;;
   */actions/runs/[0-9]*) n=run; doc=\$(cat "\$S/run-\${url##*/}" 2>/dev/null || echo '{}') ;;
   *) echo "假 gh 不认识：\$url" >&2; exit 9 ;;
 esac
@@ -90,17 +77,7 @@ green() { reset; { run_json gitleaks.yml "$TAG" success; run_json panel-newstack
   run_json gitleaks.yml "$TAG" success >"$S/sha-runs"; }
 
 # c 必跑的都绿
-green; gate; expect "c 必跑的都绿：放行" 0 'ARM64 覆盖'
-if [[ -f $S/full ]]; then echo 'FAIL 最近的 ARM64 已覆盖却仍翻遍历史'; FAILED=1; fi
-touch "$S/older"
-gate; expect '最近十次无证据时仍查历史' 0 'ARM64 覆盖'
-rm -f "$S/older"
-touch "$S/skipped"
-gate; expect '跳过的 job 不算，继续核验历史' 0 'ARM64 覆盖：pandora-native run 7'
-rm -f "$S/skipped"
-touch "$S/partial"
-gate; expect '查询失败不能采信残留输出' 1 '找不到覆盖标签提交'
-rm -f "$S/partial"
+green; gate; expect "c 必跑的都绿：放行" 0 'CI 全绿'
 # a 历史 run 查不到、标签提交的查得到：不放行
 green; touch "$S/fail-dev-runs"; gate; expect "a 历史 run 查询失败：不放行" 1 '查不到 dev 推送的 run'
 green; touch "$S/fail-releases"; gate; expect "a Release 列表查询失败：不放行" 1 '查不到已发布的 Release'
@@ -112,7 +89,7 @@ reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"
 gate; expect "b 必跑的没启动：不放行" 1 'panel-newstack.yml'
 reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"; echo success >"$S/dispatch-result"
 rc=0; out="$(GATE_DISPATCH_REF=v1 GATE_WAIT_SECONDS=5 GATE_POLL_SECONDS=1 bash .github/scripts/release-gate.sh "$TAG" 2>&1)" || rc=$?
-expect "b 补跑绿了：放行" 0 'ARM64 覆盖'
+expect "b 补跑绿了：放行" 0 'CI 全绿'
 grep -qx panel-newstack.yml "$S/dispatched" || { echo "FAIL b 没补跑 panel-newstack.yml"; FAILED=1; }
 reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"; echo failure >"$S/dispatch-result"
 rc=0; out="$(GATE_DISPATCH_REF=v1 GATE_WAIT_SECONDS=5 GATE_POLL_SECONDS=1 bash .github/scripts/release-gate.sh "$TAG" 2>&1)" || rc=$?
@@ -121,7 +98,7 @@ touch "$S/omit"
 for result in success failure; do
   reset; run_json gitleaks.yml "$TAG" success >"$S/dev-runs"; echo "$result" >"$S/dispatch-result"
   GATE_DISPATCH_REF=v1 GATE_WAIT_SECONDS=5 gate
-  if [[ $result == success ]]; then expect '列表漏掉补跑，按编号确认成功' 0 'ARM64 覆盖'
+  if [[ $result == success ]]; then expect '列表漏掉补跑，按编号确认成功' 0 'CI 全绿'
   else expect '列表漏掉补跑，按编号确认失败' 1 '没过的'; fi
 done
 rm "$S/omit"

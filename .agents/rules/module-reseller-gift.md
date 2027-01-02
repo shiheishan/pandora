@@ -57,6 +57,6 @@ globs:
 
 ## 守卫
 
-- app 层真栈 `internal/app/reseller_gift_pg_test.go`：`TestResellerGiftCardPath`（开、取、作废、兑、重试、跨商户 404、遗留 `gift_card` 订阅走旧入口 404、暂停规则、审计不含卡密、账本平衡）、`TestResellerGiftCardRaces`（并发作废只成一次、同一张卡上兑换与作废互斥、两人抢兑只开一份扣一次、都拿到同一条链接）、`TestResellerGiftReleaseSwitch`（开关关着不能开卡、已开的照常）；`reseller_gift_settlement_pg_test.go` 管兑换扣款、余额不足重试、凭码取回（隔天、换链接后、销毁后）、店铺管理与旧密码卡拒绝；`rollback_gift_pg_test.go` 只在回滚兼容检查里跑。
+- app 层真栈 `internal/app/reseller_gift_pg_test.go`：`TestResellerGiftCardPath`（开、取、作废、兑、重试、跨商户 404、遗留 `gift_card` 订阅走旧入口 404、暂停规则、审计不含卡密、账本平衡）、`TestResellerGiftCardRaces`（并发作废只成一次、同一张卡上兑换与作废互斥、两人抢兑只开一份扣一次、都拿到同一条链接）、`TestResellerGiftReleaseSwitch`（开关关着不能开卡、已开的照常）；`reseller_gift_settlement_pg_test.go` 管兑换扣款、余额不足重试、凭码取回（隔天、换链接后、销毁后）、店铺管理与旧密码卡拒绝。
 - 前端：`customer/redeem/logic.test.ts`、`customer/screens/reseller/gift-logic.test.ts`、假后端守卫 `tests/mock-customer-reseller-gift.test.ts`；界面守卫带着兑换页首屏（`tests/ui/pages.ts` 的 `openRedeem`，运行时检查与导入页同一条）；`web/app_test.go` 的 `checkSinglePage` 核 `redeem.html` 自包含。
 - 兑换页文案不写「导入」（用户端叫法），说「在 App 里添加订阅时粘贴进去」。

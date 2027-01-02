@@ -437,7 +437,7 @@ jobs:
         with:
           go-version-file: panel/go.mod
           cache: false
-      # 面板的非 race 构建共用 panel-build（panel-newstack、panel-deploy、panel-smoke、rollback-compat、两个升级演练都读），
+      # 面板的非 race 构建共用 panel-build（panel-newstack、panel-deploy、panel-smoke、两个升级演练都读），
       # 由这个 job 存：pandora、nodesim、pandora-native 三个它都编，内容最全。读它的 job 一律用同一组参数编 pandora
       # （CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
       - uses: ./.github/actions/go-cache

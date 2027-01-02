@@ -309,8 +309,8 @@ jobs:
   linux-arm64-runtime:
     name: Native ARM64 race (${{ matrix.shard }})
     # ARM64 跟着 dev 的推送跑（本 workflow 的路径过滤只认节点端，只改面板的推送不跑），另有指向 main 的 PR 与手动触发。
-    # 测试都在 dev 上跑完，main 只快进到 dev 上已全绿的提交、只跑 gitleaks；release.yml 发版前核这里的结果
-    # （.github/scripts/release-gate.sh）。指向 dev 的 PR 只跑 x64（ARM64 runner 少，合进 dev 后再跑）
+    # 测试都在 dev 上跑完，main 只快进到 dev 上已全绿的提交、只跑 gitleaks；release.yml 发版前按 dev 的 CI 全绿核它
+    # （.github/scripts/release-gate.sh，和别的 workflow 一样，不另设条件）。指向 dev 的 PR 只跑 x64（ARM64 runner 少，合进 dev 后再跑）
     if: >-
       github.ref == 'refs/heads/dev' || github.base_ref == 'main' || github.event_name == 'workflow_dispatch'
     # GitHub documents ubuntu-24.04-arm as a public-preview ARM64 hosted VM.
@@ -355,7 +355,7 @@ jobs:
         if: ${{ !startsWith(matrix.shard, 'kernel-') || startsWith(matrix.shard, 'kernel-1of') }}
 
   # vet 与真机构建原先挂在 kernel-1of2 片上，那一片要 9 分多钟、是整个 workflow 的关键路径（12-03 量的）；
-  # 单拆一个 job 与 race 并行（不带 -race，构建缓存单独一份）。名字以「Native ARM64」开头：release-gate.sh 按这个前缀认 ARM64 job
+  # 单拆一个 job 与 race 并行（不带 -race，构建缓存单独一份）
   linux-arm64-build:
     name: Native ARM64 vet and binary
     if: >-

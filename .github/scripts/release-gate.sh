@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
 # 发版绿灯闸（release.yml 的 preflight 在推标签发版时调用，12-04 定）：测试都在 dev 上跑完，main 只是快进到
-# dev 上已全绿的那个提交、只跑 gitleaks。签名与构建之前，这里核两件事，任一不过就失败，不签名、不出包：
+# dev 上已全绿的那个提交、只跑 gitleaks。签名与构建之前，这里只核 CI 全绿（下面两件），任一不过就失败，不签名、不出包。
+# CI 之外不另设条件（xiaobai 2027-01-02 定：CI 绿就上线，出事就回退；原来另要的节点端 ARM64 race 覆盖撤掉）：
 #   1 从上一个已发布的 Release（不是任意 v* 标签：发版失败的标签可能还留着）到标签提交，这段 dev 上的 CI 全绿。
 #     测试 workflow 都按路径过滤，后来只改文档的推送不会重跑面板测试，所以不能只看标签提交自己的 run：
 #     区间里 dev 推送触发的 run（加上标签提交上推 main 的 run），每个（workflow, 分支）取最靠近标签提交的那个提交上
 #     最新的一次，都要已跑完且结论是 success / skipped / neutral。标签提交自己必须有 dev 推送的 run
 #     （它是某次 dev 推送的头，dev 的 CI 测的就是它）。没跑完的就等（最多 GATE_WAIT_SECONDS 秒，缺省 1200）。
 #     release.yml 自己的 run 不算。
-#   2 节点端的 ARM64 race 覆盖到发布的代码：总要有一次成功的 pandora-native.yml（push 或手动触发，跑的就是它的
-#     head 提交），head 是标签提交的祖先或就是它、pdnd/、nodeapi/、proto/（不含 .md）与标签提交逐字相同，
-#     并且其中「Native ARM64」开头的 job 都真跑了且成功。不按「上个标签以来没改节点端」放行：
-#     每次动节点端的 dev 推送都跑 ARM64，祖先上总找得到。
-#   3 必跑清单（12-12 定：查不到不等于正常，没启动不等于通过）：区间里每个提交改了哪些文件，按标签提交上各 workflow 的
+#   2 必跑清单（12-12 定：查不到不等于正常，没启动不等于通过）：区间里每个提交改了哪些文件，按标签提交上各 workflow 的
 #     触发条件（.github/scripts/required-workflows.sh）算出 dev 推送时必须跑的 workflow；每个都要有 run，而且 run 的提交
 #     不早于区间里最后一个碰到它的提交。缺了的：设了 GATE_DISPATCH_REF（release.yml 填标签名）就在那个 ref 上补跑一次
 #     （workflow_dispatch，跑的就是标签提交；只认 dispatch 接口返回的那个 run id，拿不到 id 不放行），等它跑完照常判，
 #     补跑红了或到时间还没出来就不放行。release.sh plan 设
 #     GATE_MISSING_OK=1：只缺 run（没有红的、没有没跑完的）时打印「发版时补跑：…」放行，补跑与最终判定交给打标签后的
-#     release.yml；两个都没设时缺了就不放行。ARM64 覆盖（第 2 条）同样处理。
+#     release.yml；两个都没设时缺了就不放行。
 #   每一次查 GitHub 都单独核退出码（12-12：两次查询放在一个管道里，前一次失败、后一次成功时整体照样退 0，漏掉区间里的红灯）。
 #   查询失败当成「还没查到」：在等待时间内每 30 秒重查，到时间还查不到就失败，不出包。
 # 用法：bash .github/scripts/release-gate.sh <标签提交>
@@ -174,47 +171,3 @@ if ! printf '%s' "${dev_runs}" | jq -s -e --arg sha "${sha}" 'any(.[]; .head_sha
   exit 1
 fi
 echo "区间里 dev 的 CI 全绿，必跑的都跑了"
-
-# ---- 2 ARM64 race 覆盖 ----
-paths=(pdnd nodeapi proto ':(exclude)*.md')
-arm_dispatched=""
-native_url="repos/${repo}/actions/workflows/pandora-native.yml/runs?status=success"
-native_query='.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.id) \(.head_sha)"'
-check_native() {
-  local id head ok
-  while read -r id head; do
-    [ -n "${id}" ] || continue
-    git merge-base --is-ancestor "${head}" "${sha}" 2>/dev/null || continue
-    git diff --quiet "${head}" "${sha}" -- "${paths[@]}" || continue
-    # 查 job 失败当成这个 run 没证明什么，看下一个；都不行就补跑或等
-    ok="$(gh_api "repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100" \
-      --jq '[.jobs[] | select(.name | startswith("Native ARM64"))] | length > 0 and all(.[]; .conclusion == "success")')" || ok=""
-    if [ "${ok}" = true ]; then
-      echo "ARM64 覆盖：pandora-native run ${id}（提交 ${head}）与标签提交的节点端代码逐字相同，ARM64 job 全部成功"
-      exit 0
-    fi
-  done <<<"$1"
-}
-while :; do
-  # 一次完全匹配的成功记录就够。最近十次不能证明覆盖时再翻完历史，补跑条件不变。
-  if native="$(gh_api "${native_url}&per_page=10" --jq "$native_query")"; then
-    check_native "$native"
-  fi
-  if ! native="$(gh_api --paginate "${native_url}&per_page=100" --jq "$native_query")"; then
-    wait_more "查不到 pandora-native 的 run" || exit 1; continue
-  fi
-  check_native "$native"
-  if [ -n "${dispatch_ref}" ] && [ -z "${arm_dispatched}" ]; then
-    echo "补跑 pandora-native.yml（${dispatch_ref}）：找不到覆盖标签提交节点端代码的成功 ARM64 race"
-    for _ in 1 2 3; do gh workflow run pandora-native.yml -R "${repo}" --ref "${dispatch_ref}" && { arm_dispatched=1; break; }; sleep 5; done
-    [ -n "${arm_dispatched}" ] || { echo "::error::补跑 pandora-native.yml 没发出去"; exit 1; }
-  elif [ -n "${missing_ok}" ]; then
-    echo "发版时补跑：pandora-native.yml"
-    exit 0
-  elif [ -z "${dispatch_ref}" ]; then
-    break
-  fi
-  wait_more "等补跑的 ARM64 race" || exit 1
-done
-echo "::error::找不到覆盖标签提交 ${sha} 节点端代码的成功 ARM64 race（pandora-native.yml）：等 dev 上那次推送的 ARM64 跑完，或 gh workflow run pandora-native.yml --ref dev 补跑一次"
-exit 1

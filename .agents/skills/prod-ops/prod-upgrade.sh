@@ -7,8 +7,7 @@
 #   prod-upgrade.sh status                              只读：面板生产版本与最新 Release、在跑的面板升级；节点收敛的现状
 #                                                       （pandora fleet rollout：总开关、目标、结论、要人处理的），节点端按版本
 #                                                       分组，还没到目标的逐台列出与原因
-#   prod-upgrade.sh plan panel <vX|latest>              面板升到这一版；带不在事务里的迁移的版本不上线（计划有阻塞，退出码 9；
-#                                                       xiaobai 12-12 定：日常升级零人工确认，没有专项验证的就不上，不问用户）
+#   prod-upgrade.sh plan panel <vX|latest>              面板升到这一版（计划有阻塞时退出码 9；日常升级零人工确认）
 #   prod-upgrade.sh apply <计划号>                       执行计划（两小时内出的）
 #   prod-upgrade.sh resume                              继续上次没完成的：面板部署还在跑就跟到结束
 #
@@ -167,7 +166,7 @@ plan_panel() {
   # 生产跳过了版本时按顺序先升紧挨着生产的那一版（release skill「迁移升级」），这一份计划只管这一步
   if [[ "$verdict" == 迁移升级：按顺序先升\ * ]]; then
     target="${verdict#迁移升级：按顺序先升 }"; target="${target%%（*}"
-    RISKS+=("生产跳过了版本：这一步先升 $target，升完再对 $want 出计划（逐版升，出事尽量只换程序回滚）")
+    RISKS+=("生产跳过了带迁移的版本：这一步先升 $target，升完再对 $want 出计划（逐版升，扩展再收缩只保证上一版程序跑得了新表结构）")
     diff="$(bash "$RELEASE_SH" diff "$PANEL_VER" "$target" 2>&1)" || die "出不了 $PANEL_VER → $target 的摘要"
     verdict="$(grep '^迁移升级：' <<<"$diff" | tail -n 1 || true)"
   fi
@@ -178,7 +177,6 @@ plan_panel() {
   [ "$(git -C "$repo" rev-parse HEAD)" = "$tag_commit" ] \
     || BLOCKS+=("检出不在 $target：先 git fetch -q origin --tags && git checkout -q --detach $target（prod-ops「发布」），再出计划")
   if grep -q '^生产：走 deploy.sh install' <<<"$diff"; then mode=install; else mode=upgrade; fi
-  [[ "$verdict" != 迁移升级：不上线* ]] || BLOCKS+=("${verdict#迁移升级：}")
   [ -z "$UNIT" ] || BLOCKS+=("面板升级 $UNIT 还在跑：等它结束（resume 跟着）")
   after='面板升级不碰节点，只把节点包带到面板机上'
   git -C "$repo" diff --quiet "refs/tags/$PANEL_VER" "refs/tags/$target" -- pdnd nodeapi ':(exclude)pdnd/tests' ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*.md' 2>/dev/null \

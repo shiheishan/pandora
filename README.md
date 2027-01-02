@@ -446,13 +446,12 @@ nginx 只反代用户端与后台的 HTTP；节点 gRPC（9443）由面板直接
 - `panel-frontend.yml`：前端的 lint（eslint + knip）、类型检查与单测，只跟 `panel/frontend` 走。
 - `panel-smoke.yml`：真前端构建嵌入后的契约、前端 schema 对新二进制真实响应的冒烟，加 Playwright 浏览器购买路径。
 - `panel-deploy.yml`：部署脚本的桩测试、Redis 加固块的多版本检查、PG18 上的角色与授权。
-- `pandora-native.yml`：pdnd 门禁、NativeCore 与面板协议对齐、双架构发布构建（ARM64 race 跟着 dev 的推送跑，发版时由 release.yml 的绿灯闸核对）。
+- `pandora-native.yml`：pdnd 门禁、NativeCore 与面板协议对齐、双架构发布构建（ARM64 race 跟着 dev 的推送跑，和别的 CI 一样全绿才发版）。
 - `nodeapi.yml`：buf lint、格式、生成无差异、`buf breaking`。
 - `go-vulncheck.yml`：Go 依赖漏洞扫描（只报告）。
 - `subscription-e2e.yml`：订阅渲染端到端矩阵（`tests/subscription-e2e/`）。
 - `gitleaks.yml`：用 `.gitleaks.toml` 扫全部历史里的密钥与部署专属值，另跑旧名守卫和说明体检。每个 PR 和每次推送到 `dev`、`main` 都跑。
 - `panel-candidate.yml`：`dev` 上会出 Release 的推送先编好候选发布包，出包时直接用。
-- `rollback-compat.yml`：回滚目标版本的程序能不能接手这一版迁移后的库；不兼容就发不出去。
 - `upgrade-drill.yml`：改到安装、升级脚本时，在一次性机器上真装真升，核起不来的新版会自动回滚。
 - `node-upgrade.yml`：节点在线升级演练（`tests/node-upgrade/`）。
 - `tools-watch.yml`：外部探测站 `tools/watch` 的单测与构建。

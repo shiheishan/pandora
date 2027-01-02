@@ -55,14 +55,24 @@ description: pandora 新写或修改 goose 迁移（panel/db/migrations）：取
 | 钱用 `numeric(20,2)`，余额变动走只追加的账本（ledger 模块） | 评审 |
 | 只追加的表挂 `deny_mutation()`，不许删的表挂 `deny_delete()`（`00001_base.sql`） | `configure-app-role.sql` 第 7 段按这两个触发器自动收回运行角色的 UPDATE / DELETE；`TestDenyMutation` 钉守卫函数本身 |
 | 迁移里不写 GRANT：安装与升级在 `migrate up` 之后跑 `configure-app-role.sql`，统一给 `pandora_app` 授权再按守卫收回 | panel-deploy 的 deploy-db-roles-pg18 job（`db-roles_pg18_test.sh`：属主迁移、收权限、以 pandora_app 跑 serve） |
-| 新增、改签名、删除 SECURITY DEFINER 函数：固定 `search_path`，按 `panel-migrations.md` 分版调整 `configure-app-role.sql` 第 9 段。新旧收权脚本都要能处理过渡期的库，未登记函数一律拒绝 | 同上 job 与回滚兼容检查 |
+| 新增、改签名、删除 SECURITY DEFINER 函数：固定 `search_path`，按 `panel-migrations.md` 分版调整 `configure-app-role.sql` 第 9 段。新旧收权脚本都要能处理过渡期的库，未登记函数一律拒绝 | 同上 job；评审 |
 | 需要超级用户的 DDL（建角色、改库参数、`GRANT SET ON PARAMETER`）不进迁移，放 `panel/deploy/bootstrap.sh roles` | 同上 job；评审 |
 | 种子与 Go 常量一致：通知模板对 notify 的 registry，降级开关对 settings | `TestSeedTemplatesMatchRegistry`（notify/service）、`TestSeedSwitchesMatchMigration`（settings/service），CI 的 PG 用例 |
 | 数据层不变量（账本配平、订单恒等式等） | `panel/tests/invariants.sql`，CI e2e job；加了新的库内约束口径，同一提交补用例 |
 | 会锁大表、失败代价高的 DDL：文件头写预检、超时与失败回滚；换约束先 `NOT VALID` 再另起语句 `VALIDATE`；建索引用 CONCURRENTLY（`concurrent-index.sql`）；回填分批、能重跑 | 评审 |
-| 回滚目标能接手新库。扩展、切换、收缩分版做，等上一步 `release.sh panel-status <提交>` 报 `online` 再推下一步。旧程序不会写、回到新版也补不上的记录，另验回滚期间的数据一致性（RUNBOOK 第 10 章） | `rollback-compat.yml`：新程序迁移造数、旧程序接手、再升新版。失败先查原因，不兼容就拆版；`panel/db/ROLLBACK-BREAKING` 命中基准会阻止合入和出包 |
+| 上一版程序在新表结构上能跑（下面「扩展再收缩」）。旧程序不会写、回到新版也补不上的记录，另验回滚期间的数据一致性（RUNBOOK 第 10 章） | 评审。上线前不跑兼容检查：出事只换回上一版程序、不退迁移，这一条没守住就是生产事故 |
 | 动态 SQL（`EXECUTE format(...)`） | 评审 |
 | 注释里不写真实部署的值（IP、域名、密钥） | pre-commit 的 gitleaks |
+
+### 扩展再收缩（照做）
+
+迁移只往前走（xiaobai 2027-01-02 定）：升级出事自动回滚、值班手动回滚都只换回上一版程序，迁移留在库里，所以每个迁移都要保证**上一版程序在新表结构上能跑**。按「扩展再收缩」拆成几版上线：
+
+1. **扩展**：只加不减。加表、加列（可空或有缺省值）、加索引、放宽约束；上一版程序不知道这些东西也照常读写。
+2. **切换**：下一版把代码切到新结构（双写、回填、改读新列）。
+3. **收缩**：删列、删表、改类型、改语义（同一列换一种含义、收紧约束、改 NOT NULL）放到**不再有程序依赖旧结构的下一版**：上一步那一版已在生产跑着（`release.sh panel-status <提交>` 报 `online`），回滚也只会回到它，才能写收缩的迁移。
+
+每一步都等上一步上线再推（连着推进 `dev` 的提交会并进同一版）。一个改动同时要加新列又删旧列的，拆成上面几版，不在一个迁移里做完。
 
 ## 4. 自证
 
@@ -111,6 +121,6 @@ make down
 ## 坑
 
 - **二进制往返在全部测试之后跑**：test job 的「Migration round trip through the binary」与 Tests 共用一个库，库里有各包测试留下的数据，`migrate down` 只退最后一个迁移。最后一个迁移的 Down 若带数据守卫，会被测试数据触发；守卫只拦真正放不下的行，别写成「表里有行就拒绝」。
-- goose 默认每个文件一个事务。`-- +goose NO TRANSACTION` 的文件每条语句单独提交，中途失败会留下半成品（如 INVALID 索引），Up 要能重入。这种迁移合入前要在 `panel/db/NOTX-VERIFIED` 登记「文件名 sha256 验证用例」（12-12 定，CI 的 `migrations-notx.sh` 没登记就红）：验证用例写在 `panel/db/migrations/*_test.go`，在 PG 上证明三件事：执行到一半中断（如在 `CREATE INDEX CONCURRENTLY` 之前或之后停下）后重跑 Up 能完成、留下的半成品（INVALID 索引、NOT VALID 约束）被收拾掉；Up 连跑两次结果一样；上一个 Release 的程序跑得了迁移后的库（rollback-compat 同时核）。改了文件就重新算 sha256、重新登记。已发布的这种迁移不改，补登记与验证用例即可（release skill「例外」）。
+- goose 默认每个文件一个事务。`-- +goose NO TRANSACTION` 的文件每条语句单独提交，中途失败会留下半成品（如 INVALID 索引），Up 要能重入：重跑时先收拾半成品（INVALID 索引、NOT VALID 约束），连跑两次结果一样。值得时在 `panel/db/migrations/*_test.go` 写 PG 用例证明中断后重跑能完成。
 - `pandora migrate` 读 `PANDORA_DATABASE_MIGRATION_URL`；开发用的 `dev/.env` 里它和运行用的 URL 都是 `pandora_owner`，生产上运行角色是收窄过的 `pandora_app`，权限问题只在 deploy-db-roles-pg18 job 里看得到。
 - 保留期清理函数靠定义上的 `SET session_replication_role = replica` 绕开追加写守卫，这要属主角色有 `SET ON PARAMETER` 权限（`bootstrap.sh roles` 授予）；新写这类函数照 `00023_node_retention.sql`。

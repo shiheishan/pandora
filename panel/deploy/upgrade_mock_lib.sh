@@ -203,10 +203,6 @@ make_tree() {
   cp "$T/psql.sh" "$d/deploy/psql.sh"
   echo "# healthcheck $ver" >"$d/deploy/healthcheck.sh"
   printf 'PANDORA_RELEASE_VERSION=%s\n' "$ver" >"$d/deploy/release-artifact.env"
-  # 标记 SWAPFROM=<版本>：发版时验证过那一版的程序跑得了这一版的库（release.yml 的回滚兼容检查）
-  local m; for m in "$@"; do
-    case "$m" in SWAPFROM=*) printf 'PANDORA_ROLLBACK_SWAP_FROM=%s\n' "${m#SWAPFROM=}" >>"$d/deploy/release-artifact.env" ;; esac
-  done
   # 认得 PANDORA_SKIP_NGINX 的版本 install-lib.sh 里有 pandora_load_skip_nginx_switch；标记 OLDNGINX 是不认的旧版
   case " $* " in
     *" OLDNGINX "*) echo '# install-lib' >"$d/deploy/install-lib.sh" ;;
@@ -244,8 +240,6 @@ cat >"$T/psql.sh" <<EOF
 # 假 psql.sh：只读事务才答
 [[ "\${PGOPTIONS:-}" == *default_transaction_read_only=on* ]] || { echo 'not read-only' >&2; exit 9; }
 case "\$*" in
-  *reseller_gift_cards*)
-    if [ -f "$T/late-card" ] && [ ! -f "$T/running" ]; then echo t; else cat "$T/cards"; fi ;;
   *"max(version_id)"*) awk '\$2 > m { m = \$2 } END { print m + 0 }' "$T/db" ;;
   *"version_id <= "*) n=\$(printf '%s' "\$*" | sed -n 's/.*version_id <= \([0-9]*\).*/\1/p'); awk -v n="\$n" '\$2 <= n' "$T/db" | grep -c . || true ;;
   *"count(DISTINCT"*) grep -c . "$T/db" || true ;;

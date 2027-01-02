@@ -77,14 +77,14 @@ jobs:
             identical|behind) echo "标签提交 $GITHUB_SHA 在 $DEFAULT_BRANCH 上" ;;
             *) echo "::error::标签 $GITHUB_REF_NAME 指向的提交不在 $DEFAULT_BRANCH 上（compare: $status）；先合进 $DEFAULT_BRANCH 再打标签"; exit 1 ;;
           esac
-  # 绿灯闸单独一个 job，与编译、回滚兼容、节点复现并行（发版流水线合并第 1 步，2026-12-19）：进签名环境的 pdnd 与
+  # 绿灯闸单独一个 job，与编译、节点复现并行（发版流水线合并第 1 步，2026-12-19）：进签名环境的 pdnd 与
   # 组包的 build 都要等它过。演练（不是推标签）时步骤都跳过、job 照样成功。
   gate:
     name: The tagged commit must be green on dev
     needs: preflight
     runs-on: ubuntu-latest
     # 绿灯闸要等标签提交上没跑完的 workflow（推完 main 马上打标签时 gitleaks 还在跑），还要等它在标签上补跑的
-    # workflow（区间里改到了却没启动的，ARM64 race 最慢），最多 60 分钟
+    # workflow（区间里改到了却没启动的），最多 60 分钟
     timeout-minutes: 70
     # actions: read 给绿灯闸读这个提交的 workflow run 与 job 结论；actions: write 给它在标签上补跑没启动的 workflow
     permissions:
@@ -92,7 +92,7 @@ jobs:
       actions: write
     steps:
       # 测试都在 dev 上跑完、main 只快进到 dev 上已全绿的提交（发版 skill 第 2 节）：签名与组包之前核上一个已发布
-      # Release 到这个提交之间 dev 的 CI 全绿，并有覆盖它节点端代码的 ARM64 race。规则写在脚本文件头；不过就停在这里，不进签名环境、不出包
+      # Release 到这个提交之间 dev 的 CI 全绿。规则写在脚本文件头；不过就停在这里，不进签名环境、不出包
       - uses: actions/checkout@v7
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
@@ -184,44 +184,6 @@ jobs:
           path: ${{ runner.temp }}/pdnd-signed/
           if-no-files-found: error
           retention-days: 14
-  # 回滚兼容（RUNBOOK 第 10 章「只换程序的回滚」）：基准（release.sh predicted-base：一次只有一版在路上，出包时就是生产在跑的
-  # 程序；生产之后还有已发布、不含没修的失败版的 Release 时是它，只换前端时仍是旧程序）在这一版迁移后的库上
-  # 跑一遍，dev 上同一基准的凭据直接复用。过了，发布包的 release-artifact.env 写 PANDORA_ROLLBACK_SWAP_FROM=<那一版>，生产回滚到它只换程序、不退迁移。
-  # 用户 2026-12-12 定（独立审查）：证明不了能无损回滚的不上线。没过、登记了要退库（ROLLBACK-BREAKING）、检查出错或超时，
-  # 重试一次仍不是 ok 就让这个 job 失败，build 不跑、这一版不出包，退回开发拆成扩展再收缩（panel-migrations.md）。
-  # 还没有 prod/ 标签（从没上过生产）时退回到上一个已发布 Release；那也没有时 skipped，照常出包
-  rollback-compat:
-    name: Production release on this schema (${{ matrix.arch }})
-    needs: preflight
-    # attestations: read 给没命中 dev 凭据时核基准包的来源证明
-    permissions:
-      contents: read
-      actions: read
-      attestations: read
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 90
-    outputs:
-      amd64: ${{ steps.check.outputs.amd64 }}
-      arm64: ${{ steps.check.outputs.arm64 }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: panel/go.mod
-          cache: false
-      - name: Run the production release against this schema
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
-        run: bash .github/scripts/release-rollback.sh release
-
   reproduce:
     name: Verify or reproduce both node binaries
     needs: preflight
@@ -337,10 +299,10 @@ jobs:
           if-no-files-found: error
   build:
     name: Build release packages
-    needs: [preflight, gate, pdnd, reproduce, rollback-compat, compile]
+    needs: [preflight, gate, pdnd, reproduce, compile]
     if: >-
       !cancelled() && needs.preflight.result == 'success' && needs.gate.result == 'success' && needs.compile.result == 'success' &&
-      needs.rollback-compat.result == 'success' && needs.reproduce.result == 'success' &&
+      needs.reproduce.result == 'success' &&
       (needs.pdnd.result == 'success' || (needs.pdnd.result == 'skipped' && needs.reproduce.outputs.reused == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -368,8 +330,6 @@ jobs:
         env:
           PANDORA_VERSION: ${{ needs.preflight.outputs.version }}
           PUBLISH: ${{ needs.preflight.outputs.publish }}
-          AMD64: ${{ needs.rollback-compat.outputs.amd64 }}
-          ARM64: ${{ needs.rollback-compat.outputs.arm64 }}
           REUSED: ${{ needs.reproduce.outputs.reused }}
           DIGEST: ${{ needs.reproduce.outputs.digest }}
         run: |
@@ -383,9 +343,6 @@ jobs:
             mv "$dist/pdnd-dist"/pdnd-manifest.json{,.sig} "$RUNNER_TEMP/pdnd-signed/"
           fi
           printf '%s  %s\n' "$DIGEST" "$RUNNER_TEMP/pdnd-signed/pdnd-manifest.json" | sha256sum --strict -c -
-          [[ ${AMD64%:*} == "${ARM64%:*}" ]]
-          export PANDORA_ROLLBACK_SWAP_FROM="${AMD64%:*}"
-          export PANDORA_ROLLBACK_AMD64="${AMD64#*:}" PANDORA_ROLLBACK_ARM64="${ARM64#*:}"
           if [ -f "$RUNNER_TEMP/pdnd-signed/pdnd-manifest.json.sig" ]; then
             export PDND_SIGNATURE_DIR="$RUNNER_TEMP/pdnd-signed"
           elif [ "$PUBLISH" = true ]; then

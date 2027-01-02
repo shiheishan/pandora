@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # upgrade.sh 桩测试：PANDORA_UPGRADE_SANDBOX 下造 /opt/pandora 与 /etc/pandora，PATH 前放假的 systemctl、curl、runuser；
 # 假 pandora 按文本文件当 goose_db_version（每行「id 版本」）与账表，假 psql.sh 读同一个文件。
-# 覆盖：1 正常升级 2 迁移线不符拒绝 3 降级拒绝 4 备份失败不动程序 4b 维护锁被占着时等它放了再备份（只跑装着的 backup-postgres.sh --local-only）5 新版不健康自动回滚（退迁移、换回文件）
-#       （1、5 另核 pdnd-dist 收紧到 0755 / 0644）6 迁移中途失败自动回滚 7 观察窗口里崩溃重启自动回滚 8 手动回滚要确认才退迁移 9 升级前不健康拒绝 10 快照只留 3 个
+# 覆盖：1 正常升级 2 迁移线不符拒绝 3 降级拒绝 4 备份失败不动程序 4b 维护锁被占着时等它放了再备份（只跑装着的 backup-postgres.sh --local-only）5 新版不健康自动回滚（只换程序与文件，迁移留着）
+#       （1、5 另核 pdnd-dist 收紧到 0755 / 0644）6 迁移中途失败自动回滚（已跑的留着）7 观察窗口里崩溃重启自动回滚 8 手动回滚带确认才退迁移 9 升级前不健康拒绝 10 快照只留 3 个
 #       11 新包改了只有 install.sh 才装的文件（单元、geoip）拒绝 12 没有 install.sh 的安装记录拒绝
 #       13 快照之后用 install.sh 升过，手动回滚拒绝并给出 install 的命令；status 标出这个快照要走 install
 #       14 旧格式快照（没记 INSTALL_RECORD）之后用 install.sh 升过：同样拒绝；从没有过记录的照常回滚
@@ -16,14 +16,14 @@
 #       设对放行，之后不再要）21 别的程序在库上执行过迁移（换回我们的程序后）、或退掉重跑过 22 手动回滚：当前程序对不上、
 #       给不出结论、快照里的程序对不上或给不出结论、库比快照还低、程序的 migrate --help 执行出错 23 install 回旧版：当前程序与
 #       目标版本都要对上（帮助执行出错不算旧程序），包里的清单要与程序逐字节一致，带清单的程序必须认识 verify
-#       24、25 rollback / install 旧版本时迁移守卫拒绝退：提示 install 当前版本起服务、不提恢复升级前的备份；照做服务起回来，
+#       24 带确认的手动 rollback 退迁移时被守卫拒绝：不提恢复升级前的备份，续做只换程序把回滚做完
+#       25 install 旧版本时迁移守卫拒绝退：提示 install 当前版本起服务、不提恢复升级前的备份；照做服务起回来，
 #       守卫放行后 install 旧版本（确认退迁移）回到 v1
 #       26 install 前定 80/443 归谁（PANDORA_SKIP_NGINX）：主机上没有 nginx、环境变量与 deploy.env 都没定时拒绝且什么都不动；
 #       环境变量或 deploy.env 定了照常 install 并把值交给 install.sh；不认的值拒绝；主机上有 nginx 时不定也照常；
 #       26c 定了 1、目标版本的 install.sh 不认这个开关（会装 nginx、开 80/443）时拒绝且什么都不动，定了 0 或没定时照常
-#       27 只换程序的回滚（新版的 release.env 写明快照那一版验证过）：手动回滚不退迁移、不要确认；带确认变量照旧退；
-#          自动回滚同样只换程序，迁移没跑完时照旧退；写的是别的版本照旧要确认；之后旧程序不认识库里的迁移，再往回退
-#          在停服之前拒绝；再升回新版照常
+#       27 迁移只往前走（2027-01-02）：手动回滚缺省只换程序、不要确认；带确认变量才退；自动回滚同样只换程序，
+#          迁移没跑完也不退；之后旧程序不认识库里的迁移，带确认再往回退在停服之前拒绝；再升回新版照常
 #       28 变更标记：别的变更没到期是忙（退出码 4、不等），过期的当没有，升级期间写 kind=panel、结束删掉
 #       29 撤掉的节点轮次留下的定时器、脚本与轮次目录：升级（成功或自动回滚）与回滚都清掉，装上的 pdnd-dist 是那一版自己的
 #       1r 回执的 sign 与 manage 随升级换成发布包里的；没装过回执不装；换不上保留旧文件、升级照样成功
@@ -129,12 +129,13 @@ wait "$holder"
 [ "$(tr '\n' ' ' <"$T/order.log")" = 'backup stop grants v2.0.0 start ' ] || fail "4b: 顺序不对：$(tr '\n' ' ' <"$T/order.log")"
 grep -q '本地备份用时' "$T/out" || fail '4b: 应记下本地备份用时'
 
-# 5. 新版起来后 readyz 503：自动回滚，迁移退回 3，程序与 pdnd-dist 换回，服务在跑，退出码 2
+# 5. 新版起来后 readyz 503：自动回滚，程序与 pdnd-dist 换回、迁移留在 5（迁移只往前走），服务在跑，退出码 2
 reset
 make_tree "$T/v2" v2.0.0 5 BROKEN
 rc=0; upgrade_to "$T/v2" || rc=$?
 [ "$rc" = 2 ] || fail "5: 自动回滚后退出码应为 2，得到 $rc"
-[ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] || fail "5: 没回到 v1 bin=$(bin_max) db=$(db_top)"
+[ "$(db_top)" = 5 ] && [ "$(bin_max)" = 3 ] || fail "5: 应只换回 v1、迁移留在 5 bin=$(bin_max) db=$(db_top)"
+! grep -q 'migrate down' "$T/out" || fail '5: 自动回滚不该退迁移'
 [ -f "$SB/opt/pandora/pdnd-dist/manifest-v1.0.0" ] && [ ! -f "$SB/opt/pandora/pdnd-dist/manifest-v2.0.0" ] || fail '5: pdnd-dist 没换回'
 grep -q -- '-- v1.0.0' "$SB/opt/pandora/deploy/configure-app-role.sql" || fail '5: 收权限脚本没换回'
 [ -f "$T/running" ] || fail '5: 回滚后服务应在跑'
@@ -142,18 +143,18 @@ dist_tight || fail '5: 回滚换回的 pdnd-dist 也要收紧'
 grep -q 'grants v1.0.0' "$T/order.log" || fail '5: 回滚后应以旧脚本收权限'
 hist_has 'auto rollback' && hist_has $'auto-rollback\tv2.0.0' || fail '5: 历史没记自动回滚'
 
-# 6. 迁移跑到 5 之前失败（4 已执行）：自动回滚把 4 退掉
+# 6. 迁移跑到 5 之前失败（4 已执行）：自动回滚换回 v1，4 留着
 reset
 make_tree "$T/v2" v2.0.0 5 FAILAT=5
 rc=0; upgrade_to "$T/v2" || rc=$?
 [ "$rc" = 2 ] || fail "6: 应自动回滚，退出码 $rc"
 grep -q '迁移失败' "$T/out" || fail '6: 应说明迁移失败'
-[ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] || fail "6: 没回到 v1 bin=$(bin_max) db=$(db_top)"
+[ "$(db_top)" = 4 ] && [ "$(bin_max)" = 3 ] || fail "6: 应换回 v1、4 留着 bin=$(bin_max) db=$(db_top)"
 
-# 7. 启动检查里服务被 systemd 重启：新版就绪过，自动回滚只换程序（这一版验证过 v1 跑得了新库），迁移留着；
+# 7. 启动检查里服务被 systemd 重启：新版就绪过，自动回滚只换程序，迁移留着；
 #    结果记 rolled-back、冻结 rolled-back、续做记录删掉、两个服务恢复开机自启
 reset
-make_tree "$T/v2" v2.0.0 5 CRASHLOOP SWAPFROM=v1.0.0
+make_tree "$T/v2" v2.0.0 5 CRASHLOOP
 rc=0; upgrade_to "$T/v2" PANDORA_UPGRADE_UNIT=pandora-upgrade-20261212T000000Z || rc=$?
 [ "$rc" = 2 ] || fail "7: 应自动回滚，退出码 $rc"
 grep -q 'NRestarts' "$T/out" || fail '7: 应说明重启过'
@@ -167,32 +168,21 @@ if grep -q '^first_ready=' "$st/result"; then fail '7: 回滚不能报成功就�
 [ ! -f "$st/journal" ] || fail '7: 回滚完续做记录应删掉'
 grep -q '^enable --quiet pandora-serve pandora-worker' "$T/ops.log" || fail '7: 应恢复开机自启'
 grep -qx health "$T/health.log" || fail '7: 写完结果应叫一次巡检发心跳'
-# 7b. 同样崩溃，但这一版没验证过只换程序：新版就绪过、可能已接收写入，不自动退迁移；新版留着、交运维，退出码 3
-reset
-make_tree "$T/v2" v2.0.0 5 CRASHLOOP
-rc=0; upgrade_to "$T/v2" PANDORA_UPGRADE_UNIT=pandora-upgrade-7b || rc=$?
-[ "$rc" = 3 ] && [ "$(db_top)" = 5 ] && [ "$(bin_max)" = 5 ] && [ -f "$T/running" ] \
-  || fail "7b: 应留着新版、不退迁移 rc=$rc bin=$(bin_max) db=$(db_top)"
-[ ! -e "$st/freeze" ] && grep -qx 'result=operator' "$st/result" || fail '7b: 应交运维（结果 operator）、不冻结'
-# 7c. 交运维之后修好的下一版照常升（冻结 2026-12-19 撤掉）
+# 7c. 回滚之后修好的下一版照常升（冻结 2026-12-19 撤掉）
 make_tree "$T/v3" v3.0.0 6
 # 单元名不合法（会拼出别的路径）：只写 result，不按单元名存
 rc=0; upgrade_to "$T/v3" PANDORA_UPGRADE_UNIT=../evil || rc=$?
 [ "$rc" = 0 ] && [ "$(bin_max)" = 6 ] && [ ! -e "$st/freeze" ] \
-  || fail "7c: 交运维之后应照常升、不冻结 rc=$rc bin=$(bin_max)"
-grep -qx 'unit=../evil' "$st/result" && [ ! -e "$st/evil" ] && [ "$(ls "$st/results")" = pandora-upgrade-7b ] \
+  || fail "7c: 回滚之后应照常升、不冻结 rc=$rc bin=$(bin_max)"
+grep -qx 'unit=../evil' "$st/result" && [ ! -e "$st/evil" ] && [ "$(ls "$st/results")" = pandora-upgrade-20261212T000000Z ] \
   || fail "7c: 不合法的单元名不该按单元名存：$(ls "$st" "$st/results")"
-# 部署交错：result 已是这一次的，7b 的结局仍能按单元名取回
-grep -qx 'result=operator' "$st/results/pandora-upgrade-7b" || fail "7c: 按单元名的结果不对：$(cat "$st/results/pandora-upgrade-7b" 2>/dev/null)"
+# 部署交错：result 已是这一次的，7 的结局仍能按单元名取回
+grep -qx 'result=rolled-back' "$st/results/pandora-upgrade-20261212T000000Z" || fail "7c: 按单元名的结果不对：$(cat "$st/results/pandora-upgrade-20261212T000000Z" 2>/dev/null)"
 
-# 8. 手动回滚：要退迁移时没确认就拒绝且不停服务；确认后回到 v1
+# 8. 手动回滚带确认变量（本人确认）才连迁移一起退：回到 v1、迁移退到 3（缺省只换程序见 27）
 reset
 make_tree "$T/v2" v2.0.0 5
 upgrade_to "$T/v2" || fail '8: 升级应成功'
-: >"$T/order.log"
-if run bash "$UP" rollback; then fail '8: 没确认应拒绝'; fi
-grep -q 'PANDORA_UPGRADE_CONFIRM_DOWN=1' "$T/out" || fail '8: 应提示确认变量'
-[ "$(db_top)" = 5 ] && [ -f "$T/running" ] && ! grep -qx stop "$T/order.log" || fail '8: 没确认时不该动'
 run PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" rollback || fail '8: 确认后应成功'
 [ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] || fail "8: 没回到 v1 bin=$(bin_max) db=$(db_top)"
 hist_has $'rollback\tv2.0.0' || fail '8: 历史没记回滚'
@@ -480,22 +470,22 @@ grep -q '比快照时的 3 还低' "$T/out" || fail '22e: 应说明库比快照�
 nothing_done 22e
 
 # 22g 从 P4b 之前的版本（库里没有账）第一次升级，设对确认变量后新版起不来：同一次运行里的自动回滚不问快照里的旧程序
-#     （问了它就停在服务已停：旧程序给不出结论，确认值 3 又不等于那时库里的 5），能把服务带回来；当前程序照样对账
+#     （问了它就停在服务已停：旧程序给不出结论，确认值 3 又不等于那时库里的 5），只换程序把服务带回来
 reset
 : >"$T/ledger"
 make_bin "$SB/opt/pandora/bin/pandora" 3 NOVERIFY
 make_tree "$T/v2" v2.0.0 5 BROKEN
 rc=0; upgrade_to "$T/v2" PANDORA_MIGRATIONS_VERIFIED=3 || rc=$?
 [ "$rc" = 2 ] || fail "22g: 应自动回滚、退出码 2，得到 $rc"
-[ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] || fail "22g: 服务没回到旧版 bin=$(bin_max) db=$(db_top)"
-grep -q '^verify 0 3 pandora$' "$T/verify.log" && ! grep -q '^verify 3 ' "$T/verify.log" \
-  || fail "22g: 自动回滚应只问当前程序、不问快照程序：$(cat "$T/verify.log")"
-# 22h 手动 rollback 到同一个快照（库已在快照的版本，不用退迁移）仍要问快照里的程序：旧程序给不出结论，没设确认变量拒绝
+[ "$(db_top)" = 5 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] || fail "22g: 服务没回到旧版 bin=$(bin_max) db=$(db_top)"
+grep -q '^verify 0 3 v2$' "$T/verify.log" && ! grep -qv ' v2$' "$T/verify.log" \
+  || fail "22g: 只有升级前问新程序，自动回滚不问快照程序（也不退迁移、不问当前程序）：$(cat "$T/verify.log")"
+# 22h 手动 rollback 到同一个快照（只换程序，不退迁移）仍要问快照里的程序：旧程序给不出结论，没设确认变量拒绝
 : >"$T/order.log"
 if run bash "$UP" rollback; then fail '22h: 手动回滚不退迁移也应问快照程序'; fi
-grep -q '快照里的程序给不出对账结论' "$T/out" && grep -q 'PANDORA_MIGRATIONS_VERIFIED=3' "$T/out" || fail '22h: 应要求确认变量'
+grep -q '快照里的程序给不出对账结论' "$T/out" && grep -q 'PANDORA_MIGRATIONS_VERIFIED=5' "$T/out" || fail '22h: 应要求确认变量'
 nothing_done 22h
-run PANDORA_MIGRATIONS_VERIFIED=3 bash "$UP" rollback || fail '22h: 设对确认变量应能回滚'
+run PANDORA_MIGRATIONS_VERIFIED=5 bash "$UP" rollback || fail '22h: 设对确认变量应能回滚'
 # 22i 不退迁移的手动回滚，快照里的 P4b+ 程序 2 对不上：拒绝，确认变量放不过
 reset
 make_tree "$T/v2" v2.0.0 3
@@ -576,29 +566,21 @@ run PANDORA_UPGRADE_TREE="$T/v1" PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" insta
 [ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] || fail '23d: 没回到 v1'
 grep -q 'migrate down --to 3（从 5）' "$T/out" || fail '23d: 应一次 down --to 3'
 
-# 24. 手动 rollback 退迁移时被守卫拒绝（像只恢复过核心备份后 3 天内退 00204）：服务已停、程序没换，
-#     提示要给出 install 当前版本把服务起回来的命令、之后回到 v1 走 install，不能叫人恢复升级前的备份
+# 24. 带确认的手动 rollback 退迁移时被守卫拒绝（像只恢复过核心备份后 3 天内退 00204）：服务已停、程序没换，
+#     不能叫人恢复升级前的备份；续做单元只换程序把回滚做完（迁移停在 4，不再替人接着退）
 reset
 make_tree "$T/v2" v2.0.0 5 DOWNGUARD=4
 upgrade_to "$T/v2" || fail '24: 升级应成功'
 touch "$T/guard"
 if run PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" rollback; then fail '24: 守卫拒绝时 rollback 应失败'; fi
 [ "$(db_top)" = 4 ] && [ "$(bin_max)" = 5 ] && [ ! -f "$T/running" ] || fail "24: 场景前提不对 bin=$(bin_max) db=$(db_top)"
-grep -q 'upgrade.sh install v2.0.0' "$T/out" || fail '24: 应给出 install 当前版本（v2.0.0）把服务起回来的命令'
-grep -q 'upgrade.sh install v1.0.0' "$T/out" || fail '24: 应给出之后回到 v1.0.0 的 install 命令（rollback 会拒绝）'
-! grep -q '或恢复升级前的备份' "$T/out" || fail '24: 不该叫人恢复升级前的备份'
-# 生产上升级单元失败后续做单元接着做：退不动就用装着的 v2 迁满、起回来，交运维
+grep -q '续做单元会把这次回滚做完' "$T/out" || fail '24: 应说明续做会只换程序做完回滚'
+! grep -q '恢复升级前的备份（RUNBOOK' "$T/out" || fail '24: 不该叫人恢复升级前的备份'
+# 生产上升级单元失败后续做单元接着做：只换程序回到 v1，迁移停在 4
 rc=0; run bash "$UP" resume || rc=$?
-[ "$rc" = 3 ] && [ "$(db_top)" = 5 ] && [ "$(bin_max)" = 5 ] && [ -f "$T/running" ] \
-  && grep -qx 'result=operator' "$SB/var/lib/pandora-upgrade/result" \
-  || fail "24: resume 应用 v2 起回来、交运维（rc=$rc bin=$(bin_max) db=$(db_top)）"
-run PANDORA_UPGRADE_TREE="$T/v2" bash "$UP" install || fail '24: install 当前版本应把服务起回来'
-[ "$(db_top)" = 5 ] && [ "$(bin_max)" = 5 ] && [ -f "$T/running" ] || fail "24: install 当前版本后 bin=$(bin_max) db=$(db_top)"
-if run PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" rollback; then fail '24: install 之后 rollback 应拒绝'; fi
-grep -q '之后用 install.sh 升过' "$T/out" || fail '24: 应说明快照之后用 install.sh 升过'
-rm -f "$T/guard"
-run PANDORA_UPGRADE_TREE="$T/v1" PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" install || fail '24: 守卫放行后 install 回 v1 应成功'
-[ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] || fail "24: 没回到 v1 bin=$(bin_max) db=$(db_top)"
+[ "$rc" = 2 ] && [ "$(db_top)" = 4 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] \
+  && grep -qx 'result=rolled-back' "$SB/var/lib/pandora-upgrade/result" \
+  || fail "24: resume 应只换程序回到 v1（rc=$rc bin=$(bin_max) db=$(db_top)）"
 
 # 25. install 回到旧版时被守卫拒绝：同样提示 install 当前版本起服务；照做起来，守卫放行后再 install 回 v1
 reset
@@ -685,12 +667,12 @@ source "$lib"
 
 # 27. 只换程序的回滚（RUNBOOK 第 10 章）
 reset
-make_tree "$T/v2" v2.0.0 5 SWAPFROM=v1.0.0
+make_tree "$T/v2" v2.0.0 5
 upgrade_to "$T/v2" || fail '27: 升级应成功'
 run bash "$UP" status || fail '27: status 应成功'
 grep -q '能 rollback（只换程序，不退迁移）' "$T/out" || fail '27: status 应标出只换程序'
 : >"$T/order.log"
-run bash "$UP" rollback || fail '27: 验证过的版本，手动回滚不要确认也应成功'
+run bash "$UP" rollback || fail '27: 手动回滚缺省只换程序、不要确认，应成功'
 grep -q '只换程序，迁移留在 5' "$T/out" || fail '27: 应说明只换程序、迁移留着'
 [ "$(db_top)" = 5 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] || fail "27: 应换回 v1、迁移留在 5 bin=$(bin_max) db=$(db_top)"
 grep -q 'grants v1.0.0' "$T/order.log" || fail '27: 应以旧脚本收权限'
@@ -710,27 +692,21 @@ run bash "$UP" rollback || fail '27: 回到只换程序回滚之后留的快照�
 grep -q '^verify 3 ' "$T/verify.log" || fail "27: 应只问快照里的程序它认识的 3 号以内：$(tail -n 3 "$T/verify.log")"
 # 带确认变量：运维选了连迁移一起退
 reset
-make_tree "$T/v2" v2.0.0 5 SWAPFROM=v1.0.0
+make_tree "$T/v2" v2.0.0 5
 upgrade_to "$T/v2" || fail '27: 升级应成功'
 run PANDORA_UPGRADE_CONFIRM_DOWN=1 bash "$UP" rollback || fail '27: 带确认变量应照旧退迁移'
 [ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] || fail "27: 带确认变量应退到 3 bin=$(bin_max) db=$(db_top)"
-# 写的是别的版本：照旧要确认
-reset
-make_tree "$T/v2" v2.0.0 5 SWAPFROM=v0.9.0
-upgrade_to "$T/v2" || fail '27: 升级应成功'
-if run bash "$UP" rollback; then fail '27: 验证的不是快照那一版，没确认应拒绝'; fi
-grep -q 'PANDORA_UPGRADE_CONFIRM_DOWN=1' "$T/out" && [ "$(db_top)" = 5 ] || fail '27: 应照旧要确认退迁移'
 # 自动回滚：新版不健康，只换程序
 reset
-make_tree "$T/v2" v2.0.0 5 BROKEN SWAPFROM=v1.0.0
+make_tree "$T/v2" v2.0.0 5 BROKEN
 rc=0; upgrade_to "$T/v2" || rc=$?
 [ "$rc" = 2 ] || fail "27: 应自动回滚，退出码 $rc"
 [ "$(db_top)" = 5 ] && [ "$(bin_max)" = 3 ] && [ -f "$T/running" ] || fail "27: 自动回滚应只换程序 bin=$(bin_max) db=$(db_top)"
-# 迁移没跑完（停在 4，不是验证过的表结构）：照旧退
+# 迁移没跑完（停在 4）：同样只换程序，4 留着
 reset
-make_tree "$T/v2" v2.0.0 5 FAILAT=5 SWAPFROM=v1.0.0
+make_tree "$T/v2" v2.0.0 5 FAILAT=5
 rc=0; upgrade_to "$T/v2" || rc=$?
-[ "$rc" = 2 ] && [ "$(db_top)" = 3 ] && [ "$(bin_max)" = 3 ] || fail "27: 迁移没跑完应照旧退 rc=$rc bin=$(bin_max) db=$(db_top)"
+[ "$rc" = 2 ] && [ "$(db_top)" = 4 ] && [ "$(bin_max)" = 3 ] || fail "27: 迁移没跑完也只换程序 rc=$rc bin=$(bin_max) db=$(db_top)"
 
 # 28. 变更标记：别的变更没到期 → 忙（退出码 4、结论：忙，不原地等），什么都不动；过期的当没有。
 #     升级期间写着 kind=panel 的标记，结束后删掉

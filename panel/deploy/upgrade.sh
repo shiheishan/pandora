@@ -5,24 +5,23 @@
 #   upgrade.sh upgrade <vX.Y.Z>   预检 → 下载并核对发布包 → 核对迁移线 → 留快照 → 本地加密备份（backup-postgres.sh --local-only）
 #                                 → 停服换程序 → migrate up → 收敛权限 → 起服务 → 就绪后两次启动检查（约 30 秒）即完成；
 #                                 停服之后任何一步失败、两次检查里不健康或被重启过，自动回滚到
-#                                 刚留的快照。自动回滚退迁移被 Down 守卫拦住时不留着停服：当前程序重新迁满、起服务，退出码 3
-#   upgrade.sh rollback [快照名]   回到快照（缺省最近一个）：当前程序把迁移退回快照时的版本 → 换回快照里的文件
-#                                 → 收敛权限 → 起服务 → 启动检查。当前这一版的 release.env 里 PANDORA_ROLLBACK_SWAP_FROM
-#                                 等于快照那一版、库停在这一版的最高号时，不退迁移、只换程序（发版时 CI 验证过旧程序跑得了
-#                                 这个表结构，RUNBOOK 第 10 章），也不要 PANDORA_UPGRADE_CONFIRM_DOWN；升级失败的自动回滚同样。
-#                                 手动回滚带 PANDORA_UPGRADE_CONFIRM_DOWN=1 时照旧连迁移一起退
+#                                 刚留的快照（只换程序，不退迁移）
+#   upgrade.sh rollback [快照名]   回到快照（缺省最近一个）：换回快照里的程序与文件 → 收敛权限 → 起服务 → 启动检查。
+#                                 迁移只往前走（xiaobai 2027-01-02 定）：不退迁移，上一版程序跑得了新表结构靠写迁移时守
+#                                 「扩展再收缩」（new-migration skill，RUNBOOK 第 10 章）；升级失败的自动回滚同样。
+#                                 只有手动回滚带 PANDORA_UPGRADE_CONFIRM_DOWN=1（本人确认）时先用当前程序把迁移退回快照时的版本
 #   upgrade.sh install <vX.Y.Z>   用这一版发布包自己的 install.sh 装它（升或回都行）：预检（含 80/443 归谁，见下面的
 #                                 PANDORA_SKIP_NGINX）→ 下载并核对发布包 → 核对迁移线
 #                                 → 下载并核对现在装着的那一版的包（出事回滚用，拿不到就不装）
 #                                 → 本地加密备份 → 库比这一版新就先用当前程序退迁移（要 PANDORA_UPGRADE_CONFIRM_DOWN=1）
 #                                 → PANDORA_ASSUME_YES=1 跑包里的 install.sh → 等就绪 → 两次启动检查。新版改了单元、
 #                                 nginx、geoip 时的升级，和用 install.sh 升上来之后的回滚，都走这一条。install.sh 失败、
-#                                 装完不健康：自动回到装之前的那一版（必要时用现在装着的程序退迁移，再跑那一版的 install.sh），
-#                                 退不动迁移时把现在装着的程序重新迁满、起服务，退出码 3
+#                                 装完不健康：库没比装之前那一版的程序新时自动回到那一版（跑它的 install.sh）；新了（这次跑了
+#                                 新迁移）就不退迁移，把这一版重新装上、起服务，退出码 3（旧版的 install.sh 迁不了新库）
 #   upgrade.sh status             当前程序、迁移版本、安装记录、快照（能不能 rollback）、续做记录、最近一次结果与历史
 #   upgrade.sh resume             做完上一次中断的变更（pandora-upgrade-resume.service 调）
 #
-# 结果与续做（RUNBOOK 第 10 章）：新版就绪过之后自动回滚绝不退迁移；每次结束写 result；停服前写 journal。
+# 结果与续做（RUNBOOK 第 10 章）：自动回滚绝不退迁移；每次结束写 result；停服前写 journal。
 # 升级后的程序自动判断（报错、节点在线、业务探测、后台严重故障检测、暂停）与回滚后的冻结 2026-12-19 撤掉（xiaobai
 # 授权的发版流水线合并）：新版起不来或反复崩溃就换回上一版，之后出问题由人换回；出事那一版由结果标签 prod-failed/
 # 挡住（release.sh 不再交接含它、又在它失败前出的包），修好的新版照常上
@@ -41,9 +40,9 @@
 # 与记录有一处不同，或者没有这份记录（install.sh 还没写过它的旧安装），就在改任何东西之前拒绝，列出是哪些文件，提示改用
 # install.sh。手动回滚同理：快照之后用 install.sh 升过（记录变了，或快照没记、现在有记录）就拒绝，只换回程序会和新的单元、
 # nginx 对不上，要回到那一版走 install（见上）。
-# 为什么 install 要先退迁移：旧版程序遇到库里有它不认识的更高号迁移时，goose 的 up 什么也不做、不报错（只核对低于库里
-# 最高号却没执行的），旧程序就会跑在新表结构上；它的 down 又找不到库里最高的那个迁移（version not found）。所以只能在
-# 换程序之前，用认识这些迁移的当前程序退。
+# 为什么 install 到更旧的版本要先退迁移：install.sh 会用那一版的程序跑 pandora migrate up，它对账时认不出库里更高号的
+# 迁移就拒绝（RUNBOOK 第 23 章）；它的 down 又找不到库里最高的那个迁移（version not found）。所以只能在换程序之前，用认识
+# 这些迁移的当前程序退（要本人确认）。rollback 不用旧程序跑迁移，只换程序、旧程序跑在新表结构上（扩展再收缩保证）。
 # 迁移对账：goose 只记号不记内容，别人的程序在库里跑过同号不同内容的迁移时，号对得上也不是同一批。pandora migrate up / down
 # 每次执行都把执行的迁移记进库里的账表、执行前先对账，对不上什么都不执行（RUNBOOK 第 23 章）。本脚本在停服之前先用
 # pandora migrate verify 问一次，拒绝时服务还在跑：upgrade 问新程序；要退迁移的 rollback 与 install 问当前程序（它来退），
@@ -58,12 +57,12 @@
 #   PANDORA_UPGRADE_WATCH_SECONDS    升级、回滚就绪后的启动检查，缺省 30；PANDORA_UPGRADE_WATCH_INTERVAL 缺省 15（两次）
 #   PANDORA_CHANGE_THREAD            写进变更标记的线程（deploy.sh 填运维线程的 id）
 #
-# 退出码：0 成功；2 出事、已自动回滚；3 回滚要退迁移，或自动回滚退不动迁移（服务在跑），交运维；
+# 退出码：0 成功；2 出事、已自动回滚；3 交运维（install 出事而回到上一版要退迁移、回滚受阻；服务在跑）；
 # 4 忙（别的变更在进行，什么都没动）；其余失败。
 # 最后一行日志是「结论：成功|已自动回滚|交运维|忙|计划变了|失败」，deploy.sh 读它
 #   PANDORA_UPGRADE_FORCE=1          升级前就不健康也照样升级（缺省拒绝：本来就坏着，启动检查判断不了新版好坏）
-#   PANDORA_UPGRADE_CONFIRM_DOWN=1   手动回滚需要退迁移时的确认（退迁移会丢掉新列、新表里的数据）；
-#                                    升级失败时的自动回滚不需要（新版刚上线几分钟，且升级前刚做过备份）
+#   PANDORA_UPGRADE_CONFIRM_DOWN=1   本人确认要退迁移（会丢掉新列、新表里的数据）：手动 rollback 带它才连迁移一起退（缺省只换程序）；
+#                                    install 到迁移更旧的版本必须带。自动回滚从不退迁移
 #   PANDORA_MIGRATIONS_VERIFIED=V    库里有没有账的已执行迁移时（P4b 之前的程序或别人的程序执行的），运维按 RUNBOOK
 #                                    第 23 章只读核对后确认；V 必须等于库里已执行的最高版本。交给 pandora migrate 与 install.sh
 #   PANDORA_SKIP_NGINX=1|0           只对 install：这台的 80/443 归不归面板的 nginx。1 = 归别的反向代理（install.sh 不装 nginx
@@ -225,51 +224,11 @@ db_version() {
   [[ "$v" =~ ^[0-9]+$ ]] || return 1
   printf '%s\n' "$v"
 }
-# 旧程序即使能读新库也可能把客户的订阅交回卖家。只信本次发版按架构实测的程序，
-# 不从候选文件自己的版本号、摘要或迁移最高号推断兼容。开关关回去不清除存量权益。
-gift_safe() { # 库版本 候选程序 经过验证的恢复摘要
-  local cards actual
-  (( $1 >= 231 )) || return 0
-  cards=$(db_query 'SELECT EXISTS (SELECT 1 FROM reseller_gift_cards) OR EXISTS (SELECT 1 FROM subscriptions WHERE gift_card)') || return 1
-  case "$cards" in f) return 0 ;; t) ;; *) return 1 ;; esac
-  [[ $3 =~ ^[0-9a-f]{64}$ ]] || return 1
-  actual=$(sha256sum "$2") || return 1
-  [ "${actual%% *}" = "$3" ]
-}
-# install/upgrade 也能装同一迁移号的历史版本。只认经过双向演练的一对程序，或原样重装。
-# 顺带定下 GIFT_RECOVERY：这次换版出事时回滚可以信的恢复摘要，换版前写进续做记录（换到一半时 release.env
-# 可能还是旧版的，反向安装时目标包自己的恢复摘要也不是现在装着的程序）。这一对核对过，就是现在装着的程序
-gift_pair_safe() {
-  local db="$1" tree="$2" current="$INSTALL_DIR/bin/pandora" next="$2/bin/pandora" expected cur_sum next_sum back
-  GIFT_RECOVERY=$(env_value "$tree/deploy/release-artifact.env" PANDORA_RECOVERY_SHA256)
-  cur_sum=$(sha256sum "$current" | cut -c1-64) && next_sum=$(sha256sum "$next" | cut -c1-64) || return 1
-  back=$(env_value "$INSTALL_DIR/release.env" PANDORA_RECOVERY_SHA256)
-  if [ "$cur_sum" = "$next_sum" ] || { [[ $GIFT_RECOVERY =~ ^[0-9a-f]{64}$ ]] && [ "$GIFT_RECOVERY" = "$cur_sum" ]; } \
-      || { [[ $back =~ ^[0-9a-f]{64}$ ]] && [ "$back" = "$next_sum" ]; }; then
-    GIFT_RECOVERY=$cur_sum
-  fi
-  (( db >= 231 )) || return 0
-  cmp -s "$current" "$next" && return 0
-  expected=$(env_value "$tree/deploy/release-artifact.env" PANDORA_RECOVERY_SHA256)
-  if [[ $expected =~ ^[0-9a-f]{64}$ ]] && [ "$(sha256sum "$current" | cut -c1-64)" = "$expected" ]; then
-    [ "$(sha256sum "$next" | cut -c1-64)" = "$(env_value "$tree/deploy/release-artifact.env" PANDORA_BINARY_SHA256)" ] || return 1
-    return 0
-  fi
-  gift_safe "$db" "$next" "$(env_value "$INSTALL_DIR/release.env" PANDORA_RECOVERY_SHA256)"
-}
 # 续做与后台检测只装 install 开始时核过的包：SHA256SUMS 的摘要与记下的相同，包里每个文件也与 SHA256SUMS 相符
 journal_tree() { # <发布目录> <记下的 SHA256SUMS 摘要>
   [[ -n "$1" && $2 =~ ^[0-9a-f]{64}$ ]] && [ -f "$1/deploy/install.sh" ] \
     && [ "$(sha256sum "$1/SHA256SUMS" 2>/dev/null | cut -c1-64)" = "$2" ] \
     && (cd "$1" && sha256sum --quiet --strict -c SHA256SUMS) >/dev/null 2>&1
-}
-GIFT_REFUSAL='无法确认分销礼品卡安全：查库失败或目标程序未通过本版的客户权限与账务验证。禁止回退，暂停开新卡，保留客户管理，发布修复版'
-gift_freeze() {
-  NEW_LIVE=""
-  log "$GIFT_REFUSAL" >&2
-  journal_set step=recover rb=keep
-  healthy_now || start_services || true
-  recovered_or_operator "$GIFT_REFUSAL"
 }
 db_applied_count() {
   local v
@@ -719,10 +678,11 @@ restore_snapshot() {
   if [ -f "$snap/release.env" ]; then cp -p "$snap/release.env" "$INSTALL_DIR/release.env" || return 1; fi
 }
 
-# 回到快照。mode=auto 是升级失败时的自动回滚；manual 时退迁移要 PANDORA_UPGRADE_CONFIRM_DOWN=1。
-# 第三个参数 swap：续做一次已定为只换程序的回滚（程序可能已换回旧的，不再按装着的程序重新推导）
+# 回到快照。mode=auto 是升级失败与续做时的自动回滚，manual 是手动回滚。迁移只往前走（xiaobai 2027-01-02 定）：一律只换回
+# 快照里的程序与文件、迁移留在库里现在的版本，上一版程序跑得了新表结构靠写迁移时守「扩展再收缩」（new-migration skill）。
+# 只有手动回滚带 PANDORA_UPGRADE_CONFIRM_DOWN=1（本人确认，会丢掉新列、新表里的数据）才先用当前程序把迁移退回快照时的版本
 rollback_to() {
-  local snap="$1" mode="$2" target db cur_max rec from swap swap_from snap_ver state upto snap_max
+  local snap="$1" mode="$2" target db cur_max rec from down="" upto snap_max
   target="$(env_value "$snap/snapshot.env" DB_VERSION)"
   [[ "$target" =~ ^[0-9]+$ ]] || die "快照 $snap 缺 DB_VERSION"
   # 没记 INSTALL_RECORD 的旧格式快照按 none 比：快照之后才有了记录，说明 install.sh 升过
@@ -735,81 +695,45 @@ rollback_to() {
   fi
   db="$(db_version)" || die "读不出库里的迁移版本（数据库连不上？）；什么都没改"
   (( db >= target )) || die "库里的迁移是 $db，比快照时的 $target 还低：库被别的程序退过，换回快照里的程序会跑在缺迁移的库上。先按 RUNBOOK 第 23 章查 goose_db_version；什么都没改"
-  local recovery
-  recovery=$(env_value "$INSTALL_DIR/release.env" PANDORA_RECOVERY_SHA256)
-  # 换版前写下的恢复摘要优先：断电在换程序之后、写 release.env 之前时，release.env 还是旧版的
-  if [ -f "$JOURNAL" ] && grep -q '^recovery=' "$JOURNAL"; then recovery=$(env_value "$JOURNAL" recovery); fi
-  if ! gift_safe "$db" "$snap/bin/pandora" "$recovery"; then
-    [ "$mode" = auto ] || die "$GIFT_REFUSAL"
-    gift_freeze
-  fi
-  swap=""
-  if (( db > target )); then
-    # 自动回滚时服务已经停了、程序可能已换
-    state=什么都没改
-    [ "$mode" != auto ] || state="服务已停，迁移停在 $db"
-    read -r cur_max _ < <(binary_migrations "$INSTALL_DIR/bin/pandora") || die "当前程序读不出迁移状态；$state"
-    # 只换程序不退迁移（RUNBOOK 第 10 章「只换程序的回滚」）：当前这一版的发布包写明快照那一版的程序在它迁移后的库上
-    # 验证过（release.yml 的回滚兼容检查，PANDORA_ROLLBACK_SWAP_FROM），且库正停在这一版的最高号（验证的就是这个表结构）。
-    # 手动回滚带了 PANDORA_UPGRADE_CONFIRM_DOWN=1 是运维选了连迁移一起退（如 00205 那类回滚期间不记、回来不补的记录）
-    swap_from="$(env_value "$INSTALL_DIR/release.env" PANDORA_ROLLBACK_SWAP_FROM)"
-    snap_ver="$(env_value "$snap/release.env" PANDORA_RELEASE_VERSION)"
-    if [ "${3:-}" = swap ]; then
-      swap=1
-    elif [ -n "$swap_from" ] && [ "$swap_from" = "$snap_ver" ] && (( db == cur_max )) \
-      && { [ "$mode" = auto ] || [ "${PANDORA_UPGRADE_CONFIRM_DOWN:-}" != 1 ]; }; then
-      swap=1
-    else
-      # 最后一道：新版服务过（可能已接收写入）就不自动退迁移，新版留着交运维
-      [ "$mode" != auto ] || [ -z "${STARTED:-}" ] || keep_new "回到快照要把迁移从 $db 退到 $target"
-      # 退迁移要用认识这些迁移的程序，也就是现在装着的这个（只换程序回滚过一次之后，装着的可能是不认识它们的旧程序）
-      (( cur_max >= db )) || die "当前程序只认识到迁移 $cur_max，库里是 $db，没法退；$state。先 install 认识这些迁移的版本（如 upgrade.sh status 历史里最近升上去的那一版），再从那里回退"
-      if [ "$mode" != auto ] && [ "${PANDORA_UPGRADE_CONFIRM_DOWN:-}" != 1 ]; then
-        die "回到快照要把迁移从 $db 退到 $target，会丢掉这些迁移加的列和表里的数据。确认后加 PANDORA_UPGRADE_CONFIRM_DOWN=1 重跑；什么都没改"
-      fi
-      # 退迁移跑的是当前程序的 Down：先问它（migrate down 自己还会持锁再对一次账）
-      require_verified refuse "$INSTALL_DIR/bin/pandora" 当前程序
-    fi
+  if (( db > target )) && [ "$mode" != auto ] && [ "${PANDORA_UPGRADE_CONFIRM_DOWN:-}" = 1 ]; then
+    down=1
+    # 退迁移要用认识这些迁移的程序，也就是现在装着的这个（只换程序回滚过一次之后，装着的可能是不认识它们的旧程序）
+    read -r cur_max _ < <(binary_migrations "$INSTALL_DIR/bin/pandora") || die "当前程序读不出迁移状态；什么都没改"
+    (( cur_max >= db )) || die "当前程序只认识到迁移 $cur_max，库里是 $db，没法退；什么都没改。先 install 认识这些迁移的版本（如 upgrade.sh status 历史里最近升上去的那一版），再从那里回退"
+    # 退迁移跑的是当前程序的 Down：先问它（migrate down 自己还会持锁再对一次账）
+    require_verified refuse "$INSTALL_DIR/bin/pandora" 当前程序
   fi
   # 换回的程序要认识（退完之后的）库里的迁移，退不退迁移都问；快照目录 root 独占，以 root 跑。
-  # 豁免只有一种：同一次 upgrade 运行里失败后的自动回滚（mode=auto），快照就是这次运行开始时拍的、换回的是几分钟前
-  # 正在跑的程序。要退迁移时当前程序的 down 持锁先对账；库已在快照的版本时不跑 down，不做任何对账（RUNBOOK 第 23 章）
-  # 只问它认识的那几号：只换程序回滚之后再升级留的快照，DB_VERSION 比快照里程序的最高号高（它当时就跑在更新的表结构上）
+  # 豁免只有一种：自动回滚（mode=auto），快照就是这次升级开始时拍的、换回的是几分钟前正在跑的程序。
+  # 要退迁移时当前程序的 down 持锁先对账（RUNBOOK 第 23 章）。
+  # 只问它认识的那几号：只换程序回滚后库比快照里程序的最高号高（它当时就跑在更新的表结构上）
   upto="$target"
   snap_max="$(pandora_run_as - "$snap/bin/pandora" migrate manifest 2>/dev/null | awk '$1 ~ /^[0-9]+$/ { m = $1 } END { print m + 0 }')" || snap_max=0
   (( snap_max == 0 || snap_max >= upto )) || upto="$snap_max"
   [ "$mode" = auto ] || require_verified confirm "$snap/bin/pandora" 快照里的程序 "$upto" -
-  if [ -n "$swap" ]; then
-    log "回滚到快照 ${snap##*/}（$(env_value "$snap/snapshot.env" FROM)）：只换程序，迁移留在 $db（这一版的发布包写明 $snap_ver 的程序在这个表结构上验证过）"
+  if (( db > target )) && [ -z "$down" ]; then
+    log "回滚到快照 ${snap##*/}（$(env_value "$snap/snapshot.env" FROM)）：只换程序，迁移留在 $db（迁移只往前走）"
   else
     log "回滚到快照 ${snap##*/}（$(env_value "$snap/snapshot.env" FROM)，迁移 $target）"
   fi
-  local rb=same step=rollback
-  if [ -n "$swap" ]; then rb=swap; elif (( db > target )); then rb=down; fi
-  # 起过新版却停不下来，它仍可能开始接收写入。停稳之前不能给续做留下退库许可。
-  if [ "$rb" = down ] && [ -n "${NEW_LIVE:-}" ]; then step=recover; rb=keep; fi
+  local rb=same
+  if [ -n "$down" ]; then rb=down; elif (( db > target )); then rb=swap; fi
   NEW_LIVE=""
   # 续做记录的 from 一律是要回到的旧版、to 是出事的那一版：upgrade 的自动回滚已经这样记了；手动回滚第一次写
-  #（它的 FROM_LABEL 是现在装着的坏版），续做时按它冻结坏版、说回到了哪一版
+  #（它的 FROM_LABEL 是现在装着的坏版），续做时按它说回到了哪一版
   local jf jt
   if [ -f "$JOURNAL" ] && [ -n "$(env_value "$JOURNAL" to)" ]; then
     jf="$(env_value "$JOURNAL" from)"; jt="$(env_value "$JOURNAL" to)"
   else
     jf="$(label_version "$from")"; jt="$(label_version "$(current_label)")"
   fi
-  journal_set "step=$step" "snap=$snap" "from=$jf" "to=$jt" "started=${STARTED:-}" "rb=$rb" "recovery=$recovery"
+  journal_set step=rollback "snap=$snap" "from=$jf" "to=$jt" "started=${STARTED:-}" "rb=$rb"
   autostart_off
   stop_services || die "停服务失败"
-  gift_safe "$db" "$snap/bin/pandora" "$recovery" || gift_freeze
-  if (( db > target )) && [ -z "$swap" ]; then
-    [ "$step" != recover ] || journal_set step=rollback rb=down
+  if [ -n "$down" ]; then
     log "migrate down --to $target（从 $db）"
-    # 自动回滚退不动（Down 守卫，如 00220 已有退款先到的挂账案）：不留着停服，把这一版重新迁满、起回来，交运维
-    if [ "$mode" = auto ] && ! pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$target"; then
-      restart_current "退迁移到 $target 失败"
-    fi
-    [ "$mode" = auto ] || pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$target" \
-      || die "migrate down --to $target 失败（输出见上）；服务已停，程序和文件都还没换。不要为这个恢复升级前的备份（会丢掉之后的数据）：当前这一版能用就先用 install 当前版本把服务起回来（$(install_hint "$(env_value "$INSTALL_DIR/release.env" PANDORA_RELEASE_VERSION)")），健康后再处理退不下去的原因（被迁移守卫拒绝的见 RUNBOOK 第 22 章）。之后 rollback 会因为装过 install.sh 拒绝，回到 ${from%%(*} 走 install：$(install_hint "${from%%(*}")；当前这一版也不能用就保持停服交开发"
+    pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$target" \
+      || die "migrate down --to $target 失败（输出见上）；服务已停，程序和文件都还没换。续做单元会把这次回滚做完：只换回快照里的程序，迁移停在现在的版本（迁移只往前走，不再替人接着退）。不要为这个恢复升级前的备份（会丢掉之后的数据）；退不下去的原因见 RUNBOOK 第 22 章"
     db="$(db_version)" || die "读不出迁移版本；服务已停"
     (( db == target )) || die "迁移退到了 $db，没到 $target；服务已停"
   fi
@@ -850,7 +774,6 @@ cmd_upgrade() {
   # 号对上了还要内容对上：库里已执行的每个号，新程序里都是同一份迁移（新程序的 migrate up 自己还会再对一次账）
   check_tree_manifest "$tree"
   require_verified refuse "$tree/bin/pandora" 这一版
-  gift_pair_safe "$db" "$tree" || die "$GIFT_REFUSAL"
   log "升级 $FROM_LABEL → $TO_LABEL；迁移 $db → $new_max"
 
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -860,13 +783,11 @@ cmd_upgrade() {
   pre_change_backup 没有改程序
 
   # 从这里起改了东西：失败就自动回滚。续做记录先写，换版期间两个服务不开机自启（中途断电不会起来一个与库对不上的程序）
-  journal_set step=swap action=upgrade "unit=$UNIT_NAME" "snap=$snap" "from=$(label_version "$FROM_LABEL")" "to=$(label_version "$TO_LABEL")" \
-    "recovery=$GIFT_RECOVERY"
+  journal_set step=swap action=upgrade "unit=$UNIT_NAME" "snap=$snap" "from=$(label_version "$FROM_LABEL")" "to=$(label_version "$TO_LABEL")"
   autostart_off
   rc=0
   log "停服务、换程序"
   stop_services || rc=1
-  if [ "$rc" = 0 ]; then gift_pair_safe "$db" "$tree" || gift_freeze; fi
   [ "$rc" != 0 ] || install_tree "$tree" || rc=2
   if [ "$rc" = 0 ]; then
     log "migrate up"
@@ -879,7 +800,7 @@ cmd_upgrade() {
     start_services || rc=5
   fi
   if [ "$rc" = 0 ]; then
-    # 就绪了 note_served 已记下 STARTED：可能已经接收了业务写入，从这里起自动回滚绝不退迁移（只换程序，或留着新版交运维）
+    # 就绪了 note_served 已记下 STARTED：可能已经接收了业务写入（自动回滚本来就只换程序、不退迁移）
     wait_ready || rc=6
     if [ "$rc" = 0 ]; then FIRST_READY=$(date +%s) || FIRST_READY=''; fi
   fi
@@ -896,10 +817,10 @@ cmd_upgrade() {
     return 0
   fi
   local why=(? 停服务失败 换程序失败 迁移失败 收敛权限失败 起服务失败 起服务后90秒内不健康 启动检查里不健康)
-  settle_failure "${why[$rc]}" "$(rollback_keeps_data "$snap" && echo keeps)" upgrade_rollback "$snap" "${why[$rc]}"
+  upgrade_rollback "$snap" "${why[$rc]}"
 }
 
-# upgrade 出事回到快照（退出码 2）；起服务之前的失败可以退迁移（新版没接收过写入），之后的只换程序（settle_failure 先挡）
+# upgrade 出事回到快照（退出码 2）：只换回程序，迁移留着（迁移只往前走，rollback_to）
 upgrade_rollback() { # <快照> <原因>
   log "升级失败（$2${WATCH_WHY:+：$WATCH_WHY}），自动回滚"
   record upgrade "$FROM_LABEL" "$TO_LABEL" "failed: $2; auto rollback"
@@ -912,8 +833,8 @@ upgrade_rollback() { # <快照> <原因>
   exit 2
 }
 
-# 新版不健康时怎么办：
-#   新版可能已接收写入、回到上一版要退迁移（会丢写进新列新表的数据）→ 不退，新版留着交运维（keep_new，退出码 3）
+# install 出事时怎么办（upgrade 的自动回滚只换程序，不经这里）：
+#   新版可能已接收写入、回到上一版的迁移版本不同（上一版的 install.sh 跑不了新表结构）→ 新版留着交运维（keep_new，退出码 3）
 #   其余 → 自动回滚（后面的命令，退出码 2）
 settle_failure() { # <原因> <keeps|空：回到上一版丢不丢数据> <回滚命令…>
   local why="$1" keeps="$2"; shift 2
@@ -922,7 +843,7 @@ settle_failure() { # <原因> <keeps|空：回到上一版丢不丢数据> <回�
   [ -z "${STARTED:-}" ] || [ "$keeps" = keeps ] || keep_new "$why"
   "$@"
 }
-# 最后一道保护（极少走到：上线前的回滚兼容检查已经要求旧程序跑得了新库）。新版留着运行，服务停了就起回来
+# install 出事、新版可能已接收写入、回到上一版要退迁移时：迁移只往前走，不退；新版留着运行，服务停了就起回来
 keep_new() {
   log "$1${WATCH_WHY:+：$WATCH_WHY}；新版可能已接收写入，回到上一版要退迁移（会丢写进新列、新表的数据），不自动退：新版留着" >&2
   healthy_now || { start_services || true; wait_ready || log "新版也没有健康（journalctl -u pandora-serve -n 50）" >&2; }
@@ -934,7 +855,7 @@ keep_new() {
   exit 3
 }
 
-# 自动回滚半路退不动迁移时：用现在装着的程序把迁移重新迁满、收权、起服务（不健康也比停着强），退出码 3 交运维
+# 续做回不到快照时（快照不在）：用现在装着的程序把迁移迁满、收权、起服务（不健康也比停着强），退出码 3 交运维
 restart_current() {
   log "$1（输出见上）：不留着停服，用现在装着的程序重新迁满、起服务" >&2
   pandora_run "$INSTALL_DIR/bin/pandora" migrate up || die "重新迁满也失败；服务已停"
@@ -950,18 +871,6 @@ restart_current() {
   result_write operator "$1；回不去，现在装着的这一版已重新起来、健康"
   log "结论：交运维"
   exit 3
-}
-
-# 回到快照会不会丢数据：库还在快照时的迁移版本，或者 rollback_to 会选只换程序（与它的判据相同）
-rollback_keeps_data() {
-  local snap="$1" target db cur_max swap_from snap_ver
-  target="$(env_value "$snap/snapshot.env" DB_VERSION)"
-  db="$(db_version)" || return 1
-  [ "$db" != "$target" ] || return 0
-  swap_from="$(env_value "$INSTALL_DIR/release.env" PANDORA_ROLLBACK_SWAP_FROM)"
-  snap_ver="$(env_value "$snap/release.env" PANDORA_RELEASE_VERSION)"
-  read -r cur_max _ < <(binary_migrations "$INSTALL_DIR/bin/pandora") || return 1
-  [ -n "$swap_from" ] && [ "$swap_from" = "$snap_ver" ] && [ "$db" = "$cur_max" ]
 }
 
 cmd_rollback() {
@@ -1027,7 +936,6 @@ cmd_install() {
   # 迁移线：库里号不大于这一版最高号的已执行迁移，这一版程序都得认识；比它高的要先退掉（见头注释）
   db="$(db_version)" || die "读不出库里的迁移版本（数据库连不上？）"
   read -r new_max new_applied < <(binary_migrations "$tree/bin/pandora") || die "这一版程序读不出迁移状态"
-  gift_pair_safe "$db" "$tree" || die "$GIFT_REFUSAL"
   known="$(db_applied_count_upto "$new_max")" || die "读不出库里执行过的迁移个数"
   (( new_applied == known )) \
     || die "库里号不大于 $new_max 的迁移执行过 $known 个，这一版程序只认识其中 $new_applied 个：不是同一条迁移线。没有改任何东西"
@@ -1076,20 +984,17 @@ cmd_install() {
 
   pre_change_backup 没有改任何东西
 
-  # 续做只装这里核过的两份包（中断期间被换掉的包没经过礼品卡核对），出事回滚只信这里定下的恢复摘要
+  # 续做只装这里核过的两份包（中断期间被换掉的包没经过上面的核对）
   TREE_SUMS=$(sha256sum "$tree/SHA256SUMS" | cut -c1-64) || die "算不出这一版 SHA256SUMS 的摘要；没有改任何东西"
   local prev_sums=""
   [ -z "$prev" ] || prev_sums=$(sha256sum "$prev/SHA256SUMS" | cut -c1-64) || die "算不出回滚包 SHA256SUMS 的摘要；没有改任何东西"
   INSTALL_STAMP=$(mktemp "$STATE_DIR/ready.XXXXXXXX") || die "无法创建安装就绪记录；还没停服务"
-  if (( db > new_max || db >= 231 )); then
-    log "停服务，复核目标版本能否接手现有数据"
+  if (( db > new_max )); then
+    log "停服务，先用当前程序退迁移"
     journal_set step=install-check action=install "unit=$UNIT_NAME" "prev_tree=$prev" "prev_max=$prev_max" "tree=$tree" "skip_nginx=$SKIP_NGINX" \
       "from=$(label_version "$FROM_LABEL")" "to=$(label_version "$TO_LABEL")" \
-      "recovery=$GIFT_RECOVERY" "tree_sums=$TREE_SUMS" "prev_sums=$prev_sums"
+      "tree_sums=$TREE_SUMS" "prev_sums=$prev_sums"
     stop_services || die "停服务失败"
-    gift_pair_safe "$db" "$tree" || gift_freeze
-  fi
-  if (( db > new_max )); then
     journal_set step=install
     log "migrate down --to $new_max（从 $db）"
     pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$new_max" \
@@ -1099,13 +1004,11 @@ cmd_install() {
   fi
 
   log "跑这一版的 install.sh，之后两次启动检查，出事自动回到 ${cur_ver:-上一版}"
-  # 续做记录：install.sh 中途断电、单元被杀时，续做单元按它回到上一版（新版就绪过就不退迁移）
-  # floor：跑 install.sh 之前库的迁移号。上次只换程序回滚过时它比上一版程序的最高号高，自动回滚不能退到它以下（那是早就接收过写入的）。
-  # live=1：install.sh 会起新版，断电后续做不知道它服务过没有，按服务过处理（不退迁移）
-  local floor="$db"
+  # 续做记录：install.sh 中途断电、单元被杀时，续做单元按它回到上一版或把这一版装完（都不退迁移）
+  # live=1：install.sh 会起新版，断电后续做不知道它服务过没有，按服务过处理
   if [ -n "$prev" ] || [ -f "$JOURNAL" ]; then
-    journal_set step=install action=install "unit=$UNIT_NAME" "prev_tree=$prev" "prev_max=$prev_max" "tree=$tree" "floor=$floor" live=1 \
-      "recovery=$GIFT_RECOVERY" "tree_sums=$TREE_SUMS" "prev_sums=$prev_sums" \
+    journal_set step=install action=install "unit=$UNIT_NAME" "prev_tree=$prev" "prev_max=$prev_max" "tree=$tree" live=1 \
+      "tree_sums=$TREE_SUMS" "prev_sums=$prev_sums" \
       "skip_nginx=$SKIP_NGINX" "from=$(label_version "$FROM_LABEL")" "to=$(label_version "$TO_LABEL")"
     NEW_LIVE=1
   fi
@@ -1123,7 +1026,7 @@ cmd_install() {
   [ -n "$why" ] || watch_window || why="启动检查里不健康"
   if [ -n "$why" ]; then
     [ -n "$prev" ] || die "$why（输出见上）；没有回滚包（PANDORA_UPGRADE_NO_ROLLBACK=1），照 RUNBOOK 第 21 章手动回"
-    settle_failure "$why" "$([ "$(db_version)" = "$prev_max" ] && echo keeps)" install_rollback "$prev" "$prev_max" "$why" "$tree" "$floor"
+    settle_failure "$why" "$([ "$(db_version)" = "$prev_max" ] && echo keeps)" install_rollback "$prev" "$prev_max" "$why" "$tree"
   fi
   if ! cmp -s "$INSTALL_RECORD" "$tree/SHA256SUMS"; then
     log "注意：install.sh 没写这一版的安装记录（P4 之前的版本不写；或 HTTPS 边缘没配好，见上），记录留在「安装中」，下一次升级仍要走 install"
@@ -1136,31 +1039,25 @@ cmd_install() {
   log "结论：成功"
 }
 
-# install 出事时回到装之前的那一版：停服 → 确认可以退迁移才退 → 跑那一版的 install.sh → 等健康、启动检查。
-# 退不动迁移时把服务起回来，退出码 3 交运维。
+# install 出事时回到装之前的那一版：停服 → 跑那一版的 install.sh → 等健康、启动检查。迁移只往前走：库比上一版程序新
+#（这次 install 跑了新迁移，或之前只换程序回滚留下的），上一版的 install.sh 迁不了这个库（它的 migrate up 对账认不出更高号），
+# 不退迁移，把这一版重新装上、起服务，退出码 3 交运维。
 install_rollback() {
-  local prev="$1" prev_max="$2" why="$3" tree="$4" floor="${5:-0}" db cur_max rc=0
+  local prev="$1" prev_max="$2" why="$3" tree="$4" db rc=0
   log "install 失败（$why），自动回到 $FROM_LABEL"
   record install "$FROM_LABEL" "$TO_LABEL" "failed: $why; auto rollback"
   ACTION=auto-rollback
   NEW_LIVE=""
-  [[ "$floor" =~ ^[0-9]+$ ]] || floor=0
-  # 库在这次 install 之前就比上一版程序新（上次只换程序回滚留下的）：重装上一版要退掉早就接收过写入的迁移，不做
-  (( floor <= prev_max )) || reinstall_target "$tree" "$why；上一版只认识到迁移 $prev_max，库在这次 install 之前就已是 $floor（之前只换程序回滚留下的），重装上一版要退掉早有数据的迁移"
-  # 先记 keep。只有停稳、读到库版本且新版没服务过，才允许续做退库。
-  # 恢复摘要与目标包摘要由调用方从 install 开始时的记录带来（GIFT_RECOVERY、TREE_SUMS）：此刻的 release.env 是
-  # 出事的那一版的，反向安装时它的恢复摘要不是要回去的程序
-  local recovery="${GIFT_RECOVERY:-}"
-  journal_set step=install-rollback action=install rb=keep \
-    "recovery=$recovery" "tree_sums=${TREE_SUMS:-}" \
-    "prev_tree=$prev" "prev_max=$prev_max" "tree=$tree" "floor=$floor" "skip_nginx=$SKIP_NGINX" \
+  # 目标包摘要由调用方从 install 开始时的记录带来（TREE_SUMS）
+  journal_set step=install-rollback action=install rb=keep "tree_sums=${TREE_SUMS:-}" \
+    "prev_tree=$prev" "prev_max=$prev_max" "tree=$tree" "skip_nginx=$SKIP_NGINX" \
     "from=$(label_version "$FROM_LABEL")" "to=$(label_version "$TO_LABEL")" "prev_sums=$(sha256sum "$prev/SHA256SUMS" | cut -c1-64)"
   if ! stop_services; then
     journal_set step=recover
     start_services || true
     record auto-rollback "$TO_LABEL" "$FROM_LABEL" "failed: stop services; nothing rolled back"
-    log "回滚前停服务失败（journalctl -u pandora-serve -u pandora-worker），没有退迁移、没有换程序，已尝试重新起服务" >&2
-    recovered_or_operator "$why；回滚前停服务失败，没有退迁移、没有换程序"
+    log "回滚前停服务失败（journalctl -u pandora-serve -u pandora-worker），没有换程序，已尝试重新起服务" >&2
+    recovered_or_operator "$why；回滚前停服务失败，没有换程序"
   fi
   if ! db="$(db_version)"; then
     journal_set step=recover
@@ -1168,17 +1065,8 @@ install_rollback() {
     wait_ready || true
     die "读不出库里的迁移版本；已尝试把服务重新起来（$(healthy_now && echo 健康 || echo 仍不可用)）"
   fi
-  gift_safe "$db" "$prev/bin/pandora" "$recovery" || gift_freeze
-  if (( db > prev_max )); then
-    # 最后一道：新版服务过（可能已接收写入）就不自动退迁移
-    [ -z "${STARTED:-}" ] || reinstall_target "$tree" "$why；新版服务过，回到上一版要把迁移从 $db 退到 $prev_max，会丢数据"
-    read -r cur_max _ < <(binary_migrations "$INSTALL_DIR/bin/pandora") || cur_max=0
-    journal_set rb=down
-    log "migrate down --to $prev_max（从 $db）"
-    if (( cur_max < db )) || ! pandora_run "$INSTALL_DIR/bin/pandora" migrate down --to "$prev_max"; then
-      reinstall_target "$tree" "回滚要把迁移从 $db 退到 $prev_max，退不动"
-    fi
-  fi
+  (( db <= prev_max )) \
+    || reinstall_target "$tree" "$why；上一版只认识到迁移 $prev_max，库里是 $db，回到上一版要退迁移（迁移只往前走，不自动退）"
   mark_install_pending || die "作废不了安装记录；服务已停"
   PANDORA_SKIP_NGINX="$SKIP_NGINX" PANDORA_ASSUME_YES=1 bash "$prev/deploy/install.sh" </dev/null || rc=$?
   [ "$rc" = 0 ] || die "回滚时上一版的 install.sh 也失败了（退出码 $rc，输出见上）"
@@ -1225,11 +1113,11 @@ reinstall_target() {
 
 # 续做（pandora-upgrade-resume.service：开机时在两个服务之前跑，升级单元失败时由 deploy.sh 起的单元的 OnFailure 跑）：
 # 续做记录在说明上一次 upgrade、rollback、install 没做完（断电、单元被杀）。按记下的步骤与实际状态做完：
-#   swap（还没起新版）、rollback  回到快照；rollback 照中断前定下的方式（rb=swap 只换程序，down 是确认过新版没服务过才退迁移）
-#   swap 且 live=1、started      新版起过、可能已接收写入：不退迁移，把新版起回来，过了启动检查就算升级成功；起不来或
-#                                反复崩溃时回到快照不丢数据才回，否则新版留着交运维
-#   install                      还没起新版（live 空）回到上一版；起过就把这一版的 install.sh 再跑完、不退迁移
-#   install-rollback             照中断前的结论（rb=down 才退迁移）回到上一版
+#   swap（还没起新版）、rollback  回到快照，只换程序、不退迁移（手动回滚带确认退迁移时中断的，续做也不替人接着退）
+#   swap 且 live=1、started      新版起过、可能已接收写入：把新版起回来，过了启动检查就算升级成功；起不来或
+#                                反复崩溃时回到快照（只换程序），快照不在就新版留着交运维
+#   install                      还没起新版（live 空）回到上一版；起过就把这一版的 install.sh 再跑完。都不退迁移
+#   install-rollback             回到上一版（库比上一版程序新就把这一版重新装上，交运维）
 #   recover                      不再尝试回滚，只起服务、检查健康、交运维
 #   快照不在                     用现在装着的程序迁满、起回来，交运维
 cmd_resume() {
@@ -1267,15 +1155,15 @@ cmd_resume() {
         result_write ok "升级中断在启动检查期，续做时新版在跑、两次启动检查通过"
         log "结论：成功"; exit 0
       fi
-      # 新版起不来或反复崩溃：回到快照不丢数据（迁移没变或只换程序）就回，否则新版留着交运维
-      if [ -n "$snap" ] && [ -f "$snap/snapshot.env" ] && rollback_keeps_data "$snap"; then
+      # 新版起不来或反复崩溃：回到快照（只换程序，不丢数据）；快照不在就新版留着交运维
+      if [ -n "$snap" ] && [ -f "$snap/snapshot.env" ]; then
         resume_rollback "$snap" "升级中断，新版起不来"
       fi
       recovered_or_operator "升级中断，新版起过（不退迁移）" ;;
     swap | rollback)
       [ -n "$snap" ] && [ -f "$snap/snapshot.env" ] \
         || restart_current "续做记录里的快照 ${snap:-（空）} 不在，回不到 ${FROM_LABEL:-上一版}"
-      resume_rollback "$snap" "升级中断（$step）" "$([ "$rb" = swap ] && echo swap)" ;;
+      resume_rollback "$snap" "升级中断（$step）" ;;
     recover)
       start_services || true
       recovered_or_operator '回滚受阻，续做只起回当前程序，不退迁移' ;;
@@ -1284,8 +1172,8 @@ cmd_resume() {
       recovered_or_operator '安装预检中断，尚未更换程序或迁移' ;;
     install)
       # 停在跑某一版的 install.sh：起新版之前（live 空，只有确认过的先退迁移那一步）回到上一版；之后把这一版装完、不退迁移
-      # 两份包都要与 install 开始时记下的一致：被换掉的包没经过礼品卡核对，不装
-      GIFT_RECOVERY="$(env_value "$JOURNAL" recovery)"; TREE_SUMS="$(env_value "$JOURNAL" tree_sums)"
+      # 两份包都要与 install 开始时记下的一致：被换掉的包没经过 install 开始时的核对，不装
+      TREE_SUMS="$(env_value "$JOURNAL" tree_sums)"
       journal_tree "$tree" "$TREE_SUMS" || die "这一版的包与 install 开始时核过的不一致（或续做记录没记它的摘要）：不装，未起服务，请值班核对"
       if [ "$live" = 1 ]; then
         STARTED=1
@@ -1294,33 +1182,30 @@ cmd_resume() {
       journal_tree "$(env_value "$JOURNAL" prev_tree)" "$(env_value "$JOURNAL" prev_sums)" \
         || die "回滚包与 install 开始时核过的不一致（或续做记录没记它的摘要）：不装，未起服务，请值班核对"
       install_rollback "$(env_value "$JOURNAL" prev_tree)" "$(env_value "$JOURNAL" prev_max)" "install 中断（$step），续做回到上一版" \
-        "$tree" "$(env_value "$JOURNAL" floor)" ;;
+        "$tree" ;;
     install-rollback)
-      # 只有明确记着 rb=down 才能继续退迁移，其余情况按可能服务过处理。
-      [ "$rb" = down ] && STARTED="" || STARTED=1
-      local prev prev_max floor
+      local prev prev_max
       prev="$(env_value "$JOURNAL" prev_tree)"; prev_max="$(env_value "$JOURNAL" prev_max)"
-      floor="$(env_value "$JOURNAL" floor)"
-      GIFT_RECOVERY="$(env_value "$JOURNAL" recovery)"; TREE_SUMS="$(env_value "$JOURNAL" tree_sums)"
-      # 回滚退不动迁移时会重装这一版：两份包都要与记下的一致
-      if ! { [[ -n "$FROM_LABEL" && -n "$TO_LABEL" && "$prev_max" =~ ^[0-9]+$ && "$floor" =~ ^[0-9]+$ ]] \
+      TREE_SUMS="$(env_value "$JOURNAL" tree_sums)"
+      # 库比上一版程序新时会重装这一版：两份包都要与记下的一致
+      if ! { [[ -n "$FROM_LABEL" && -n "$TO_LABEL" && "$prev_max" =~ ^[0-9]+$ ]] \
           && journal_tree "$prev" "$(env_value "$JOURNAL" prev_sums)" && journal_tree "$tree" "$TREE_SUMS"; }; then
         die "install 回滚续做记录不全或回滚包校验失败，未停服，请值班核对"
       fi
-      install_rollback "$prev" "$prev_max" "install 中断（$step），续做回到上一版" "$tree" "$floor" ;;
+      install_rollback "$prev" "$prev_max" "install 中断（$step），续做回到上一版" "$tree" ;;
     *) die "续做记录的步骤认不出：$step" ;;
   esac
 }
-resume_rollback() { # <快照> <原因> [swap]
+resume_rollback() { # <快照> <原因>
   ACTION=auto-rollback
-  rollback_to "$1" auto "${3:-}"
+  rollback_to "$1" auto
   record auto-rollback "$TO_LABEL" "$FROM_LABEL" "ok (resumed)"
   result_write rolled-back "$2，续做回到了 $FROM_LABEL"
   log "结论：已自动回滚"; exit 2
 }
 
 cmd_status() {
-  local s rec swap_from db
+  local s rec db
   MIGRATION_URL=""
   printf '程序：%s\n' "$(current_label)"
   db=$(db_version) || db=''
@@ -1334,18 +1219,11 @@ cmd_status() {
     printf '安装记录：没有（下一次升级要走 install）\n'
   fi
   printf '快照：\n'
-  swap_from="$(env_value "$INSTALL_DIR/release.env" PANDORA_ROLLBACK_SWAP_FROM)"
   if [ -d "$SNAP_ROOT" ]; then
     for s in $(ls -1 "$SNAP_ROOT" | sort -r); do
       rec="$(env_value "$SNAP_ROOT/$s/snapshot.env" INSTALL_RECORD)"
       if [ "$(install_record_sum)" = pending ]; then rec='安装记录是「安装中」，回去要走 install'
-      elif [ -z "$db" ] || ! gift_safe "$db" "$SNAP_ROOT/$s/bin/pandora" "$(env_value "$INSTALL_DIR/release.env" PANDORA_RECOVERY_SHA256)"; then
-        rec='禁止回退（礼品卡兼容性未确认）'
-      elif [ "${rec:-none}" = "$(install_record_sum)" ]; then
-        rec='能 rollback'
-        # 当前这一版发版时验证过快照那一版的程序（RUNBOOK 第 10 章）：回去只换程序、不退迁移
-        [ -z "$swap_from" ] || [ "$swap_from" != "$(env_value "$SNAP_ROOT/$s/release.env" PANDORA_RELEASE_VERSION)" ] \
-          || rec='能 rollback（只换程序，不退迁移）'
+      elif [ "${rec:-none}" = "$(install_record_sum)" ]; then rec='能 rollback（只换程序，不退迁移）'
       else rec='之后用 install.sh 升过，回去要走 install'; fi
       printf '  %s  %s  迁移 %s  %s\n' "$s" "$(env_value "$SNAP_ROOT/$s/snapshot.env" FROM)" "$(env_value "$SNAP_ROOT/$s/snapshot.env" DB_VERSION)" "$rec"
     done
