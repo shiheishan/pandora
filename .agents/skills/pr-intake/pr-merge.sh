@@ -28,9 +28,6 @@
 #   pr-merge.sh close <PR号> reject <一句原因>
 #       留「关闭」评论再关 PR。redo 要求提交在 dev 上、带 PR 作者 noreply 地址的 Co-authored-by（不满足退出码 5）；reject 的原因
 #       一行、200 字内，不带链接、线程号、IP（仓库公开）。已合并的不关（退出码 2）；重跑不重复评论。
-#   pr-merge.sh overdue
-#       只读：开着超过 72 小时、作者不是仓库主人也不是 dependabot、没有「接手」评论的 PR，
-#       每行「超期：#<号> <小时数> 小时 <作者> <标题>」。有就退出码 3，没有 0、不输出。
 #
 # 评论都带一行看不见的记号 <!-- pandora-pr:<种类> -->，只认仓库主人账号留的，所以重跑不重复、
 # 别人贴同样的记号也顶替不了。评论里不放线程链接与部署的值。
@@ -237,18 +234,5 @@ case "${1:-}" in
     comment_once "$pr" closed "$msg"
     [ "$state" != OPEN ] || gh pr close "$pr" -R "$REPO" >/dev/null || die "评论留了、#$pr 没关上，重跑同一条命令"
     echo "closed #$pr"; exit 0 ;;
-  overdue)
-    [ $# -eq 1 ] || die "用法：pr-merge.sh overdue"
-    list="$(gh pr list -R "$REPO" --state open --limit 1000 --json number,author,createdAt,title \
-      --jq ".[] | select(.author.login != \"${REPO%%/*}\" and .author.login != \"kejixiaoqi666\" and .author.login != \"app/dependabot\" and .author.login != \"dependabot[bot]\")
-            | [.number, ((now - (.createdAt | fromdateiso8601)) / 3600 | floor), .author.login, .title[0:80]]
-            | select(.[1] >= 72) | @tsv")" || die "读不到开着的 PR（查不到不等于没有超期）"
-    rc=0
-    while IFS=$'\t' read -r n age a t; do
-      [ -n "$n" ] || continue
-      has_comment "$n" takeover && continue
-      echo "超期：#$n $age 小时 $a $t"; rc=3
-    done <<<"$list"
-    exit "$rc" ;;
-  *) sed -n '2,37p' "$0" >&2; exit 64 ;;
+  *) sed -n '2,34p' "$0" >&2; exit 64 ;;
 esac

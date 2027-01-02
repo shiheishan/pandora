@@ -26,8 +26,6 @@ case "\$1 \$2" in
   "pr comment") [ ! -f "\$st/comment-slow" ] || sleep 1; n="\$3"; b=""; while [ \$# -gt 0 ]; do [ "\$1" != --body-file ] || b="\$2"; shift; done
     jq -cn --rawfile body "\$b" '{author_association: "OWNER", user: {login: "test"}, body: \$body, id: 1}' >>"\$st/comments-\$n" ;;
   "pr close") echo CLOSED >"\$st/state" ;;
-  "pr list") q=""; while [ \$# -gt 0 ]; do [ "\$1" != --jq ] || q="\$2"; shift; done
-    jq -r "\$q" "\$st/list" ;;
   "pr merge") n="\$3"; b=""; h=""; while [ \$# -gt 0 ]; do case "\$1" in --body-file) b="\$2" ;; --match-head-commit) h="\$2" ;; esac; shift; done
     [ "\$h" = "\$(cat "\$st/head")" ] || exit 1
     d="\$(mktemp -d)"; git clone -q -b dev "$W/origin.git" "\$d"; mkdir -p "\$d/panel/internal/x"; echo pr >>"\$d/panel/internal/x/pr.go"
@@ -202,20 +200,4 @@ then echo "PASS close redo：评论写重做提交、关掉"; else echo "FAIL cl
 pr MERGED dev "$H"; run close 15 reject '和现有的封禁规则冲突'
 if [ "$rc" = 2 ] && [ "$(nc 15 closed)" = 0 ]; then echo "PASS close：已合并的不关"; else echo "FAIL close 已合并：$rc：$out"; FAILED=1; fi
 
-# 超期：开了 72 小时以上、外部作者、没有维护者留的接手评论（贡献者自己贴的记号不算）
-pr OPEN dev "$H"
-jq -n '[{number: 20, author: {login: "contrib"}, createdAt: (now - 100*3600 | todate), title: "老的"},
-        {number: 21, author: {login: "contrib"}, createdAt: (now - 100*3600 | todate), title: "接手了"},
-        {number: 22, author: {login: "contrib"}, createdAt: (now - 73*3600 | todate), title: "自己贴记号"},
-        {number: 23, author: {login: "contrib"}, createdAt: (now - 71*3600 | todate), title: "还没到"},
-        {number: 24, author: {login: "test"}, createdAt: (now - 100*3600 | todate), title: "自己人"},
-        {number: 26, author: {login: "kejixiaoqi666"}, createdAt: (now - 100*3600 | todate), title: "贡献者自己处理"},
-        {number: 25, author: {login: "app/dependabot"}, createdAt: (now - 100*3600 | todate), title: "升级"}]' >"$W/pr/list"
-jq -cn '{author_association: "OWNER", user: {login: "test"}, body: "x\n\n<!-- pandora-pr:takeover -->\n", id: 1}' >"$W/pr/comments-21"
-jq -cn '{author_association: "MEMBER", user: {login: "contrib"}, body: "<!-- pandora-pr:takeover -->", id: 2}' >"$W/pr/comments-22"
-run overdue
-if [ "$rc" = 3 ] && [ "$out" = $'超期：#20 100 小时 contrib 老的\n超期：#22 73 小时 contrib 自己贴记号' ]; then echo "PASS overdue：只列超期没人接手的外部 PR"
-else echo "FAIL overdue：$rc：$out"; FAILED=1; fi
-echo '[]' >"$W/pr/list"; run overdue
-if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "PASS overdue：没有就不输出"; else echo "FAIL overdue 空：$rc：$out"; FAILED=1; fi
 exit "$FAILED"

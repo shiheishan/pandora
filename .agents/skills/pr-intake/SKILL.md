@@ -1,6 +1,6 @@
 ---
 name: pr-intake
-description: shiheishan/pandora 的 PR 怎么接：按作者分流，dependabot 的由开发项目自动开线程、照 deps-upgrade 重做后合进 dev，外部贡献者的（没有自动入口，在 xiaobai/pandora-pr 里开线程）只读查看（每个都调 oracle 工具复核一轮）、出报告，已有规则的普通修复过了复核与 CI 就自动合、新产品决策与权限边界等人拍板，他说由我们修的在 dev 上重做，用 pr-merge.sh（强制核对必跑 CI 与审查记录）合进 dev 并登记开发项目里的跟进线程跟到生产，合并、接手、关闭时在 PR 上留固定评论，三天内要有结果（overdue 列超期），自己人的回一句就停。线程开头是 spawner 带着 PR 链接、说「按 pr-intake skill 处理」，或要审一个外部 PR 时使用。
+description: shiheishan/pandora 的 PR 怎么接：按作者分流，dependabot 的由开发项目自动开线程、照 deps-upgrade 重做后合进 dev，外部贡献者的（没有自动入口，在 xiaobai/pandora-pr 里开线程）只读查看（每个都调 oracle 工具复核一轮）、出报告，已有规则的普通修复过了复核与 CI 就自动合、新产品决策与权限边界等人拍板，他说由我们修的在 dev 上重做，用 pr-merge.sh（强制核对必跑 CI 与审查记录）合进 dev 并登记开发项目里的跟进线程跟到生产，合并、接手、关闭时在 PR 上留固定评论，三天内要有结果，自己人的回一句就停。线程开头是 spawner 带着 PR 链接、说「按 pr-intake skill 处理」，或要审一个外部 PR 时使用。
 ---
 
 # 接住自动开线程的新 PR
@@ -33,7 +33,7 @@ spawner 为 dependabot 的每个新 PR 开一个线程；外部 PR 没有自动�
 
 ## 其他作者：外部贡献者的 PR
 
-外部 PR 没有自动开线程的入口，每天的超期清单会报出没有审查线程的外部 PR。要审时先在 Amp 上恢复已归档的 `xiaobai/pandora-pr` 项目（没有项目 secret），在那里开线程照本节做，订阅这个 PR 的 pr-comments；不在开发项目里审（那里有生产只读凭据，不让外部 PR 的线程碰到）。但这台机器上仍有 xiaobai 的个人 secret 和他的 GitHub 身份，PR 的代码可能改了 Makefile、测试、package.json、脚本，所以照样只读不跑：
+外部 PR 没有自动开线程的入口，也没有超期提醒，靠 GitHub 的新 PR 通知发现。要审时先在 Amp 上恢复已归档的 `xiaobai/pandora-pr` 项目（没有项目 secret），在那里开线程照本节做，订阅这个 PR 的 pr-comments；不在开发项目里审（那里有生产只读凭据，不让外部 PR 的线程碰到）。但这台机器上仍有 xiaobai 的个人 secret 和他的 GitHub 身份，PR 的代码可能改了 Makefile、测试、package.json、脚本，所以照样只读不跑：
 
 - 用 `gh pr diff`、`gh pr view`、`gh api` 读；要在本地对照时，`git fetch origin pull/<号>/head:pr-<号>` 后只用 `git diff`、`git show`、`git log` 看，不 checkout、不建 worktree，不跑 PR 里的任何代码、测试、脚本、`npm ci`。
 - 在 GitHub 上的写操作只有 `pr-merge.sh` 的 `merge`、`takeover`、`close` 三个子命令（各自留固定格式的评论，只说结果，不讨论），只在下文写明的那一步用；不手写评论、review，不手动合并、关闭，不往 PR 的分支推送。PR 的 CI 用 `gh pr checks <号>` 看；第一次贡献的人，Actions 可能要人在 GitHub 上批准才跑。
@@ -60,7 +60,7 @@ spawner 为 dependabot 的每个新 PR 开一个线程；外部 PR 没有自动�
 
 之后贡献者推了新提交，只审上次报告的头到新头之间的 diff，报告同样格式；新头照样按上面四条判能不能自动合。
 
-**三天内要有结果**：每个外部 PR 开出来 72 小时内落到三种之一：合了；我们接手修（PR 上有 `takeover` 的评论）；写明原因关掉。`bash /tmp/pr-merge.sh overdue` 只读列出超期没有结果的，每行「超期：#<号> <小时数> 小时 <作者> <标题>」，有就退出码 3；由每天一次的日程跑，本线程不用管别的 PR。
+**三天内要有结果**：每个外部 PR 开出来 72 小时内落到三种之一：合了；我们接手修（PR 上有 `takeover` 的评论）；写明原因关掉。本线程只管自己这个 PR。
 
 ### 有问题谁来修
 
