@@ -12,6 +12,10 @@ vi.mock('../common/subscriptions', async (importOriginal) => ({
   useSubscriptionUsage: () => ({ isPending: true, isError: false }),
 }))
 
+// 专属客户端的下载行取后台「客户端下载」；静态渲染里缺省按没填，用例 17 换成填了的
+const downloads = vi.hoisted(() => ({ list: [] as { platform: string; name: string; url: string }[] }))
+vi.mock('../common/downloads', () => ({ useClientDownloads: () => ({ data: downloads.list }) }))
+
 // 暂停提示里的「恢复使用」要发请求，静态渲染里只看长相
 vi.mock('./queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./queries')>()),
@@ -290,5 +294,30 @@ describe('Copy', () => {
     expect(tone(null)).toMatch(/hot/)
     expect(tone('admin')).toMatch(/soft/)
     expect(tone('reseller')).toMatch(/soft/)
+  })
+
+  it('12. 后台填了推荐名单以外的 App：卡上只列这台设备的那个下载行；同名的推荐 App 与别的系统不列，已到期不列', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 0 })
+    downloads.list = [
+      { platform: 'windows', name: 'clash verge', url: 'https://dl.example.test/verge.exe' },
+      { platform: 'windows', name: '自家客户端', url: 'https://dl.example.test/own.exe' },
+      { platform: 'mac', name: '自家 Mac 版', url: 'https://dl.example.test/own.dmg' },
+    ]
+    const render = (s: ReturnType<typeof sub>) =>
+      renderToStaticMarkup(
+        createElement(ToastProvider, null, createElement(Copy, { sub: s, naming: makeNaming([s], []), link: link(s.id, 'a3f9'), actions })),
+      )
+    try {
+      const live = render(sub({ id: 'd1', ...far }))
+      expect(live).toContain('下载 自家客户端')
+      expect(live).toContain('href="https://dl.example.test/own.exe"')
+      expect(live).not.toContain('verge.exe')
+      expect(live).not.toContain('自家 Mac 版')
+      const gone = render(sub({ id: 'd2', status: 'expired', current_period_end: '2020-01-01T00:00:00Z', renew_until: '2099-02-19T12:00:00Z' }))
+      expect(gone).not.toContain('下载 自家客户端')
+    } finally {
+      downloads.list = []
+      vi.unstubAllGlobals()
+    }
   })
 })

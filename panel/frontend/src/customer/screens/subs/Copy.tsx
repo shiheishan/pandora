@@ -19,6 +19,9 @@ import {
   trafficPace,
 } from '../common/card-text'
 import { copyText } from '../../../core/clipboard'
+import { extraDownloads } from '../common/apps'
+import { CLIENTS, detectDevice } from '../common/clients'
+import { useClientDownloads } from '../common/downloads'
 import { leftOf, type Naming } from '../common/purchase'
 import { importGuardNote, useSubscriptionUsage, type Subscription, type SubscriptionLink } from '../common/subscriptions'
 import css from './Copy.module.css'
@@ -56,6 +59,7 @@ export function Copy(props: {
 }) {
   const { sub, naming, link, linkPending = false, timeZone: tz, actions, hidden, tabId, onCopied, onFront, isFront } = props
   const toast = useToast()
+  const ownClients = useOwnClients()
   const now = new Date()
   // 订阅导入限时开着：不能自助换新链接（换链接会让已导入的节点全部失效，与防泄露冲突），复制链接时开导入窗口
   const guard = link !== undefined && link.import.mode !== 'off'
@@ -310,6 +314,10 @@ export function Copy(props: {
       )}
 
       <Tiles>
+        {!expired &&
+          ownClients.map((x) => (
+            <Row key={x.name} icon="download" title={`下载 ${x.name}`} sub="装好后点上面的「添加到 App」" href={x.url} />
+          ))}
         <UsageRow sub={sub} live={!expired} />
         {!expired && sub.changeable && <Row icon="swap" title="换个套餐" href={href(`/subs/${sub.id}/change`)} />}
         {boost !== null && (
@@ -335,4 +343,11 @@ function UsageRow({ sub, live }: { sub: Subscription; live: boolean }) {
   const { data } = useSubscriptionUsage(sub.id)
   const text = data ? `今天 ${usageAmount(data.today_bytes)} · 日均 ${usageAmount(data.avg_daily_bytes)}` : '看每天用了多少'
   return <Row icon="chart" title="节点和每天用量" sub={live ? text : undefined} href={href(`/subs/${sub.id}/detail`)} />
+}
+
+/** 后台「客户端下载」里推荐名单以外的 App（机场自家的专属客户端）：按这台设备直接列在卡片上，不用先点「添加到 App」再找 */
+function useOwnClients() {
+  const list = useClientDownloads().data ?? []
+  const device = detectDevice(navigator.userAgent, navigator.maxTouchPoints)
+  return extraDownloads(list, device, [...CLIENTS[device].top, ...CLIENTS[device].rest].map((a) => a.name))
 }

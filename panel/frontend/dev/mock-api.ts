@@ -4,7 +4,7 @@ import type { Plugin } from 'vite'
 import { passwordProblem } from '../src/core/password.ts'
 import { shareAppearance } from './mock/admin/content.ts'
 import { ADMIN_MODULES } from './mock/admin/index.ts'
-import { readSharedSiteName, readSharedTheme } from './mock/appearance-share.ts'
+import { DEFAULT_DOWNLOADS, readSharedSiteName, readSharedTheme } from './mock/appearance-share.ts'
 import { pickAdminEvent } from './mock/admin/events.ts'
 import { adminWritesEnabled, onSwitchChanged } from './mock/admin/security.ts'
 import { MOCK_SITE } from './mock/customer/fixtures.ts'
@@ -407,6 +407,10 @@ export function mockApi(app: MockApp): Plugin {
     // 同 Go settings/handler 的 loginConfig：后台登录页登录前取人机验证设置，不要登录
     if (app === 'admin' && route === 'GET /v1/login-config') {
       return send(res, 200, { captcha: mockCaptcha })
+    }
+    // 同 Go settings/handler 的 clientDownloads：匿名；演示用后台假后端的缺省那份（两个进程不共享后台的改动）
+    if (app === 'customer' && route === 'GET /v1/client-downloads') {
+      return send(res, 200, { apps: DEFAULT_DOWNLOADS })
     }
     if (app === 'customer' && route === 'GET /v1/appearance') {
       // 生效主题取后台假后端经 appearance-share 写下的那份（后台激活、用户端刷新即生效）；没开过后台时用内置默认

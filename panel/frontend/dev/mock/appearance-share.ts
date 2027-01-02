@@ -46,6 +46,10 @@ export const DEFAULT_DOWNLOADS: readonly MockDownloadApp[] = [
   { platform: 'android', name: 'Clash Meta for Android', url: 'https://download.example.test/clash-meta-android.apk' },
   { platform: 'mac', name: 'Clash Verge', url: 'https://download.example.test/clash-verge.dmg' },
   { platform: 'windows', name: 'Clash Verge', url: 'https://download.example.test/clash-verge-setup.exe' },
+  // 推荐名单以外的 App（机场自家的专属客户端）：用户端「我的套餐」卡片上单独列一行下载
+  { platform: 'windows', name: '某某机场专属客户端', url: 'https://download.example.test/my-client-setup.exe' },
+  { platform: 'mac', name: '某某机场专属客户端', url: 'https://download.example.test/my-client.dmg' },
+  { platform: 'android', name: '某某机场专属客户端', url: 'https://download.example.test/my-client.apk' },
 ]
 
 /** 读后台假后端设的站点名；读不到或不是字符串返回 undefined（用户端 GET v1/appearance 的 site_name 取后台假后端设的站点名，读不到时用缺省） */
